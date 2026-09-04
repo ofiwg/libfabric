@@ -2068,6 +2068,8 @@ int efa_rdm_rxe_post_local_read_or_queue(struct efa_rdm_ope *rxe,
 
 	txe->local_read_pkt_entry = pkt_entry;
 	txe->internal_flags |= EFA_RDM_OPE_INTERNAL;
+	/* Clear FI_MORE inherited from tx_op_flags so the local read rings the doorbell */
+	txe->fi_flags &= ~FI_MORE;
 	err = efa_rdm_ope_post_remote_read_or_queue(txe);
 	/* The rx pkts are held until the local read completes */
 	if (err) {
