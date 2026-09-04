@@ -5,6 +5,7 @@
 #include "efa_gtest_common_mocks.h"
 #include "efa_gtest_common_resource.h"
 #include "efa_gtest_rdm_ope_helpers.h"
+#include "efa_gtest_fi_more_helpers.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_errno.h>
 
@@ -469,6 +470,39 @@ TEST_F(EfaRdmOpeLocalReadAbortTest, abort_waits_for_local_read_copy)
 	EXPECT_EQ(err_entry.op_context, op_context);
 	EXPECT_EQ(err_entry.flags, (uint64_t) (FI_RECV | FI_MSG));
 	EXPECT_EQ(fi_cq_readerr(resource.cq, &err_entry, 0), -FI_EAGAIN);
+}
+
+/**
+ * @brief The local read that copies a payload into device memory runs on an
+ * internal txe, which inherits the endpoint's tx_op_flags. It must not carry
+ * FI_MORE, because no later post would ring the doorbell for it.
+ */
+TEST_F(EfaRdmOpeLocalReadAbortTest, local_read_copy_ignores_tx_op_flags_fi_more)
+{
+	struct efa_test_local_read_abort state = {};
+	void *op_context = (void *) 0xf00d;
+	uint64_t flags = FI_MORE;
+	uintptr_t wr_id = 0;
+	uint64_t saved;
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_read)
+		.WillOnce(DoAll(SaveArg<5>(&wr_id), SaveArg<6>(&flags),
+				Return(0)));
+
+	saved = efa_test_rdm_ep_swap_tx_op_flags(resource.ep, FI_MORE);
+	ASSERT_EQ(efa_test_abort_waits_for_local_read_copy_setup(
+			  resource.ep, resource.av, op_context, &state),
+		  0);
+	efa_test_rdm_ep_swap_tx_op_flags(resource.ep, saved);
+
+	EXPECT_FALSE(flags & FI_MORE);
+
+	ASSERT_NE(wr_id, 0u);
+	struct efa_rdm_pke *ctx_pkt =
+		(struct efa_rdm_pke *) efa_test_rdm_pke_from_wr_id(wr_id);
+	efa_test_rdm_record_tx_op_completed(ctx_pkt);
+	efa_test_abort_waits_for_local_read_copy_retire(&state, ctx_pkt);
+	EXPECT_EQ(efa_test_ope_list_rxe_count(resource.ep), 0);
 }
 
 TEST_F(EfaRdmOpeLocalReadAbortTest, abort_without_local_read_copy_completes_now)

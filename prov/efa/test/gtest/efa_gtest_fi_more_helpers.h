@@ -127,6 +127,32 @@ int efa_test_ep_is_wr_started(struct fid_ep *ep);
 int efa_test_rdm_setup_peer(struct fid_ep *ep, struct fid_av *av,
 			    fi_addr_t *peer_addr);
 
+/**
+ * @brief Replace the endpoint's tx_op_flags and return the previous value.
+ * efa-rdm rejects FI_MORE in tx_attr->op_flags, so a test that needs it there
+ * has to set it directly.
+ */
+uint64_t efa_test_rdm_ep_swap_tx_op_flags(struct fid_ep *ep, uint64_t flags);
+
+/**
+ * @brief Return the packet entry encoded in a work request id.
+ */
+void *efa_test_rdm_pke_from_wr_id(uintptr_t wr_id);
+
+/**
+ * @brief Account for the completion of a TX work request, as the CQ poll
+ * would before handling it. @p pkt_entry is a struct efa_rdm_pke *.
+ */
+void efa_test_rdm_record_tx_op_completed(void *pkt_entry);
+
+/**
+ * @brief Return the fi_flags efa_rdm_srx_update_rxe() sets on an rxe for a
+ * peer rx entry carrying @p flags.
+ */
+uint64_t efa_test_rdm_srx_update_rxe_flags(struct fid_ep *ep,
+					   fi_addr_t peer_addr,
+					   uint64_t flags);
+
 #ifdef __cplusplus
 }
 #endif
