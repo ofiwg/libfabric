@@ -21,7 +21,11 @@ void efa_rdm_srx_update_rxe(struct fi_peer_rx_entry *peer_rxe,
 {
 	assert(peer_rxe->count <= rxe->ep->base_ep.info->rx_attr->iov_limit);
 
-	rxe->fi_flags = peer_rxe->flags;
+	/*
+	 * Clear FI_MORE so that reads posted for this rxe by receive-side
+	 * protocols such as longread ring the doorbell.
+	 */
+	rxe->fi_flags = peer_rxe->flags & ~FI_MORE;
 
 	/* Handle case where we're allocating an unexpected rxe */
 	rxe->iov_count = peer_rxe->count;

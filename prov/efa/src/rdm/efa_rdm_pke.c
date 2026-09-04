@@ -612,18 +612,19 @@ int efa_rdm_pke_read(struct efa_rdm_pke *pkt_entry,
 	struct efa_rdm_ep *ep;
 	struct efa_qp *qp;
 	struct ibv_sge sge;
-	struct efa_rdm_ope *txe;
+	struct efa_rdm_ope *ope;
 	int err = 0;
 	struct efa_ah *ah;
 	uint32_t qpn, qkey;
 	uint64_t wr_id;
+	uint64_t flags;
 
 	ep = pkt_entry->ep;
 	assert(ep);
 	qp = ep->base_ep.qp;
-	txe = pkt_entry->ope;
+	ope = pkt_entry->ope;
 
-	if (txe->peer == NULL) {
+	if (ope->peer == NULL) {
 		pkt_entry->flags |= EFA_RDM_PKE_LOCAL_READ;
 		ah = ep->self_ah;
 		qpn = qp->qp_num;
@@ -640,7 +641,13 @@ int efa_rdm_pke_read(struct efa_rdm_pke *pkt_entry,
 
 	wr_id = efa_rdm_pke_get_wr_id(pkt_entry);
 
-	err = efa_qp_post_read(qp, &sge, 1, remote_key, remote_buf, wr_id, 0,
+	/* Only an application-issued read may carry FI_MORE */
+	assert(!(ope->fi_flags & FI_MORE) ||
+	       (ope->type == EFA_RDM_TXE &&
+		!(ope->internal_flags & EFA_RDM_OPE_INTERNAL)));
+	flags = ope->fi_flags & FI_MORE;
+
+	err = efa_qp_post_read(qp, &sge, 1, remote_key, remote_buf, wr_id, flags,
 			       ah, qpn, qkey);
 
 #if ENABLE_DEBUG
