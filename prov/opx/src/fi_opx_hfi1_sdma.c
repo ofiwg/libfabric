@@ -730,23 +730,23 @@ ssize_t opx_hfi1_tx_send_egr_sdma(struct fid_ep *ep, const void *buf, size_t len
 	 * post-registration writev failure fail-stops). */
 	void			*reservation_record = NULL;
 	struct opx_sdma_request *request	    = NULL;
-	if (flow_control_mode == OPX_FLOW_CONTROL_MODE_RCCC) {
-		const int32_t psns_avail = fi_opx_reliability_tx_available_psns(
-			ep, opx_ep->reli_service, opx_ep->rx->self.planes[OPX_PRIMARY_PLANE].lid,
-			dest_addr.planes[OPX_PRIMARY_PLANE].lid, dest_addr.planes[OPX_PRIMARY_PLANE].hfi1_subctxt_rx,
-			dest_addr.tx_index, &we->flow, 1u, (uint32_t) len, flow_control_mode,
-			OPX_FLOW_CONTROL_PACKET_EAGER, &reservation_record);
-		if (OFI_UNLIKELY(psns_avail < 1)) {
-			FI_OPX_DEBUG_COUNTERS_INC(opx_ep->debug_counters.sdma.eager_eagain_psn);
-			fi_opx_reliability_service_replay_deallocate(opx_ep->reli_service, replay);
-			if (context) {
-				OPX_BUF_FREE(context);
-			}
-			OPX_BUF_FREE(user_cc);
-			OPX_BUF_FREE(work);
-			fi_opx_hfi1_sdma_return_we(opx_ep, we);
-			return -FI_EAGAIN;
+	const int32_t		 psns_avail	    = fi_opx_reliability_tx_available_psns(
+		   ep, opx_ep->reli_service, opx_ep->rx->self.planes[OPX_PRIMARY_PLANE].lid,
+		   dest_addr.planes[OPX_PRIMARY_PLANE].lid, dest_addr.planes[OPX_PRIMARY_PLANE].hfi1_subctxt_rx,
+		   dest_addr.tx_index, &we->flow, 1u, (uint32_t) len, flow_control_mode, OPX_FLOW_CONTROL_PACKET_EAGER,
+		   &reservation_record);
+	if (OFI_UNLIKELY(psns_avail < 1)) {
+		FI_OPX_DEBUG_COUNTERS_INC(opx_ep->debug_counters.sdma.eager_eagain_psn);
+		fi_opx_reliability_service_replay_deallocate(opx_ep->reli_service, replay);
+		if (context) {
+			OPX_BUF_FREE(context);
 		}
+		OPX_BUF_FREE(user_cc);
+		OPX_BUF_FREE(work);
+		fi_opx_hfi1_sdma_return_we(opx_ep, we);
+		return -FI_EAGAIN;
+	}
+	if (flow_control_mode == OPX_FLOW_CONTROL_MODE_RCCC) {
 		request = opx_hfi1_sdma_request_allocate(opx_ep, dest_addr.tx_index);
 		if (OFI_UNLIKELY(request == NULL)) {
 			opx_flow_control_tx_cancel_RCCC(opx_ep, reservation_record);
