@@ -2823,14 +2823,15 @@ void fi_opx_ep_rx_process_header_rzv_cts(struct fi_opx_ep *opx_ep, const union o
 		uint64_t	   hmem_handle;
 		enum fi_hmem_iface hmem_iface = opx_hmem_get_mr_iface(opx_mr, &hmem_device, &hmem_handle);
 		assert(niov == 1);
-		const union opx_hfi1_dput_iov	     dput_iov	  = {.rbuf	  = payload->cts.iov[0].rbuf,
-								     .sbuf	  = payload->cts.iov[0].sbuf,
-								     .bytes	  = payload->cts.iov[0].bytes,
-								     .rbuf_iface  = payload->cts.iov[0].rbuf_iface,
-								     .rbuf_device = payload->cts.iov[0].rbuf_device,
-								     .sbuf_iface  = hmem_iface,
-								     .sbuf_device = hmem_device,
-								     .sbuf_handle = hmem_handle};
+		const union opx_hfi1_dput_iov	     dput_iov	  = {.rbuf	     = payload->cts.iov[0].rbuf,
+								     .sbuf	     = payload->cts.iov[0].sbuf,
+								     .bytes	     = payload->cts.iov[0].bytes,
+								     .rbuf_iface     = payload->cts.iov[0].rbuf_iface,
+								     .rbuf_device    = payload->cts.iov[0].rbuf_device,
+								     .sbuf_iface     = hmem_iface,
+								     .sbuf_device    = hmem_device,
+								     .sbuf_handle    = hmem_handle,
+								     .sbuf_dmabuf_mr = opx_mr_dmabuf_src(opx_mr)};
 		const union opx_hfi1_dput_iov *const dput_iov_ptr = &dput_iov;
 #else
 		const union opx_hfi1_dput_iov *const dput_iov_ptr = payload->cts.iov;
@@ -3309,14 +3310,15 @@ void fi_opx_ep_rx_process_header_rzv_data(struct fi_opx_ep *opx_ep, const union 
 		// rbuf_iface and rbuf_hmem are contained in the rma_request that
 		// resides in the originating endpoint, so can just be set to
 		// system/0/OPX_HMEM_NO_HANDLE here.
-		union opx_hfi1_dput_iov dput_iov = {.sbuf	 = mr_offset,
-						    .rbuf	 = dput_fetch->fetch_rbuf,
-						    .bytes	 = bytes - sizeof(struct fi_opx_hfi1_dput_fetch),
-						    .rbuf_iface	 = FI_HMEM_SYSTEM,
-						    .sbuf_iface	 = hmem_iface,
-						    .rbuf_device = 0,
-						    .sbuf_device = hmem_device,
-						    .sbuf_handle = hmem_handle};
+		union opx_hfi1_dput_iov dput_iov = {.sbuf	    = mr_offset,
+						    .rbuf	    = dput_fetch->fetch_rbuf,
+						    .bytes	    = bytes - sizeof(struct fi_opx_hfi1_dput_fetch),
+						    .rbuf_iface	    = FI_HMEM_SYSTEM,
+						    .sbuf_iface	    = hmem_iface,
+						    .rbuf_device    = 0,
+						    .sbuf_device    = hmem_device,
+						    .sbuf_handle    = hmem_handle,
+						    .sbuf_dmabuf_mr = opx_mr_dmabuf_src(opx_mr)};
 		assert(dput_iov.bytes <= OPX_HFI1_PKT_SIZE - sizeof(*dput_fetch));
 		assert(hdr->dput.target.op != (FI_NOOP - 1));
 		assert(hdr->dput.target.dt != (FI_VOID - 1));
@@ -3382,7 +3384,8 @@ void fi_opx_ep_rx_process_header_rzv_data(struct fi_opx_ep *opx_ep, const union 
 						    .sbuf_iface	 = hmem_iface,
 						    .rbuf_device = 0,
 						    .sbuf_device = hmem_device,
-						    .sbuf_handle = hmem_handle};
+						    .sbuf_handle = hmem_handle,
+						    .sbuf_dmabuf_mr = opx_mr_dmabuf_src(opx_mr)};
 		assert(dput_iov.bytes <= ((OPX_HFI1_PKT_SIZE - sizeof(*dput_fetch)) >> 1));
 		assert(hdr->dput.target.op != (FI_NOOP - 1));
 		assert(hdr->dput.target.dt != (FI_VOID - 1));

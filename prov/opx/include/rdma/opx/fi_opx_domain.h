@@ -403,6 +403,22 @@ static inline uint64_t opx_mr_dmabuf_local_offset(const struct fi_opx_mr *opx_mr
 	return (uint64_t) ((uintptr_t) buf - (uintptr_t) opx_mr->dmabuf.base_addr);
 }
 
+/* Cached HMEM registrations keep the exported dma-buf on the shared region
+ * (mr_fid.mem_desc); uncached registrations point mem_desc at opx_mr itself. */
+static inline uintptr_t opx_mr_dmabuf_src(const struct fi_opx_mr *opx_mr)
+{
+#if defined(OPX_HMEM) && OPX_HAVE_DMABUF
+	if (!opx_mr) {
+		return 0;
+	}
+	const struct fi_opx_mr *hw_mr = (const struct fi_opx_mr *) opx_mr->mr_fid.mem_desc;
+	return (hw_mr && hw_mr->dmabuf.fd != OPX_SDMA_NO_DMABUF_FD) ? (uintptr_t) hw_mr : 0;
+#else
+	(void) opx_mr;
+	return 0;
+#endif
+}
+
 struct opx_domain_deferred_work {
 	union {
 		struct slist_entry		 slist_entry;
