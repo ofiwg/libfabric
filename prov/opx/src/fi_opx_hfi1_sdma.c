@@ -669,7 +669,8 @@ ssize_t opx_hfi1_tx_send_egr_sdma(struct fid_ep *ep, const void *buf, size_t len
 	work->work_elem.payload_copy	  = NULL;
 	work->work_elem.complete	  = false;
 	work->dput.opx_ep		  = opx_ep;
-	work->dput.dmabuf_src_mr	  = NULL;
+	work->dput.dmabuf_fd		  = OPX_SDMA_NO_DMABUF_FD;
+	work->dput.dmabuf_base		  = 0;
 	slist_init(&work->dput.sdma_reqs);
 
 	struct fi_opx_completion_counter *user_cc =

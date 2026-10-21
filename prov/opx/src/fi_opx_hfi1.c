@@ -3339,7 +3339,7 @@ void fi_opx_hfi1_rx_rzv_rts(struct fi_opx_ep *opx_ep, const union opx_hfi1_packe
 			    uintptr_t origin_byte_counter_vaddr, struct opx_context *const target_context,
 			    const uintptr_t dst_vaddr, const enum fi_hmem_iface dst_iface, const uint64_t dst_device,
 			    const uint64_t immediate_data, const uint64_t immediate_end_bytes,
-			    const struct fi_opx_hmem_iov *src_iovs, const uint64_t src_dmabuf_mr, uint8_t opcode,
+			    const struct fi_opx_hmem_iov *src_iovs, const uintptr_t src_dmabuf_mr, uint8_t opcode,
 			    const unsigned is_shm, const enum ofi_reliability_kind reliability,
 			    const uint32_t u32_extended_rx, const enum opx_hfi1_type hfi1_type)
 {
@@ -5842,9 +5842,15 @@ fi_opx_hfi1_rx_rzv_cts(struct fi_opx_ep *opx_ep, const union opx_hfi1_packet_hdr
 
 	bool have_dmabuf_fd = false;
 #if defined(OPX_HMEM) && OPX_HAVE_DMABUF
+	int	  dmabuf_fd   = OPX_SDMA_NO_DMABUF_FD;
+	uintptr_t dmabuf_base = 0;
 	{
-		struct fi_opx_mr *src_mr = (struct fi_opx_mr *) (uintptr_t) dput_iov[0].sbuf_dmabuf_mr;
-		have_dmabuf_fd		 = (src_mr && src_mr->dmabuf.fd != OPX_SDMA_NO_DMABUF_FD);
+		const struct fi_opx_mr *src_mr = (const struct fi_opx_mr *) dput_iov[0].sbuf_dmabuf_mr;
+		if (src_mr && src_mr->dmabuf.fd != OPX_SDMA_NO_DMABUF_FD) {
+			dmabuf_fd      = src_mr->dmabuf.fd;
+			dmabuf_base    = (uintptr_t) src_mr->dmabuf.base_addr;
+			have_dmabuf_fd = true;
+		}
 	}
 #endif
 
@@ -5852,18 +5858,15 @@ fi_opx_hfi1_rx_rzv_cts(struct fi_opx_ep *opx_ep, const union opx_hfi1_packet_hdr
 				   have_dmabuf_fd);
 
 	/*
-	 * The send-side descriptor is gone by the time the CTS arrives, so look
-	 * the source MR up from the address, iface and device echoed back in it.
-	 * After dput_sdma_init(): only the SDMA path releases this reference.
+	 * Snapshot the source dma-buf fd and base address here before any
+	 * work-queue deferral so deferred SDMA work never dereferences a raw
+	 * struct fi_opx_mr pointer after the caller returns.
 	 */
 #if defined(OPX_HMEM) && OPX_HAVE_DMABUF
 	if (dput_iov[0].sbuf_iface != FI_HMEM_SYSTEM && (opx_ep->hfi->runtime_flags & HFI1_CAP_DMABUF) &&
-	    params->work_elem.work_type == OPX_WORK_TYPE_SDMA && !is_shm) {
-		struct fi_opx_mr *src_mr = (struct fi_opx_mr *) (uintptr_t) dput_iov[0].sbuf_dmabuf_mr;
-
-		if (src_mr && src_mr->dmabuf.fd != OPX_SDMA_NO_DMABUF_FD) {
-			params->dmabuf_src_mr = src_mr;
-		}
+	    params->work_elem.work_type == OPX_WORK_TYPE_SDMA && !is_shm && have_dmabuf_fd) {
+		params->dmabuf_fd   = dmabuf_fd;
+		params->dmabuf_base = dmabuf_base;
 	}
 #endif
 

@@ -1588,10 +1588,11 @@ union opx_hfi1_dput_iov {
 		uint64_t	   sbuf_device;
 		enum fi_hmem_iface rbuf_iface;
 		enum fi_hmem_iface sbuf_iface;
-		/* Origin-local source MR, echoed back to the origin in the CTS.
-		 * Meaningful only when the origin set it on a dma-buf send. */
-		uint64_t sbuf_dmabuf_mr;
-		uint64_t sbuf_handle;
+		/* Local struct fi_opx_mr carrying the exported dma-buf fd for sbuf
+		 * (echoed back to the origin in RZV CTS, or resolved locally by the
+		 * target on GET / atomic fetch). Zero when not dma-buf backed. */
+		uintptr_t sbuf_dmabuf_mr;
+		uint64_t  sbuf_handle;
 	};
 };
 
@@ -1766,7 +1767,7 @@ struct opx_payload_rzv_contig {
 	/* Origin-local source MR. The target echoes it back in the CTS so the
 	 * origin can recover the dma-buf descriptor it registered the send with.
 	 * Zero when the send is not dma-buf described. */
-	uint64_t src_dmabuf_mr;
+	uintptr_t src_dmabuf_mr;
 
 	/* ==== CACHE LINE 1 (WFR/9B only) ==== */
 	union {

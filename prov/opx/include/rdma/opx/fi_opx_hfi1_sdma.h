@@ -280,9 +280,10 @@ void fi_opx_hfi1_dput_sdma_init(struct fi_opx_ep *opx_ep, struct fi_opx_hfi1_dpu
 				const uint64_t is_hmem, const enum opx_hfi1_type hfi1_type, const bool have_dmabuf_fd)
 {
 #ifdef OPX_HMEM
-	/* The work pool does not zero, and the CTS sets this only for a dma-buf
+	/* The work pool does not zero, and the CTS sets these only for a dma-buf
 	 * send. */
-	params->dmabuf_src_mr = NULL;
+	params->dmabuf_fd   = OPX_SDMA_NO_DMABUF_FD;
+	params->dmabuf_base = 0;
 #endif
 
 	if (!fi_opx_hfi1_sdma_use_sdma(opx_ep, length, params->opcode, params->dput_iov[0].sbuf_iface, params->is_shm,
@@ -459,9 +460,9 @@ __OPX_FORCE_INLINE__
 void opx_hfi1_dput_sdma_we_set_dmabuf(struct fi_opx_hfi1_dput_params *params)
 {
 #if defined(OPX_HMEM) && OPX_HAVE_DMABUF
-	if (params->dmabuf_src_mr) {
-		params->sdma_we->dmabuf_fd   = params->dmabuf_src_mr->dmabuf.fd;
-		params->sdma_we->dmabuf_base = (uintptr_t) params->dmabuf_src_mr->dmabuf.base_addr;
+	if (params->dmabuf_fd != OPX_SDMA_NO_DMABUF_FD) {
+		params->sdma_we->dmabuf_fd   = params->dmabuf_fd;
+		params->sdma_we->dmabuf_base = params->dmabuf_base;
 	}
 #else
 	(void) params;
