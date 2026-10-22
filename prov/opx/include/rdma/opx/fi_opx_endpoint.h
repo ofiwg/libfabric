@@ -731,7 +731,8 @@ struct fi_opx_ep {
 	bool		   use_hfisvc;
 	bool		   use_hfisvc_inline_edge;
 	bool		   use_eager_sdma;
-	uint8_t		   unused_cl7[3];
+	uint8_t		   hmem_copy_buf_registered;
+	uint8_t		   unused_cl7[2];
 	uint32_t	   hmem_rzv_min_payload_bytes;
 	uint32_t	   hmem_sdma_min_payload_bytes;
 	uint32_t	   hmem_hfisvc_min_payload_bytes;
@@ -800,6 +801,33 @@ OPX_COMPILE_TIME_ASSERT(sizeof(((struct fi_opx_ep *) 0)->hfisvc) == (FI_OPX_CACH
 #endif
 OPX_COMPILE_TIME_ASSERT(offsetof(struct fi_opx_ep, use_prefault_write) == (FI_OPX_CACHE_LINE_SIZE * 7),
 			"Offset of fi_opx_ep->use_prefault_write should start at cacheline 7!");
+
+#define OPX_HMEM_COPY_BUF_STATUS_UNREGISTERED (0)
+#define OPX_HMEM_COPY_BUF_STATUS_REGISTERED   (1)
+#define OPX_HMEM_COPY_BUF_STATUS_REGISTER_ERR (2)
+
+__OPX_FORCE_INLINE__
+uint8_t *opx_ep_hmem_copy_buf(struct fi_opx_ep *opx_ep)
+{
+#ifndef OPX_HMEM
+	FI_WARN(fi_opx_global.prov, FI_LOG_EP_DATA, "opx_ep_hmem_copy_buf() called without OPX_HMEM enabled\n");
+	abort();
+#else
+#if HAVE_CUDA
+	if (OFI_UNLIKELY(opx_ep->hmem_copy_buf_registered == OPX_HMEM_COPY_BUF_STATUS_UNREGISTERED)) {
+		/* Register on first device-memory use so CPU-only endpoints never
+		 * touch the CUDA runtime; on failure, keep using pageable memory. */
+		if (ofi_hmem_is_initialized(FI_HMEM_CUDA) &&
+		    cuda_host_register(opx_ep->hmem_copy_buf, OPX_MP_EGR_MAX_PAYLOAD_BYTES_MAX) == FI_SUCCESS) {
+			opx_ep->hmem_copy_buf_registered = OPX_HMEM_COPY_BUF_STATUS_REGISTERED;
+		} else {
+			opx_ep->hmem_copy_buf_registered = OPX_HMEM_COPY_BUF_STATUS_REGISTER_ERR;
+		}
+	}
+#endif
+	return opx_ep->hmem_copy_buf;
+#endif
+}
 
 /* Single reachability helper for the shm FI_PEER offload, shared by the send, inject,
  * atomic, and rma paths */
@@ -1329,7 +1357,8 @@ void opx_ep_copy_immediate_data(struct fi_opx_ep *opx_ep, const union fi_opx_hfi
 				const uint64_t is_hmem, const enum fi_hmem_iface rbuf_iface, const uint64_t rbuf_device,
 				const uint64_t hmem_handle, uint8_t *rbuf_in)
 {
-	uint8_t *rbuf = is_hmem ? opx_ep->hmem_copy_buf : rbuf_in;
+	uint8_t *rbuf = is_hmem ? opx_ep_hmem_copy_buf(opx_ep) : rbuf_in;
+	uint8_t *sbuf = rbuf;
 
 	for (int i = 0; i < immediate_byte_count; ++i) {
 		rbuf[i] = contiguous->immediate_byte[i];
@@ -1355,7 +1384,7 @@ void opx_ep_copy_immediate_data(struct fi_opx_ep *opx_ep, const union fi_opx_hfi
 	}
 
 	if (is_hmem && immediate_total) {
-		opx_copy_to_hmem(rbuf_iface, rbuf_device, hmem_handle, rbuf_in, opx_ep->hmem_copy_buf, immediate_total,
+		opx_copy_to_hmem(rbuf_iface, rbuf_device, hmem_handle, rbuf_in, sbuf, immediate_total,
 				 OPX_HMEM_DEV_REG_RECV_THRESHOLD);
 	}
 
@@ -2345,7 +2374,7 @@ void opx_ep_complete_receive_operation(struct fid_ep *ep, const union opx_hfi1_p
 			}
 
 			if (is_hmem && !hmem_direct_recv) {
-				recv_buf = (void *) opx_ep->hmem_copy_buf;
+				recv_buf = (void *) opx_ep_hmem_copy_buf(opx_ep);
 			}
 
 			if (xfer_bytes_tail) {
@@ -2479,7 +2508,8 @@ void opx_ep_complete_receive_operation(struct fid_ep *ep, const union opx_hfi1_p
 				memset(recv_buf, 0xAA, payload_total_len);
 			}
 #endif
-			uint64_t *recv_buf_qw = is_hmem ? (uint64_t *) opx_ep->hmem_copy_buf : (uint64_t *) recv_buf;
+			uint64_t *recv_buf_qw =
+				is_hmem ? (uint64_t *) opx_ep_hmem_copy_buf(opx_ep) : (uint64_t *) recv_buf;
 
 			uint64_t *payload_qw = (uint64_t *) payload;
 
@@ -2499,8 +2529,7 @@ void opx_ep_complete_receive_operation(struct fid_ep *ep, const union opx_hfi1_p
 				struct fi_opx_hmem_info *hmem_info = (struct fi_opx_hmem_info *) context->hmem_info_qws;
 				uint64_t		 device	   = hmem_info->opx_mr->attr.device.reserved;
 				opx_copy_to_hmem(hmem_info->iface, device, hmem_info->hmem_dev_reg_handle, recv_buf,
-						 opx_ep->hmem_copy_buf, packet_payload_len,
-						 OPX_HMEM_DEV_REG_RECV_THRESHOLD);
+						 recv_buf_qw, packet_payload_len, OPX_HMEM_DEV_REG_RECV_THRESHOLD);
 
 				/* MP Eager sends are never intranode */
 				FI_OPX_DEBUG_COUNTERS_INC(
@@ -2600,7 +2629,7 @@ void opx_ep_complete_receive_operation(struct fid_ep *ep, const union opx_hfi1_p
 
 			const size_t xfer_bytes_tail =
 				OPX_BTH_SEND_XFER_BYTES_TAIL(hdr->mp_eager_nth.subctxt_xfer_bytes_tail);
-			recv_buf = is_hmem ? (void *) opx_ep->hmem_copy_buf :
+			recv_buf = is_hmem ? (void *) opx_ep_hmem_copy_buf(opx_ep) :
 					     (void *) ((uint8_t *) recv_buf + hdr->mp_eager_nth.payload_offset);
 
 			assert(is_hmem || ((uint8_t *) recv_buf) <= orig_recv_buf_end);
@@ -2629,7 +2658,7 @@ void opx_ep_complete_receive_operation(struct fid_ep *ep, const union opx_hfi1_p
 				struct fi_opx_hmem_info *hmem_info = (struct fi_opx_hmem_info *) context->hmem_info_qws;
 				uint64_t		 device	   = hmem_info->opx_mr->attr.device.reserved;
 				opx_copy_to_hmem(hmem_info->iface, device, hmem_info->hmem_dev_reg_handle, recv_buf,
-						 opx_ep->hmem_copy_buf, send_len, OPX_HMEM_DEV_REG_RECV_THRESHOLD);
+						 recv_buf_qw, send_len, OPX_HMEM_DEV_REG_RECV_THRESHOLD);
 			}
 			/* fi_opx_hfi1_dump_packet_hdr(hdr, __func__, __LINE__);*/
 
@@ -4959,10 +4988,9 @@ ssize_t opx_hfi1_tx_send_try_mp_egr(struct fid_ep *ep, const void *buf, size_t l
 	uint8_t *buf_bytes_ptr = (uint8_t *) buf;
 	ssize_t	 rc;
 	rc = opx_hfi1_tx_send_mp_egr_first_common(
-		opx_ep, opx_tx, (void **) &buf_bytes_ptr, len, opx_ep->hmem_copy_buf, pbc_dlid, bth_subctxt_rx,
-		lrh_dlid, dest_addr, tag, data, lock_required, tx_op_flags, caps, reliability, &first_packet_psn,
-		&payload_bytes_sent, hmem_iface, hmem_device, hmem_handle, flow_control_mode,
-		mp_eager_reservation_record, hfi1_type, ctx_sharing);
+		opx_ep, opx_tx, (void **) &buf_bytes_ptr, len, pbc_dlid, bth_subctxt_rx, lrh_dlid, dest_addr, tag, data,
+		lock_required, tx_op_flags, caps, reliability, &first_packet_psn, &payload_bytes_sent, hmem_iface,
+		hmem_device, hmem_handle, flow_control_mode, mp_eager_reservation_record, hfi1_type, ctx_sharing);
 
 	if (rc != FI_SUCCESS) {
 		if (flow_control_mode != OPX_FLOW_CONTROL_MODE_NONE) {
