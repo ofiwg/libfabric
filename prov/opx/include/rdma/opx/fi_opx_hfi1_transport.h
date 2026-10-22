@@ -831,9 +831,10 @@ ssize_t fi_opx_hfi1_tx_inject(struct fid_ep *ep, const void *buf, size_t len, st
 			enum fi_hmem_iface iface = opx_hmem_get_ptr_iface(buf, &hmem_device, &is_unified);
 
 			if (iface != FI_HMEM_SYSTEM) {
-				opx_copy_from_hmem(iface, hmem_device, OPX_HMEM_NO_HANDLE, opx_ep->hmem_copy_buf, buf,
-						   len, OPX_HMEM_DEV_REG_THRESHOLD_NOT_SET);
-				buf = opx_ep->hmem_copy_buf;
+				uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+				opx_copy_from_hmem(iface, hmem_device, OPX_HMEM_NO_HANDLE, hmem_buf, buf, len,
+						   OPX_HMEM_DEV_REG_THRESHOLD_NOT_SET);
+				buf = hmem_buf;
 				FI_OPX_DEBUG_COUNTERS_INC(
 					opx_ep->debug_counters.hmem.intranode
 						.kind[(caps & FI_MSG) ? FI_OPX_KIND_MSG : FI_OPX_KIND_TAG]
@@ -953,9 +954,10 @@ ssize_t fi_opx_hfi1_tx_inject(struct fid_ep *ep, const void *buf, size_t len, st
 		enum fi_hmem_iface iface = opx_hmem_get_ptr_iface(buf, &hmem_device, &is_unified);
 
 		if (iface != FI_HMEM_SYSTEM) {
-			opx_copy_from_hmem(iface, hmem_device, OPX_HMEM_NO_HANDLE, opx_ep->hmem_copy_buf, buf, len,
+			uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+			opx_copy_from_hmem(iface, hmem_device, OPX_HMEM_NO_HANDLE, hmem_buf, buf, len,
 					   OPX_HMEM_DEV_REG_THRESHOLD_NOT_SET);
-			buf = opx_ep->hmem_copy_buf;
+			buf = hmem_buf;
 			FI_OPX_DEBUG_COUNTERS_INC(opx_ep->debug_counters.hmem.hfi
 							  .kind[(caps & FI_MSG) ? FI_OPX_KIND_MSG : FI_OPX_KIND_TAG]
 							  .send.inject);
@@ -1172,14 +1174,15 @@ ssize_t opx_hfi1_tx_sendv_egr_shm(struct fid_ep *ep, const struct iovec *iov, si
 		   bounce buffer, and then proceed as if we only have a single IOV
 		   that points to the bounce buffer. */
 	if (iface != FI_HMEM_SYSTEM) {
+		uint8_t *hmem_buf      = opx_ep_hmem_copy_buf(opx_ep);
 		unsigned iov_total_len = 0;
 		for (int i = 0; i < niov; ++i) {
-			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &opx_ep->hmem_copy_buf[iov_total_len],
-					   iov[i].iov_base, iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
+			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &hmem_buf[iov_total_len], iov[i].iov_base,
+					   iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 			iov_total_len += iov[i].iov_len;
 		}
 
-		hmem_iov.iov_base = opx_ep->hmem_copy_buf;
+		hmem_iov.iov_base = hmem_buf;
 		hmem_iov.iov_len  = iov_total_len;
 		iov_ptr		  = &hmem_iov;
 		niov_ptr	  = &hmem_niov;
@@ -1336,14 +1339,15 @@ ssize_t opx_hfi1_tx_sendv_egr(struct fid_ep *ep, const struct iovec *iov, size_t
 	   bounce buffer, and then proceed as if we only have a single IOV
 	   that points to the bounce buffer. */
 	if (iface != FI_HMEM_SYSTEM) {
+		uint8_t *hmem_buf      = opx_ep_hmem_copy_buf(opx_ep);
 		unsigned iov_total_len = 0;
 		for (int i = 0; i < niov; ++i) {
-			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &opx_ep->hmem_copy_buf[iov_total_len],
-					   iov[i].iov_base, iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
+			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &hmem_buf[iov_total_len], iov[i].iov_base,
+					   iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 			iov_total_len += iov[i].iov_len;
 		}
 
-		hmem_iov.iov_base = opx_ep->hmem_copy_buf;
+		hmem_iov.iov_base = hmem_buf;
 		hmem_iov.iov_len  = iov_total_len;
 		iov_ptr		  = &hmem_iov;
 		niov_ptr	  = &hmem_niov;
@@ -1462,14 +1466,15 @@ ssize_t opx_hfi1_tx_sendv_egr_shm_16B(struct fid_ep *ep, const struct iovec *iov
 		   bounce buffer, and then proceed as if we only have a single IOV
 		   that points to the bounce buffer. */
 	if (iface != FI_HMEM_SYSTEM) {
+		uint8_t *hmem_buf      = opx_ep_hmem_copy_buf(opx_ep);
 		unsigned iov_total_len = 0;
 		for (int i = 0; i < niov; ++i) {
-			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &opx_ep->hmem_copy_buf[iov_total_len],
-					   iov[i].iov_base, iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
+			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &hmem_buf[iov_total_len], iov[i].iov_base,
+					   iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 			iov_total_len += iov[i].iov_len;
 		}
 
-		hmem_iov.iov_base = opx_ep->hmem_copy_buf;
+		hmem_iov.iov_base = hmem_buf;
 		hmem_iov.iov_len  = iov_total_len;
 		iov_ptr		  = &hmem_iov;
 		niov_ptr	  = &hmem_niov;
@@ -1642,14 +1647,15 @@ ssize_t opx_hfi1_tx_sendv_egr_16B(struct fid_ep *ep, const struct iovec *iov, si
 	   bounce buffer, and then proceed as if we only have a single IOV
 	   that points to the bounce buffer. */
 	if (iface != FI_HMEM_SYSTEM) {
+		uint8_t *hmem_buf      = opx_ep_hmem_copy_buf(opx_ep);
 		unsigned iov_total_len = 0;
 		for (int i = 0; i < niov; ++i) {
-			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &opx_ep->hmem_copy_buf[iov_total_len],
-					   iov[i].iov_base, iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
+			opx_copy_from_hmem(iface, hmem_device, hmem_handle, &hmem_buf[iov_total_len], iov[i].iov_base,
+					   iov[i].iov_len, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 			iov_total_len += iov[i].iov_len;
 		}
 
-		hmem_iov.iov_base = opx_ep->hmem_copy_buf;
+		hmem_iov.iov_base = hmem_buf;
 		hmem_iov.iov_len  = iov_total_len;
 		iov_ptr		  = &hmem_iov;
 		niov_ptr	  = &hmem_niov;
@@ -1808,9 +1814,10 @@ ssize_t opx_hfi1_tx_send_egr_shm(struct fid_ep *ep, const void *buf, size_t len,
 
 #ifdef OPX_HMEM
 	if (len && iface != FI_HMEM_SYSTEM) {
-		opx_copy_from_hmem(iface, hmem_device, hmem_handle, opx_ep->hmem_copy_buf, buf, len,
+		uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+		opx_copy_from_hmem(iface, hmem_device, hmem_handle, hmem_buf, buf, len,
 				   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-		buf = opx_ep->hmem_copy_buf;
+		buf = hmem_buf;
 		FI_OPX_DEBUG_COUNTERS_INC(
 			opx_ep->debug_counters.hmem.intranode.kind[(caps & FI_MSG) ? FI_OPX_KIND_MSG : FI_OPX_KIND_TAG]
 				.send.eager);
@@ -1903,9 +1910,10 @@ ssize_t opx_hfi1_tx_send_egr_shm_16B(struct fid_ep *ep, const void *buf, size_t 
 
 #ifdef OPX_HMEM
 	if (len && iface != FI_HMEM_SYSTEM) {
-		opx_copy_from_hmem(iface, hmem_device, hmem_handle, opx_ep->hmem_copy_buf, buf, len,
+		uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+		opx_copy_from_hmem(iface, hmem_device, hmem_handle, hmem_buf, buf, len,
 				   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-		buf = opx_ep->hmem_copy_buf;
+		buf = hmem_buf;
 		FI_OPX_DEBUG_COUNTERS_INC(
 			opx_ep->debug_counters.hmem.intranode.kind[(caps & FI_MSG) ? FI_OPX_KIND_MSG : FI_OPX_KIND_TAG]
 				.send.eager);
@@ -2270,9 +2278,10 @@ ssize_t opx_hfi1_tx_send_egr(struct fid_ep *ep, const void *buf, size_t len, str
 
 #ifdef OPX_HMEM
 	if (len && iface != FI_HMEM_SYSTEM) {
-		opx_copy_from_hmem(iface, hmem_device, hmem_handle, opx_ep->hmem_copy_buf, buf, len,
+		uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+		opx_copy_from_hmem(iface, hmem_device, hmem_handle, hmem_buf, buf, len,
 				   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-		buf = opx_ep->hmem_copy_buf;
+		buf = hmem_buf;
 		FI_OPX_DEBUG_COUNTERS_INC(
 			opx_ep->debug_counters.hmem.hfi.kind[(caps & FI_MSG) ? FI_OPX_KIND_MSG : FI_OPX_KIND_TAG]
 				.send.eager);
@@ -2438,9 +2447,10 @@ ssize_t opx_hfi1_tx_send_egr_16B(struct fid_ep *ep, const void *buf, size_t len,
 
 #ifdef OPX_HMEM
 	if (len && iface != FI_HMEM_SYSTEM) {
-		opx_copy_from_hmem(iface, hmem_device, hmem_handle, opx_ep->hmem_copy_buf, buf, len,
+		uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+		opx_copy_from_hmem(iface, hmem_device, hmem_handle, hmem_buf, buf, len,
 				   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-		buf = opx_ep->hmem_copy_buf;
+		buf = hmem_buf;
 		FI_OPX_DEBUG_COUNTERS_INC(
 			opx_ep->debug_counters.hmem.hfi.kind[(caps & FI_MSG) ? FI_OPX_KIND_MSG : FI_OPX_KIND_TAG]
 				.send.eager);
@@ -2748,9 +2758,9 @@ ssize_t fi_opx_hfi1_tx_mp_egr_write_nth_packet_header_no_payload(
 __OPX_FORCE_INLINE__
 ssize_t opx_hfi1_tx_send_mp_egr_first_common(
 	struct fi_opx_ep *opx_ep, struct fi_opx_ep_tx *opx_tx, void **buf, const uint64_t payload_bytes_total,
-	uint8_t *hmem_bounce_buf, const uint64_t pbc_dlid, const uint64_t bth_subctxt_rx, const uint64_t lrh_dlid,
-	const struct fi_opx_addr addr, uint64_t tag, const uint32_t data, int lock_required, const uint64_t tx_op_flags,
-	const uint64_t caps, const enum ofi_reliability_kind reliability, uint32_t *psn_out, size_t *payload_bytes_sent,
+	const uint64_t pbc_dlid, const uint64_t bth_subctxt_rx, const uint64_t lrh_dlid, const struct fi_opx_addr addr,
+	uint64_t tag, const uint32_t data, int lock_required, const uint64_t tx_op_flags, const uint64_t caps,
+	const enum ofi_reliability_kind reliability, uint32_t *psn_out, size_t *payload_bytes_sent,
 	const enum fi_hmem_iface iface, const uint64_t hmem_device, const uint64_t hmem_handle,
 	const enum opx_flow_control_mode flow_control_mode, void *mp_eager_reservation_record,
 	const enum opx_hfi1_type hfi1_type, const bool ctx_sharing)
@@ -2798,6 +2808,7 @@ ssize_t opx_hfi1_tx_send_mp_egr_first_common(
 	   buffer for this first MP Eager packet as well as all subsequent
 	   MP Eager Nth packets. */
 	if (iface != FI_HMEM_SYSTEM) {
+		uint8_t *hmem_bounce_buf = opx_ep_hmem_copy_buf(opx_ep);
 		opx_copy_from_hmem(iface, hmem_device, hmem_handle, hmem_bounce_buf, *buf, payload_bytes_total,
 				   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 		*buf = hmem_bounce_buf;

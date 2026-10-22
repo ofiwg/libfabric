@@ -1021,13 +1021,14 @@ static int fi_opx_close_ep(fid_t fid)
 	}
 
 	if (opx_ep->hmem_copy_buf) {
-#if HAVE_CUDA
-		if (ofi_hmem_is_initialized(FI_HMEM_CUDA))
-			ofi_cudaFreeHost(opx_ep->hmem_copy_buf);
-		else
+#if defined(OPX_HMEM) && HAVE_CUDA
+		if (opx_ep->hmem_copy_buf_registered == OPX_HMEM_COPY_BUF_STATUS_REGISTERED) {
+			cuda_host_unregister(opx_ep->hmem_copy_buf);
+		}
 #endif
-			free(opx_ep->hmem_copy_buf);
-		opx_ep->hmem_copy_buf = NULL;
+		free(opx_ep->hmem_copy_buf);
+		opx_ep->hmem_copy_buf		 = NULL;
+		opx_ep->hmem_copy_buf_registered = OPX_HMEM_COPY_BUF_STATUS_UNREGISTERED;
 	}
 
 #if HAVE_HFISVC
@@ -3038,32 +3039,16 @@ static int fi_opx_open_command_queues(struct fi_opx_ep *opx_ep)
 	opx_ep->tx->do_cq_completion = 0;
 
 #ifdef OPX_HMEM
-#if HAVE_CUDA
-	if (ofi_hmem_is_initialized(FI_HMEM_CUDA)) {
-		opx_ep->hmem_copy_buf = NULL;
-		cudaError_t cuda_rc   = ofi_cudaHostAlloc((void **) &opx_ep->hmem_copy_buf,
-							  OPX_MP_EGR_MAX_PAYLOAD_BYTES_MAX, cudaHostAllocDefault);
-		if (cuda_rc != cudaSuccess) {
-			FI_WARN(fi_opx_global.prov, FI_LOG_CORE,
-				"Failed allocating HMEM bounce buf with ofi_cudaHostAlloc(), returned cudaError %d.\n",
-				cuda_rc);
-			errno = FI_ENOMEM;
-			goto err;
-		}
-		assert(opx_ep->hmem_copy_buf);
-	} else
-#endif
-	{
-		opx_ep->hmem_copy_buf = malloc(OPX_MP_EGR_MAX_PAYLOAD_BYTES_MAX);
-		if (opx_ep->hmem_copy_buf == NULL) {
-			FI_WARN(fi_opx_global.prov, FI_LOG_CORE, "Failed allocating HMEM bounce buf with malloc().\n");
-			errno = FI_ENOMEM;
-			goto err;
-		}
+	opx_ep->hmem_copy_buf = malloc(OPX_MP_EGR_MAX_PAYLOAD_BYTES_MAX);
+	if (opx_ep->hmem_copy_buf == NULL) {
+		FI_WARN(fi_opx_global.prov, FI_LOG_CORE, "Failed allocating HMEM bounce buf with malloc().\n");
+		errno = FI_ENOMEM;
+		goto err;
 	}
 #else
 	opx_ep->hmem_copy_buf = NULL;
 #endif
+	opx_ep->hmem_copy_buf_registered = OPX_HMEM_COPY_BUF_STATUS_UNREGISTERED;
 	if (opx_ep->use_expected_tid_rzv == 1 && (opx_ep->hfi->runtime_flags & HFI1_CAP_TID_UNMAP)) {
 		FI_WARN(fi_opx_global.prov, FI_LOG_EP_DATA,
 			"Expected receive (TID) cannot be enabled. HFI TID_UNMAP capability is turned on\n");

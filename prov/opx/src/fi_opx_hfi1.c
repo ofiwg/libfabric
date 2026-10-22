@@ -6659,21 +6659,22 @@ ssize_t opx_hfi1_tx_rzv_rts_hfisvc(struct fi_opx_ep *opx_ep, const void *buf, co
 	uint32_t	      niov_field = niov;
 #if HAVE_HFISVC_DMABUF
 	if (has_edge) {
+		uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
 		/* On failure drop the edge rather than ship uninitialized stack
 		 * bytes; the kernel then latches them the slow way. */
-		int hrc = opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf, buf,
+		int hrc = opx_copy_from_hmem(src_iface, src_device_id, src_handle, hmem_buf, buf,
 					     OPX_HFISVC_EDGE_HEAD_MAX, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 		if (OFI_LIKELY(hrc == FI_SUCCESS)) {
-			edge.qws[0] = *((const uint64_t *) opx_ep->hmem_copy_buf);
+			edge.qws[0] = *((const uint64_t *) hmem_buf);
 
-			hrc = opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf,
+			hrc = opx_copy_from_hmem(src_iface, src_device_id, src_handle, hmem_buf,
 						 (const void *) ((uintptr_t) buf + xfer_len - OPX_HFISVC_EDGE_TAIL_MAX),
 						 OPX_HFISVC_EDGE_TAIL_MAX, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 			if (OFI_LIKELY(hrc == FI_SUCCESS)) {
 				/* Tail HMEM copy is only 7 bytes; the 8th byte lands in
 				 * edge.unused with scratch contents. Harmless -- the
 				 * receiver never reads past tail_bytes[TAIL_MAX - tail]. */
-				edge.qws[1] = *((const uint64_t *) opx_ep->hmem_copy_buf);
+				edge.qws[1] = *((const uint64_t *) hmem_buf);
 			}
 		}
 
@@ -7114,9 +7115,9 @@ ssize_t opx_hfi1_tx_send_rzv(struct fid_ep *ep, const void *buf, size_t len, str
 		if (immediate_total) {
 			uint8_t *sbuf;
 			if (src_iface != FI_HMEM_SYSTEM) {
-				opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf, buf,
-						   immediate_total, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-				sbuf = opx_ep->hmem_copy_buf;
+				sbuf = opx_ep_hmem_copy_buf(opx_ep);
+				opx_copy_from_hmem(src_iface, src_device_id, src_handle, sbuf, buf, immediate_total,
+						   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 			} else {
 				sbuf = (uint8_t *) buf;
 			}
@@ -7235,9 +7236,10 @@ ssize_t opx_hfi1_tx_send_rzv(struct fid_ep *ep, const void *buf, size_t len, str
 	if (immediate_tail) {
 		uint8_t *buf_tail_bytes = ((uint8_t *) buf + len) - OPX_IMMEDIATE_TAIL_BYTE_COUNT;
 		if (src_iface != FI_HMEM_SYSTEM) {
-			opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf, buf_tail_bytes,
+			uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+			opx_copy_from_hmem(src_iface, src_device_id, src_handle, hmem_buf, buf_tail_bytes,
 					   OPX_IMMEDIATE_TAIL_BYTE_COUNT, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-			buf_tail_bytes = opx_ep->hmem_copy_buf;
+			buf_tail_bytes = hmem_buf;
 		}
 
 		for (int i = 0; i < OPX_IMMEDIATE_TAIL_BYTE_COUNT; ++i) {
@@ -7310,9 +7312,9 @@ ssize_t opx_hfi1_tx_send_rzv(struct fid_ep *ep, const void *buf, size_t len, str
 
 	uint8_t *sbuf;
 	if (src_iface != FI_HMEM_SYSTEM && immediate_total) {
-		opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf, buf, immediate_total,
+		sbuf = opx_ep_hmem_copy_buf(opx_ep);
+		opx_copy_from_hmem(src_iface, src_device_id, src_handle, sbuf, buf, immediate_total,
 				   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-		sbuf = opx_ep->hmem_copy_buf;
 	} else {
 		sbuf = (uint8_t *) buf;
 	}
@@ -7652,9 +7654,9 @@ ssize_t opx_hfi1_tx_send_rzv_16B(struct fid_ep *ep, const void *buf, size_t len,
 		if (immediate_total) {
 			uint8_t *sbuf;
 			if (src_iface != FI_HMEM_SYSTEM) {
-				opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf, buf,
-						   immediate_total, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-				sbuf = opx_ep->hmem_copy_buf;
+				sbuf = opx_ep_hmem_copy_buf(opx_ep);
+				opx_copy_from_hmem(src_iface, src_device_id, src_handle, sbuf, buf, immediate_total,
+						   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
 			} else {
 				sbuf = (uint8_t *) buf;
 			}
@@ -7768,9 +7770,10 @@ ssize_t opx_hfi1_tx_send_rzv_16B(struct fid_ep *ep, const void *buf, size_t len,
 	if (immediate_tail) {
 		uint8_t *buf_tail_bytes = ((uint8_t *) buf + len) - OPX_IMMEDIATE_TAIL_BYTE_COUNT;
 		if (src_iface != FI_HMEM_SYSTEM) {
-			opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf, buf_tail_bytes,
+			uint8_t *hmem_buf = opx_ep_hmem_copy_buf(opx_ep);
+			opx_copy_from_hmem(src_iface, src_device_id, src_handle, hmem_buf, buf_tail_bytes,
 					   OPX_IMMEDIATE_TAIL_BYTE_COUNT, OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-			buf_tail_bytes = opx_ep->hmem_copy_buf;
+			buf_tail_bytes = hmem_buf;
 		}
 
 		for (int i = 0; i < OPX_IMMEDIATE_TAIL_BYTE_COUNT; ++i) {
@@ -7859,9 +7862,9 @@ ssize_t opx_hfi1_tx_send_rzv_16B(struct fid_ep *ep, const void *buf, size_t len,
 
 	uint8_t *sbuf;
 	if (src_iface != FI_HMEM_SYSTEM && immediate_total) {
-		opx_copy_from_hmem(src_iface, src_device_id, src_handle, opx_ep->hmem_copy_buf, buf, immediate_total,
+		sbuf = opx_ep_hmem_copy_buf(opx_ep);
+		opx_copy_from_hmem(src_iface, src_device_id, src_handle, sbuf, buf, immediate_total,
 				   OPX_HMEM_DEV_REG_SEND_THRESHOLD);
-		sbuf = opx_ep->hmem_copy_buf;
 	} else {
 		sbuf = (uint8_t *) buf;
 	}
