@@ -103,8 +103,9 @@ of operations.
   support is requested, the provider will require FI_MR_HMEM.
 
 *Atomic operations*
-  The provider supports all combinations of datatype and operations as long
-  as the message is less than 4096 bytes (or 2048 for compare operations).
+  The provider supports all combinations of supported datatype and
+  operations.  Inject atomic operations are limited to 4096 bytes; larger
+  non-inject atomic operations are segmented using the SAR protocol.
 
 # DSA
 Intel Data Streaming Accelerator (DSA) is an integrated accelerator in Intel
