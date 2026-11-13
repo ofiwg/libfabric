@@ -556,7 +556,9 @@ int efa_proto_txe_prepare_to_be_read(struct efa_proto_ope *txe,
 
 size_t efa_proto_ope_mulreq_total_data_size(struct efa_proto_ope *ope, int pkt_type);
 
-void efa_proto_txe_handle_error(struct efa_proto_ope *txe, int err, int prov_errno);
+bool efa_proto_txe_handle_error(struct efa_proto_ope *txe, int err, int prov_errno);
+
+void efa_proto_txe_release_error_if_drained(struct efa_proto_ope *txe);
 
 void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_errno);
 
