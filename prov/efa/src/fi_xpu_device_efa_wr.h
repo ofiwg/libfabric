@@ -355,4 +355,234 @@ efa_xpu_wr_queue_recv(void *ep, const void *wr, void *context, int scope,
 	return efa_xpu_group_leave(&g, ret);
 }
 
+FI_XPU_FUNC int
+efa_xpu_wr_op_is_tx(enum fi_op_type op_type)
+{
+	return op_type == FI_OP_SEND || op_type == FI_OP_READ ||
+	       op_type == FI_OP_WRITE;
+}
+
+FI_XPU_FUNC struct efa_io_tx_buf_desc *
+efa_xpu_wr_local_buf(struct efa_io_tx_wqe_128 *wqe, enum fi_op_type op_type)
+{
+	if (op_type == FI_OP_SEND)
+		return &wqe->data.sgl[0];
+
+	return &wqe->data.rdma_req.local_mem[0];
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_modify_addr(void *ep, void *wr, enum fi_op_type op_type,
+		       const void *xpu_addr, int scope)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	if (!efa_xpu_wr_op_is_tx(op_type))
+		return 0;
+
+	if (!xpu_addr)
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		struct efa_io_tx_wqe_128 *wqe = (struct efa_io_tx_wqe_128 *) wr;
+		const struct efa_xpu_peer *p =
+			(const struct efa_xpu_peer *) xpu_addr;
+
+		wqe->meta.ah = p->ahn;
+		wqe->meta.dest_qp_num = p->remote_qpn;
+		wqe->meta.qkey = p->remote_qkey;
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_modify_iov(void *ep, void *wr, enum fi_op_type op_type,
+		      const struct iovec *iov, const void *desc, size_t count,
+		      int scope)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	const struct efa_xpu_desc *d = (const struct efa_xpu_desc *) desc;
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	if (op_type == FI_OP_RECV && count > 1)
+		return -FI_EOPNOTSUPP;
+	if (!count)
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		if (efa_xpu_wr_op_is_tx(op_type)) {
+			struct efa_io_tx_wqe_128 *wqe = (struct efa_io_tx_wqe_128 *) wr;
+			if (wqe->meta.ctrl1 &
+			    EFA_IO_TX_META_DESC_INLINE_MSG_MASK) {
+				ret = -FI_EOPNOTSUPP;
+			} else {
+				struct efa_io_tx_buf_desc *bufs =
+					efa_xpu_wr_local_buf(wqe, op_type);
+				size_t i, total = 0;
+
+				for (i = 0; i < count; i++) {
+					efa_xpu_set_tx_buf(
+						&bufs[i], d[i].lkey,
+						(uint64_t) (uintptr_t) iov[i].iov_base,
+						(uint32_t) iov[i].iov_len);
+					total += iov[i].iov_len;
+				}
+				wqe->meta.length = (uint16_t) count;
+
+				if (op_type != FI_OP_SEND)
+					wqe->data.rdma_req.remote_mem.length =
+						(uint32_t) total;
+			}
+		} else {
+			efa_xpu_set_rx_desc((struct efa_io_rx_desc *) wr,
+					    (uint64_t) (uintptr_t)
+						    iov[0].iov_base,
+					    iov[0].iov_len, d[0].lkey, 0, 1, 1);
+		}
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_modify_rma_iov(void *ep, void *wr, enum fi_op_type op_type,
+			  const struct fi_rma_iov *rma_iov, size_t count,
+			  int scope)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	/* Only an rma request has a remote buffer. */
+	if (op_type != FI_OP_READ && op_type != FI_OP_WRITE)
+		return -FI_EINVAL;
+
+	if (count != EFA_IO_TX_DESC_NUM_RDMA_BUFS)
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		struct efa_io_tx_wqe_128 *wqe = (struct efa_io_tx_wqe_128 *) wr;
+		struct efa_io_remote_mem_addr *rm =
+			&wqe->data.rdma_req.remote_mem;
+
+		if (rma_iov[0].len != rm->length)
+			ret = -FI_EINVAL;
+		else
+			efa_xpu_set_remote(rm, (uint32_t) rma_iov[0].key,
+					   rma_iov[0].addr, rm->length);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_modify_data(void *ep, void *wr, enum fi_op_type op_type,
+		       uint64_t data, int scope)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	/* Only a transmit request carries remote CQ data. */
+	if (!efa_xpu_wr_op_is_tx(op_type))
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		struct efa_io_tx_wqe_128 *wqe = (struct efa_io_tx_wqe_128 *) wr;
+
+		if (!(wqe->meta.ctrl1 & EFA_IO_TX_META_DESC_HAS_IMM_MASK))
+			ret = -FI_EINVAL;
+		else
+			efa_xpu_set_imm(&wqe->meta, data);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_modify_flags(void *ep, void *wr, enum fi_op_type op_type,
+			uint64_t flags, int scope)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	if (flags & ~FI_EFA_WR_SUPPORTED_FLAGS)
+		return -FI_EBADFLAGS;
+
+	if (flags & FI_EFA_EXTENDED_MSG)
+		return -FI_EOPNOTSUPP;
+
+	/* A receive descriptor carries none of these. */
+	if (!efa_xpu_wr_op_is_tx(op_type))
+		return 0;
+
+	if ((flags & FI_EFA_WR_HIGH_PPS) && op_type != FI_OP_WRITE)
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		struct efa_io_tx_wqe_128 *wqe = (struct efa_io_tx_wqe_128 *) wr;
+		int has_imm = !!(wqe->meta.ctrl1 &
+				 EFA_IO_TX_META_DESC_HAS_IMM_MASK);
+
+		int inlined = !!(wqe->meta.ctrl1 &
+				 EFA_IO_TX_META_DESC_INLINE_MSG_MASK);
+
+		if (!!(flags & FI_REMOTE_CQ_DATA) != has_imm) {
+			ret = -FI_EINVAL;
+		} else if ((flags & FI_INJECT) && !inlined) {
+			/* Inline data cannot be added to a formatted request. */
+			ret = -FI_EINVAL;
+		} else {
+			/* The message rate hint is set or cleared, as on the host. */
+			wqe->meta.ctrl3 &=
+				(uint8_t) ~EFA_IO_TX_META_DESC_PROCESSING_HINTS_MASK;
+			if (flags & FI_EFA_WR_HIGH_PPS)
+				wqe->meta.ctrl3 |=
+					EFA_IO_PROCESSING_HINT_BURST_PPS_SENSITIVE;
+		}
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
 #endif /* FI_XPU_DEVICE_EFA_WR_H */

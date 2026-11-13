@@ -288,6 +288,11 @@ fi_xpu_wr_modify_addr(struct fid_xpu_ep *ep, fi_wr wr,
 		      int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_wr_modify_addr(ep, wr, op_type, xpu_addr,
+					      scope);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
@@ -301,6 +306,11 @@ fi_xpu_wr_modify_iov(struct fid_xpu_ep *ep, fi_wr wr,
 		     int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_wr_modify_iov(ep, wr, op_type, iov, desc, count,
+					     scope);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
@@ -313,6 +323,11 @@ fi_xpu_wr_modify_rma_iov(struct fid_xpu_ep *ep, fi_wr wr,
 			 int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_wr_modify_rma_iov(ep, wr, op_type, rma_iov,
+						 count, scope);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
@@ -335,6 +350,10 @@ fi_xpu_wr_modify_data(struct fid_xpu_ep *ep, fi_wr wr,
 		      int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_wr_modify_data(ep, wr, op_type, data, scope);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
@@ -346,6 +365,10 @@ fi_xpu_wr_modify_flags(struct fid_xpu_ep *ep, fi_wr wr,
 		       int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_wr_modify_flags(ep, wr, op_type, flags, scope);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
