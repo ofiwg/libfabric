@@ -204,6 +204,11 @@ void efa_proto_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
+	if (txe->state == EFA_PROTO_OPE_ERR) {
+		efa_proto_pke_release_rx(pkt_entry);
+		return;
+	}
+
 	/* Write send completion immediately to preserve DC semantics. */
 	efa_proto_txe_report_completion(txe);
 

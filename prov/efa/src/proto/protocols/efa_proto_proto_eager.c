@@ -76,6 +76,7 @@ static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto
 EFA_PROTO_PROTO_DEF(eager,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_message_size",
+	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_eager_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_eager_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT,
