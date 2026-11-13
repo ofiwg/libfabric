@@ -257,7 +257,7 @@ void efa_proto_ep_enqueue_progress_list(struct efa_proto_ep *ep);
 void efa_proto_ep_dequeue_progress_list(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym);
 
-void efa_proto_ep_purge_queued_blocking_copy_for_rxe(struct efa_proto_ope *rxe);
+void efa_proto_ep_purge_queued_blocking_copy_for_ope(struct efa_proto_ope *ope);
 
 #define efa_proto_rx_flags(efa_proto_ep) ((efa_proto_ep)->base_ep.util_ep.rx_op_flags)
 #define efa_proto_tx_flags(efa_proto_ep) ((efa_proto_ep)->base_ep.util_ep.tx_op_flags)
