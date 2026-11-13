@@ -52,6 +52,11 @@ void efa_proto_pke_handle_data_copied(struct efa_proto_pke *pkt_entry)
 	efa_proto_tracepoint(rx_pke_proc_matched_msg_end, (size_t) pkt_entry, pkt_entry->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
 	efa_proto_pke_release_rx(pkt_entry);
 
+	if (ope->type == EFA_PROTO_TXE && ope->state == EFA_PROTO_OPE_ERR) {
+		efa_proto_txe_release_error_if_drained(ope);
+		return;
+	}
+
 	if (ope->total_len == ope->bytes_copied) {
 		if (ope->cuda_copy_method == EFA_PROTO_CUDA_COPY_BLOCKING) {
 			assert(ep->blocking_copy_rxe_num > 0);
