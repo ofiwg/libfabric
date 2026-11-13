@@ -242,6 +242,11 @@ void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
+	if (txe->state == EFA_PROTO_OPE_ERR) {
+		efa_proto_pke_release_rx(pkt_entry);
+		return;
+	}
+
 	efa_proto_txe_release_read_msg_slot(txe);
 
 	txe->bytes_acked += txe->total_len - txe->bytes_runt;
