@@ -256,6 +256,10 @@ fi_xpu_tx_flush(struct fid_xpu_ep *ep, uint64_t flags,
 		int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_tx_flush(ep, flags, scope, sharing_mode);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
@@ -266,6 +270,10 @@ fi_xpu_recv_flush(struct fid_xpu_ep *ep, uint64_t flags,
 		  int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_recv_flush(ep, flags, scope, sharing_mode);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
