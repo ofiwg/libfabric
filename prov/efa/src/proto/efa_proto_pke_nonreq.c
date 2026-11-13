@@ -350,6 +350,14 @@ int efa_proto_pke_init_ctsdata(struct efa_proto_pke *pkt_entry,
 	return 0;
 }
 
+static void efa_proto_pke_proc_ctsdata_handle_error(struct efa_proto_ope *ope,
+						   int err, int prov_errno){
+	if (ope->type == EFA_PROTO_RXE)
+		efa_proto_rxe_handle_error(ope, err, prov_errno);
+	else if (!efa_proto_txe_handle_error(ope, err, prov_errno))
+		efa_proto_txe_release_error_if_drained(ope);
+}
+
 void efa_proto_pke_proc_ctsdata(struct efa_proto_pke *pkt_entry,
 			      struct efa_proto_ope *ope,
 			      char *data, size_t seg_offset,
@@ -381,7 +389,8 @@ void efa_proto_pke_proc_ctsdata(struct efa_proto_pke *pkt_entry,
 	err = efa_proto_pke_copy_payload_to_ope(pkt_entry, ope);
 	if (err) {
 		/* copy_payload_to_ope() releases pkt_entry on error; do not release it here. */
-		efa_proto_rxe_handle_error(ope, -err, FI_EFA_ERR_RXE_COPY);
+		efa_proto_pke_proc_ctsdata_handle_error(ope, -err, FI_EFA_ERR_RXE_COPY);
+		return;
 	}
 
 	if (all_received)
@@ -394,7 +403,7 @@ void efa_proto_pke_proc_ctsdata(struct efa_proto_pke *pkt_entry,
 				 "post CTS packet failed! ope type %d, op %u, ope id %u: %s\n",
 				 ope->type, ope->op, efa_proto_ope_get_ope_id(ope),
 				 fi_strerror(-err));
-			efa_proto_rxe_handle_error(ope, -err, FI_EFA_ERR_PKT_POST);
+			efa_proto_pke_proc_ctsdata_handle_error(ope, -err, FI_EFA_ERR_PKT_POST);
 		}
 	}
 }
@@ -477,6 +486,11 @@ void efa_proto_pke_handle_readrsp_recv(struct efa_proto_pke *pkt_entry)
 			 "READRSP recv_id %u send_id %u seg_length %" PRIu64 " from peer %s names a read that is no longer live, dropping it\n",
 			 readrsp_hdr->recv_id, readrsp_hdr->send_id,
 			 readrsp_hdr->seg_length, peer_addr_str);
+		efa_proto_pke_release_rx(pkt_entry);
+		return;
+	}
+
+	if (txe->state == EFA_PROTO_OPE_ERR) {
 		efa_proto_pke_release_rx(pkt_entry);
 		return;
 	}
