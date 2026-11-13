@@ -1362,6 +1362,16 @@ void test_efa_proto_ope_ack_packet_failed_posting_common(void **state, int pkt_t
 
 	/* should NOT add to list due to failure */
 	assert_true(dlist_empty(&efa_proto_ep->ope_posted_ack_list));
+	if (pkt_type == EFA_PROTO_RECEIPT_PKT) {
+		rxe->internal_flags |= EFA_PROTO_RXE_ACK_IN_FLIGHT;
+		rxe->efa_outstanding_tx_ops = 1;
+		efa_proto_rxe_handle_error(rxe, FI_EINVAL, FI_EFA_ERR_PKT_POST);
+		efa_proto_rxe_release_control_error_if_drained(rxe, pkt_type);
+		assert_false(rxe->internal_flags & EFA_PROTO_RXE_ACK_IN_FLIGHT);
+		rxe->efa_outstanding_tx_ops = 0;
+		efa_proto_rxe_release_control_error_if_drained(rxe, EFA_PROTO_CTS_PKT);
+		assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_RXE), 0);
+	}
 }
 
 /**
