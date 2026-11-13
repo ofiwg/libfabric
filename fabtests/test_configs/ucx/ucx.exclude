@@ -46,3 +46,6 @@ rdm_atomic
 
 # Fails as a race condition because of segfault
 rdm_tagged_peek
+
+# RMA orderings and delivery complete not supported
+rma_order

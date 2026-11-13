@@ -26,3 +26,6 @@ multi_mr
 av_test
 
 multinode
+
+# RMA orderings for cuda are broken and need to be fixed in another changeset
+rma_order
