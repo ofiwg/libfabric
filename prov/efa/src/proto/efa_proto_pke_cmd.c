@@ -294,15 +294,17 @@ void efa_proto_pke_handle_tx_error(struct efa_proto_pke *pkt_entry, int prov_err
 			efa_proto_rxe_release_peer_abort_if_drained(rxe);
 		} else {
 			struct efa_proto_ope *rxe = pkt_entry->ope;
+			int pkt_type = efa_proto_pkt_type_of(pkt_entry);
 			bool release_atomic_response =
-				efa_proto_ope_is_internal_atomic_response(rxe, efa_proto_pkt_type_of(pkt_entry));
+				efa_proto_ope_is_internal_atomic_response(rxe, pkt_type);
 
 			efa_proto_rxe_handle_error(rxe, err, prov_errno);
 			efa_proto_pke_release_tx(pkt_entry);
 			if (release_atomic_response) {
 				assert(rxe->efa_outstanding_tx_ops == 0);
 				efa_proto_rxe_release(rxe);
-			}
+			} else
+				efa_proto_rxe_release_control_error_if_drained(rxe, pkt_type);
 		}
 		break;
 	default:

@@ -347,6 +347,8 @@ void efa_proto_txe_release(struct efa_proto_ope *txe);
 
 void efa_proto_rxe_release(struct efa_proto_ope *rxe);
 
+void efa_proto_rxe_release_control_error_if_drained(struct efa_proto_ope *rxe, int pkt_type);
+
 void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
 
 /* The follow flags are applied to the internal_flags field
