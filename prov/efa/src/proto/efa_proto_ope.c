@@ -125,6 +125,8 @@ void efa_proto_txe_release(struct efa_proto_ope *txe)
 	struct dlist_entry *tmp;
 	struct efa_proto_pke *pkt_entry;
 
+	efa_proto_txe_release_read_msg_slot(txe);
+
 	/* txe->peer would be NULL for local read operation */
 	if (txe->peer) {
 		dlist_remove(&txe->peer_entry);
