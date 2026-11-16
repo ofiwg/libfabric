@@ -11,6 +11,7 @@
 #include <rdma/fabric.h>
 #include <rdma/fi_domain.h>
 #include <rdma/fi_endpoint.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -362,6 +363,10 @@ struct efa_test_proto_read_nack_result {
 	uint64_t bytes_sent_before;
 	uint64_t bytes_runt;
 	uint64_t total_len;
+	int switched_on_nack;
+	uint32_t old_tx_id;
+	int old_tx_id_live;
+	int new_tx_id_live;
 	int read_nack_flag;
 	int proto_is_longcts;
 	int req_pkt_type;
@@ -385,12 +390,56 @@ struct efa_test_proto_read_nack_result {
 };
 
 /**
- * @brief fi_send a runt read message, deliver a READ_NACK for it, and drain
- * every send completion. The caller must arm efa_qp_post_send.
+ * @brief fi_send a runt read message, or a long read message when runt_size
+ * is 0, deliver a READ_NACK for it before or after its REQ packets complete,
+ * and drain every send completion. The caller must arm efa_qp_post_send.
  */
 int efa_test_longcts_read_nack_continues_in_api_path(
 	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
-	struct fid_domain *domain, struct efa_test_proto_read_nack_result *out);
+	struct fid_domain *domain, size_t runt_size,
+	bool nack_after_runt_completions,
+	struct efa_test_proto_read_nack_result *out);
+
+struct efa_test_proto_read_nack_write_result {
+	size_t rtw_pke_cnt;
+	int rtw_req_pkt_type;
+	int expected_rtw_req_pkt_type;
+	int proto_was_longread_write;
+	int switched_on_nack;
+	uint32_t old_tx_id;
+	int old_tx_id_live;
+	int new_tx_id_live;
+	int read_nack_flag;
+	int proto_is_longcts_write;
+	int req_pkt_type;
+	int expected_req_pkt_type;
+	size_t req_pke_cnt;
+	int req_handler_set;
+	int req_ope_set;
+	int hdr_type;
+	uint64_t hdr_msg_length;
+	uint32_t hdr_send_id;
+	uint32_t hdr_rma_iov_count;
+	uint64_t hdr_rma_iov_addr;
+	uint64_t hdr_rma_iov_len;
+	uint64_t hdr_rma_iov_key;
+	uint64_t total_len;
+	uint64_t rma_addr;
+	uint64_t rma_key;
+	uint32_t tx_id;
+	size_t ope_list_after_completions;
+	ssize_t cq_read_after_completions;
+};
+
+/**
+ * @brief fi_write a long read write, deliver a READ_NACK for it before or
+ * after its RTW packet completes, and drain every send completion. The
+ * caller must arm efa_qp_post_send.
+ */
+int efa_test_longread_write_read_nack_continues(
+	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
+	struct fid_domain *domain, bool nack_after_rtw_completion,
+	struct efa_test_proto_read_nack_write_result *out);
 
 struct efa_test_proto_read_nack_req_result {
 	ssize_t ret;

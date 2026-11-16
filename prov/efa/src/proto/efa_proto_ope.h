@@ -347,6 +347,8 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 
 void efa_proto_txe_release(struct efa_proto_ope *txe);
 
+void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe);
+
 void efa_proto_rxe_release(struct efa_proto_ope *rxe);
 
 void efa_proto_rxe_release_control_error_if_drained(struct efa_proto_ope *rxe, int pkt_type);
@@ -600,14 +602,23 @@ static inline bool efa_proto_txe_with_remote_ack_ready_for_release(struct efa_pr
 }
 
 /**
+ * @brief Whether none of an ope's packets are in flight and none of its work
+ * is queued to be sent.
+ */
+static inline bool efa_proto_ope_drained(struct efa_proto_ope *ope)
+{
+	return ope->efa_outstanding_tx_ops == 0 &&
+	       !(ope->internal_flags & EFA_PROTO_OPE_QUEUED_FLAGS);
+}
+
+/**
  * @brief Whether all of an ope's data is acked, none of its packets are in
  * flight, and none of its work is queued to be sent.
  */
 static inline bool efa_proto_ope_send_done(struct efa_proto_ope *ope)
 {
 	return ope->total_len == ope->bytes_acked &&
-	       ope->efa_outstanding_tx_ops == 0 &&
-	       !(ope->internal_flags & EFA_PROTO_OPE_QUEUED_FLAGS);
+	       efa_proto_ope_drained(ope);
 }
 
 /**
