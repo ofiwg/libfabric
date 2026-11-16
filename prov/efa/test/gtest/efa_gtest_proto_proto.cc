@@ -837,9 +837,19 @@ class EfaProtoProtoReadNackTest : public EfaProtoProtoReadTest
 	}
 };
 
-TEST_F(EfaProtoProtoReadNackTest, longcts_read_nack_continues_in_api_path)
+/* Parameters: whether the send is a runt read (else a long read), and
+ * whether the READ_NACK arrives after its REQ packets complete. */
+class EfaProtoProtoReadNackOrderTest
+	: public EfaProtoProtoReadNackTest,
+	  public testing::WithParamInterface<std::tuple<bool, bool>>
+{
+};
+
+TEST_P(EfaProtoProtoReadNackOrderTest, longcts_read_nack_continues_in_api_path)
 {
 	struct efa_test_proto_read_nack_result res = {};
+	bool runt = std::get<0>(GetParam());
+	bool nack_after_runt_completions = std::get<1>(GetParam());
 	size_t posts = 0;
 
 	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send)
@@ -848,14 +858,22 @@ TEST_F(EfaProtoProtoReadNackTest, longcts_read_nack_continues_in_api_path)
 
 	ASSERT_EQ(efa_test_longcts_read_nack_continues_in_api_path(
 			  resource.ep, resource.av, resource.cq,
-			  resource.domain, &res),
+			  resource.domain, runt ? EFA_TEST_PROTO_RUNT_SIZE : 0,
+			  nack_after_runt_completions, &res),
 		  0);
-	ASSERT_GT(res.runt_pke_cnt, 1u);
+	if (runt)
+		ASSERT_GT(res.runt_pke_cnt, 1u);
+	else
+		ASSERT_EQ(res.runt_pke_cnt, 1u);
 	EXPECT_EQ(res.runt_req_pkt_type, res.expected_runt_req_pkt_type);
 	EXPECT_TRUE(res.read_msg_counted_before);
 	EXPECT_EQ(res.bytes_sent_before, res.bytes_runt);
 	EXPECT_LT(res.bytes_sent_before, res.total_len);
 
+	EXPECT_EQ(res.switched_on_nack, nack_after_runt_completions);
+	EXPECT_FALSE(res.old_tx_id_live);
+	EXPECT_TRUE(res.new_tx_id_live);
+	EXPECT_NE(res.tx_id, res.old_tx_id);
 	EXPECT_TRUE(res.read_nack_flag);
 	EXPECT_TRUE(res.proto_is_longcts);
 	EXPECT_EQ(res.req_pkt_type, res.expected_req_pkt_type);
@@ -878,3 +896,69 @@ TEST_F(EfaProtoProtoReadNackTest, longcts_read_nack_continues_in_api_path)
 	EXPECT_EQ(res.cq_read_after_completions, -FI_EAGAIN);
 	EXPECT_EQ(posts, res.runt_pke_cnt + 1);
 }
+
+INSTANTIATE_TEST_SUITE_P(
+	, EfaProtoProtoReadNackOrderTest,
+	testing::Combine(testing::Bool(), testing::Bool()),
+	[](const testing::TestParamInfo<std::tuple<bool, bool>> &info) {
+		return std::string(std::get<0>(info.param) ? "runtread_" :
+							     "longread_") +
+		       (std::get<1>(info.param) ? "nack_after_req_completions" :
+						  "nack_before_req_completions");
+	});
+
+/* Parameter: whether the READ_NACK arrives after the RTW packet completes. */
+class EfaProtoProtoReadNackWriteTest
+	: public EfaProtoProtoReadNackTest,
+	  public testing::WithParamInterface<bool>
+{
+};
+
+TEST_P(EfaProtoProtoReadNackWriteTest, longread_write_read_nack_continues_on_longcts_write)
+{
+	struct efa_test_proto_read_nack_write_result res = {};
+	bool nack_after_rtw_completion = GetParam();
+	size_t posts = 0;
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send)
+		.WillRepeatedly(DoAll(InvokeWithoutArgs([&posts]() { ++posts; }),
+				      Return(0)));
+
+	ASSERT_EQ(efa_test_longread_write_read_nack_continues(
+			  resource.ep, resource.av, resource.cq,
+			  resource.domain, nack_after_rtw_completion, &res),
+		  0);
+	ASSERT_EQ(res.rtw_pke_cnt, 1u);
+	EXPECT_TRUE(res.proto_was_longread_write);
+	EXPECT_EQ(res.rtw_req_pkt_type, res.expected_rtw_req_pkt_type);
+
+	EXPECT_EQ(res.switched_on_nack, nack_after_rtw_completion);
+	EXPECT_FALSE(res.old_tx_id_live);
+	EXPECT_TRUE(res.new_tx_id_live);
+	EXPECT_NE(res.tx_id, res.old_tx_id);
+	EXPECT_TRUE(res.read_nack_flag);
+	EXPECT_TRUE(res.proto_is_longcts_write);
+	EXPECT_EQ(res.req_pkt_type, res.expected_req_pkt_type);
+
+	ASSERT_EQ(res.req_pke_cnt, 1u);
+	EXPECT_TRUE(res.req_handler_set);
+	EXPECT_TRUE(res.req_ope_set);
+	EXPECT_EQ(res.hdr_type, res.expected_req_pkt_type);
+	EXPECT_EQ(res.hdr_msg_length, res.total_len);
+	EXPECT_EQ(res.hdr_send_id, res.tx_id);
+	EXPECT_EQ(res.hdr_rma_iov_count, 1u);
+	EXPECT_EQ(res.hdr_rma_iov_addr, res.rma_addr);
+	EXPECT_EQ(res.hdr_rma_iov_len, res.total_len);
+	EXPECT_EQ(res.hdr_rma_iov_key, res.rma_key);
+
+	EXPECT_EQ(res.ope_list_after_completions, 1u);
+	EXPECT_EQ(res.cq_read_after_completions, -FI_EAGAIN);
+	EXPECT_EQ(posts, 2u);
+}
+
+INSTANTIATE_TEST_SUITE_P(, EfaProtoProtoReadNackWriteTest, testing::Bool(),
+			 [](const testing::TestParamInfo<bool> &info) {
+				 return std::string(info.param ?
+						    "nack_after_rtw_completion" :
+						    "nack_before_rtw_completion");
+			 });
