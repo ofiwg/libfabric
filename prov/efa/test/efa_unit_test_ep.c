@@ -800,6 +800,9 @@ void test_efa_proto_ep_atomic_without_caps(void **state)
 }
 
 struct efa_proto_atomic_test_limits {
+	size_t efa_write;
+	size_t efa_fetch;
+	size_t efa_compare;
 	size_t write;
 	size_t fetch;
 	size_t compare;
@@ -845,29 +848,32 @@ efa_proto_atomic_test_get_limits(struct efa_resource *resource,
 	struct fi_atomic_attr attr;
 	int ret;
 
-	ret = fi_query_atomic(resource->domain, FI_UINT8, FI_ATOMIC_WRITE,
+	ret = fi_query_atomic(resource->domain, FI_UINT64, FI_ATOMIC_WRITE,
 			      &attr, 0);
 	assert_int_equal(ret, 0);
-	ret = fi_atomicvalid(ep->shm_ep, FI_UINT8, FI_ATOMIC_WRITE,
+	limits->efa_write = attr.count;
+	ret = fi_atomicvalid(ep->shm_ep, FI_UINT64, FI_ATOMIC_WRITE,
 			     &limits->write);
 	assert_int_equal(ret, 0);
-	assert_true(limits->write < attr.count);
+	assert_true(limits->write > attr.count);
 
-	ret = fi_query_atomic(resource->domain, FI_UINT8, FI_SUM, &attr,
+	ret = fi_query_atomic(resource->domain, FI_UINT64, FI_SUM, &attr,
 			      FI_FETCH_ATOMIC);
 	assert_int_equal(ret, 0);
-	ret = fi_fetch_atomicvalid(ep->shm_ep, FI_UINT8, FI_SUM,
+	limits->efa_fetch = attr.count;
+	ret = fi_fetch_atomicvalid(ep->shm_ep, FI_UINT64, FI_SUM,
 				   &limits->fetch);
 	assert_int_equal(ret, 0);
-	assert_true(limits->fetch < attr.count);
+	assert_true(limits->fetch > attr.count);
 
-	ret = fi_query_atomic(resource->domain, FI_UINT8, FI_CSWAP, &attr,
+	ret = fi_query_atomic(resource->domain, FI_UINT64, FI_CSWAP, &attr,
 			      FI_COMPARE_ATOMIC);
 	assert_int_equal(ret, 0);
-	ret = fi_compare_atomicvalid(ep->shm_ep, FI_UINT8, FI_CSWAP,
+	limits->efa_compare = attr.count;
+	ret = fi_compare_atomicvalid(ep->shm_ep, FI_UINT64, FI_CSWAP,
 				     &limits->compare);
 	assert_int_equal(ret, 0);
-	assert_true(limits->compare < attr.count);
+	assert_true(limits->compare > attr.count);
 }
 
 void test_efa_proto_ep_atomic_valid_honors_shm_limit(void **state)
@@ -881,17 +887,17 @@ void test_efa_proto_ep_atomic_valid_honors_shm_limit(void **state)
 	ep = efa_proto_atomic_test_construct_ep(resource);
 	efa_proto_atomic_test_get_limits(resource, ep, &limits);
 
-	ret = fi_atomicvalid(resource->ep, FI_UINT8, FI_ATOMIC_WRITE, &count);
+	ret = fi_atomicvalid(resource->ep, FI_UINT64, FI_ATOMIC_WRITE, &count);
 	assert_int_equal(ret, 0);
-	assert_int_equal(count, limits.write);
+	assert_int_equal(count, MIN(limits.efa_write, limits.write));
 
-	ret = fi_fetch_atomicvalid(resource->ep, FI_UINT8, FI_SUM, &count);
+	ret = fi_fetch_atomicvalid(resource->ep, FI_UINT64, FI_SUM, &count);
 	assert_int_equal(ret, 0);
-	assert_int_equal(count, limits.fetch);
+	assert_int_equal(count, MIN(limits.efa_fetch, limits.fetch));
 
-	ret = fi_compare_atomicvalid(resource->ep, FI_UINT8, FI_CSWAP, &count);
+	ret = fi_compare_atomicvalid(resource->ep, FI_UINT64, FI_CSWAP, &count);
 	assert_int_equal(ret, 0);
-	assert_int_equal(count, limits.compare);
+	assert_int_equal(count, MIN(limits.efa_compare, limits.compare));
 }
 
 void test_efa_proto_ep_local_atomic_honors_shm_limit(void **state)
@@ -905,7 +911,8 @@ void test_efa_proto_ep_local_atomic_honors_shm_limit(void **state)
 	struct fi_msg_atomic msg = {0};
 	struct fi_ioc result_ioc;
 	struct fi_rma_ioc rma_ioc;
-	size_t max_count;
+	size_t inject_limit = 4096 / sizeof(uint64_t);
+	size_t buff_size = 4096;
 	size_t count;
 	size_t i;
 	void *send_desc;
@@ -918,11 +925,9 @@ void test_efa_proto_ep_local_atomic_honors_shm_limit(void **state)
 	peer_addr = efa_proto_atomic_test_insert_local_peer(resource, ep);
 	efa_proto_atomic_test_get_limits(resource, ep, &limits);
 
-	max_count = MAX(limits.write, limits.fetch);
-	max_count = MAX(max_count, limits.compare);
-	efa_unit_test_buff_construct(&send_buff, resource, max_count + 1);
-	efa_unit_test_buff_construct(&compare_buff, resource, max_count + 1);
-	efa_unit_test_buff_construct(&result_buff, resource, max_count + 1);
+	efa_unit_test_buff_construct(&send_buff, resource, buff_size);
+	efa_unit_test_buff_construct(&compare_buff, resource, buff_size);
+	efa_unit_test_buff_construct(&result_buff, resource, buff_size);
 	send_desc = fi_mr_desc(send_buff.mr);
 	compare_desc = fi_mr_desc(compare_buff.mr);
 	result_desc = fi_mr_desc(result_buff.mr);
@@ -936,16 +941,21 @@ void test_efa_proto_ep_local_atomic_honors_shm_limit(void **state)
 
 		count = limits.write + i;
 		assert_int_equal(fi_atomic(resource->ep, send_buff.buff, count,
-					   send_desc, peer_addr, 0, 0, FI_UINT8,
-					   FI_ATOMIC_WRITE, NULL), expected);
+					   send_desc, peer_addr, 0, 0,
+					   FI_UINT64, FI_ATOMIC_WRITE, NULL),
+				 expected);
 		assert_int_equal(fi_inject_atomic(resource->ep, send_buff.buff,
-						  count, peer_addr, 0, 0,
-						  FI_UINT8, FI_ATOMIC_WRITE), expected);
+						  inject_limit + i, peer_addr,
+						  0, 0, FI_UINT64,
+						  FI_ATOMIC_WRITE),
+				 expected);
 
 		count = limits.fetch + i;
 		assert_int_equal(fi_fetch_atomic(resource->ep, send_buff.buff,
-						 count, send_desc, result_buff.buff, result_desc,
-						 peer_addr, 0, 0, FI_UINT8, FI_SUM, NULL),
+						 count, send_desc,
+						 result_buff.buff, result_desc,
+						 peer_addr, 0, 0, FI_UINT64,
+						 FI_SUM, NULL),
 				 expected);
 
 		count = limits.compare + i;
@@ -954,7 +964,7 @@ void test_efa_proto_ep_local_atomic_honors_shm_limit(void **state)
 					  send_desc, compare_buff.buff,
 					  compare_desc, result_buff.buff,
 					  result_desc, peer_addr, 0, 0,
-					  FI_UINT8, FI_CSWAP, NULL),
+					  FI_UINT64, FI_CSWAP, NULL),
 			expected);
 	}
 
@@ -965,7 +975,7 @@ void test_efa_proto_ep_local_atomic_honors_shm_limit(void **state)
 	msg.addr = peer_addr;
 	msg.rma_iov = &rma_ioc;
 	msg.rma_iov_count = 1;
-	msg.datatype = FI_UINT8;
+	msg.datatype = FI_UINT64;
 	msg.op = FI_ATOMIC_READ;
 	result_ioc.addr = result_buff.buff;
 	result_ioc.count = limits.fetch + 1;
