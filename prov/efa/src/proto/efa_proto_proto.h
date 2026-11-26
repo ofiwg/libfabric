@@ -129,6 +129,13 @@ struct efa_proto_proto {
 	int req_pkt_type_tagged_dc;
 };
 
+static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *txe)
+{
+	return txe->state == EFA_PROTO_OPE_ERR && txe->proto &&
+	       txe->proto->release_txe_on_error &&
+	       !(txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
+}
+
 #define EFA_PROTO_PROTO_DEF(_name, ...) \
 	struct efa_proto_proto efa_proto_proto_##_name = { \
 		.name = #_name, \

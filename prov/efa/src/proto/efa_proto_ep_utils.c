@@ -1294,10 +1294,8 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 				if (ope->type == EFA_PROTO_TXE) {
 					int prov_errno = ret == -FI_ECANCELED ?
 						FI_EFA_ERR_PEER_ABORTED : FI_EFA_ERR_PKT_POST;
-					bool peer_abort_owns_txe =
-						efa_proto_txe_handle_error(ope, -ret, prov_errno);
 
-					if (!peer_abort_owns_txe)
+					if (!efa_proto_txe_handle_error(ope, -ret, prov_errno))
 						efa_proto_txe_release_error_if_drained(ope);
 				} else {
 					efa_proto_rxe_handle_error(
