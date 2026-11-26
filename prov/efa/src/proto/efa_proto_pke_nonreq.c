@@ -403,7 +403,10 @@ void efa_proto_pke_proc_ctsdata(struct efa_proto_pke *pkt_entry,
 				 "post CTS packet failed! ope type %d, op %u, ope id %u: %s\n",
 				 ope->type, ope->op, efa_proto_ope_get_ope_id(ope),
 				 fi_strerror(-err));
-			efa_proto_pke_proc_ctsdata_handle_error(ope, -err, FI_EFA_ERR_PKT_POST);
+			if (ope->type == EFA_PROTO_RXE)
+				efa_proto_rxe_handle_cts_post_error(ope, -err);
+			else
+				efa_proto_pke_proc_ctsdata_handle_error(ope, -err, FI_EFA_ERR_PKT_POST);
 		}
 	}
 }
@@ -552,6 +555,37 @@ void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 	pkt_entry->handle_pke = &efa_proto_pke_handle_rma_completion;
 }
 
+/* Cancel unposted work and retire the copy after all accepted reads finish. */
+bool efa_proto_pke_drain_failed_cts_read(struct efa_proto_ope *txe)
+{
+	struct efa_proto_pke *data_pkt = txe->local_read_pkt_entry;
+	struct efa_proto_ope *rxe;
+
+	if (!data_pkt)
+		return false;
+
+	rxe = data_pkt->ope;
+	if (rxe->type != EFA_PROTO_RXE || !rxe->cts_post_err)
+		return false;
+
+	efa_proto_pke_assert_ope_valid(data_pkt);
+	if (txe->internal_flags & EFA_PROTO_OPE_QUEUED_READ) {
+		dlist_remove(&txe->queued_entry);
+		txe->internal_flags &= ~EFA_PROTO_OPE_QUEUED_READ;
+	}
+
+	if (!txe->efa_outstanding_tx_ops) {
+		assert(rxe->efa_outstanding_tx_ops > 0);
+		rxe->efa_outstanding_tx_ops--;
+		txe->local_read_pkt_entry = NULL;
+		efa_proto_pke_release_rx(data_pkt);
+		efa_proto_txe_release(txe);
+		efa_proto_rxe_finish_cts_post_error(rxe);
+	}
+
+	return true;
+}
+
 static
 void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_entry)
 {
@@ -570,6 +604,9 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 	if (x_entry_type == EFA_PROTO_TXE) {
 		txe = context_pkt_entry->ope;
 		assert(txe->op == ofi_op_read_req);
+		if (efa_proto_pke_drain_failed_cts_read(txe))
+			return;
+
 		txe->bytes_read_completed += rma_context_pkt->seg_size;
 		if (txe->bytes_read_total_len == txe->bytes_read_completed) {
 			if (txe->peer == NULL) {
@@ -611,6 +648,11 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 	} else {
 		assert(x_entry_type == EFA_PROTO_RXE);
 		rxe = context_pkt_entry->ope;
+
+		if (rxe->cts_post_err) {
+			efa_proto_rxe_finish_cts_post_error(rxe);
+			return;
+		}
 
 		/*
 		 * A long-read posts multiple READ WRs on one rxe; on a
@@ -950,6 +992,9 @@ ssize_t efa_proto_pke_handle_peer_error_send_completion(struct efa_proto_pke *pk
 static void efa_proto_pke_peer_error_handle_rxe(struct efa_proto_ope *rxe,
 						      int prov_errno)
 {
+	if (rxe->cts_post_err)
+		return;
+
 	if (rxe->internal_flags & EFA_PROTO_OPE_RECV_COMPLETED) {
 		EFA_INFO(FI_LOG_CQ,
 			 "PEER_ERROR names msg_id=%u whose recv already "

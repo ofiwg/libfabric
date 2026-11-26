@@ -182,6 +182,8 @@ struct efa_proto_ope {
 	struct efa_proto_pke *unexp_pkt;
 	char *atomrsp_data;
 	enum efa_proto_cuda_copy_method cuda_copy_method;
+	/* Pending error from posting the next CTS, or zero. */
+	int cts_post_err;
 	/* the rxe_map that the rxe is ever inserted */
 	struct efa_proto_rxe_map *rxe_map;
 	/* end of RX related variables */
@@ -556,6 +558,9 @@ bool efa_proto_txe_handle_error(struct efa_proto_ope *txe, int err, int prov_err
 void efa_proto_txe_release_error_if_drained(struct efa_proto_ope *txe);
 
 void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_errno);
+
+void efa_proto_rxe_handle_cts_post_error(struct efa_proto_ope *rxe, int err);
+void efa_proto_rxe_finish_cts_post_error(struct efa_proto_ope *rxe);
 
 bool efa_proto_rxe_mark_peer_aborted_if_needed(struct efa_proto_ope *rxe, int prov_errno);
 
