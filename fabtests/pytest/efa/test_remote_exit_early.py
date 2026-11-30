@@ -10,7 +10,7 @@ from efa.efa_common import REMOTE_EXIT_SIZES
 @pytest.mark.message_sizes(default_efa=REMOTE_EXIT_SIZES, pr_ci_efa=REMOTE_EXIT_SIZES)
 @pytest.mark.functional
 def test_remote_exit_early_post_send(cmdline_args, message_sizes):
-    test = ClientServerTest(cmdline_args, "fi_efa_rdm_remote_exit_early",
+    test = ClientServerTest(cmdline_args, "fi_efa_proto_remote_exit_early",
                             message_size=message_sizes)
     test.run()
 
@@ -18,7 +18,7 @@ def test_remote_exit_early_post_send(cmdline_args, message_sizes):
 @pytest.mark.message_sizes(default_efa=REMOTE_EXIT_SIZES, pr_ci_efa=REMOTE_EXIT_SIZES)
 @pytest.mark.functional
 def test_remote_exit_early_post_tagged(cmdline_args, message_sizes):
-    test = ClientServerTest(cmdline_args, "fi_efa_rdm_remote_exit_early -o tagged",
+    test = ClientServerTest(cmdline_args, "fi_efa_proto_remote_exit_early -o tagged",
                             message_size=message_sizes)
     test.run()
 
@@ -26,7 +26,7 @@ def test_remote_exit_early_post_tagged(cmdline_args, message_sizes):
 @pytest.mark.message_sizes(default_efa=REMOTE_EXIT_SIZES, pr_ci_efa=REMOTE_EXIT_SIZES)
 @pytest.mark.functional
 def test_remote_exit_early_post_writedata(cmdline_args, message_sizes):
-    test = ClientServerTest(cmdline_args, "fi_efa_rdm_remote_exit_early -o writedata",
+    test = ClientServerTest(cmdline_args, "fi_efa_proto_remote_exit_early -o writedata",
                             message_size=message_sizes)
     test.run()
 
@@ -35,6 +35,6 @@ def test_remote_exit_early_post_writedata(cmdline_args, message_sizes):
 @pytest.mark.functional
 def test_remote_exit_early_post_rx(cmdline_args, message_sizes):
     test = ClientServerTest(cmdline_args,
-                            "fi_efa_rdm_remote_exit_early --post-rx",
+                            "fi_efa_proto_remote_exit_early --post-rx",
                             message_size=message_sizes)
     test.run()
