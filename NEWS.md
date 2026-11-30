@@ -7,6 +7,550 @@ version 1.0.  New major releases include all fixes from minor
 releases with earlier release dates.
 
 
+v2.8.0, Tue Dec 15, 2026
+========================
+
+## Core ##
+
+- hmem/rocr: Clean up async event on setup failure
+- man: Add fi_xpu calls to fi_cntr and fi_cq man pages
+- Return a status from fi_xpu_cntr_wait
+- Add sharing mode to the XPU device calls
+- xpmem: Key MR cache by apid and flush on release
+- xpmem: Fix copy length and multi-IOV handling in ofi_xpmem_copy
+- Remove the FI_XPU_DEVICE scope
+- man: Mark FI_XPU as experimental
+- man: Define FI_XPU device call semantics by scope
+- include/rdma: Add FI_MR_RELAXED_ORDERING mr flag
+- Add an fi_no_xpu_ctx stub for domains without FI_XPU
+- iouring: Return the actual error when io_uring setup fails
+- iouring: Use IORING_OP_RECVMSG for vectored socket receives
+- iouring: Use IORING_OP_SENDMSG for vectored socket sends
+- man/fi_efa: Document protocol selection bounds
+- configure: Require kdreg2 support for --with-default-monitor=kdreg2
+- configure: Fix --with-default-monitor case list
+- hmem/ze: Add the allocation id to the ipc handle
+- hmem: Add native MUSA HMEM support
+- man: Clarify which calls are control and data operations
+- hmem/rocr: Handle host-to-device async copies
+- hmem/rocr: Don't CPU-memcpy from IPC-imported device memory
+- include: Keep public errno aliases usable without EREMOTEIO/EKEYREJECTED
+- man: Remove the deprecation of FI_AV_MAP
+- man: Document the fi_wr operation descriptors
+- hmem/rocr: Name the SSE4.1 target on the streaming aperture reads
+- hmem/rocr: Stream unaligned device-registered reads
+- hmem/rocr: Stream device-registered reads from the host aperture
+- Fix ofi_bitmask.h build failure on MSVC
+- Fix ofi_bitmask.h build failure on GCC < 10
+- Optimize core inline utilities in ofi_bitmask.h
+- hmem/rocr: ROCR async IPC D2D copy hang
+- hmem/ze: Implment device memory allocation and importing functions
+- Add new import flag for fi_xpu_ops
+- hmem/ze: Fix command-list allocation failures
+- Add FI_WR to str2cap
+- Fix NIC duplication failure cleanup
+- .github: Compile-check the XPU device header
+- Make the XPU device functions callable from HIP kernels
+- man/fi_wr: Clarify modify thread safety and flag errors
+- man/fi_wr: Correct man page statement in fi_wr_prepare
+- hmem/cuda: Use an int for the device ordinal
+- Change flush return type to int and update man page
+- hmem/cuda: Add CUDA context sync memops support
+- Fix the DL library name for the psm2 provider
+- Add op_type to fi_wr_modify_\*
+- Add XPU support for the Work Request API
+- Add Work Request API
+- Add endpoint flush calls and define FI_MORE scoping
+- Fix invalid pointer in relative FI_PROVIDER_PATH default
+- Make default FI_PROVIDER_PATH relative from libfabric.so
+- Add HMEM device alloc, import, unimport and free ops
+- Give struct fi_xpu_ops an unimport op
+- hmem/cuda: Do not force the PCIe dmabuf mapping type
+- man/fi_efa: Document wide send queue entries and inject
+- windows: Harden dependent DLL loading with /DEPENDENTLOADFLAG
+- hmem/cuda: Wrap cuGetCurrentContext
+- windows: Name the loopback interface "lo"
+- man: Document FI_OPT_TX_SIZE and FI_OPT_RX_SIZE
+- Parse FI_PARAM_SIZE_T variables with strtoull
+
+## Bindings ##
+
+- rust: bump crate version to 0.2.0
+
+## CXI ##
+
+- Allow fabric close when EQs remain open (MPI_Finalize compatibility)
+- Add prod lock destroy
+- Fix KI test dependency on client keys
+- Cover single-flush delivery-complete writes
+- Opt-in single flush for FI_DELIVERY_COMPLETE writes
+- Ring the TX queue when deferring for credits
+- Undo counter progress on RMA emit failure
+- Add shared CQ FI_SOURCE writedata test
+- Fix FI_SOURCE tracking for shared and peer CQs
+- Test: cover uncached device sub-range registrations
+- Account for the sub-range offset in uncached dma-buf hints
+- Add kernel-initiated (KI) communication support
+- Use strtok_r() instead of strtok()
+- Fall back to legacy CP set and VNI validation on older drivers
+- Resolve cxil_svc_get_vni_range and cxil_svc_get_netns at runtime
+- Resolve cxil_alloc_trig_cp and cxil_modify_cp at runtime
+- Guard LCID 0 CP filter and fall back to cxil_alloc_cp on -EINVAL
+- Pass cxitest parameterized test params by value
+- Add production tracing lock for collectives.
+- Fix double dequeue crash in ACK handler with FI_MATCH_COMPLETE
+- Fixes refcount assertions and unclosed EQ in tests
+- Cxip_mr_disable_std() does not handle writedata LE unlink properly
+- Fixes use-after-free when fi_domain fails
+- Wait for AMOs to complete in amo_cleanup test
+- Add rpath to CXI spec default LDFLAGS
+- Fix cxip_rep_to_dbl for FTZ/DAZ
+
+## EFA ##
+
+- Fix operation cleanup after terminal errors
+- Install rdma/fi_xpu_device_efa.h from the provider
+- Rename efa-rdm to efa-proto
+- Document the FI_MORE test seams in gtest AGENTS.md
+- Add FI_MORE unit tests for efa protocol path
+- Honor FI_MORE for an application issued read
+- Add efa-direct FI_MORE unit tests
+- Add utility functions to test EFA data path submissions
+- Let gtest fixtures declare they want no device access
+- test: Set the default cmocka data path ops to no-op functions
+- Introduce macro for unit tests on static inline functions
+- Report the port's effective speed as the link speed
+- Reject FI_OPT_SHARED_MEMORY_PERMITTED after fi_enable
+- Only close an endpoint's shm resources when shm is disabled
+- Add logging to protocol error paths
+- test: Enable shm in the read before ep enable tests
+- Report a long-CTS MR abort as a peer abort
+- Mark an explicit AV entry published before it becomes visible
+- Bound blocking CQ reads while RDM work is queued
+- Register the host runt size alignment test
+- Remove legacy references from comments
+- Remove the legacy packet posting engine
+- Document and test the send path's handshake behavior
+- Delete efa_rdm_pke_proc_msgrtm
+- Remove unused protocol helpers
+- Delete efa_rdm_pke_init_rtm_with_payload
+- Remove the unused REQ packet feature check
+- Support fi_mr_get_xpu_desc for FI_XPU
+- Support fi_av_lookup2 for FI_XPU
+- Add fi_xpu_ctx on efa-direct
+- test: Free hints in hmem_cuda_support info tests
+- Accept FI_MR_RELAXED_ORDERING
+- copy each iov of a send with its own memory registration
+- Remove legacy atomic post-send fallback
+- Share the CQE address and phase checks as macros
+- Annotate device-ordered post/completion state for TSan
+- Build queued CQ error data in a local buffer
+- Commit the CQ context mode under the CQ ep_list_lock
+- Destroy the QP before closing util_ep in efa-direct ep close
+- Register protocol bounds from protocol metadata
+- Rework FI_EFA_RDM_FORCE_SEND_PROTO
+- Add eager and eager-write MAX selection bounds
+- Move thresholds into protocol selection bounds
+- Avoid redundant barriers in the direct TX path
+- Skip ep_list_lock for empty efa-direct CQ reads
+- Default FI_EFA_SHM_AV_SIZE to the number of online CPUs
+- Gtest for reorder-window release at peer teardown
+- release reorder-window packets at endpoint teardown
+- Compute REQ data capacity from the header size
+- Give the runt read protocol its own packet planner
+- Avoid an extra ep_list_lock acquire per cq progress
+- Remove the legacy two-sided send path
+- Keep MMIO accessors out of TSan atomic interception
+- Honor FI_EFA_TX/RX_SIZE on the efa-direct fabric
+- Apply FI_EFA_TX/RX_SIZE in fi_getinfo on the efa fabric
+- test: Force wrid pool mode in dev_req_id roundtrip test
+- Give RMA context packets their own completion handler
+- Give handshake packets their own send completion handlers
+- Give control packets their own send completion handlers
+- Document FI_OPT_EFA_RNR_RETRY values and defaults
+- Compute REQ header flags in one place
+- Generate random MR keys for non-p2p accelerator memory
+- Rename the AV entry arrays to entry_table
+- Rename efa_rdm_peer_fi_addr to efa_rdm_peer_av_index
+- Use verified MR descriptors for RTA atomics
+- Initialize MR verification context
+- Complete a send only once none of its packets are in flight
+- Port the READ NACK fallback to the refactored code path
+- Move the long CTS protocol to the refactored code path
+- Move the long read protocol to the refactored code path
+- Move CTSDATA sending to the refactored code path
+- Report and check the operations completion actions can attach to
+- Make the completion action ops table type-neutral
+- Rename the memory completion action attr fields after efadv
+- Follow the revised efadv completion action interface
+- Add FI_EFA_MAX_QUEUED_COPY to configure hmem copy batching
+- Avoid initializing CUDA to determine GDR support
+- Support completion actions in the FI_WR API
+- Zero only the inline payload when fi_wr_modify_iov drops inline
+- Release atomic responder RXEs after send failures
+- Exercise ordered RTA receive lifecycles
+- Keep draining the reorder buffer after callback errors
+- Release unexpected packets when destroying a peer
+- Abort on a stale or duplicated RX/TX completion
+- Honor endpoint default op_flags on RMA read/write
+- Copy large messages out of device memory with cudaMemcpy
+- Keep RNR retransmit flag set across reposts to enable backoff
+- Call rand() once when initializing RNR backoff wait time
+- Honor SHM limits for local atomics
+- Force track_mr on under strict mode
+- Return error on data transfer to a removed fi_addr
+- Warn on duplicate fi_av_insert
+- Add FI_EFA_STRICT_MODE env var
+- Add gtest for directed util_srx receive order
+- Enforce a minimum rx size for efa-protocol endpoints
+- Duplicate the endpoint info in efa_base_ep_construct() callers
+- Select callbacks during RTA receive classification
+- Gate completion actions behind FI_EFA_ENABLE_COMP_ACTION
+- Use FI_KEY_NOTAVAIL for invalid MR key in unit test
+- Add FI_WR fabtests
+- Make sure domain resources are freed before destroying
+- Record the evicted peer in evicted_peers_hashset
+- Do not dereference the AV entry from a peer
+- Make efa_av_array publishing visible to TSan
+- Only report FI_WR when data path direct is available
+- Fix leaked vendor_part_id mock in efa unit tests
+- Move the runt read protocol to the refactored code path
+- Move fetch and compare atomics to callback TX path
+- Validate write atomic packet headers
+- Fix compiler warnings in efa tests
+- Fix efa_gtest build for efa_rdm_pke_alloc signature
+- Implement fi_wr_modify_\*
+- Fix unused variable warnings
+- Fix fi_mr_abort instance gating
+- Send a handshake when a peer abort waits on one
+- Take the MR abort path on RNR instead of requeueing
+- Use EFA_RDM_PROTO_DEF for the emulated write protocols
+- Test the long CTS write continuation drain
+- Report read NACK two-sided fallback post failures
+- Miscellaneous cleanup of the legacy write path
+- Add the emulated long CTS write protocol
+- Add the emulated long read write protocol
+- Reject SynapseAI in the eager write protocol
+- Document completion actions in fi_efa.7
+- Add unit tests for completion actions
+- Attach completion actions to RDMA write work requests
+- Report the completion action block offset
+- Enable completion actions on the endpoint
+- Add memory completion action registration ops
+- Bound inline transfers by the QP inline limits
+- Fail AV close while endpoints are bound
+- Move atomic writes to callback TX path
+- Count dropped CQEs in direct CQ consumer index
+- Use inline for small message without FI_CONTEXT2
+- Implement fi_wr_prepare for recv and fi_wr_queue_recv
+- Implement fi_wr_prepare for TX and fi_wr_queue_tx
+- Report FI_WR and the work request sizes for efa-direct
+- Add stubs for fi_ops_wr
+- Add forced protocol selection logic to legacy path
+- Handle NULL pke alloc in efa_rdm_ope_post_nonreq_ctrl
+- Pass bounce pool to pke_alloc in long CTS read
+- Test the long CTS read continuation drain
+- Add the emulated long CTS read protocol
+- Update test_efa_rma_writemsg_with_inject to return FI_EMSGSIZE
+- Remove duplicate logic in efa_data_path_direct_post_write
+- Add helper functions for inline and sge list setup
+- Do not fallback unconditionally when posting CTSDATA packet
+- Opt into OFI_AV_ENTRY_POOL_EAGER_GROW
+- Implement the endpoint flush calls
+- Support CUDA VMM buffers with context-wide sync memops
+- Add gtest coverage for the non-REQ ctrl post path
+- Send REQ ctrl packets through the migrated protocol
+- Post non-REQ ctrl packets without efa_rdm_pke_fill_data
+- Add EFA_RDM_PKT_TYPE_MOVED
+- Initialize proto in efa_rdm_ep_alloc_rxe
+- Add FI_EFA_RDM_FORCE_SEND_PROTO to pin send protocol selection
+- Test the AV entry publish ordering deterministically
+- Update peer maps before publishing an explicit AV entry
+- Add efa_av_array_reserve
+- Read the send operation off the txe in construct_tx_pkes
+- Split the fresh-send and repost paths
+- Bound query_qp_wqs writes by the caller's API version
+- Build the efa gtest suite with the provider CPPFLAGS
+- Split RTM and RTA receive dispatch
+- Dispatch RX packets through protocol callbacks
+- Move non-request RX handlers into protocols
+- Add RX packet callback plumbing
+- Add protocol definition macro
+- Document the CUDA VA registration limitation on P6e-GB200
+- Do not update the LRU list in efa_rdm_av_reverse_lookup_implicit_unsafe
+- Drop the locking wrappers only unit tests call
+- Test the CQ read explicit AV recheck under the AV locks
+- Update implicit AV tests for the new insert contract
+- Fix peer lookup logic during CQ read
+- Preserve pre-2.7 FI_CONTEXT2 requirements
+- Encapsulate the moved-protocol tripwire in a macro
+- Drop the NULL sentinel from the write protocol array
+- Add the emulated short read protocol
+- Route the emulated read path through the protocol interface
+- Reorder functions in the eager write protocol file
+- Move the shared RTW payload helper to a header
+- Add the emulated eager write protocol
+- Route the emulated write path through the protocol interface
+- Protocol interface pre-work for the emulated write path
+- Report effective queue depths via FI_OPT_TX_SIZE/FI_OPT_RX_SIZE
+- Hold srx_lock through wait_send in ep close
+- Move protocol files to prov/efa/src/rdm/protocols
+- Move the medium protocol to the refactored code path
+- Move common functions from the eager protocol to header
+- Register the source buffer during protocol selection
+- Introduce wants_mr to the protocol interface
+- Add name field to the protocol interface
+- Make efa_rdm_protocols static const
+- Only create CUDA ctx for p2p probe if none
+- Add thread safety annotation for srx_lock
+- Add thread safety annotation for progress_ep_list_lock
+- Add thread safety annotation for ibv_cq_poll_list_lock
+- Make the current reverse AV lock free
+- Add thread safety annotation for util_cq.ep_list_lock
+- Destroy the QP after releasing srx_lock
+- test: Cover MR bounds enforcement for a peer rma_iov
+- Don't use the mr_map context after a failed verify
+- Enable lock ordering check with thread safety analysis
+- Destroy qp under the qp_table_lock -> ep_list_lock order
+- Give the rdm cq ibv_cq_poll_list its own lock
+- Grow the readcopy packet pool from 256 to 8192 entries
+- test: Fix unit tests to use per-packet send completion callback
+- test: Add protocol selection and eager TX unit tests
+- Activate the refactored eager protocol in the send path
+- Introduce efa_rdm_txe_construct_common
+- Add the zero-copy protocol to the new interface
+- Implement eager protocol send completion callback
+- Implement eager protocol packet construction
+- Add protocol selection logic
+- Add eager protocol to the new interface
+- Introduce the efa_rdm_proto protocol interface
+- Add per-packet callback for TX send completions
+- Rename ope->protocol to ope->req_pkt_type
+- Add efa_rdm_msg_get_tx_flags helper and unit tests
+- Make AV/AH function doc comments consistent
+- test: Split and expand the AV unit tests
+- Move the RDM AH code into the rdm AV files
+- Split efa_ah into base efa_ah and efa_rdm_ah
+- Move the RDM AV code into its own rdm/ files
+- Split the AV code into base efa_av and efa_rdm_av
+- Decompose efa_conn into efa_av_entry and efa_rdm_av_entry
+- Extract the shared AV logic into helper functions
+- Stop populating prv_reverse_av on the efa-direct path
+- Prepare the AV layer to remove efa_conn
+- Document completion semantics for heterogeneous memory
+- Pass the correct wqlock to data path direct
+- Move srx lock from domain to ep
+- Add progress ep list lock
+
+## Hook ##
+
+- Ensure tick_max always initialized
+
+## LNX ##
+
+- Unwind failed core fabric setup
+
+## MRAIL ##
+
+- Fix endpoint failure cleanup
+
+## OPX ##
+
+- Plumb source dma-buf MR on target RMA GET and atomic fetch
+- Allocate HMEM bounce buffer with malloc and lazily register with CUDA
+- Check PSN availability for eager SDMA in flow-control
+- Fix hfisvc cq_read buf_size
+- Remove hfisvc GET completion watchdog
+- Set RMA_COMPLETION_TIMEOUT_SEC_DEFAULT to 0
+- Add FI_OPX_SHM_USE_PEER to select the intra-node transport
+- Translate HMEM descriptors for shm peer offload
+- Route node-local sends, RMA, and atomics through the shm peer
+- Register shm-peer MRs and add descriptor translation
+- Add FI_PEER shm peer with owner SRX and completion CQ
+- Embed a util_domain in the OPX domain
+- Fix packet length when sending HFISVC RTS
+- Bound forward-stall retries to break RcvHdrOvr livelock
+- Pass single descriptor from send-msg entry points on FI_HMEM builds
+- Derive the ROCr device rendezvous threshold from the eager limit
+- RCCC Flow control fixes/enhancements
+- Correct the documented ROCr HFI Service threshold default
+- One-sided RMA atomic + fetch over HFI Service
+- Skip the HMEM copy on a zero-length eager send
+- Gate device SDMA under HFISVC on dma-buf availability
+- One-sided RMA write over HFI Service
+- Reclaim MRs stranded by failed hfisvc MR completions
+- Raise the ROCR device-registered send threshold
+- Land eager receives into device memory without staging
+- Make the hfisvc inline RTS edge optional, off by default
+- Read the device-registered copy thresholds as int
+- Cap per-visit SHM poll drain under RCCC flow control
+- Enable RCCC flow control
+- Add the flow-control core and RCCC engine
+- Add RCCC Flow Control support (function macros)
+- Lower the default HMEM hfisvc threshold
+- Place hfisvc inline edges on the lazy-MR deferral path too
+- Carry hfisvc rendezvous edge bytes inline in the RTS
+- Thread the source HMEM handle into the hfisvc RZV RTS sender
+- Treat OPX as a core provider for layering
+- Fix potential string truncation
+- Absorb the growth of struct fid_ep
+- Guard CUDA bounce-buffer allocation and release
+
+## PSM3 ##
+
+- Fix endpoint name and context cleanup
+- Free non-native discovery addresses
+
+## RXM ##
+
+- Drop the conn when our accept is rejected
+- Bounce small RMA writes through the tx buffer
+- Bounce small RMA reads through the tx buffer
+- Do not register the buffer of a write sent inline
+- Fix domain close after unfinished rendezvous sends
+
+## SHM ##
+
+- Track XPMEM in peer_vma_caps and select P2P copy type per peer
+- Map same-process peers to endpoints in smr_map_to_region
+- Fix peer indexing and XPMEM release in smr_unmap_from_endpoint
+- Zero smr_region header in smr_create
+- Size the peer limit from the number of online cores
+- Size the SAR pool independently of SMR_MAX_PEERS
+- Use async copies for IPC when SMR_BUFFER_RECV is set
+- Clear rx_ctx when async IPC copy launch fails
+- Fix HMEM staging in smr_do_atomic()
+- Fix write-only atomic dispatch in smr_do_atomic()
+- Honor SHM limits for local atomics
+- Take util_ep lock instead of srx lock on the send path
+- Use srx lock instead of util_ep lock
+
+## SM2 ##
+
+- Enforce atomic limits on the posting path
+
+## Sockets ##
+
+- Enable unified manual progress
+- Preserve unexpected receive metadata
+- Free posted receives at close
+- Free replaced attribute names
+
+## TCP ##
+
+- Do not progress a disabled endpoint after io_uring completion
+- Clear stale POLLIN flag when io_uring poll completes
+- Make io_uring completion processing reentrant
+- Identify RDM peers by their advertised address
+
+## UCX ##
+
+- Properly handle UCX_REQ_UNEXPECTED_ERR in recvmsg
+
+## Util ##
+
+- Take mm_state_lock before mm_list_rwlock
+- Match relaxed ordering in MR cache lookups
+- Do not fail fd waits when io_uring interrupts the thread
+- Do not patch a canonical PLT entry in memhooks
+- Clear memhooks state after restoring intercepts
+- Write peeked tagged completions through the peer CQ
+- Subscribe the ROCr monitor without holding mm_lock
+- Fix container_of in directed util_get_msg/util_get_tag
+- Fix SRX peek metadata and discard
+- Size profile callback realloc
+- Free names left at server shutdown
+- Add AV resolve_lock to keep directed receives in order
+- Add AV close preflight check
+- Add OFI_AV_ENTRY_POOL_EAGER_GROW flag to util_av_attr
+- Implement /dev/userfaultfd support for uffd context
+- Handle imported monitor callbacks after close
+- Serialize rbnode free_list access under free_list_lock
+- Accept FI_XPU as a valid CQ and counter attr flag
+- Classify FI_XPU as a primary capability
+- Intercept sbrk to fix stale MR cache entries
+- Fix integer overflow in ofi_mr_map_verify bounds check
+
+## Verbs ##
+
+- Fix double insert of a CQ notification on Windows
+- Convert NetworkDirect remote token byte order on Windows
+- Fix active connect on Windows
+- Improve logging for GPU-NIC affinity feature
+- Fix missing lock in XRC shutdown event
+- Make nic_affinity auto ordering deterministic
+- Support FI_MR_RELAXED_ORDERING
+- Test the fabric name for the wildcard fabric
+- Fix the walk of the info list in vrb_fabric()
+- Take eq->lock when removing EQ events
+- Read EQ events from the stored copy
+- Make the RC transport retry count configurable
+- Release the dma-buf fd after registration
+
+## Fabtests ##
+
+- benchmarks: Separate OOB receive and completion timeouts
+- efa: Rename fi_efa_rdm_remote_exit_early to fi_efa_proto_remote_exit_early
+- efa: Skip efa mr_abort cases when device RDMA is turned off
+- functional/hmem_scatter: Fix tainted loop bound
+- runfabtests.sh: Add the HMEM scatter receive tests
+- man: Document fi_hmem_scatter_recvv and fi_rdm_hmem_scatter_bw
+- functional: Use the shared scatter code in fi_hmem_scatter_recvv
+- benchmarks: Add fi_rdm_hmem_scatter_bw
+- functional: Add fi_hmem_scatter_recvv
+- Check fi_close() return values in EP close EQ event test
+- efa: Deselect efa-direct multi_ep_stress cases without RDMA
+- efa: Select neuron sidelink NIC via runtime query
+- efa: Size MR abort TX CQs by the endpoints on each domain
+- efa: Add efa-direct multi_ep_stress cases
+- efa: Exercise read protocol selection
+- efa: Close the endpoint before the MR in multi_ep_stress cleanup
+- pytest/shm: Add test_rma_bw_read_cuda_ipc
+- pytest: Add hmem_device_offset to ClientServerTest
+- Add --no-cuda-sync-memops
+- Copy the end of HMEM buffers first in ft_check_buf
+- Add fi_av_capacity_test
+- functional: Add HMEM support to multi_recv
+- common: Check the connect result in ft_init_fabric_cm()
+- Add MUSA HMEM helper
+- Add EP close EQ event regression test
+- efa: Size the MR abort TX CQ for all of its endpoints
+- efa: Apply late AV updates in multi_ep_stress lookup stress
+- efa: Keep multi_ep_stress receivers progressing in the last cycle
+- Accept the common long options in fi_directed_recv
+- Remove the committed pep_close_eq_read binary
+- efa: Exercise completion actions through FI_WR in fi_efa_rma_bw
+- efa: Use OOB sync in rnr_queue_resend test
+- efa: Use one read counter check in the read protocol CUDA test
+- efa: Remove fi_rma_bw case from read protocol selection test
+- Add fi_directed_recv functional test
+- efa: Sync out-of-band in read-protocol-selection test
+- Add fabtests for fi_wr API
+- efa: Fix neuron core/device confusion
+- efa: Remove MR Abort Selected Instances
+- efa: Run MR Abort testing on p5 and hpc6a
+- efa: Drop -X from the LONGREAD mr_abort send test
+- efa: Exercise EFA completion actions in fi_efa_rma_bw
+- efa: Onboard MR Abort tests by default on prod instances
+- efa: Move fi_mr_abort off the -R/-H short options
+- efa: Deselect MR abort tests on emulated RMA
+- efa: Parametrize fabric in fi_flush rdm_bw test
+- efa: Add fi_flush tests
+- Add the option --use-fi-flush
+- efa: Continue setting env vars for old code path
+- pytest: Use new env var in protocol selection test
+- efa: Multi_ep_stress: add --insert-sender-addr
+- Add option to override libfabric API version
+- Cover the CUDA dmabuf path over a CPU-mediated NIC
+- Detect which DMA path an EFA NIC uses to reach GPU memory
+- Parse the shared long options when need
+- efa: Add no context2 pytest
+- common: Add no_context2 as an option for -M to fabtests
+- efa: Test FI_EFA_MR_RELAXED_ORDERING in efa_rma_bw
+- Add ft_mr_reg_flags for extra MR registration flags
+- Add --use-cuda-pcie-mapping for CUDA dmabuf export
+
+
 v2.7.0, Fri Sept 18, 2026
 =========================
 
@@ -47,7 +591,7 @@ v2.7.0, Fri Sept 18, 2026
 - hmem/cuda: Expose CUDA driver fns for ctx/memory management
 - configure.ac: Add --enable-coverage flag for code coverage
 - ofi_atomic_queue: Clean up assignment in \_head
-- windows: Convert to safe version of _open
+- windows: Convert to safe version of \_open
 
 ## CXI ##
 
@@ -2534,7 +3078,7 @@ v2.0.0 alpha, Fri Aug 30, 2024
 ## Verbs
 
 - Fix resource leak in error handling path
-- Replace __BITS_PER_LONG with LONG_WIDTH
+- Replace \__BITS_PER_LONG with LONG_WIDTH
 - Fix issue while displaying addresses with fi_info -a <addr_format>
 
 ## Fabtests
@@ -2758,7 +3302,7 @@ v1.21.0, Fri Mar 22, 2024
 - hmem/cuda: Get multiple attributes at once in cuda_is_addr_valid
 - configure: Add -pipe by default to CFLAGS
 - Selectively generate warnings on failed loading of DL providers
-- hmem: introduce ofi_dev_reg_copy_*_iov ops
+- hmem: introduce ofi_dev_reg_copyi_\*\_iov ops
 - Print provider path on fabric creation
 - Introduce FI_OPT_SHARED_MEMORY_PERMITTED
 - README.md: Add badge for openssf scorecard
@@ -3241,7 +3785,7 @@ v1.20.0, Fri Nov 17, 2023
 - hmem/synapseai: Refine the error handling and warning
 - Introduce FI_ENOMR
 - hmem/cuda: fix a bug when calculating aligned size.
-- Handle dmabuf for ofi_mr_cache* functions.
+- Handle dmabuf for ofi_mr_cache\* functions.
 - Handle dmabuf flag in ofi_mr_attr_update
 - Handle dmabuf for mr_map insert.
 - man: Fix the description of virtual address when FI_MR_DMABUF is set
@@ -3610,7 +4154,7 @@ v1.19.0, Fri Sep 1, 2023
 - Increase CM error debug output
 - Avoid calling close() on an invalid socket after accept error
 - Mark the EP as disconnected before flushing the queues
-- Add assertion failures for xnet_{monitor,halt}_sock
+- Add assertion failures for xnet_{monitor,halt}\_sock
 - Disable ofi_dynpoll_wait() for non-blocking progress
 - Move PEP pollin operations to io_uring
 - Move EP poll operations to io_uring
@@ -5498,7 +6042,7 @@ v1.11.0, Fri Aug 14, 2020
 - Add generalized hmem_ops interface for device ops
 - Add FI_HMEM_CUDA, FI_HMEM_ROCR, and FI_HMEM_ZE interfaces and device support
 - Add CUDA and ROCR memory monitors and support for multiple monitors
-- Add fi_tostr for FI_HMEM_* interfaces
+- Add fi_tostr for FI_HMEM_\* interfaces
 - Add utility interface and device support
 - Add documentation for hmem override ops
 - Save mr_map mem_desc as ofi_mr
@@ -5513,7 +6057,7 @@ v1.11.0, Fri Aug 14, 2020
 - Add rbmap interface to get root node
 - Add support of AF_IB to addr manipulation functions
 - Windows: Map strtok_r() to strtok_s()
-- Define OFI_IB_IP_{PORT,PS}_MASK
+- Define OFI_IB_IP_{PORT,PS}\_MASK
 - Make fi_addr_format() public
 - Remove mr_cache entry subscribed field
 - Update memhooks brk and implement sbrk intercepts
@@ -6226,7 +6770,7 @@ v1.7.1, Mon Apr 8, 2019
 ## RxD
 
 - Fix completion generation
-- Use correct flags for *msg APIs
+- Use correct flags for \*msg APIs
 - Return correct error code if Tx is unable to be accepted
 - Add missing EP attributes
 - Fix use after free error opening an endpoint
@@ -6237,7 +6781,7 @@ v1.7.1, Mon Apr 8, 2019
 - Discard Rx buffers for closed EPs to avoid segfaults
 - Repost receive buffers to avoid possible fabric deadlock
 - Fix crash accessing invalid Tx CQ
-- Use correct flags for *msg APIs
+- Use correct flags for \*msg APIs
 - Report available inject size, rather than reducing value based on user hints
 - Fix endpoint configuration checks when enabling endpoint
 - Keep eager protocol limit separate from inject size
