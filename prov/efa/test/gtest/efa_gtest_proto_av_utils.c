@@ -24,7 +24,7 @@ static struct efa_test_av_publish_observation test_observation;
 int efa_test_av_publish_ordering_setup(struct fid_ep *ep, struct fid_av *av)
 {
 	struct efa_av *efa_av = container_of(av, struct efa_av, util_av.av_fid);
-	struct efa_proto_av *rdm_av = (struct efa_proto_av *) efa_av;
+	struct efa_proto_av *proto_av = (struct efa_proto_av *) efa_av;
 	struct efa_proto_ep *efa_proto_ep =
 		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	size_t addr_len = sizeof(test_raw_addr);
@@ -48,7 +48,7 @@ int efa_test_av_publish_ordering_setup(struct fid_ep *ep, struct fid_av *av)
 	test_raw_addr.qkey = 0x5678;
 
 	ofi_genlock_lock(&efa_av->domain->util_domain.lock);
-	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_lock(&proto_av->util_av_implicit.lock);
 	err = efa_proto_av_insert_one_implicit(efa_av, &test_raw_addr,
 					     &implicit_fi_addr, 0, NULL);
 
@@ -61,7 +61,7 @@ int efa_test_av_publish_ordering_setup(struct fid_ep *ep, struct fid_av *av)
 			err = -FI_ENOMEM;
 	}
 
-	ofi_genlock_unlock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_unlock(&proto_av->util_av_implicit.lock);
 	ofi_genlock_unlock(&efa_av->domain->util_domain.lock);
 	if (err)
 		return err;

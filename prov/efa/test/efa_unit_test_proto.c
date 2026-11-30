@@ -3043,7 +3043,7 @@ static void test_proto_assert_inject_size(struct efa_resource *resource, size_t 
 	struct fid_ep *ep;
 	size_t i, val, len;
 
-	assert_int_equal(efa_prov_info_alloc_for_rdm(&info, &g_efa_selected_device_list[0]), 0);
+	assert_int_equal(efa_prov_info_alloc_for_proto(&info, &g_efa_selected_device_list[0]), 0);
 	assert_int_equal(info->tx_attr->inject_size, expected);
 	fi_freeinfo(info);
 
@@ -3071,7 +3071,7 @@ void test_proto_bounds_keep_inject_size(void **state)
 	size_t inject_size;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	assert_int_equal(efa_prov_info_alloc_for_rdm(&info, &g_efa_selected_device_list[0]), 0);
+	assert_int_equal(efa_prov_info_alloc_for_proto(&info, &g_efa_selected_device_list[0]), 0);
 	inject_size = info->tx_attr->inject_size;
 	fi_freeinfo(info);
 

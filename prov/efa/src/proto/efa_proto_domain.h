@@ -32,24 +32,24 @@ _Static_assert(offsetof(struct efa_proto_domain, efa_domain) == 0,
  *    return true if a memory registration cache exists in this domain.
  *    return false if a memory registration cache does not exist in this domain.
  */
-static inline bool efa_is_cache_available(struct efa_proto_domain *rdm_domain)
+static inline bool efa_is_cache_available(struct efa_proto_domain *proto_domain)
 {
-	return rdm_domain->cache;
+	return proto_domain->cache;
 }
 
 int efa_proto_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 			struct fid_domain **domain_fid, void *context);
 
-static inline void efa_proto_domain_ope_list_lock(struct efa_proto_domain *rdm_domain)
+static inline void efa_proto_domain_ope_list_lock(struct efa_proto_domain *proto_domain)
 {
 	if (efa_env.track_mr)
-		ofi_genlock_lock(&rdm_domain->efa_domain.util_domain.lock);
+		ofi_genlock_lock(&proto_domain->efa_domain.util_domain.lock);
 }
 
-static inline void efa_proto_domain_ope_list_unlock(struct efa_proto_domain *rdm_domain)
+static inline void efa_proto_domain_ope_list_unlock(struct efa_proto_domain *proto_domain)
 {
 	if (efa_env.track_mr)
-		ofi_genlock_unlock(&rdm_domain->efa_domain.util_domain.lock);
+		ofi_genlock_unlock(&proto_domain->efa_domain.util_domain.lock);
 }
 
 #endif

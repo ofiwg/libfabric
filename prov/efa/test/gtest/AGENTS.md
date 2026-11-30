@@ -236,7 +236,7 @@ contract or copy a pattern from a nearby test when the docs can settle it.
 
 - Save any global mutable state (`efa_env` fields like `track_mr`) in SetUp,
   restore in TearDown, so tests stay order-independent. Prefer instance-local
-  seams (e.g. swap `rdm_domain->shm_domain` around the call) over mutating globals.
+  seams (e.g. swap `proto_domain->shm_domain` around the call) over mutating globals.
 - Pair every alloc/free; no leaks, no double-frees.
 
 ---

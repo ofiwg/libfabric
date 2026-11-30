@@ -72,17 +72,17 @@ void test_efa_domain_rdm_mr_ops(void **state)
  * @param efa_domain EFA RDM domain to test
  * @param cache_expected Whether MR cache should be enabled
  */
-static void test_efa_proto_domain_mr_cache_common(struct efa_proto_domain *rdm_domain, bool cache_expected)
+static void test_efa_proto_domain_mr_cache_common(struct efa_proto_domain *proto_domain, bool cache_expected)
 {
-	struct ofi_mr_cache *cache = rdm_domain->cache;
+	struct ofi_mr_cache *cache = proto_domain->cache;
 
 	/* This helper is only for RDM domains */
-	assert_int_equal(rdm_domain->efa_domain.info_type, EFA_INFO_RDM);
+	assert_int_equal(proto_domain->efa_domain.info_type, EFA_INFO_RDM);
 
 	if (cache_expected) {
 		/* Test Case: MR cache should be available */
 		assert_non_null(cache);
-		assert_true(efa_is_cache_available(rdm_domain));
+		assert_true(efa_is_cache_available(proto_domain));
 
 		/* Validate entry_data_size is correct for efa_proto_mr */
 		assert_int_equal(cache->entry_data_size, sizeof(struct efa_proto_mr));
@@ -95,7 +95,7 @@ static void test_efa_proto_domain_mr_cache_common(struct efa_proto_domain *rdm_d
 	} else {
 		/* Test Case: MR cache should be disabled for RDM */
 		assert_null(cache);
-		assert_false(efa_is_cache_available(rdm_domain));
+		assert_false(efa_is_cache_available(proto_domain));
 	}
 }
 /**
@@ -112,7 +112,7 @@ void test_efa_domain_mr_cache_enabled(void **state)
 #else
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct fi_info *hints;
 
 	/* Create hints without FI_MR_LOCAL to enable cache */
@@ -124,10 +124,10 @@ void test_efa_domain_mr_cache_enabled(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	rdm_domain = (struct efa_proto_domain *) efa_domain;
+	proto_domain = (struct efa_proto_domain *) efa_domain;
 
 	/* Validate cache is enabled and properly configured */
-	test_efa_proto_domain_mr_cache_common(rdm_domain, true);
+	test_efa_proto_domain_mr_cache_common(proto_domain, true);
 	fi_freeinfo(hints);
 #endif
 }
@@ -141,7 +141,7 @@ void test_efa_domain_mr_cache_disabled_with_mr_local(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct fi_info *hints;
 
 	/* Create hints with FI_MR_LOCAL to disable cache */
@@ -153,10 +153,10 @@ void test_efa_domain_mr_cache_disabled_with_mr_local(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	rdm_domain = (struct efa_proto_domain *) efa_domain;
+	proto_domain = (struct efa_proto_domain *) efa_domain;
 
 	/* Validate cache is disabled */
-	test_efa_proto_domain_mr_cache_common(rdm_domain, false);
+	test_efa_proto_domain_mr_cache_common(proto_domain, false);
 	fi_freeinfo(hints);
 }
 

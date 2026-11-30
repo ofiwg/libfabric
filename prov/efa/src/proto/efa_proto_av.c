@@ -39,19 +39,19 @@ static void efa_proto_ah_implicit_av_lru_ah_move(struct efa_domain *domain,
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
 	struct efa_proto_ah *rdm_ah = ((struct efa_proto_ah *)(ah));
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 
 	assert(domain->info_type == EFA_INFO_RDM);
 	assert(ofi_genlock_held(&domain->util_domain.lock));
 
-	rdm_domain = (struct efa_proto_domain *) domain;
+	proto_domain = (struct efa_proto_domain *) domain;
 	assert(rdm_ah->implicit_refcnt > 0 || rdm_ah->explicit_refcnt > 0);
-	assert(dlist_entry_in_list(&rdm_domain->ah_lru_list,
+	assert(dlist_entry_in_list(&proto_domain->ah_lru_list,
 				   &rdm_ah->domain_lru_ah_list_entry));
 
 	dlist_remove(&rdm_ah->domain_lru_ah_list_entry);
 	dlist_insert_tail(&rdm_ah->domain_lru_ah_list_entry,
-			  &rdm_domain->ah_lru_list);
+			  &proto_domain->ah_lru_list);
 }
 
 /**
@@ -83,13 +83,13 @@ static int efa_proto_ah_implicit_av_evict_ah(struct efa_domain *domain,
 	struct efa_proto_av_entry *av_entry_to_release;
 	struct efa_proto_ah *rdm_ah_tmp, *rdm_ah_to_release = NULL;
 	struct dlist_entry *tmp;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 
 	assert(domain->info_type == EFA_INFO_RDM);
 	assert(ofi_genlock_held(&domain->util_domain.lock));
-	rdm_domain = (struct efa_proto_domain *) domain;
+	proto_domain = (struct efa_proto_domain *) domain;
 
-	dlist_foreach_container (&rdm_domain->ah_lru_list, struct efa_proto_ah,
+	dlist_foreach_container (&proto_domain->ah_lru_list, struct efa_proto_ah,
 				 rdm_ah_tmp, domain_lru_ah_list_entry) {
 		if (rdm_ah_tmp->explicit_refcnt == 0) {
 			rdm_ah_to_release = rdm_ah_tmp;
@@ -152,7 +152,7 @@ struct efa_ah *efa_proto_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
 				bool insert_implicit_av)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) domain;
+	struct efa_proto_domain *proto_domain = (struct efa_proto_domain *) domain;
 	struct efa_ah *ah = NULL;
 	struct efa_proto_ah *rdm_ah;
 	int err;
@@ -198,7 +198,7 @@ struct efa_ah *efa_proto_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
 	rdm_ah->implicit_refcnt = 0;
 	dlist_init(&rdm_ah->implicit_conn_list);
 	dlist_insert_tail(&rdm_ah->domain_lru_ah_list_entry,
-			  &rdm_domain->ah_lru_list);
+			  &proto_domain->ah_lru_list);
 
 	insert_implicit_av ? rdm_ah->implicit_refcnt++ :
 			     rdm_ah->explicit_refcnt++;
@@ -277,23 +277,23 @@ static inline int efa_proto_av_implicit_av_lru_insert(struct efa_av *av,
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	size_t cur_size;
 	struct efa_ep_addr_hashable *ep_addr_hashable;
 	struct efa_proto_av_entry *av_entry_to_release;
 
 	/* Implicit AV size of 0 means we allow the implicit AV to grow without
 	 * bound */
-	if (rdm_av->implicit_av_size == 0)
+	if (proto_av->implicit_av_size == 0)
 		goto out;
 
-	cur_size = HASH_CNT(hh, rdm_av->util_av_implicit.hash);
-	if (cur_size <= rdm_av->implicit_av_size)
+	cur_size = HASH_CNT(hh, proto_av->util_av_implicit.hash);
+	if (cur_size <= proto_av->implicit_av_size)
 		goto out;
 
-	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
+	assert(EFA_GENLOCK_HELD(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 
-	dlist_pop_front(&rdm_av->implicit_av_lru_list, struct efa_proto_av_entry,
+	dlist_pop_front(&proto_av->implicit_av_lru_list, struct efa_proto_av_entry,
 			av_entry_to_release, implicit_av_lru_entry);
 	EFA_INFO(FI_LOG_AV,
 		 "Evicting AV entry for peer implicit fi_addr %" PRIu64
@@ -311,15 +311,15 @@ static inline int efa_proto_av_implicit_av_lru_insert(struct efa_av *av,
 		return FI_ENOMEM;
 	}
 	memcpy(ep_addr_hashable, efa_av_entry_ep_addr(&av_entry_to_release->efa_av_entry), sizeof(struct efa_ep_addr));
-	HASH_ADD(hh, rdm_av->evicted_peers_hashset, addr, sizeof(struct efa_ep_addr), ep_addr_hashable);
+	HASH_ADD(hh, proto_av->evicted_peers_hashset, addr, sizeof(struct efa_ep_addr), ep_addr_hashable);
 
 	efa_proto_av_entry_release_implicit(av, av_entry_to_release);
 
-	assert(HASH_CNT(hh, rdm_av->util_av_implicit.hash) == rdm_av->implicit_av_size);
+	assert(HASH_CNT(hh, proto_av->util_av_implicit.hash) == proto_av->implicit_av_size);
 
 out:
 	dlist_insert_tail(&av_entry->implicit_av_lru_entry,
-			  &rdm_av->implicit_av_lru_list);
+			  &proto_av->implicit_av_lru_list);
 	return FI_SUCCESS;
 }
 
@@ -332,7 +332,7 @@ out:
  */
 static int efa_proto_av_entry_insert_shm_av(struct efa_av *av, struct efa_proto_av_entry *av_entry)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	struct efa_ep_addr *ep_addr = efa_av_entry_ep_addr(&av_entry->efa_av_entry);
 	int err, ret;
 	char smr_name[EFA_SHM_NAME_MAX];
@@ -340,8 +340,8 @@ static int efa_proto_av_entry_insert_shm_av(struct efa_av *av, struct efa_proto_
 
 	assert(av->domain->info_type == EFA_INFO_RDM);
 
-	if (efa_proto_av_is_local_peer(av, ep_addr) && rdm_av->shm_rdm_av) {
-		if (rdm_av->shm_used >= efa_env.shm_av_size) {
+	if (efa_proto_av_is_local_peer(av, ep_addr) && proto_av->shm_rdm_av) {
+		if (proto_av->shm_used >= efa_env.shm_av_size) {
 			EFA_WARN(FI_LOG_AV,
 				 "Max number of shm AV entry (%d) has been reached.\n",
 				 efa_env.shm_av_size);
@@ -357,7 +357,7 @@ static int efa_proto_av_entry_insert_shm_av(struct efa_av *av, struct efa_proto_
 		}
 
 		av_entry->shm_fi_addr = av_entry->efa_av_entry.fi_addr;
-		ret = fi_av_insert(rdm_av->shm_rdm_av, smr_name, 1, &av_entry->shm_fi_addr, FI_AV_USER_ID, NULL);
+		ret = fi_av_insert(proto_av->shm_rdm_av, smr_name, 1, &av_entry->shm_fi_addr, FI_AV_USER_ID, NULL);
 		if (OFI_UNLIKELY(ret != 1)) {
 			EFA_WARN(FI_LOG_AV,
 				 "Failed to insert address to shm provider's av: %s\n",
@@ -370,7 +370,7 @@ static int efa_proto_av_entry_insert_shm_av(struct efa_av *av, struct efa_proto_
 			smr_name, av_entry->efa_av_entry.fi_addr, av_entry->shm_fi_addr);
 
 		assert(av_entry->shm_fi_addr < efa_env.shm_av_size);
-		rdm_av->shm_used++;
+		proto_av->shm_used++;
 	}
 
 	return 0;
@@ -385,7 +385,7 @@ static int efa_proto_av_entry_insert_shm_av(struct efa_av *av, struct efa_proto_
  */
 static void efa_proto_av_entry_deinit(struct efa_av *av, struct efa_proto_av_entry *av_entry)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	int err;
 	struct dlist_entry *entry, *tmp;
 	struct efa_proto_ep *ep;
@@ -400,14 +400,14 @@ static void efa_proto_av_entry_deinit(struct efa_av *av, struct efa_proto_av_ent
 	       (av_entry->implicit_fi_addr != FI_ADDR_NOTAVAIL &&
 		av_entry->efa_av_entry.fi_addr == FI_ADDR_NOTAVAIL));
 
-	if (av_entry->shm_fi_addr != FI_ADDR_NOTAVAIL && rdm_av->shm_rdm_av) {
-		err = fi_av_remove(rdm_av->shm_rdm_av, &av_entry->shm_fi_addr, 1, 0);
+	if (av_entry->shm_fi_addr != FI_ADDR_NOTAVAIL && proto_av->shm_rdm_av) {
+		err = fi_av_remove(proto_av->shm_rdm_av, &av_entry->shm_fi_addr, 1, 0);
 		if (err) {
 			EFA_WARN(FI_LOG_AV,
 				 "remove address from shm av failed! err=%d\n",
 				 err);
 		} else {
-			rdm_av->shm_used--;
+			proto_av->shm_used--;
 			assert(av_entry->shm_fi_addr < efa_env.shm_av_size);
 		}
 	}
@@ -464,7 +464,7 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_explicit(struct efa_av *av,
 						   uint64_t flags, void *context)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym, efa_util_av_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	struct util_av *util_av = &av->util_av;
 	struct util_av_entry *util_av_entry;
 	struct efa_av_entry *entry;
@@ -499,7 +499,7 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_explicit(struct efa_av *av,
 	if (efa_av_entry_base_construct(av, entry, ah, fi_addr))
 		goto err_release_ah;
 
-	av_entry->av = rdm_av;
+	av_entry->av = proto_av;
 	av_entry->implicit_fi_addr = FI_ADDR_NOTAVAIL;
 	av_entry->shm_fi_addr = FI_ADDR_NOTAVAIL;
 	dlist_init(&av_entry->implicit_av_lru_entry);
@@ -526,7 +526,7 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_explicit(struct efa_av *av,
 		EFA_WARN(FI_LOG_AV, "Failed to insert fi_addr %" PRIu64
 			" into shm provider's AV: %s\n", fi_addr, fi_strerror(-err));
 		efa_proto_av_reverse_av_remove(av->cur_reverse_av,
-					     &rdm_av->prv_reverse_av, entry);
+					     &proto_av->prv_reverse_av, entry);
 		efa_proto_ah_release(av->domain, entry->ah, false);
 		efa_av_entry_remove_from_util_av(av->entry_table, &av->util_av,
 						 entry, fi_addr);
@@ -561,15 +561,15 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_implicit(struct efa_av *av,
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
-	struct util_av *util_av_implicit = &rdm_av->util_av_implicit;
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
+	struct util_av *util_av_implicit = &proto_av->util_av_implicit;
 	struct util_av_entry *util_av_entry;
 	struct efa_av_entry *efa_av_entry;
 	struct efa_proto_av_entry *av_entry;
 	fi_addr_t fi_addr;
 	int err;
 
-	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
+	assert(EFA_GENLOCK_HELD(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 	assert(av->domain->info_type == EFA_INFO_RDM);
 
 	if (flags & FI_SYNC_ERR)
@@ -590,7 +590,7 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_implicit(struct efa_av *av,
 
 	EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry, EFA_PROTO_AV_ENTRY_IMPLICIT);
 
-	av_entry->av = rdm_av;
+	av_entry->av = proto_av;
 	av_entry->efa_av_entry.fi_addr = FI_ADDR_NOTAVAIL;
 	av_entry->implicit_fi_addr = fi_addr;
 	av_entry->shm_fi_addr = FI_ADDR_NOTAVAIL;
@@ -608,17 +608,17 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_implicit(struct efa_av *av,
 	dlist_insert_tail(&av_entry->ah_implicit_conn_list_entry,
 			  &((struct efa_proto_ah *)(av_entry->efa_av_entry.ah))->implicit_conn_list);
 
-	err = efa_proto_av_reverse_av_add(rdm_av->cur_reverse_av_implicit,
-					&rdm_av->prv_reverse_av_implicit, efa_av_entry);
+	err = efa_proto_av_reverse_av_add(proto_av->cur_reverse_av_implicit,
+					&proto_av->prv_reverse_av_implicit, efa_av_entry);
 	if (err) {
 		efa_proto_av_entry_deinit(av, av_entry);
 		goto err_release;
 	}
 
-	err = efa_av_array_insert(rdm_av->entry_table_implicit, fi_addr, efa_av_entry);
+	err = efa_av_array_insert(proto_av->entry_table_implicit, fi_addr, efa_av_entry);
 	if (err) {
-		efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
-					     &rdm_av->prv_reverse_av_implicit, efa_av_entry);
+		efa_proto_av_reverse_av_remove(proto_av->cur_reverse_av_implicit,
+					     &proto_av->prv_reverse_av_implicit, efa_av_entry);
 		efa_proto_av_entry_deinit(av, av_entry);
 		goto err_release;
 	}
@@ -653,11 +653,11 @@ void efa_proto_av_entry_release_explicit(struct efa_av *av,
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 
 	assert(ofi_genlock_held(&av->util_av.lock));
 
-	efa_proto_av_reverse_av_remove(av->cur_reverse_av, &rdm_av->prv_reverse_av,
+	efa_proto_av_reverse_av_remove(av->cur_reverse_av, &proto_av->prv_reverse_av,
 				     &av_entry->efa_av_entry);
 	efa_proto_av_entry_deinit(av, av_entry);
 	efa_proto_ah_release(av->domain, av_entry->efa_av_entry.ah, false);
@@ -677,19 +677,19 @@ void efa_proto_av_entry_release_implicit(struct efa_av *av, struct efa_proto_av_
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 
-	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
-	efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
-				     &rdm_av->prv_reverse_av_implicit,
+	assert(EFA_GENLOCK_HELD(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
+	efa_proto_av_reverse_av_remove(proto_av->cur_reverse_av_implicit,
+				     &proto_av->prv_reverse_av_implicit,
 				     &av_entry->efa_av_entry);
 
 	efa_proto_av_entry_deinit(av, av_entry);
 
 	dlist_remove(&av_entry->ah_implicit_conn_list_entry);
 	efa_proto_ah_release(av->domain, av_entry->efa_av_entry.ah, true);
-	efa_av_entry_remove_from_util_av(rdm_av->entry_table_implicit,
-					 &rdm_av->util_av_implicit,
+	efa_av_entry_remove_from_util_av(proto_av->entry_table_implicit,
+					 &proto_av->util_av_implicit,
 					 &av_entry->efa_av_entry,
 					 av_entry->implicit_fi_addr);
 }
@@ -706,11 +706,11 @@ void efa_proto_av_entry_release_implicit_ah_unsafe(struct efa_av *av,
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 
-	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
-	efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
-				     &rdm_av->prv_reverse_av_implicit,
+	assert(EFA_GENLOCK_HELD(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
+	efa_proto_av_reverse_av_remove(proto_av->cur_reverse_av_implicit,
+				     &proto_av->prv_reverse_av_implicit,
 				     &av_entry->efa_av_entry);
 
 	efa_proto_av_entry_deinit(av, av_entry);
@@ -718,8 +718,8 @@ void efa_proto_av_entry_release_implicit_ah_unsafe(struct efa_av *av,
 	assert(ofi_genlock_held(&av->domain->util_domain.lock));
 	dlist_remove(&av_entry->ah_implicit_conn_list_entry);
 
-	efa_av_entry_remove_from_util_av(rdm_av->entry_table_implicit,
-					 &rdm_av->util_av_implicit,
+	efa_av_entry_remove_from_util_av(proto_av->entry_table_implicit,
+					 &proto_av->util_av_implicit,
 					 &av_entry->efa_av_entry,
 					 av_entry->implicit_fi_addr);
 	((struct efa_proto_ah *)(av_entry->efa_av_entry.ah))->implicit_refcnt--;
@@ -735,10 +735,10 @@ void efa_proto_av_entry_release_implicit_ah_unsafe(struct efa_av *av,
 struct efa_proto_av_entry *efa_proto_av_addr_to_entry_implicit(struct efa_av *av,
 							   fi_addr_t fi_addr)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
 
-	entry = efa_av_index_to_entry(rdm_av->entry_table_implicit, fi_addr);
+	entry = efa_av_index_to_entry(proto_av->entry_table_implicit, fi_addr);
 	return entry ? container_of(entry, struct efa_proto_av_entry, efa_av_entry) : NULL;
 }
 
@@ -854,7 +854,7 @@ efa_proto_av_reverse_lookup_prv(struct efa_prv_reverse_av **prv_reverse_av,
 fi_addr_t efa_proto_av_reverse_lookup(struct efa_av *av, uint16_t ahn,
 				    uint16_t qpn, struct efa_proto_pke *pkt_entry)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
 	uint32_t prv_connid = 0;
 	bool check_prv;
@@ -870,7 +870,7 @@ fi_addr_t efa_proto_av_reverse_lookup(struct efa_av *av, uint16_t ahn,
 		return FI_ADDR_NOTAVAIL;
 
 	EFA_GENLOCK_LOCK(&av->util_av.lock, efa_util_av_lock_sym);
-	entry = efa_proto_av_reverse_lookup_prv(&rdm_av->prv_reverse_av, ahn, qpn,
+	entry = efa_proto_av_reverse_lookup_prv(&proto_av->prv_reverse_av, ahn, qpn,
 					      prv_connid);
 	fi_addr = (OFI_LIKELY(!!entry)) ? entry->fi_addr : FI_ADDR_NOTAVAIL;
 	EFA_GENLOCK_UNLOCK(&av->util_av.lock, efa_util_av_lock_sym);
@@ -893,7 +893,7 @@ fi_addr_t efa_proto_av_reverse_lookup_unsafe(struct efa_av *av, uint16_t ahn,
 				    uint16_t qpn, struct efa_proto_pke *pkt_entry)
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
 	uint32_t prv_connid = 0;
 	bool check_prv;
@@ -908,7 +908,7 @@ fi_addr_t efa_proto_av_reverse_lookup_unsafe(struct efa_av *av, uint16_t ahn,
 	if (!check_prv)
 		return FI_ADDR_NOTAVAIL;
 
-	entry = efa_proto_av_reverse_lookup_prv(&rdm_av->prv_reverse_av, ahn, qpn,
+	entry = efa_proto_av_reverse_lookup_prv(&proto_av->prv_reverse_av, ahn, qpn,
 					      prv_connid);
 	fi_addr = (OFI_LIKELY(!!entry)) ? entry->fi_addr : FI_ADDR_NOTAVAIL;
 
@@ -933,16 +933,16 @@ fi_addr_t efa_proto_av_reverse_lookup_implicit_unsafe(struct efa_av *av,
 						    struct efa_proto_pke *pkt_entry)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym, efa_implicit_av_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
 	struct efa_proto_av_entry *av_entry;
 	uint32_t prv_connid = 0;
 	bool check_prv;
 
 	assert(EFA_GENLOCK_HELD(&av->domain->util_domain.lock, efa_util_domain_lock_sym));
-	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
+	assert(EFA_GENLOCK_HELD(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 
-	entry = efa_proto_av_reverse_lookup_cur(rdm_av->cur_reverse_av_implicit,
+	entry = efa_proto_av_reverse_lookup_cur(proto_av->cur_reverse_av_implicit,
 					      ahn, qpn, pkt_entry, &check_prv,
 					      &prv_connid);
 	if (!entry && !check_prv)
@@ -950,7 +950,7 @@ fi_addr_t efa_proto_av_reverse_lookup_implicit_unsafe(struct efa_av *av,
 
 	if (!entry)
 		entry = efa_proto_av_reverse_lookup_prv(
-			&rdm_av->prv_reverse_av_implicit, ahn, qpn, prv_connid);
+			&proto_av->prv_reverse_av_implicit, ahn, qpn, prv_connid);
 
 	if (OFI_UNLIKELY(!entry))
 		return FI_ADDR_NOTAVAIL;
@@ -975,17 +975,17 @@ void efa_proto_av_implicit_av_lru_move(struct efa_av *av,
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 
-	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
-	assert(rdm_av->implicit_av_size == 0 ||
-	       HASH_CNT(hh, rdm_av->util_av_implicit.hash) <= rdm_av->implicit_av_size);
-	assert(dlist_entry_in_list(&rdm_av->implicit_av_lru_list,
+	assert(EFA_GENLOCK_HELD(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
+	assert(proto_av->implicit_av_size == 0 ||
+	       HASH_CNT(hh, proto_av->util_av_implicit.hash) <= proto_av->implicit_av_size);
+	assert(dlist_entry_in_list(&proto_av->implicit_av_lru_list,
 				   &av_entry->implicit_av_lru_entry));
 
 	dlist_remove(&av_entry->implicit_av_lru_entry);
 	dlist_insert_tail(&av_entry->implicit_av_lru_entry,
-			  &rdm_av->implicit_av_lru_list);
+			  &proto_av->implicit_av_lru_list);
 
 	assert(ofi_genlock_held(&av->domain->util_domain.lock));
 	efa_proto_ah_implicit_av_lru_ah_move(av->domain, av_entry->efa_av_entry.ah);
@@ -1280,7 +1280,7 @@ static int efa_proto_av_entry_publish(struct efa_av *av,
 				    fi_addr_t implicit_fi_addr)
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *) (av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *) (av));
 	struct efa_prv_reverse_av *prv_entry;
 	int err;
 
@@ -1310,7 +1310,7 @@ static int efa_proto_av_entry_publish(struct efa_av *av,
 						   EFA_PROTO_AV_ENTRY_PUBLISHED);
 
 		efa_proto_av_reverse_av_add_reserved(av->cur_reverse_av,
-						   &rdm_av->prv_reverse_av,
+						   &proto_av->prv_reverse_av,
 						   &av_entry->efa_av_entry,
 						   prv_entry);
 	} else {
@@ -1320,7 +1320,7 @@ static int efa_proto_av_entry_publish(struct efa_av *av,
 						   EFA_PROTO_AV_ENTRY_PUBLISHED);
 
 		err = efa_proto_av_reverse_av_add(av->cur_reverse_av,
-						&rdm_av->prv_reverse_av,
+						&proto_av->prv_reverse_av,
 						&av_entry->efa_av_entry);
 		if (err) {
 			EFA_WARN(FI_LOG_AV,
@@ -1345,7 +1345,7 @@ static int efa_proto_av_entry_implicit_to_explicit(struct efa_av *av,
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	int cleanup_err, err;
 	struct efa_ah *ah;
 	struct efa_proto_av_entry *implicit_av_entry, *explicit_av_entry;
@@ -1361,7 +1361,7 @@ static int efa_proto_av_entry_implicit_to_explicit(struct efa_av *av,
 		 implicit_fi_addr);
 
 	assert(EFA_GENLOCK_HELD(&av->util_av.lock, efa_util_av_lock_sym));
-	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
+	assert(EFA_GENLOCK_HELD(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 
 	implicit_av_entry = efa_proto_av_addr_to_entry_implicit(av, implicit_fi_addr);
 	assert(implicit_av_entry);
@@ -1397,7 +1397,7 @@ static int efa_proto_av_entry_implicit_to_explicit(struct efa_av *av,
 
 	explicit_base_entry->ah = implicit_av_entry->efa_av_entry.ah;
 	explicit_base_entry->fi_addr = *fi_addr;
-	explicit_av_entry->av = rdm_av;
+	explicit_av_entry->av = proto_av;
 	explicit_av_entry->shm_fi_addr = implicit_av_entry->shm_fi_addr;
 	explicit_av_entry->implicit_fi_addr = FI_ADDR_NOTAVAIL;
 	dlist_init(&explicit_av_entry->implicit_av_lru_entry);
@@ -1426,15 +1426,15 @@ static int efa_proto_av_entry_implicit_to_explicit(struct efa_av *av,
 	}
 
 	/* Handle reverse AV and AV ref counts */
-	efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
-				     &rdm_av->prv_reverse_av_implicit,
+	efa_proto_av_reverse_av_remove(proto_av->cur_reverse_av_implicit,
+				     &proto_av->prv_reverse_av_implicit,
 				     &implicit_av_entry->efa_av_entry);
 
 	dlist_remove(&implicit_av_entry->implicit_av_lru_entry);
-	err = efa_av_array_insert(rdm_av->entry_table_implicit, implicit_fi_addr, NULL);
+	err = efa_av_array_insert(proto_av->entry_table_implicit, implicit_fi_addr, NULL);
 	assert(!err);
 
-	err = ofi_av_remove_addr(&rdm_av->util_av_implicit, implicit_fi_addr);
+	err = ofi_av_remove_addr(&proto_av->util_av_implicit, implicit_fi_addr);
 	if (err) {
 		EFA_WARN(FI_LOG_AV, "Failed to remove implicit fi_addr %" PRIu64 " from implicit util AV: %s\n",
 			 implicit_fi_addr, fi_strerror(-err));
@@ -1485,7 +1485,7 @@ static int efa_proto_av_insert_one_explicit(struct efa_av *av, struct efa_ep_add
 					  void *context)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(av));
 	char raw_gid_str[INET6_ADDRSTRLEN];
 	struct efa_proto_av_entry *av_entry;
 	fi_addr_t efa_fiaddr;
@@ -1525,8 +1525,8 @@ static int efa_proto_av_insert_one_explicit(struct efa_av *av, struct efa_ep_add
 	}
 
 	/* Check if this address exists in the implicit AV */
-	EFA_GENLOCK_LOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
-	implicit_fi_addr = ofi_av_lookup_fi_addr_unsafe(&rdm_av->util_av_implicit, addr);
+	EFA_GENLOCK_LOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	implicit_fi_addr = ofi_av_lookup_fi_addr_unsafe(&proto_av->util_av_implicit, addr);
 	if (implicit_fi_addr != FI_ADDR_NOTAVAIL) {
 		EFA_INFO(FI_LOG_AV,
 			 "Found implicit AV entry id %" PRId64
@@ -1538,11 +1538,11 @@ static int efa_proto_av_insert_one_explicit(struct efa_av *av, struct efa_ep_add
 		if (ret)
 			*fi_addr = FI_ADDR_NOTAVAIL;
 
-		EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+		EFA_GENLOCK_UNLOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 		EFA_GENLOCK_UNLOCK(&av->util_av.lock, efa_util_av_lock_sym);
 		return ret;
 	}
-	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 
 	/* Address not found in either AV, allocate a new explicit entry */
 	av_entry = efa_proto_av_entry_alloc_explicit(av, addr, flags, context);
@@ -1756,13 +1756,13 @@ static int efa_proto_av_close(struct fid *fid)
 	OFI_TSA_NO_ANALYSIS
 {
 	struct efa_av *av;
-	struct efa_proto_av *rdm_av;
+	struct efa_proto_av *proto_av;
 	struct efa_prv_reverse_av *prv_entry, *prvtmp;
 	struct efa_ep_addr_hashable *ep_addr_hashable, *tmp;
 	int err = 0;
 
 	av = container_of(fid, struct efa_av, util_av.av_fid.fid);
-	rdm_av = ((struct efa_proto_av *)(av));
+	proto_av = ((struct efa_proto_av *)(av));
 
 	err = ofi_av_close_check(&av->util_av);
 	if (err)
@@ -1776,18 +1776,18 @@ static int efa_proto_av_close(struct fid *fid)
 	EFA_GENLOCK_LOCK(&av->util_av.lock, efa_util_av_lock_sym);
 	efa_av_array_iter(av->cur_reverse_av, av,
 			  efa_proto_av_close_release_explicit);
-	HASH_ITER(hh, rdm_av->prv_reverse_av, prv_entry, prvtmp) {
+	HASH_ITER(hh, proto_av->prv_reverse_av, prv_entry, prvtmp) {
 		efa_proto_av_entry_release_explicit(av, container_of(prv_entry->entry, struct efa_proto_av_entry, efa_av_entry));
 	}
 	EFA_GENLOCK_UNLOCK(&av->util_av.lock, efa_util_av_lock_sym);
 
-	EFA_GENLOCK_LOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
-	efa_av_array_iter(rdm_av->cur_reverse_av_implicit, av,
+	EFA_GENLOCK_LOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	efa_av_array_iter(proto_av->cur_reverse_av_implicit, av,
 			  efa_proto_av_close_release_implicit);
-	HASH_ITER(hh, rdm_av->prv_reverse_av_implicit, prv_entry, prvtmp) {
+	HASH_ITER(hh, proto_av->prv_reverse_av_implicit, prv_entry, prvtmp) {
 		efa_proto_av_entry_release_implicit(av, container_of(prv_entry->entry, struct efa_proto_av_entry, efa_av_entry));
 	}
-	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 
 	EFA_GENLOCK_UNLOCK(&av->domain->util_domain.lock, efa_util_domain_lock_sym);
 
@@ -1795,26 +1795,26 @@ static int efa_proto_av_close(struct fid *fid)
 	if (OFI_UNLIKELY(err))
 		EFA_WARN(FI_LOG_AV, "Failed to close util av: %s\n", fi_strerror(-err));
 
-	err = ofi_av_close(&rdm_av->util_av_implicit);
+	err = ofi_av_close(&proto_av->util_av_implicit);
 	if (OFI_UNLIKELY(err))
 		EFA_WARN(FI_LOG_AV, "Failed to close implicit util av: %s\n", fi_strerror(-err));
 
-	if (rdm_av->shm_rdm_av) {
-		err = fi_close(&rdm_av->shm_rdm_av->fid);
+	if (proto_av->shm_rdm_av) {
+		err = fi_close(&proto_av->shm_rdm_av->fid);
 		if (OFI_UNLIKELY(err))
 			EFA_WARN(FI_LOG_AV, "Failed to close shm av: %s\n", fi_strerror(-err));
 	}
-	HASH_ITER(hh, rdm_av->evicted_peers_hashset, ep_addr_hashable, tmp) {
-		HASH_DEL(rdm_av->evicted_peers_hashset, ep_addr_hashable);
+	HASH_ITER(hh, proto_av->evicted_peers_hashset, ep_addr_hashable, tmp) {
+		HASH_DEL(proto_av->evicted_peers_hashset, ep_addr_hashable);
 		free(ep_addr_hashable);
 	}
 
 	efa_av_array_destroy(av->entry_table);
-	efa_av_array_destroy(rdm_av->entry_table_implicit);
+	efa_av_array_destroy(proto_av->entry_table_implicit);
 	efa_av_array_destroy(av->cur_reverse_av);
-	efa_av_array_destroy(rdm_av->cur_reverse_av_implicit);
+	efa_av_array_destroy(proto_av->cur_reverse_av_implicit);
 
-	free(rdm_av);
+	free(proto_av);
 	return err;
 }
 
@@ -1832,7 +1832,7 @@ int efa_proto_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 		    struct fid_av **av_fid, void *context)
 {
 	struct efa_domain *efa_domain;
-	struct efa_proto_av *rdm_av;
+	struct efa_proto_av *proto_av;
 	struct efa_av *av;
 	struct fi_av_attr av_attr = { 0 };
 	int ret, retv;
@@ -1841,32 +1841,32 @@ int efa_proto_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 	if (ret)
 		return ret;
 
-	rdm_av = calloc(1, sizeof(*rdm_av));
-	if (!rdm_av)
+	proto_av = calloc(1, sizeof(*proto_av));
+	if (!proto_av)
 		return -FI_ENOMEM;
-	av = &rdm_av->efa_av;
+	av = &proto_av->efa_av;
 
 	ret = efa_av_init_base(av, efa_domain, attr, context,
 			       sizeof(struct efa_proto_av_entry) - EFA_EP_ADDR_LEN);
 	if (ret)
 		goto err_free;
 
-	ret = efa_av_array_init(&rdm_av->entry_table_implicit);
+	ret = efa_av_array_init(&proto_av->entry_table_implicit);
 	if (ret)
 		goto err_destruct_base;
 
-	ret = efa_av_reverse_av_init(&rdm_av->cur_reverse_av_implicit);
+	ret = efa_av_reverse_av_init(&proto_av->cur_reverse_av_implicit);
 	if (ret)
 		goto err_destroy_implicit_map;
 
-	ret = efa_av_init_util_av(efa_domain, attr, &rdm_av->util_av_implicit, context,
+	ret = efa_av_init_util_av(efa_domain, attr, &proto_av->util_av_implicit, context,
 				  sizeof(struct efa_proto_av_entry) - EFA_EP_ADDR_LEN);
 	if (ret)
 		goto err_destroy_implicit_reverse_av;
 
 	if (efa_domain->fabric &&
 	    ((struct efa_proto_fabric *) efa_domain->fabric)->shm_fabric) {
-		struct efa_proto_domain *rdm_domain =
+		struct efa_proto_domain *proto_domain =
 			(struct efa_proto_domain *) efa_domain;
 		/*
 		 * shm av supports maximum 256 entries
@@ -1876,8 +1876,8 @@ int efa_proto_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 		av_attr = *attr;
 		av_attr.count = efa_env.shm_av_size;
 		assert(av_attr.type == FI_AV_TABLE);
-		ret = fi_av_open(rdm_domain->shm_domain, &av_attr,
-				 &rdm_av->shm_rdm_av, context);
+		ret = fi_av_open(proto_domain->shm_domain, &av_attr,
+				 &proto_av->shm_rdm_av, context);
 		if (ret) {
 			EFA_WARN(FI_LOG_AV,
 				 "Failed to open shm AV with FI_EFA_SHM_AV_SIZE=%d: %s\n",
@@ -1889,8 +1889,8 @@ int efa_proto_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 	EFA_INFO(FI_LOG_AV, "fi_av_attr:%" PRId64 "\n",
 			attr->flags);
 
-	rdm_av->implicit_av_size = efa_env.implicit_av_size;
-	rdm_av->shm_used = 0;
+	proto_av->implicit_av_size = efa_env.implicit_av_size;
+	proto_av->shm_used = 0;
 
 	*av_fid = &av->util_av.av_fid;
 	(*av_fid)->fid.fclass = FI_CLASS_AV;
@@ -1898,21 +1898,21 @@ int efa_proto_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 	(*av_fid)->fid.ops = &efa_proto_av_fi_ops;
 	(*av_fid)->ops = &efa_proto_av_ops;
 
-	dlist_init(&rdm_av->implicit_av_lru_list);
+	dlist_init(&proto_av->implicit_av_lru_list);
 
 	return 0;
 
 err_close_util_av_implicit:
-	retv = ofi_av_close(&rdm_av->util_av_implicit);
+	retv = ofi_av_close(&proto_av->util_av_implicit);
 	if (retv)
 		EFA_WARN(FI_LOG_AV,
 			 "Unable to close util_av_implicit: %s\n", fi_strerror(-retv));
 
 err_destroy_implicit_reverse_av:
-	efa_av_array_destroy(rdm_av->cur_reverse_av_implicit);
+	efa_av_array_destroy(proto_av->cur_reverse_av_implicit);
 
 err_destroy_implicit_map:
-	efa_av_array_destroy(rdm_av->entry_table_implicit);
+	efa_av_array_destroy(proto_av->entry_table_implicit);
 
 err_destruct_base:
 	retv = ofi_av_close(&av->util_av);
@@ -1923,6 +1923,6 @@ err_destruct_base:
 	efa_av_array_destroy(av->cur_reverse_av);
 
 err_free:
-	free(rdm_av);
+	free(proto_av);
 	return ret;
 }

@@ -441,7 +441,7 @@ struct efa_domain *efa_proto_ep_domain(struct efa_proto_ep *ep)
 }
 
 static inline
-struct efa_proto_domain *efa_proto_ep_rdm_domain(struct efa_proto_ep *ep)
+struct efa_proto_domain *efa_proto_ep_proto_domain(struct efa_proto_ep *ep)
 {
 	return (struct efa_proto_domain *) efa_proto_ep_domain(ep);
 }

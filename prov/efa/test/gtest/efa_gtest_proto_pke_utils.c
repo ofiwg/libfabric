@@ -979,7 +979,7 @@ void efa_test_rtm_sent_build(struct fid_ep *ep, struct fid_av *av,
 {
 	struct efa_proto_ep *efa_proto_ep =
 		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
-	struct efa_proto_domain *domain = efa_proto_ep_rdm_domain(efa_proto_ep);
+	struct efa_proto_domain *domain = efa_proto_ep_proto_domain(efa_proto_ep);
 	enum efa_test_rtm_family family = EFA_TEST_RTM_FAMILY(variant);
 	uint32_t fi_op =
 		EFA_TEST_RTM_IS_TAGGED(variant) ? ofi_op_tagged : ofi_op_msg;

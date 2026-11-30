@@ -90,9 +90,9 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 		assert(0);
 	}
 
-	efa_proto_domain_ope_list_lock(efa_proto_ep_rdm_domain(ep));
+	efa_proto_domain_ope_list_lock(efa_proto_ep_proto_domain(ep));
 	dlist_insert_tail(&txe->ep_entry, &ep->base_ep.ope_list);
-	efa_proto_domain_ope_list_unlock(efa_proto_ep_rdm_domain(ep));
+	efa_proto_domain_ope_list_unlock(efa_proto_ep_proto_domain(ep));
 }
 
 void efa_proto_txe_construct(struct efa_proto_ope *txe,
@@ -142,9 +142,9 @@ void efa_proto_txe_release(struct efa_proto_ope *txe)
 		}
 	}
 
-	efa_proto_domain_ope_list_lock(efa_proto_ep_rdm_domain(txe->ep));
+	efa_proto_domain_ope_list_lock(efa_proto_ep_proto_domain(txe->ep));
 	dlist_remove(&txe->ep_entry);
-	efa_proto_domain_ope_list_unlock(efa_proto_ep_rdm_domain(txe->ep));
+	efa_proto_domain_ope_list_unlock(efa_proto_ep_proto_domain(txe->ep));
 
 	/**
 	 * Make sure the entry is removed
@@ -195,9 +195,9 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 	if (rxe->peer)
 		dlist_remove(&rxe->peer_entry);
 
-	efa_proto_domain_ope_list_lock(efa_proto_ep_rdm_domain(rxe->ep));
+	efa_proto_domain_ope_list_lock(efa_proto_ep_proto_domain(rxe->ep));
 	dlist_remove(&rxe->ep_entry);
-	efa_proto_domain_ope_list_unlock(efa_proto_ep_rdm_domain(rxe->ep));
+	efa_proto_domain_ope_list_unlock(efa_proto_ep_proto_domain(rxe->ep));
 
 	/**
 	 * Make sure the entry is removed
@@ -849,7 +849,7 @@ void efa_proto_txe_release_read_msg_slot(struct efa_proto_ope *txe)
 		return;
 	txe->internal_flags &= ~EFA_PROTO_TXE_READ_MSG_COUNTED;
 
-	domain = efa_proto_ep_rdm_domain(txe->ep);
+	domain = efa_proto_ep_proto_domain(txe->ep);
 	num_read_msg_in_flight = ofi_atomic_dec64(&domain->num_read_msg_in_flight);
 	assert(num_read_msg_in_flight >= 0);
 	(void) num_read_msg_in_flight;

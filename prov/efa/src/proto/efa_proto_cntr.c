@@ -137,7 +137,7 @@ int efa_proto_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 {
 	int ret;
 	struct efa_proto_cntr *cntr;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct fi_cntr_attr shm_cntr_attr = {0};
 	struct fi_peer_cntr_context peer_cntr_context = {0};
 
@@ -146,7 +146,7 @@ int efa_proto_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 		return -FI_ENOMEM;
 
 	cntr->need_to_scan_ep_list = false;
-	rdm_domain = (struct efa_proto_domain *) container_of(domain, struct efa_domain,
+	proto_domain = (struct efa_proto_domain *) container_of(domain, struct efa_domain,
 							    util_domain.domain_fid);
 
 	ret = efa_cntr_construct(&cntr->efa_cntr, domain, attr,
@@ -159,12 +159,12 @@ int efa_proto_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 	cntr->efa_cntr.util_cntr.cntr_fid.fid.ops = &efa_proto_cntr_fi_ops;
 
 	/* open shm cntr as peer cntr */
-	if (rdm_domain->shm_domain) {
+	if (proto_domain->shm_domain) {
 		memcpy(&shm_cntr_attr, attr, sizeof(*attr));
 		shm_cntr_attr.flags |= FI_PEER;
 		peer_cntr_context.size = sizeof(peer_cntr_context);
 		peer_cntr_context.cntr = cntr->efa_cntr.util_cntr.peer_cntr;
-		ret = fi_cntr_open(rdm_domain->shm_domain, &shm_cntr_attr,
+		ret = fi_cntr_open(proto_domain->shm_domain, &shm_cntr_attr,
 				   &cntr->shm_cntr, &peer_cntr_context);
 		if (ret) {
 			EFA_WARN(FI_LOG_CNTR, "Unable to open shm cntr, err: %s\n", fi_strerror(-ret));

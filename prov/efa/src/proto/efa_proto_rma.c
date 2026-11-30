@@ -417,7 +417,7 @@ bool efa_proto_rma_should_write_using_longread(struct efa_proto_ep *ep,
 {
 	return use_p2p &&
 	       efa_proto_interop_rdma_read(ep, peer) &&
-	       (txe->desc[0] || efa_is_cache_available(efa_proto_ep_rdm_domain(ep)));
+	       (txe->desc[0] || efa_is_cache_available(efa_proto_ep_proto_domain(ep)));
 }
 
 /**

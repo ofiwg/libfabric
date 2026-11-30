@@ -46,9 +46,9 @@ static struct fi_ops_domain efa_domain_ops_rdm = {
 	.xpu_ctx = efa_xpu_ctx_open,
 };
 
-static int efa_proto_domain_init(struct efa_proto_domain *rdm_domain, struct fi_info *info)
+static int efa_proto_domain_init(struct efa_proto_domain *proto_domain, struct fi_info *info)
 {
-	struct efa_domain *efa_domain = &rdm_domain->efa_domain;
+	struct efa_domain *efa_domain = &proto_domain->efa_domain;
 	struct efa_proto_fabric *rdm_fabric = (struct efa_proto_fabric *) efa_domain->fabric;
 	struct fi_info *shm_info = NULL;
 	int err;
@@ -62,9 +62,9 @@ static int efa_proto_domain_init(struct efa_proto_domain *rdm_domain, struct fi_
 	 * Explicit memory registrations from external application
 	 * should never go in the MR cache
 	 */
-	rdm_domain->cache = NULL;
+	proto_domain->cache = NULL;
 	if (!efa_domain->mr_local && efa_mr_cache_enable) {
-		err = efa_proto_mr_cache_open(&rdm_domain->cache,
+		err = efa_proto_mr_cache_open(&proto_domain->cache,
 						    efa_domain);
 		if (err)
 			return err;
@@ -86,18 +86,18 @@ static int efa_proto_domain_init(struct efa_proto_domain *rdm_domain, struct fi_
 
 	if (rdm_fabric->shm_fabric) {
 		err = fi_domain(rdm_fabric->shm_fabric, shm_info,
-				&rdm_domain->shm_domain, NULL);
+				&proto_domain->shm_domain, NULL);
 		if (err)
 			return err;
 	}
 
-	rdm_domain->mtu_size = efa_domain->device->ibv_port_attr.max_msg_sz;
-	rdm_domain->addrlen = (info->src_addr) ? info->src_addrlen : info->dest_addrlen;
-	rdm_domain->rdm_cq_size = MAX(info->rx_attr->size + info->tx_attr->size,
+	proto_domain->mtu_size = efa_domain->device->ibv_port_attr.max_msg_sz;
+	proto_domain->addrlen = (info->src_addr) ? info->src_addrlen : info->dest_addrlen;
+	proto_domain->rdm_cq_size = MAX(info->rx_attr->size + info->tx_attr->size,
 				  efa_env.cq_size);
-	ofi_atomic_initialize64(&rdm_domain->num_read_msg_in_flight, 0);
+	ofi_atomic_initialize64(&proto_domain->num_read_msg_in_flight, 0);
 
-	dlist_init(&rdm_domain->ah_lru_list);
+	dlist_init(&proto_domain->ah_lru_list);
 
 	if (shm_info)
 		fi_freeinfo(shm_info);
@@ -123,7 +123,7 @@ static int efa_proto_domain_init(struct efa_proto_domain *rdm_domain, struct fi_
 int efa_proto_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 			struct fid_domain **domain_fid, void *context)
 {
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct efa_domain *efa_domain;
 	int ret = 0, err;
 
@@ -140,17 +140,17 @@ int efa_proto_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 		return -FI_EINVAL;
 	}
 
-	rdm_domain = calloc(1, sizeof(struct efa_proto_domain));
-	if (!rdm_domain) {
+	proto_domain = calloc(1, sizeof(struct efa_proto_domain));
+	if (!proto_domain) {
 		*domain_fid = NULL;
 		return -FI_ENOMEM;
 	}
-	efa_domain = &rdm_domain->efa_domain;
+	efa_domain = &proto_domain->efa_domain;
 
 	if (!EFA_INFO_TYPE_IS_RDM(info)) {
 		EFA_WARN(FI_LOG_DOMAIN,
 			 "efa_proto_domain_open called with non-rdm info\n");
-		free(rdm_domain);
+		free(proto_domain);
 		*domain_fid = NULL;
 		return -FI_EINVAL;
 	}
@@ -172,7 +172,7 @@ int efa_proto_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 
 	efa_domain->util_domain.domain_fid.fid.ops = &efa_ops_domain_fid_rdm;
 
-	err = efa_proto_domain_init(rdm_domain, info);
+	err = efa_proto_domain_init(proto_domain, info);
 	if (err) {
 		EFA_WARN(FI_LOG_DOMAIN,
 			 "efa_proto_domain_init failed. err: %d\n",
@@ -212,15 +212,15 @@ err_free:
 static int efa_proto_domain_close(fid_t fid)
 {
 	struct efa_domain *efa_domain;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	int ret;
 
 	efa_domain = container_of(fid, struct efa_domain,
 				  util_domain.domain_fid.fid);
-	rdm_domain = (struct efa_proto_domain *) efa_domain;
+	proto_domain = (struct efa_proto_domain *) efa_domain;
 
 	// MR cache holds a util_domain.ref, but not user's responsibility to free
-	int internal_refs = efa_is_cache_available(rdm_domain) ? 1 : 0;
+	int internal_refs = efa_is_cache_available(proto_domain) ? 1 : 0;
 
 	if (ofi_atomic_get32(&efa_domain->util_domain.ref) > internal_refs) {
 		EFA_WARN(FI_LOG_DOMAIN,
@@ -230,22 +230,22 @@ static int efa_proto_domain_close(fid_t fid)
 		return -FI_EBUSY;
 	}
 
-	if (rdm_domain->cache) {
-		ofi_mr_cache_cleanup(rdm_domain->cache);
-		free(rdm_domain->cache);
-		rdm_domain->cache = NULL;
+	if (proto_domain->cache) {
+		ofi_mr_cache_cleanup(proto_domain->cache);
+		free(proto_domain->cache);
+		proto_domain->cache = NULL;
 	}
 
-	if (rdm_domain->shm_domain) {
-		ret = fi_close(&rdm_domain->shm_domain->fid);
+	if (proto_domain->shm_domain) {
+		ret = fi_close(&proto_domain->shm_domain->fid);
 		if (ret)
 			EFA_WARN(FI_LOG_DOMAIN, "Failed to close shm_domain: %d\n", ret);
-		rdm_domain->shm_domain = NULL;
+		proto_domain->shm_domain = NULL;
 	}
 
 	efa_domain_destruct(efa_domain);
 
-	free(rdm_domain);
+	free(proto_domain);
 	return 0;
 }
 

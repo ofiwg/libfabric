@@ -436,7 +436,7 @@ void efa_proto_pke_handle_readrsp_sent(struct efa_proto_pke *pkt_entry)
 	rxe->window -= data_len;
 	assert(rxe->window >= 0);
 	if (rxe->bytes_sent < rxe->total_len) {
-		if (efa_is_cache_available(efa_proto_ep_rdm_domain(pkt_entry->ep)))
+		if (efa_is_cache_available(efa_proto_ep_proto_domain(pkt_entry->ep)))
 			efa_proto_ope_try_fill_desc(rxe, 0, FI_SEND);
 
 		rxe->state = EFA_PROTO_OPE_SEND;

@@ -350,7 +350,7 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 				  struct efa_ibv_cq *efa_ibv_cq,
 				  struct efa_proto_pke *pkt_entry)
 {
-	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(ep->base_ep.av));
+	struct efa_proto_av *proto_av = ((struct efa_proto_av *)(ep->base_ep.av));
 	fi_addr_t explicit_fi_addr, implicit_fi_addr;
 	struct efa_ep_addr efa_ep_addr = {0};
 	struct efa_ep_addr_hashable *efa_ep_addr_hashable = NULL;
@@ -409,7 +409,7 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 
 	/* Step 1: Check explicit AV with GID and QPN */
 	explicit_fi_addr =
-		efa_proto_av_reverse_lookup(&rdm_av->efa_av, gid, qpn, pkt_entry);
+		efa_proto_av_reverse_lookup(&proto_av->efa_av, gid, qpn, pkt_entry);
 
 	if (explicit_fi_addr != FI_ADDR_NOTAVAIL) {
 		/* The lookup above is lock free, so the entry can be removed
@@ -434,7 +434,7 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 
 	/* Step 3: Check explicit AV for the raw address */
 	if (raw_addr_available) {
-		explicit_fi_addr = ofi_av_lookup_fi_addr(&rdm_av->efa_av.util_av,
+		explicit_fi_addr = ofi_av_lookup_fi_addr(&proto_av->efa_av.util_av,
 							 (void *) &efa_ep_addr);
 		if (explicit_fi_addr != FI_ADDR_NOTAVAIL) {
 			peer = efa_proto_ep_get_peer_explicit(ep, explicit_fi_addr);
@@ -465,11 +465,11 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 	 * AV insert in step 8 and by the LRU moves in steps 5 and 6.
 	 */
 	EFA_GENLOCK_LOCK(&ep->base_ep.domain->util_domain.lock, efa_util_domain_lock_sym);
-	EFA_GENLOCK_LOCK(&rdm_av->efa_av.util_av.lock, efa_util_av_lock_sym);
-	EFA_GENLOCK_LOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	EFA_GENLOCK_LOCK(&proto_av->efa_av.util_av.lock, efa_util_av_lock_sym);
+	EFA_GENLOCK_LOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 
 	explicit_fi_addr =
-		efa_proto_av_reverse_lookup_unsafe(&rdm_av->efa_av, gid, qpn, pkt_entry);
+		efa_proto_av_reverse_lookup_unsafe(&proto_av->efa_av, gid, qpn, pkt_entry);
 
 	if (explicit_fi_addr != FI_ADDR_NOTAVAIL) {
 		EFA_DBG(
@@ -483,7 +483,7 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 
 	if (raw_addr_available) {
 		explicit_fi_addr = ofi_av_lookup_fi_addr_unsafe(
-			&rdm_av->efa_av.util_av, &efa_ep_addr);
+			&proto_av->efa_av.util_av, &efa_ep_addr);
 		if (explicit_fi_addr != FI_ADDR_NOTAVAIL) {
 			EFA_INFO(FI_LOG_AV,
 				 "Found existing AV entry in explicit AV pointing to "
@@ -497,7 +497,7 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 
 	/* Step 5: Check implicit AV with GID and QPN */
 	implicit_fi_addr = efa_proto_av_reverse_lookup_implicit_unsafe(
-		&rdm_av->efa_av, gid, qpn, pkt_entry);
+		&proto_av->efa_av, gid, qpn, pkt_entry);
 
 	if (implicit_fi_addr != FI_ADDR_NOTAVAIL) {
 		EFA_DBG(FI_LOG_CQ,
@@ -512,7 +512,7 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 		goto unlock_no_peer;
 
 	/* Step 6: Check implicit AV for the raw address */
-	implicit_fi_addr = ofi_av_lookup_fi_addr_unsafe(&rdm_av->util_av_implicit,
+	implicit_fi_addr = ofi_av_lookup_fi_addr_unsafe(&proto_av->util_av_implicit,
 						 (void *) &efa_ep_addr);
 	if (implicit_fi_addr != FI_ADDR_NOTAVAIL) {
 		peer = efa_proto_ep_get_peer_implicit_unsafe(ep, implicit_fi_addr);
@@ -537,7 +537,7 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 	 * TODO: continue communication with peer by saving the previous state
 	 * and restoring it
 	 */
-	HASH_FIND(hh, rdm_av->evicted_peers_hashset, &efa_ep_addr,
+	HASH_FIND(hh, proto_av->evicted_peers_hashset, &efa_ep_addr,
 		  sizeof(struct efa_ep_addr), efa_ep_addr_hashable);
 	if (OFI_UNLIKELY(!!efa_ep_addr_hashable)) {
 		EFA_WARN(FI_LOG_CQ, "Received packet from peer already evicted "
@@ -568,8 +568,8 @@ efa_proto_cq_get_peer_for_pkt_entry(struct efa_proto_ep *ep,
 	peer = efa_proto_ep_get_peer_implicit_unsafe(ep, implicit_fi_addr);
 
 unlock:
-	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
-	EFA_GENLOCK_UNLOCK(&rdm_av->efa_av.util_av.lock, efa_util_av_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_av->efa_av.util_av.lock, efa_util_av_lock_sym);
 	EFA_GENLOCK_UNLOCK(&ep->base_ep.domain->util_domain.lock, efa_util_domain_lock_sym);
 
 out:
@@ -592,8 +592,8 @@ unlock_insert_err:
 	av_insert_err = ret;
 	/* fall through */
 unlock_no_peer:
-	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
-	EFA_GENLOCK_UNLOCK(&rdm_av->efa_av.util_av.lock, efa_util_av_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_av->efa_av.util_av.lock, efa_util_av_lock_sym);
 	EFA_GENLOCK_UNLOCK(&ep->base_ep.domain->util_domain.lock, efa_util_domain_lock_sym);
 	/* Reported after the AV locks are dropped: writing to the EQ takes the
 	 * EQ lock and can abort the process. */
@@ -744,7 +744,7 @@ static int efa_proto_cq_match_ep(struct dlist_entry *item, const void *ep)
 	return (container_of(item, struct efa_proto_ep, entry) == ep) ;
 }
 
-static inline struct efa_proto_ep *efa_proto_cq_get_rdm_ep(struct efa_ibv_cq *cq, struct efa_domain *efa_domain)
+static inline struct efa_proto_ep *efa_proto_cq_get_proto_ep(struct efa_ibv_cq *cq, struct efa_domain *efa_domain)
 {
 	struct efa_base_ep *base_ep = efa_ibv_cq_get_base_ep_from_cur_cqe(cq, efa_domain);
 	assert(base_ep);
@@ -972,7 +972,7 @@ void efa_proto_cq_poll_ibv_cq_closing_ep(struct efa_ibv_cq *ibv_cq, struct efa_p
 
 	efa_cq_start_poll(ibv_cq);
 	while (efa_cq_wc_available(ibv_cq)) {
-		ep = efa_proto_cq_get_rdm_ep(ibv_cq, efa_domain);
+		ep = efa_proto_cq_get_proto_ep(ibv_cq, efa_domain);
 		if (ep == closing_ep) {
 			status = efa_proto_cq_process_wc_closing_ep(ibv_cq, ep);
 		} else {
@@ -1033,7 +1033,7 @@ int efa_proto_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq)
 	efa_cq_start_poll(ibv_cq);
 
 	while (efa_cq_wc_available(ibv_cq)) {
-		ep = efa_proto_cq_get_rdm_ep(ibv_cq, efa_domain);
+		ep = efa_proto_cq_get_proto_ep(ibv_cq, efa_domain);
 		EFA_GENLOCK_LOCK(&ep->srx_lock, efa_srx_lock_sym);
 		if (OFI_UNLIKELY(efa_proto_cq_process_wc(ibv_cq, ep) != IBV_WC_SUCCESS)) {
 			EFA_GENLOCK_UNLOCK(&ep->srx_lock, efa_srx_lock_sym);
@@ -1367,9 +1367,9 @@ static void efa_proto_cq_progress(struct util_cq *cq)
  */
 static int efa_proto_cq_configure_wait(struct efa_proto_cq *cq,
 				     const struct fi_cq_attr *attr,
-				     struct efa_proto_domain *rdm_domain)
+				     struct efa_proto_domain *proto_domain)
 {
-	bool shm_enabled = rdm_domain->shm_domain != NULL;
+	bool shm_enabled = proto_domain->shm_domain != NULL;
 
 	switch (attr->wait_obj) {
 	case FI_WAIT_UNSPEC:
@@ -1458,7 +1458,7 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 {
 	int ret, retv;
 	struct efa_proto_cq *cq;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct fi_cq_attr shm_cq_attr = {0};
 	struct fi_peer_cq_context peer_cq_context = {0};
 	struct fi_efa_cq_init_attr efa_cq_init_attr = {0};
@@ -1467,26 +1467,26 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 	if (!cq)
 		return -FI_ENOMEM;
 
-	rdm_domain = (struct efa_proto_domain *) container_of(domain, struct efa_domain,
+	proto_domain = (struct efa_proto_domain *) container_of(domain, struct efa_domain,
 							    util_domain.domain_fid);
 
-	ret = efa_proto_cq_configure_wait(cq, attr, rdm_domain);
+	ret = efa_proto_cq_configure_wait(cq, attr, proto_domain);
 	if (ret)
 		goto free;
 	/* Override user cq size if it's less than recommended cq size */
-	attr->size = MAX(rdm_domain->rdm_cq_size, attr->size);
+	attr->size = MAX(proto_domain->rdm_cq_size, attr->size);
 
 	dlist_init(&cq->ibv_cq_poll_list);
 	dlist_init(&cq->progress_ep_list);
 	cq->need_to_scan_ep_list = false;
 
 	ret = ofi_genlock_init(&cq->progress_ep_list_lock,
-			       efa_domain_data_progress_lock_type(&rdm_domain->efa_domain));
+			       efa_domain_data_progress_lock_type(&proto_domain->efa_domain));
 	if (ret)
 		goto free;
 
 	ret = ofi_genlock_init(&cq->ibv_cq_poll_list_lock,
-			       efa_domain_data_progress_lock_type(&rdm_domain->efa_domain));
+			       efa_domain_data_progress_lock_type(&proto_domain->efa_domain));
 	if (ret)
 		goto destroy_progress_lock;
 
@@ -1501,7 +1501,7 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 		goto close_util_cq;
 
 	ret = efa_cq_open_ibv_cq(
-		attr, rdm_domain->efa_domain.device->ibv_ctx, &cq->efa_cq.ibv_cq,
+		attr, proto_domain->efa_domain.device->ibv_ctx, &cq->efa_cq.ibv_cq,
 		&efa_cq_init_attr);
 	if (ret) {
 		EFA_WARN(FI_LOG_CQ, "Unable to create extended CQ: %s\n", fi_strerror(ret));
@@ -1519,14 +1519,14 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 		goto destroy_signal;
 
 	/* open shm cq as peer cq */
-	if (rdm_domain->shm_domain) {
+	if (proto_domain->shm_domain) {
 		memcpy(&shm_cq_attr, attr, sizeof(*attr));
 		shm_cq_attr.wait_obj = FI_WAIT_NONE;
 		/* Bind ep with shm provider's cq */
 		shm_cq_attr.flags |= FI_PEER;
 		peer_cq_context.size = sizeof(peer_cq_context);
 		peer_cq_context.cq = cq->efa_cq.util_cq.peer_cq;
-		ret = fi_cq_open(rdm_domain->shm_domain, &shm_cq_attr,
+		ret = fi_cq_open(proto_domain->shm_domain, &shm_cq_attr,
 				 &cq->shm_cq, &peer_cq_context);
 		if (ret) {
 			EFA_WARN(FI_LOG_CQ, "Unable to open shm cq: %s\n", fi_strerror(-ret));

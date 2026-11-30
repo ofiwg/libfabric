@@ -775,7 +775,7 @@ int efa_test_proto_select(struct fid_ep *ep, struct fid_av *av,
 {
 	struct efa_test_proto_ctx ctx = {0};
 	struct efa_proto_proto *proto = NULL;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct ofi_mr_cache *saved_cache;
 	struct efa_proto_ope *txe;
 	struct fi_msg msg;
@@ -798,15 +798,15 @@ int efa_test_proto_select(struct fid_ep *ep, struct fid_av *av,
 		return -FI_ENOMEM;
 	}
 
-	rdm_domain = efa_proto_ep_rdm_domain(ctx.ep);
-	saved_cache = rdm_domain->cache;
+	proto_domain = efa_proto_ep_proto_domain(ctx.ep);
+	saved_cache = proto_domain->cache;
 	if (!with_desc)
-		rdm_domain->cache = NULL;
+		proto_domain->cache = NULL;
 
 	out->ret = efa_proto_proto_select_send_protocol(
 		ctx.ep, ctx.peer, &msg, ofi_op_msg, flags, txe, &proto);
 
-	rdm_domain->cache = saved_cache;
+	proto_domain->cache = saved_cache;
 
 	efa_test_proto_copy_name(out->proto_name, sizeof(out->proto_name),
 				 proto);
@@ -1061,7 +1061,7 @@ out:
 
 static int64_t efa_test_proto_read_msg_in_flight(struct efa_proto_ep *ep)
 {
-	return ofi_atomic_get64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
+	return ofi_atomic_get64(&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight);
 }
 
 int efa_test_longread_construct_is_repeatable(

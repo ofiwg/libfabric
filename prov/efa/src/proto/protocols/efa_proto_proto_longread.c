@@ -125,7 +125,7 @@ void efa_proto_proto_longread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 	if (txe->internal_flags & EFA_PROTO_TXE_READ_MSG_COUNTED)
 		return;
 
-	ofi_atomic_inc64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
+	ofi_atomic_inc64(&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight);
 	txe->internal_flags |= EFA_PROTO_TXE_READ_MSG_COUNTED;
 }
 

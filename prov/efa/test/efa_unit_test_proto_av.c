@@ -14,13 +14,13 @@ static int test_av_insert_one_implicit(struct efa_av *av,
 				       struct efa_ep_addr *raw_addr,
 				       fi_addr_t *fi_addr)
 {
-	struct efa_proto_av *rdm_av = (struct efa_proto_av *) av;
+	struct efa_proto_av *proto_av = (struct efa_proto_av *) av;
 	int err;
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
-	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_lock(&proto_av->util_av_implicit.lock);
 	err = efa_proto_av_insert_one_implicit(av, raw_addr, fi_addr, 0, NULL);
-	ofi_genlock_unlock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_unlock(&proto_av->util_av_implicit.lock);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
 
 	return err;
@@ -34,13 +34,13 @@ static struct efa_proto_peer *test_av_get_peer_implicit(struct efa_proto_ep *ep,
 						      fi_addr_t addr)
 {
 	struct efa_av *av = ep->base_ep.av;
-	struct efa_proto_av *rdm_av = (struct efa_proto_av *) av;
+	struct efa_proto_av *proto_av = (struct efa_proto_av *) av;
 	struct efa_proto_peer *peer;
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
-	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_lock(&proto_av->util_av_implicit.lock);
 	peer = efa_proto_ep_get_peer_implicit_unsafe(ep, addr);
-	ofi_genlock_unlock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_unlock(&proto_av->util_av_implicit.lock);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
 
 	return peer;
@@ -54,14 +54,14 @@ static fi_addr_t test_av_reverse_lookup_implicit(struct efa_av *av, uint16_t ahn
 						 uint16_t qpn,
 						 struct efa_proto_pke *pkt_entry)
 {
-	struct efa_proto_av *rdm_av = (struct efa_proto_av *) av;
+	struct efa_proto_av *proto_av = (struct efa_proto_av *) av;
 	fi_addr_t implicit_fi_addr;
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
-	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_lock(&proto_av->util_av_implicit.lock);
 	implicit_fi_addr = efa_proto_av_reverse_lookup_implicit_unsafe(av, ahn, qpn,
 								    pkt_entry);
-	ofi_genlock_unlock(&rdm_av->util_av_implicit.lock);
+	ofi_genlock_unlock(&proto_av->util_av_implicit.lock);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
 
 	return implicit_fi_addr;
@@ -103,17 +103,17 @@ static fi_addr_t test_av_implicit_av_lookup_reverse(struct efa_resource *resourc
 static fi_addr_t test_av_implicit_av_lookup_raw_addr(struct efa_resource *resource,
 						     struct efa_ep_addr *raw_addr)
 {
-	struct efa_proto_av *rdm_av;
+	struct efa_proto_av *proto_av;
 	struct efa_proto_ep *efa_proto_ep;
 	struct efa_proto_peer *peer;
 	fi_addr_t implicit_fi_addr;
 
-	rdm_av = (struct efa_proto_av *) container_of(resource->av, struct efa_av,
+	proto_av = (struct efa_proto_av *) container_of(resource->av, struct efa_av,
 						    util_av.av_fid);
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
-	implicit_fi_addr = ofi_av_lookup_fi_addr(&rdm_av->util_av_implicit,
+	implicit_fi_addr = ofi_av_lookup_fi_addr(&proto_av->util_av_implicit,
 						 raw_addr);
 	if (implicit_fi_addr == FI_ADDR_NOTAVAIL)
 		return FI_ADDR_NOTAVAIL;
@@ -1336,19 +1336,19 @@ void test_av_implicit_av_lru_move_single(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer *peer;
 	struct efa_av *av;
-	struct efa_proto_av *rdm_av;
+	struct efa_proto_av *proto_av;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	rdm_av = container_of(av, struct efa_proto_av, efa_av);
+	proto_av = container_of(av, struct efa_proto_av, efa_av);
 
 	peer = test_av_get_peer_from_implicit_av(resource);
 	assert_non_null(peer);
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
-	EFA_GENLOCK_LOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	EFA_GENLOCK_LOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 	efa_proto_av_implicit_av_lru_move(av, efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer)));
-	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
 
 	/* Still exactly one entry in the LRU list */

@@ -387,17 +387,17 @@ int efa_proto_mr_update_domain_mr_map(struct efa_proto_mr *efa_proto_mr, struct 
 
 	/* this can only happen when MR cache is enabled, hence the assertion */
 	{
-	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_mr->domain;
-	assert(rdm_domain->cache);
+	struct efa_proto_domain *proto_domain = (struct efa_proto_domain *) efa_mr->domain;
+	assert(proto_domain->cache);
 	pthread_mutex_lock(&mm_lock);
-	ofi_mr_cache_notify(rdm_domain->cache, existing_mr->ibv_mr->addr, existing_mr->ibv_mr->length);
+	ofi_mr_cache_notify(proto_domain->cache, existing_mr->ibv_mr->addr, existing_mr->ibv_mr->length);
 	pthread_mutex_unlock(&mm_lock);
 
 	/* due to MR cache's deferred de-registration, ofi_mr_cache_notify() only move the region to dead_region_list
 	 * ofi_mr_cache_flush() will actually remove the region from cache.
 	 * lru is a list of regions that are still active, so we set flush_lru to false.
 	 */
-	ofi_mr_cache_flush(rdm_domain->cache, false /*flush_lru */);
+	ofi_mr_cache_flush(proto_domain->cache, false /*flush_lru */);
 	}
 
 	/*
@@ -565,9 +565,9 @@ static int efa_proto_mr_reg_impl(struct efa_proto_mr *efa_proto_mr, uint64_t fla
 
 	/* RDM-specific: MR cache flush */
 	{
-	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_proto_mr->efa_mr.domain;
-	if (rdm_domain->cache)
-		ofi_mr_cache_flush(rdm_domain->cache, false);
+	struct efa_proto_domain *proto_domain = (struct efa_proto_domain *) efa_proto_mr->efa_mr.domain;
+	if (proto_domain->cache)
+		ofi_mr_cache_flush(proto_domain->cache, false);
 	}
 
 	/*
@@ -732,21 +732,21 @@ int efa_proto_mr_cache_regv(struct fid_domain *domain_fid, const struct iovec *i
 {
 	struct fi_mr_attr attr = EFA_MR_ATTR_INIT_SYSTEM(iov, count, access, offset, requested_key, context);
 	struct efa_domain *domain;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct efa_proto_mr *efa_proto_mr;
 	struct ofi_mr_entry *entry;
 	struct ofi_mr_info info = {0};
 	int ret;
 
 	domain = container_of(domain_fid, struct efa_domain, util_domain.domain_fid);
-	rdm_domain = (struct efa_proto_domain *) domain;
+	proto_domain = (struct efa_proto_domain *) domain;
 
 	/* If cache is available, use it */
-	if (rdm_domain->cache) {
+	if (proto_domain->cache) {
 		ofi_mr_info_get_iov_from_mr_attr(&info, &attr, flags);
 		info.iface = attr.iface;
 		info.device = attr.device.reserved;
-		ret = ofi_mr_cache_search(rdm_domain->cache, &info, &entry);
+		ret = ofi_mr_cache_search(proto_domain->cache, &info, &entry);
 		if (OFI_UNLIKELY(ret))
 			return ret;
 
@@ -826,7 +826,7 @@ static int efa_proto_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
 			      uint64_t flags, struct fid_mr **mr_fid)
 {
 	struct efa_domain *domain;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	struct efa_proto_mr *efa_proto_mr;
 	int ret;
 	struct fi_mr_attr mr_attr = {0};
@@ -836,7 +836,7 @@ static int efa_proto_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
 		return ret;
 
 	domain = container_of(fid, struct efa_domain, util_domain.domain_fid.fid);
-	rdm_domain = (struct efa_proto_domain *) domain;
+	proto_domain = (struct efa_proto_domain *) domain;
 
 	efa_proto_mr = efa_proto_mr_alloc(domain);
 	if (!efa_proto_mr) {
@@ -864,13 +864,13 @@ static int efa_proto_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
 	}
 
 	/* RDM-specific: SHM MR registration */
-	if (rdm_domain->shm_domain) {
+	if (proto_domain->shm_domain) {
 		uint64_t shm_flags = efa_proto_mr_shm_flags(efa_proto_mr->flags,
 							  mr_attr.iface);
 		struct fi_mr_attr shm_attr = mr_attr;
 
 		shm_attr.hmem_data = efa_proto_mr->hmem_data;
-		ret = fi_mr_regattr(rdm_domain->shm_domain,
+		ret = fi_mr_regattr(proto_domain->shm_domain,
 				    &shm_attr, shm_flags,
 				    &efa_proto_mr->shm_mr);
 		if (ret) {

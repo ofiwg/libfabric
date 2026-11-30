@@ -23,13 +23,13 @@
 static void efa_proto_ep_destroy_buffer_pools(struct efa_proto_ep *efa_proto_ep);
 
 static inline
-struct efa_proto_cq *efa_proto_ep_get_tx_rdm_cq(struct efa_proto_ep *ep)
+struct efa_proto_cq *efa_proto_ep_get_tx_proto_cq(struct efa_proto_ep *ep)
 {
 	return ep->base_ep.util_ep.tx_cq ? container_of(ep->base_ep.util_ep.tx_cq, struct efa_proto_cq, efa_cq.util_cq) : NULL;
 }
 
 static inline
-struct efa_proto_cq *efa_proto_ep_get_rx_rdm_cq(struct efa_proto_ep *ep)
+struct efa_proto_cq *efa_proto_ep_get_rx_proto_cq(struct efa_proto_ep *ep)
 {
 	return ep->base_ep.util_ep.rx_cq ? container_of(ep->base_ep.util_ep.rx_cq, struct efa_proto_cq, efa_cq.util_cq) : NULL;
 }
@@ -510,7 +510,7 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 		    struct fid_ep **ep, void *context)
 {
 	struct efa_domain *efa_domain = NULL;
-	struct efa_proto_domain *rdm_domain = NULL;
+	struct efa_proto_domain *proto_domain = NULL;
 	struct efa_proto_ep *efa_proto_ep = NULL;
 	struct fi_info *ep_info = NULL;
 	int ret, retv;
@@ -527,7 +527,7 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 
 	efa_domain = container_of(domain, struct efa_domain,
 				  util_domain.domain_fid);
-	rdm_domain = (struct efa_proto_domain *) efa_domain;
+	proto_domain = (struct efa_proto_domain *) efa_domain;
 
 	ep_info = fi_dupinfo(info);
 	if (!ep_info) {
@@ -562,11 +562,11 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 	if (ret)
 		goto err_destroy_base_ep;
 
-	if (rdm_domain->shm_domain) {
+	if (proto_domain->shm_domain) {
 		efa_proto_ep->shm_info = NULL;
 		efa_shm_info_create(info, &efa_proto_ep->shm_info);
 		if (efa_proto_ep->shm_info) {
-			ret = fi_endpoint(rdm_domain->shm_domain, efa_proto_ep->shm_info,
+			ret = fi_endpoint(proto_domain->shm_domain, efa_proto_ep->shm_info,
 					  &efa_proto_ep->shm_ep, efa_proto_ep);
 			if (ret)
 				goto err_destroy_lock;
@@ -1129,8 +1129,8 @@ void efa_proto_ep_deregister_ibv_cqs(struct efa_proto_ep *ep)
 {
 	struct efa_proto_cq *tx_cq, *rx_cq;
 
-	tx_cq = efa_proto_ep_get_tx_rdm_cq(ep);
-	rx_cq = efa_proto_ep_get_rx_rdm_cq(ep);
+	tx_cq = efa_proto_ep_get_tx_proto_cq(ep);
+	rx_cq = efa_proto_ep_get_rx_proto_cq(ep);
 
 	/* Remove the cross referencing of the CQs.
 	 * It must happen after ofi_endpoint_close
@@ -1406,7 +1406,7 @@ void efa_proto_ep_update_shm(struct efa_proto_ep *ep)
 	 * when efa_env.enable_shm_transfer is false
 	 * , shm resources won't be created.
 	 */
-	if (!efa_proto_ep_rdm_domain(ep)->shm_domain)
+	if (!efa_proto_ep_proto_domain(ep)->shm_domain)
 		return;
 
 	use_shm = true;
@@ -1438,8 +1438,8 @@ int efa_proto_ep_register_ibv_cqs(struct efa_proto_ep *ep)
 	int ret;
 	struct efa_proto_cq *tx_cq, *rx_cq;
 	/* cross referencing */
-	tx_cq = efa_proto_ep_get_tx_rdm_cq(ep);
-	rx_cq = efa_proto_ep_get_rx_rdm_cq(ep);
+	tx_cq = efa_proto_ep_get_tx_proto_cq(ep);
+	rx_cq = efa_proto_ep_get_rx_proto_cq(ep);
 
 	if (tx_cq) {
 		ret = efa_ibv_cq_poll_list_insert(&tx_cq->ibv_cq_poll_list, &tx_cq->ibv_cq_poll_list_lock, &tx_cq->efa_cq.ibv_cq);
@@ -1588,7 +1588,7 @@ static int efa_proto_ep_ctrl(struct fid *fid, int command, void *arg)
 			peer_srx_context.srx = ep->shm_peer_srx;
 
 			peer_srx_attr.op_flags |= FI_PEER;
-			ret = fi_srx_context(efa_proto_ep_rdm_domain(ep)->shm_domain,
+			ret = fi_srx_context(efa_proto_ep_proto_domain(ep)->shm_domain,
 				&peer_srx_attr, &ep->shm_srx, &peer_srx_context);
 			if (ret)
 				goto err_close_shm;
