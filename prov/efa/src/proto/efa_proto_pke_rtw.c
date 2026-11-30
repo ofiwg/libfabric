@@ -21,19 +21,19 @@
  * pointer to the newly allocated RX entry.
  * NULL when OP entry pool has been exhausted.
  */
-struct efa_rdm_ope *efa_rdm_pke_alloc_rtw_rxe(struct efa_rdm_pke *pkt_entry)
+struct efa_proto_ope *efa_proto_pke_alloc_rtw_rxe(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_base_hdr *base_hdr;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_base_hdr *base_hdr;
 
-	rxe = efa_rdm_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, ofi_op_write);
+	rxe = efa_proto_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, ofi_op_write);
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
-	base_hdr = efa_rdm_pke_get_base_hdr(pkt_entry);
+	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	if (base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR) {
 		rxe->cq_entry.flags |= FI_REMOTE_CQ_DATA;
-		rxe->cq_entry.data = efa_rdm_pke_get_req_cq_data(pkt_entry);
+		rxe->cq_entry.data = efa_proto_pke_get_req_cq_data(pkt_entry);
 	}
 
 	rxe->internal_flags |= EFA_RDM_OPE_INTERNAL;

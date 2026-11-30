@@ -14,10 +14,10 @@
  *        This function is used by two sided operation only.
  *
  * @param[in] peer_rxe	fi_peer_rx_entry carrying iov, iov_count, and context for this operation
- * @param[in] rxe	efa_rdm_ope to be updated
+ * @param[in] rxe	efa_proto_ope to be updated
  */
-void efa_rdm_srx_update_rxe(struct fi_peer_rx_entry *peer_rxe,
-			    struct efa_rdm_ope *rxe)
+void efa_proto_srx_update_rxe(struct fi_peer_rx_entry *peer_rxe,
+			    struct efa_proto_ope *rxe)
 {
 	assert(peer_rxe->count <= rxe->ep->base_ep.info->rx_attr->iov_limit);
 
@@ -53,20 +53,20 @@ void efa_rdm_srx_update_rxe(struct fi_peer_rx_entry *peer_rxe,
  * @param[in] peer_rxe the rxe to be progressed.
  * @return int 0 unconditionally
  */
-static int efa_rdm_srx_start(struct fi_peer_rx_entry *peer_rxe)
+static int efa_proto_srx_start(struct fi_peer_rx_entry *peer_rxe)
 {
 	int ret;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_ope *rxe;
 
-	assert(ofi_genlock_held(efa_rdm_srx_get_srx_ctx(peer_rxe)->lock));
+	assert(ofi_genlock_held(efa_proto_srx_get_srx_ctx(peer_rxe)->lock));
 
 	pkt_entry = peer_rxe->peer_context;
 	assert(pkt_entry);
 	rxe = pkt_entry->ope;
-	efa_rdm_srx_update_rxe(peer_rxe, rxe);
+	efa_proto_srx_update_rxe(peer_rxe, rxe);
 
-	efa_rdm_tracepoint(recv_unexp_match_found, (size_t) pkt_entry,
+	efa_proto_tracepoint(recv_unexp_match_found, (size_t) pkt_entry,
 			   pkt_entry->payload_size, rxe->msg_id,
 			   (size_t) rxe->cq_entry.op_context, rxe->total_len);
 
@@ -84,9 +84,9 @@ static int efa_rdm_srx_start(struct fi_peer_rx_entry *peer_rxe)
 		 * emulated protocols */
 		if (ret == -FI_ENOMR)
 			return 0;
-		efa_rdm_rxe_handle_error(rxe, -ret,
+		efa_proto_rxe_handle_error(rxe, -ret,
 			rxe->op == ofi_op_msg ? FI_EFA_ERR_PKT_PROC_MSGRTM : FI_EFA_ERR_PKT_PROC_TAGRTM);
-		efa_rdm_rxe_release(rxe);
+		efa_proto_rxe_release(rxe);
 	}
 
 	return 0;
@@ -103,12 +103,12 @@ static int efa_rdm_srx_start(struct fi_peer_rx_entry *peer_rxe)
  * @param[in] peer_rxe the fi_peer_rx_entry to be discarded.
  * @return int 0 on success, a negative integer on failure.
  */
-static int efa_rdm_srx_discard(struct fi_peer_rx_entry *peer_rxe)
+static int efa_proto_srx_discard(struct fi_peer_rx_entry *peer_rxe)
 {
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_ope *rxe;
 
-	assert(ofi_genlock_held(efa_rdm_srx_get_srx_ctx(peer_rxe)->lock));
+	assert(ofi_genlock_held(efa_proto_srx_get_srx_ctx(peer_rxe)->lock));
 
 	pkt_entry = peer_rxe->peer_context;
 	assert(pkt_entry);
@@ -116,18 +116,18 @@ static int efa_rdm_srx_discard(struct fi_peer_rx_entry *peer_rxe)
 	EFA_WARN(FI_LOG_EP_CTRL,
 		"Discarding unmatched unexpected rxe: %p pkt_entry %p\n",
 		rxe, rxe->unexp_pkt);
-	efa_rdm_pke_release_rx_list(rxe->unexp_pkt);
+	efa_proto_pke_release_rx_list(rxe->unexp_pkt);
 	rxe->unexp_pkt = NULL;
-	efa_rdm_rxe_release_internal(rxe);
+	efa_proto_rxe_release_internal(rxe);
 	return FI_SUCCESS;
 }
 
-static struct fi_ops_srx_peer efa_rdm_srx_peer_ops = {
+static struct fi_ops_srx_peer efa_proto_srx_peer_ops = {
 	.size = sizeof(struct fi_ops_srx_peer),
-	.start_msg = efa_rdm_srx_start,
-	.start_tag = efa_rdm_srx_start,
-	.discard_msg = efa_rdm_srx_discard,
-	.discard_tag = efa_rdm_srx_discard,
+	.start_msg = efa_proto_srx_start,
+	.start_tag = efa_proto_srx_start,
+	.discard_msg = efa_proto_srx_discard,
+	.discard_tag = efa_proto_srx_discard,
 };
 
 /**
@@ -140,7 +140,7 @@ static struct fi_ops_srx_peer efa_rdm_srx_peer_ops = {
  * @param srx util_srx_ctx (context)
  * @param rx_entry the util_rx_entry to be updated
  */
-static void efa_rdm_srx_update_mr(struct util_srx_ctx *srx, struct util_rx_entry *rx_entry)
+static void efa_proto_srx_update_mr(struct util_srx_ctx *srx, struct util_rx_entry *rx_entry)
 {
 	struct fid_peer_srx *owner_srx;
 	struct fid_peer_srx *peer_srx;
@@ -152,7 +152,7 @@ static void efa_rdm_srx_update_mr(struct util_srx_ctx *srx, struct util_rx_entry
 	assert(peer_srx);
 	/* This means the rx_entry is handed off to peer (shm) provider */
 	if (rx_entry->peer_entry.desc && (owner_srx != peer_srx)) /* Do inline update */
-		efa_rdm_get_desc_for_shm(rx_entry->peer_entry.count,
+		efa_proto_get_desc_for_shm(rx_entry->peer_entry.count,
 					 rx_entry->peer_entry.desc,
 					 rx_entry->peer_entry.desc);
 }
@@ -162,20 +162,20 @@ static void efa_rdm_srx_update_mr(struct util_srx_ctx *srx, struct util_rx_entry
  *
  * @param[in] ep The EFA RDM endpoint whose peer SRX is being constructed.
  */
-int efa_rdm_peer_srx_construct(struct efa_rdm_ep *ep)
+int efa_proto_peer_srx_construct(struct efa_proto_ep *ep)
 {
 	int ret;
-	ret = util_ep_srx_context(&efa_rdm_ep_domain(ep)->util_domain,
+	ret = util_ep_srx_context(&efa_proto_ep_domain(ep)->util_domain,
 				ep->base_ep.info->rx_attr->size, EFA_RDM_IOV_LIMIT,
 				ep->min_multi_recv_size,
-				&efa_rdm_srx_update_mr,
+				&efa_proto_srx_update_mr,
 				&ep->srx_lock,
 				&ep->peer_srx_ep);
 	if (ret) {
 		EFA_WARN(FI_LOG_EP_CTRL, "util_ep_srx_context failed, err: %d\n", ret);
 		return ret;
 	}
-	util_get_peer_srx(ep->peer_srx_ep)->peer_ops = &efa_rdm_srx_peer_ops;
+	util_get_peer_srx(ep->peer_srx_ep)->peer_ops = &efa_proto_srx_peer_ops;
 	return util_srx_bind(&ep->peer_srx_ep->fid,
 			     &ep->base_ep.util_ep.rx_cq->cq_fid.fid,
 			     FI_RECV);

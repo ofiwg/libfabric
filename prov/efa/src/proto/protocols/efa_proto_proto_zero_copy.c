@@ -11,23 +11,23 @@
  * a dedicated user_recv_qp and rejects data packets sent to its control QP, so
  * the user data must be sent with no protocol header at all.
  *
- * The protocol is deliberately not registered in efa_rdm_protocols[] so that
+ * The protocol is deliberately not registered in efa_proto_protocols[] so that
  * it is not checked for all other message operations.
  */
 
 EFA_RDM_PROTO_DEF(zero_copy,
 	.wants_mr = false,
-	.construct_tx_pkes = &efa_rdm_proto_zero_copy_construct_tx_pkes,
-	.handle_tx_pkes_posted = &efa_rdm_proto_handle_tx_pkes_posted_no_op,
+	.construct_tx_pkes = &efa_proto_proto_zero_copy_construct_tx_pkes,
+	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 );
 
-void efa_rdm_proto_zero_copy_reselect_queued_before_handshake(
-	struct efa_rdm_ope *txe)
+void efa_proto_proto_zero_copy_reselect_queued_before_handshake(
+	struct efa_proto_ope *txe)
 {
 	assert(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
 
-	if (efa_rdm_peer_expects_zero_hdr_data_transfer(txe->peer))
-		txe->proto = &efa_rdm_proto_zero_copy;
+	if (efa_proto_peer_expects_zero_hdr_data_transfer(txe->peer))
+		txe->proto = &efa_proto_proto_zero_copy;
 }
 
 /* TX path callbacks */
@@ -35,10 +35,10 @@ void efa_rdm_proto_zero_copy_reselect_queued_before_handshake(
 /**
  * @brief Handle the send completion of a zero-copy packet.
  */
-ssize_t efa_rdm_proto_zero_copy_handle_send_completion(
-	struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_proto_zero_copy_handle_send_completion(
+	struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 
 	txe = pkt_entry->ope;
 	assert(txe);
@@ -46,9 +46,9 @@ ssize_t efa_rdm_proto_zero_copy_handle_send_completion(
 	assert(!(txe->internal_flags &
 		 EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED));
 
-	efa_rdm_ope_handle_send_completed(txe);
+	efa_proto_ope_handle_send_completed(txe);
 
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
 }
 
@@ -57,12 +57,12 @@ ssize_t efa_rdm_proto_zero_copy_handle_send_completion(
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_rdm_proto_zero_copy_construct_tx_pkes(struct efa_rdm_ep *ep,
-					      struct efa_rdm_ope *txe,
+int efa_proto_proto_zero_copy_construct_tx_pkes(struct efa_proto_ep *ep,
+					      struct efa_proto_ope *txe,
 					      uint64_t *pke_send_flags)
 {
 	int ret;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_pke *pkt_entry;
 
 	/*
 	 * The zero-copy path does not honor FI_MORE; ring the doorbell
@@ -81,24 +81,24 @@ int efa_rdm_proto_zero_copy_construct_tx_pkes(struct efa_rdm_ep *ep,
 
 	txe->req_pkt_type = EFA_RDM_EAGER_MSGRTM_PKT;
 
-	pkt_entry = efa_rdm_pke_alloc(ep, ep->efa_tx_pkt_pool,
+	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
 				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
-	efa_rdm_pke_set_ope(pkt_entry, txe);
+	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
-	pkt_entry->handle_pke = &efa_rdm_proto_zero_copy_handle_send_completion;
+	pkt_entry->handle_pke = &efa_proto_proto_zero_copy_handle_send_completion;
 	pkt_entry->flags |= EFA_RDM_PKE_SEND_TO_USER_RECV_QP |
 			    EFA_RDM_PKE_HAS_NO_BASE_HDR;
 
-	ret = efa_rdm_pke_init_payload_from_ope(pkt_entry, txe, 0, 0,
+	ret = efa_proto_pke_init_payload_from_ope(pkt_entry, txe, 0, 0,
 						txe->total_len);
 	if (ret) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "zero-copy: payload init failed, total_len %" PRIu64 ", msg_id %u: %s\n",
 			 txe->total_len, txe->msg_id, fi_strerror(-ret));
-		efa_rdm_pke_release_tx(pkt_entry);
+		efa_proto_pke_release_tx(pkt_entry);
 		return ret;
 	}
 

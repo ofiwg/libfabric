@@ -567,8 +567,8 @@ void test_efa_domain_open_installs_base_domain_ops_efa_direct(void **state)
  * @brief Verify DGRAM domains install base domain ops
  *
  * DGRAM is served by the "efa" fabric whose .domain slot points to
- * efa_rdm_domain_open. This test exercises the DGRAM redirect inside
- * efa_rdm_domain_open which forwards to efa_domain_open and ends up
+ * efa_proto_domain_open. This test exercises the DGRAM redirect inside
+ * efa_proto_domain_open which forwards to efa_domain_open and ends up
  * with the base ops table.
  *
  * @param[in]	state	struct efa_resource managed by the framework

@@ -47,7 +47,7 @@ class EfaRtmRecvTest : public TestWithParam<bool>
 
 /**
  * @brief Asserts that a READ_NACK RTM whose msg_id misses the peer's rxe_map is
- * handled (not a NULL deref) in both efa_rdm_pke_proc_{msg/tag}rtm
+ * handled (not a NULL deref) in both efa_proto_pke_proc_{msg/tag}rtm
  */
 TEST_P(EfaRtmRecvTest, read_nack_missing_rxe_no_null_deref)
 {
@@ -115,7 +115,7 @@ class EfaRtmTxFixture : public Test
 };
 
 /**
- * @brief Covers the RTM TX-init functions (efa_rdm_pke_init_*rtm), which stamp
+ * @brief Covers the RTM TX-init functions (efa_proto_pke_init_*rtm), which stamp
  * a packet header and copy/describe payload from a txe.
  */
 class EfaRtmTxInitTest :

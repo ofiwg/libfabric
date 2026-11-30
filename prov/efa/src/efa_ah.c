@@ -33,11 +33,11 @@ static void efa_ah_warn_create_einval(struct efa_domain *domain, const uint8_t *
  * Create the ibv_ah for the GID, populate the base fields (ahn, gid, refcnt)
  * and register the AH in the per-domain hash map. Operates on a struct the
  * caller has already allocated (either a base efa_ah or the base portion of a
- * wrapping struct efa_rdm_ah); on failure it tears down any resource it created
+ * wrapping struct efa_proto_ah); on failure it tears down any resource it created
  * but does not free the struct, which the caller owns.
  *
  * On ENOMEM from ibv_create_ah this helper simply fails with errno preserved;
- * the RDM layer (efa_rdm_ah_alloc) is responsible for evicting an implicit-only
+ * the RDM layer (efa_proto_ah_alloc) is responsible for evicting an implicit-only
  * AH and retrying, since eviction is an RDM-only policy.
  *
  * @param[in]	ah	pre-allocated AH to initialize

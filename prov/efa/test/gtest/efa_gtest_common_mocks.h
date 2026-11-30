@@ -27,13 +27,13 @@ struct util_av;
 struct ofi_mr_map;
 struct fi_mr_attr;
 struct efa_ibv_cq;
-struct efa_rdm_pke;
+struct efa_proto_pke;
 struct ofi_bufpool;
 struct efa_qp;
 struct efa_ah;
 struct efa_device;
-struct efa_rdm_ep;
-struct efa_rdm_ope;
+struct efa_proto_ep;
+struct efa_proto_ope;
 struct dlist_entry;
 
 /*
@@ -114,13 +114,13 @@ struct dlist_entry;
 	  (ibv_cq))                                                            \
 	X(int, efa_ibv_cq_wc_read_sgid,                                        \
 	  (struct efa_ibv_cq * ibv_cq, union ibv_gid * sgid), (ibv_cq, sgid))   \
-	X(fi_addr_t, efa_rdm_av_reverse_lookup,                                \
+	X(fi_addr_t, efa_proto_av_reverse_lookup,                                \
 	  (struct efa_av * av, uint16_t ahn, uint16_t qpn,                      \
-	   struct efa_rdm_pke *pkt_entry),                                     \
+	   struct efa_proto_pke *pkt_entry),                                     \
 	  (av, ahn, qpn, pkt_entry))                                           \
-	X(fi_addr_t, efa_rdm_av_reverse_lookup_unsafe,                         \
+	X(fi_addr_t, efa_proto_av_reverse_lookup_unsafe,                         \
 	  (struct efa_av * av, uint16_t ahn, uint16_t qpn,                      \
-	   struct efa_rdm_pke *pkt_entry),                                     \
+	   struct efa_proto_pke *pkt_entry),                                     \
 	  (av, ahn, qpn, pkt_entry))                                           \
 	X(fi_addr_t, ofi_av_lookup_fi_addr,                                    \
 	  (struct util_av * av, const void *addr), (av, addr))                 \
@@ -133,8 +133,8 @@ struct dlist_entry;
 	X(int, efa_device_read_random,                                         \
 	  (struct efa_device * device, void *buf, size_t len),                 \
 	  (device, buf, len))                                                  \
-	X(struct efa_rdm_pke *, efa_rdm_pke_clone,                             \
-	  (struct efa_rdm_pke * src, struct ofi_bufpool * pkt_pool,            \
+	X(struct efa_proto_pke *, efa_proto_pke_clone,                             \
+	  (struct efa_proto_pke * src, struct ofi_bufpool * pkt_pool,            \
 	   int alloc_type),                                                    \
 	  (src, pkt_pool, alloc_type))                                         \
 	X(int, efa_qp_post_recv,                                               \
@@ -168,10 +168,10 @@ struct dlist_entry;
 	  (struct ibv_context * ibvctx, struct ibv_qp_init_attr_ex * attr_ex,  \
 	   struct efadv_qp_init_attr * efa_attr, uint32_t inlen),              \
 	  (ibvctx, attr_ex, efa_attr, inlen))                                  \
-	X(ssize_t, efa_rdm_ep_post_queued_pkts,                                \
-	  (struct efa_rdm_ep * ep, struct dlist_entry * pkts), (ep, pkts))     \
-	X(int, efa_rdm_pke_read,                                               \
-	  (struct efa_rdm_pke * pkt_entry, void *local_buf, size_t len,        \
+	X(ssize_t, efa_proto_ep_post_queued_pkts,                                \
+	  (struct efa_proto_ep * ep, struct dlist_entry * pkts), (ep, pkts))     \
+	X(int, efa_proto_pke_read,                                               \
+	  (struct efa_proto_pke * pkt_entry, void *local_buf, size_t len,        \
 	   void *desc, uint64_t remote_buf, size_t remote_key),                \
 	  (pkt_entry, local_buf, len, desc, remote_buf, remote_key))           \
 	X(int, efa_copy_from_hmem,                                             \

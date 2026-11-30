@@ -21,7 +21,7 @@ int g_ibv_ah_limit = 1024;
 int g_ibv_ah_cnt = 0;
 int g_self_ah_cnt = 1;
 struct ibv_ah g_dummy_ah;
-struct efa_rdm_ah g_dummy_efa_ah = {0};
+struct efa_proto_ah g_dummy_efa_ah = {0};
 
 void efa_ibv_ah_limit_cnt_reset()
 {
@@ -73,16 +73,16 @@ int efa_mock_ibv_destroy_ah_dont_create_self_ah(struct ibv_ah *ibv_ah)
 	return  __real_ibv_destroy_ah(ibv_ah);
 }
 
-struct efa_ah *efa_mock_efa_rdm_ah_alloc_return_null(struct efa_domain *domain, const uint8_t *gid,
+struct efa_ah *efa_mock_efa_proto_ah_alloc_return_null(struct efa_domain *domain, const uint8_t *gid,
 			    bool insert_implicit_av)
 {
 	return NULL;
 }
 
-struct efa_ah *efa_mock_efa_rdm_ah_alloc_dont_create_self_ah(struct efa_domain *domain, const uint8_t *gid,
+struct efa_ah *efa_mock_efa_proto_ah_alloc_dont_create_self_ah(struct efa_domain *domain, const uint8_t *gid,
 			    bool insert_implicit_av)
 {
-	/* Intercept the self AH call in efa_rdm_ah_alloc and do not call
+	/* Intercept the self AH call in efa_proto_ah_alloc and do not call
 	 * ibv_create_ah or modify the AH map etc */
 	if (g_ibv_ah_cnt < g_self_ah_cnt) {
 		g_ibv_ah_cnt++;
@@ -95,20 +95,20 @@ struct efa_ah *efa_mock_efa_rdm_ah_alloc_dont_create_self_ah(struct efa_domain *
 		g_dummy_efa_ah.implicit_refcnt = 0;
 		return &g_dummy_efa_ah.efa_ah;
 	} else {
-		return __real_efa_rdm_ah_alloc(domain, gid, insert_implicit_av);
+		return __real_efa_proto_ah_alloc(domain, gid, insert_implicit_av);
 	}
 }
 
-void efa_mock_efa_rdm_ah_release_dont_create_self_ah(struct efa_domain *domain,
+void efa_mock_efa_proto_ah_release_dont_create_self_ah(struct efa_domain *domain,
 						 struct efa_ah *ah,
 						 bool release_from_implicit_av)
 {
-	/* Intercept the self AH destruct call in efa_rdm_ah_release and do not call
+	/* Intercept the self AH destruct call in efa_proto_ah_release and do not call
 	 * ibv_destroy_ah or modify the AH map etc */
 	if (g_ibv_ah_cnt <= g_self_ah_cnt)
 		g_ibv_ah_cnt--;
 	else
-		return  __real_efa_rdm_ah_release(domain, ah, release_from_implicit_av);
+		return  __real_efa_proto_ah_release(domain, ah, release_from_implicit_av);
 }
 
 int efa_mock_efadv_query_device_return_mock(struct ibv_context *ibv_ctx,
@@ -291,20 +291,20 @@ ssize_t efa_mock_ofi_copy_from_hmem_iov_inc_counter(void *dest, size_t size,
 	return __real_ofi_copy_from_hmem_iov(dest, size, hmem_iface, device, hmem_iov, hmem_iov_count, hmem_iov_offset);
 }
 
-ssize_t efa_mock_efa_rdm_pke_copy_payload_to_ope_return_mock(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope)
+ssize_t efa_mock_efa_proto_pke_copy_payload_to_ope_return_mock(struct efa_proto_pke *pke, struct efa_proto_ope *ope)
 {
 	return mock_int();
 }
 
-ssize_t efa_mock_efa_rdm_pke_copy_payload_to_ope_release_and_return_mock(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope)
+ssize_t efa_mock_efa_proto_pke_copy_payload_to_ope_release_and_return_mock(struct efa_proto_pke *pke, struct efa_proto_ope *ope)
 {
 	ssize_t ret = mock_int();
 	if (ret)
-		efa_rdm_pke_release_rx(pke);
+		efa_proto_pke_release_rx(pke);
 	return ret;
 }
 
-int efa_mock_efa_rdm_pke_read_return_mock(struct efa_rdm_ope *ope)
+int efa_mock_efa_proto_pke_read_return_mock(struct efa_proto_ope *ope)
 {
 	return mock_int();
 }
@@ -355,21 +355,21 @@ int efa_mock_efa_qp_post_write_return_mock(struct efa_qp *qp, const struct ibv_s
 
 int efa_mock_efa_qp_post_send_verify_handshake_pkt_local_host_id_and_save_wr(struct efa_qp *qp, const struct ibv_sge *sge_list, const struct ibv_data_buf *inline_data_list, size_t iov_count, bool use_inline, uintptr_t wr_id, uint64_t data, uint64_t flags, struct efa_ah *ah, uint32_t qpn, uint32_t qkey)
 {
-	struct efa_rdm_pke* pke;
-	struct efa_rdm_base_hdr *efa_rdm_base_hdr;
+	struct efa_proto_pke* pke;
+	struct efa_proto_base_hdr *efa_proto_base_hdr;
 	uint64_t *host_id_ptr;
 
-	pke = efa_rdm_cq_get_pke_from_wr_id_solicited(wr_id);
-	efa_rdm_base_hdr = efa_rdm_pke_get_base_hdr(pke);
+	pke = efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
+	efa_proto_base_hdr = efa_proto_pke_get_base_hdr(pke);
 
-	assert_int_equal(efa_rdm_base_hdr->type, EFA_RDM_HANDSHAKE_PKT);
+	assert_int_equal(efa_proto_base_hdr->type, EFA_RDM_HANDSHAKE_PKT);
 
 	if (g_efa_unit_test_mocks.local_host_id) {
-		assert_true(efa_rdm_base_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR);
-		host_id_ptr = efa_rdm_pke_get_handshake_opt_host_id_ptr(pke);
+		assert_true(efa_proto_base_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR);
+		host_id_ptr = efa_proto_pke_get_handshake_opt_host_id_ptr(pke);
 		assert_true(*host_id_ptr == g_efa_unit_test_mocks.local_host_id);
 	} else {
-		assert_false(efa_rdm_base_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR);
+		assert_false(efa_proto_base_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR);
 	}
 
 	function_called();
@@ -500,8 +500,8 @@ struct efa_unit_test_mocks g_efa_unit_test_mocks = {
 	.ibv_create_ah = __real_ibv_create_ah,
 	.ibv_destroy_ah = __real_ibv_destroy_ah,
 	.efadv_query_device = __real_efadv_query_device,
-	.efa_rdm_ah_alloc = __real_efa_rdm_ah_alloc,
-	.efa_rdm_ah_release = __real_efa_rdm_ah_release,
+	.efa_proto_ah_alloc = __real_efa_proto_ah_alloc,
+	.efa_proto_ah_release = __real_efa_proto_ah_release,
 #if HAVE_EFADV_CQ_EX
 	.efadv_create_cq = __real_efadv_create_cq,
 #endif
@@ -521,8 +521,8 @@ struct efa_unit_test_mocks g_efa_unit_test_mocks = {
 	.efa_copy_from_hmem_iov = __real_efa_copy_from_hmem_iov,
 	.ofi_copy_from_hmem_iov = __real_ofi_copy_from_hmem_iov,
 	.ofi_copy_to_hmem_iov = __real_ofi_copy_to_hmem_iov,
-	.efa_rdm_pke_copy_payload_to_ope = __real_efa_rdm_pke_copy_payload_to_ope,
-	.efa_rdm_pke_read = __real_efa_rdm_pke_read,
+	.efa_proto_pke_copy_payload_to_ope = __real_efa_proto_pke_copy_payload_to_ope,
+	.efa_proto_pke_read = __real_efa_proto_pke_read,
 	.efa_device_support_unsolicited_write_recv = __real_efa_device_support_unsolicited_write_recv,
 	.ibv_is_fork_initialized = __real_ibv_is_fork_initialized,
 
@@ -705,16 +705,16 @@ int __wrap_efadv_query_device(struct ibv_context *ibv_ctx, struct efadv_device_a
 	return g_efa_unit_test_mocks.efadv_query_device(ibv_ctx, attr, inlen);
 }
 
-struct efa_ah *__wrap_efa_rdm_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
+struct efa_ah *__wrap_efa_proto_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
 			      bool insert_implicit_av)
 {
-	return g_efa_unit_test_mocks.efa_rdm_ah_alloc(domain, gid, insert_implicit_av);
+	return g_efa_unit_test_mocks.efa_proto_ah_alloc(domain, gid, insert_implicit_av);
 }
 
-void __wrap_efa_rdm_ah_release(struct efa_domain *domain, struct efa_ah *ah,
+void __wrap_efa_proto_ah_release(struct efa_domain *domain, struct efa_ah *ah,
 			   bool release_from_implicit_av)
 {
-	return g_efa_unit_test_mocks.efa_rdm_ah_release(domain, ah,
+	return g_efa_unit_test_mocks.efa_proto_ah_release(domain, ah,
 						    release_from_implicit_av);
 }
 
@@ -928,14 +928,14 @@ ssize_t efa_mock_ofi_copy_to_hmem_iov_return_mock(enum fi_hmem_iface hmem_iface,
 	return mock_type(ssize_t);
 }
 
-ssize_t __wrap_efa_rdm_pke_copy_payload_to_ope(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope)
+ssize_t __wrap_efa_proto_pke_copy_payload_to_ope(struct efa_proto_pke *pke, struct efa_proto_ope *ope)
 {
-	return g_efa_unit_test_mocks.efa_rdm_pke_copy_payload_to_ope(pke, ope);
+	return g_efa_unit_test_mocks.efa_proto_pke_copy_payload_to_ope(pke, ope);
 }
 
-int __wrap_efa_rdm_pke_read(struct efa_rdm_ope *ope)
+int __wrap_efa_proto_pke_read(struct efa_proto_ope *ope)
 {
-	return g_efa_unit_test_mocks.efa_rdm_pke_read(ope);
+	return g_efa_unit_test_mocks.efa_proto_pke_read(ope);
 }
 
 bool __wrap_efa_device_support_unsolicited_write_recv(void)

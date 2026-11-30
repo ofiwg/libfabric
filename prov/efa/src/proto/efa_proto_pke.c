@@ -31,16 +31,16 @@
  * Allocate a packet entry from given packet packet pool
  * @param[in,out] ep end point
  * @param[in,out] pkt_pool packet pool
- * @param[in] alloc_type allocation type see `enum efa_rdm_pke_alloc_type`
+ * @param[in] alloc_type allocation type see `enum efa_proto_pke_alloc_type`
  * @return on success return pointer of the allocated packet entry.
  *         on failure return NULL
- * @related efa_rdm_pke
+ * @related efa_proto_pke
  */
-struct efa_rdm_pke *efa_rdm_pke_alloc(struct efa_rdm_ep *ep,
+struct efa_proto_pke *efa_proto_pke_alloc(struct efa_proto_ep *ep,
 				      struct ofi_bufpool *pkt_pool,
-				      enum efa_rdm_pke_alloc_type alloc_type)
+				      enum efa_proto_pke_alloc_type alloc_type)
 {
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_pke *pkt_entry;
 	void *mr = NULL;
 
 	pkt_entry = ofi_buf_alloc_ex(pkt_pool, &mr);
@@ -54,14 +54,14 @@ struct efa_rdm_pke *efa_rdm_pke_alloc(struct efa_rdm_ep *ep,
 	/* Preserve debug_info pointer across poisoning to maintain packet history.
 	 * On first allocation from a freshly poisoned region, this will be 0xdeadbeef.
 	 * On reuse, this preserves the existing buffer. */
-	struct efa_rdm_pke_debug_info_buffer *debug_info = pkt_entry->debug_info;
+	struct efa_proto_pke_debug_info_buffer *debug_info = pkt_entry->debug_info;
 	/* If debug_info contains poison pattern, treat as NULL (uninitialized).
 	 * This happens when packets are allocated from freshly poisoned bufpool regions. */
 	if (((uintptr_t)debug_info & 0xffffffffUL) == 0xdeadbeefUL) {
 		debug_info = NULL;
 	}
 #endif
-	efa_rdm_poison_mem_region(pkt_entry, pkt_pool->attr.size);
+	efa_proto_poison_mem_region(pkt_entry, pkt_pool->attr.size);
 	pkt_entry->gen = gen;
 #if ENABLE_DEBUG
 	pkt_entry->debug_info = debug_info;
@@ -83,7 +83,7 @@ struct efa_rdm_pke *efa_rdm_pke_alloc(struct efa_rdm_ep *ep,
 			EFA_WARN(FI_LOG_EP_CTRL,
 				"Failed to allocate debug_info buffer from unlimited pool - heap exhaustion likely\n");
 			efa_base_ep_write_eq_error(&ep->base_ep, FI_ENOMEM, FI_EFA_ERR_OOM);
-			efa_rdm_pke_release(pkt_entry);
+			efa_proto_pke_release(pkt_entry);
 			return NULL;
 		}
 		pkt_entry->debug_info->counter = 0;
@@ -102,7 +102,7 @@ struct efa_rdm_pke *efa_rdm_pke_alloc(struct efa_rdm_ep *ep,
 	 * exceed the memory registration size. Therefore pkt_entry->pkt_size
 	 * should be adjusted according to the actual data size.
 	 */
-	pkt_entry->pkt_size = pkt_pool->attr.size - sizeof(struct efa_rdm_pke);
+	pkt_entry->pkt_size = pkt_pool->attr.size - sizeof(struct efa_proto_pke);
 	pkt_entry->alloc_type = alloc_type;
 	pkt_entry->flags = EFA_RDM_PKE_IN_USE;
 	pkt_entry->next = NULL;
@@ -129,17 +129,17 @@ struct efa_rdm_pke *efa_rdm_pke_alloc(struct efa_rdm_ep *ep,
  *
  * @param[in] pkt_entry packet entry
  *
- * @related efa_rdm_pke
+ * @related efa_proto_pke
  */
-void efa_rdm_pke_release(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_release(struct efa_proto_pke *pkt_entry)
 {
 #ifdef ENABLE_EFA_POISONING
 	/* Preserve gen and debug_info pointer across poisoning to maintain packet history */
 	uint8_t gen = pkt_entry->gen;
 #if ENABLE_DEBUG
-	struct efa_rdm_pke_debug_info_buffer *debug_info = pkt_entry->debug_info;
+	struct efa_proto_pke_debug_info_buffer *debug_info = pkt_entry->debug_info;
 #endif
-	efa_rdm_poison_mem_region(pkt_entry, ofi_buf_pool(pkt_entry)->attr.size);
+	efa_proto_poison_mem_region(pkt_entry, ofi_buf_pool(pkt_entry)->attr.size);
 	pkt_entry->gen = gen;
 #if ENABLE_DEBUG
 	pkt_entry->debug_info = debug_info;
@@ -150,9 +150,9 @@ void efa_rdm_pke_release(struct efa_rdm_pke *pkt_entry)
 	ofi_buf_free(pkt_entry);
 }
 
-void efa_rdm_pke_reset_rnr_backoff(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_reset_rnr_backoff(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_peer *peer = pkt_entry->peer;
+	struct efa_proto_peer *peer = pkt_entry->peer;
 
 	assert(peer);
 	peer->rnr_backoff_wait_time = 0;
@@ -163,8 +163,8 @@ void efa_rdm_pke_reset_rnr_backoff(struct efa_rdm_pke *pkt_entry)
 	EFA_DBG(FI_LOG_EP_DATA,
 		"reset backoff timer for peer fi_addr: %" PRIu64
 		" implicit fi_addr: %" PRIu64 "\n",
-		efa_rdm_peer_av_index(peer),
-		efa_rdm_peer_implicit_fi_addr(peer));
+		efa_proto_peer_av_index(peer),
+		efa_proto_peer_implicit_fi_addr(peer));
 }
 
 /**
@@ -173,12 +173,12 @@ void efa_rdm_pke_reset_rnr_backoff(struct efa_rdm_pke *pkt_entry)
  * TX operation include send/read_req/write_req/atomic_req
  *
  * @param[in,out] pkt_entry the pkt_entry to be released
- * @related efa_rdm_pke
+ * @related efa_proto_pke
  */
-void efa_rdm_pke_release_tx(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_release_tx(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *ep;
+	struct efa_proto_peer *peer;
 
 	ep = pkt_entry->ep;
 #if ENABLE_DEBUG
@@ -199,14 +199,14 @@ void efa_rdm_pke_release_tx(struct efa_rdm_pke *pkt_entry)
 		peer->rnr_queued_pkt_cnt--;
 	}
 
-	efa_rdm_pke_release(pkt_entry);
+	efa_proto_pke_release(pkt_entry);
 }
 
 /**
  * @brief release a packet entry used by a RX operation
  *
  * RX operation include receive/read_response/write_response/atomic_response
- * efa_rdm_pke_release_rx() release a rx packet entry.
+ * efa_proto_pke_release_rx() release a rx packet entry.
  * It requires input pkt_entry to be unlinked.
  *
  * RX packet entry can be linked when medium message protocol
@@ -215,11 +215,11 @@ void efa_rdm_pke_release_tx(struct efa_rdm_pke *pkt_entry)
  * In that case, caller is responsible to unlink the pkt_entry
  * can call this function on next packet entry.
  * @param[in,out] pkt_entry the pkt_entry to be released
- * @related efa_rdm_pke
+ * @related efa_proto_pke
  */
-void efa_rdm_pke_release_rx(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_release_rx(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	assert(pkt_entry->next == NULL);
 	ep = pkt_entry->ep;
@@ -242,26 +242,26 @@ void efa_rdm_pke_release_rx(struct efa_rdm_pke *pkt_entry)
 #if ENABLE_DEBUG
 	dlist_remove(&pkt_entry->dbg_entry);
 #endif
-	efa_rdm_pke_release(pkt_entry);
+	efa_proto_pke_release(pkt_entry);
 }
 
 /**
  * @brief Release all rx packet entries that are linked
  * This can happen when medium / runting protocol is used.
  * This function will unlink the pkt entries in the list before
- * releasing each pkt entry as it is required by efa_rdm_pke_release_rx
+ * releasing each pkt entry as it is required by efa_proto_pke_release_rx
  * (see above).
  * @param pkt_entry the head of the pkt entry linked list
  */
-void efa_rdm_pke_release_rx_list(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_release_rx_list(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_pke *curr, *next;
+	struct efa_proto_pke *curr, *next;
 
 	curr = pkt_entry;
 	while (curr) {
 		next = curr->next;
 		curr->next = NULL;
-		efa_rdm_pke_release_rx(curr);
+		efa_proto_pke_release_rx(curr);
 		curr = next;
 	}
 }
@@ -272,7 +272,7 @@ void efa_rdm_pke_release_rx_list(struct efa_rdm_pke *pkt_entry)
  * @param[in,out] pkt_entry the packet entry being retained by progress
  */
 
-void efa_rdm_pke_mark_held(struct efa_rdm_pke *pkt_entry){
+void efa_proto_pke_mark_held(struct efa_proto_pke *pkt_entry){
 	if (pkt_entry->alloc_type == EFA_RDM_PKE_FROM_EFA_RX_POOL &&
 	    !(pkt_entry->flags & EFA_RDM_PKE_HELD_BY_PROGRESS)) {
 		pkt_entry->flags |= EFA_RDM_PKE_HELD_BY_PROGRESS;
@@ -280,8 +280,8 @@ void efa_rdm_pke_mark_held(struct efa_rdm_pke *pkt_entry){
 	}
 }
 
-void efa_rdm_pke_copy(struct efa_rdm_pke *dest,
-		      struct efa_rdm_pke *src)
+void efa_proto_pke_copy(struct efa_proto_pke *dest,
+		      struct efa_proto_pke *src)
 {
 	size_t src_pkt_offset;
 
@@ -292,12 +292,12 @@ void efa_rdm_pke_copy(struct efa_rdm_pke *dest,
 #if ENABLE_DEBUG
 	dlist_init(&dest->dbg_entry);
 #endif
-	/* dest->mr was set in efa_rdm_pke_alloc(), and
+	/* dest->mr was set in efa_proto_pke_alloc(), and
 	 * is tied to the memory region, therefore should
 	 * not be changed.
 	 */
 	if (src->ope)
-		efa_rdm_pke_set_ope(dest, src->ope);
+		efa_proto_pke_set_ope(dest, src->ope);
 	else
 		dest->ope = NULL;
 
@@ -346,20 +346,20 @@ void efa_rdm_pke_copy(struct efa_rdm_pke *dest,
  * @param[in,out] pkt_entry_ptr unexpected packet, if this packet is copied to
  *                a new memory region this pointer will be updated.
  *
- * @return	  struct efa_rdm_pke of the updated or copied packet, NULL on
+ * @return	  struct efa_proto_pke of the updated or copied packet, NULL on
  * 		  allocation failure.
  */
-struct efa_rdm_pke *efa_rdm_pke_get_unexp(struct efa_rdm_pke **pkt_entry_ptr)
+struct efa_proto_pke *efa_proto_pke_get_unexp(struct efa_proto_pke **pkt_entry_ptr)
 {
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_pke *unexp_pkt_entry;
-	enum efa_rdm_pke_alloc_type type;
+	struct efa_proto_ep *ep;
+	struct efa_proto_pke *unexp_pkt_entry;
+	enum efa_proto_pke_alloc_type type;
 
 	ep = (*pkt_entry_ptr)->ep;
 	type = (*pkt_entry_ptr)->alloc_type;
 
 	if (efa_env.rx_copy_unexp && (type == EFA_RDM_PKE_FROM_EFA_RX_POOL)) {
-		unexp_pkt_entry = efa_rdm_pke_clone(*pkt_entry_ptr,
+		unexp_pkt_entry = efa_proto_pke_clone(*pkt_entry_ptr,
 						    ep->rx_unexp_pkt_pool,
 						    EFA_RDM_PKE_FROM_UNEXP_POOL);
 		if (OFI_UNLIKELY(!unexp_pkt_entry)) {
@@ -371,26 +371,26 @@ struct efa_rdm_pke *efa_rdm_pke_get_unexp(struct efa_rdm_pke **pkt_entry_ptr)
 		/* unexp pkt is also rx pkt, insert it to rx pkt list so we can track it and clean up during ep close */
 		dlist_insert_tail(&unexp_pkt_entry->dbg_entry, &ep->rx_pkt_list);
 #endif
-		efa_rdm_pke_release_rx(*pkt_entry_ptr);
+		efa_proto_pke_release_rx(*pkt_entry_ptr);
 		*pkt_entry_ptr = unexp_pkt_entry;
 	} else {
 		unexp_pkt_entry = *pkt_entry_ptr;
 		/* Retain rx-pool pkt as unexp; held flag tracks it until rxe matches. */
-		efa_rdm_pke_mark_held(unexp_pkt_entry);
+		efa_proto_pke_mark_held(unexp_pkt_entry);
 	}
 
 	return unexp_pkt_entry;
 }
 
-void efa_rdm_pke_release_cloned(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_release_cloned(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_pke *next;
+	struct efa_proto_pke *next;
 
 	while (pkt_entry) {
 		assert(pkt_entry->alloc_type == EFA_RDM_PKE_FROM_OOO_POOL ||
 		       pkt_entry->alloc_type == EFA_RDM_PKE_FROM_UNEXP_POOL);
 		next = pkt_entry->next;
-		efa_rdm_pke_release(pkt_entry);
+		efa_proto_pke_release(pkt_entry);
 		pkt_entry = next;
 	}
 }
@@ -408,17 +408,17 @@ void efa_rdm_pke_release_cloned(struct efa_rdm_pke *pkt_entry)
  * 						EFA_RDM_PKE_FROM_UNEXP_POOL
  * 						EFA_RDM_PKE_FROM_READCOPY_POOL
  * @returns
- * A pointer to struct efa_rdm_pke.
+ * A pointer to struct efa_proto_pke.
  * If packet pool has been exhausted, return NULL.
- * @related efa_rdm_pke
+ * @related efa_proto_pke
  */
-struct efa_rdm_pke *efa_rdm_pke_clone(struct efa_rdm_pke *src,
+struct efa_proto_pke *efa_proto_pke_clone(struct efa_proto_pke *src,
 				      struct ofi_bufpool *pkt_pool,
-				      enum efa_rdm_pke_alloc_type alloc_type)
+				      enum efa_proto_pke_alloc_type alloc_type)
 {
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_pke *root = NULL;
-	struct efa_rdm_pke *dst;
+	struct efa_proto_ep *ep;
+	struct efa_proto_pke *root = NULL;
+	struct efa_proto_pke *dst;
 
 	assert(src);
 	assert(alloc_type == EFA_RDM_PKE_FROM_OOO_POOL ||
@@ -428,7 +428,7 @@ struct efa_rdm_pke *efa_rdm_pke_clone(struct efa_rdm_pke *src,
 	ep = src->ep;
 	assert(ep);
 
-	dst = efa_rdm_pke_alloc(src->ep, pkt_pool, alloc_type);
+	dst = efa_proto_pke_alloc(src->ep, pkt_pool, alloc_type);
 	if (!dst)
 		return NULL;
 
@@ -439,16 +439,16 @@ struct efa_rdm_pke *efa_rdm_pke_clone(struct efa_rdm_pke *src,
 							ep->rx_readcopy_pkt_pool_max_used);
 	}
 
-	efa_rdm_pke_copy(dst, src);
+	efa_proto_pke_copy(dst, src);
 	root = dst;
 	while (src->next) {
-		dst->next = efa_rdm_pke_alloc(ep, pkt_pool, alloc_type);
+		dst->next = efa_proto_pke_alloc(ep, pkt_pool, alloc_type);
 		if (!dst->next) {
-			efa_rdm_pke_release_cloned(root);
+			efa_proto_pke_release_cloned(root);
 			return NULL;
 		}
 
-		efa_rdm_pke_copy(dst->next, src->next);
+		efa_proto_pke_copy(dst->next, src->next);
 		src = src->next;
 		dst = dst->next;
 	}
@@ -457,8 +457,8 @@ struct efa_rdm_pke *efa_rdm_pke_clone(struct efa_rdm_pke *src,
 	return root;
 }
 
-void efa_rdm_pke_append(struct efa_rdm_pke *dst,
-			  struct efa_rdm_pke *src)
+void efa_proto_pke_append(struct efa_proto_pke *dst,
+			  struct efa_proto_pke *src)
 {
 	assert(dst);
 
@@ -468,7 +468,7 @@ void efa_rdm_pke_append(struct efa_rdm_pke *dst,
 	dst->next = src;
 }
 
-static inline uint64_t efa_rdm_pke_get_wr_id(struct efa_rdm_pke *pkt_entry)
+static inline uint64_t efa_proto_pke_get_wr_id(struct efa_proto_pke *pkt_entry)
 {
 	assert((uint64_t)pkt_entry->gen == ((uint64_t)pkt_entry->gen & EFA_RDM_GEN_MASK));
 	assert((uint64_t)pkt_entry == ((uint64_t)pkt_entry & ~((uint64_t)EFA_RDM_GEN_MASK)));
@@ -485,12 +485,12 @@ static inline uint64_t efa_rdm_pke_get_wr_id(struct efa_rdm_pke *pkt_entry)
  * @return		0 on success
  * 			On error, a negative value corresponding to fabric errno
  */
-ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
+ssize_t efa_proto_pke_sendv(struct efa_proto_pke **pkt_entry_vec,
 			  int pkt_entry_cnt, uint64_t flags)
 {
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *ep;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_peer *peer;
 	struct ibv_sge sg_list[2];  /* efa device support up to 2 iov */
 	struct ibv_data_buf inline_data_list[2];
 	int ret = 0, pkt_idx, iov_cnt;
@@ -514,7 +514,7 @@ ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
 		pkt_entry = pkt_entry_vec[pkt_idx];
 		assert(pkt_entry->peer == peer);
 
-		use_inline = (pkt_entry->pkt_size <= efa_rdm_ep_domain(ep)->device->efa_attr.inline_buf_size &&
+		use_inline = (pkt_entry->pkt_size <= efa_proto_ep_domain(ep)->device->efa_attr.inline_buf_size &&
 	            !efa_mr_is_hmem((struct efa_mr *)pkt_entry->payload_mr));
 
 		if (use_inline) {
@@ -544,7 +544,7 @@ ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
 			/* Currently this is only expected for eager pkts */
 			assert(pkt_entry_cnt == 1);
 			assert(peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
-			efa_rdm_pke_assert_ope_valid(pkt_entry);
+			efa_proto_pke_assert_ope_valid(pkt_entry);
 			if (pkt_entry->ope->fi_flags & FI_REMOTE_CQ_DATA) {
 				flags_in_loop |= FI_REMOTE_CQ_DATA;
 				cq_data = pkt_entry->ope->cq_entry.data;
@@ -560,7 +560,7 @@ ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
 		if (pkt_idx != pkt_entry_cnt - 1)
 			flags_in_loop |= FI_MORE;
 
-		wr_id = efa_rdm_pke_get_wr_id(pkt_entry);
+		wr_id = efa_proto_pke_get_wr_id(pkt_entry);
 
 		ret = efa_qp_post_send(ep->base_ep.qp, sg_list,
 				       inline_data_list, iov_cnt, use_inline,
@@ -573,12 +573,12 @@ ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
 #if ENABLE_DEBUG
 		dlist_insert_tail(&pkt_entry->dbg_entry, &ep->tx_pkt_list);
 #ifdef ENABLE_EFA_RDM_PKE_DUMP
-		efa_rdm_pke_print(pkt_entry, "Sent");
+		efa_proto_pke_print(pkt_entry, "Sent");
 #endif
 #endif
 
 #if HAVE_LTTNG
-		efa_rdm_tracepoint_wr_id_post_send((void *)pkt_entry);
+		efa_proto_tracepoint_wr_id_post_send((void *)pkt_entry);
 #endif
 	}
 
@@ -587,7 +587,7 @@ ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
 	}
 
 	for (pkt_idx = 0; pkt_idx < pkt_entry_cnt; ++pkt_idx)
-		efa_rdm_ep_record_tx_op_submitted(ep, pkt_entry_vec[pkt_idx]);
+		efa_proto_ep_record_tx_op_submitted(ep, pkt_entry_vec[pkt_idx]);
 	return 0;
 }
 
@@ -605,14 +605,14 @@ ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
  * @return	On success, return 0
  * 		On failure, return a negative error code.
  */
-int efa_rdm_pke_read(struct efa_rdm_pke *pkt_entry,
+int efa_proto_pke_read(struct efa_proto_pke *pkt_entry,
 		     void *local_buf, size_t len, void *desc,
 		     uint64_t remote_buf, size_t remote_key)
 {
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	struct efa_qp *qp;
 	struct ibv_sge sge;
-	struct efa_rdm_ope *ope;
+	struct efa_proto_ope *ope;
 	int err = 0;
 	struct efa_ah *ah;
 	uint32_t qpn, qkey;
@@ -639,7 +639,7 @@ int efa_rdm_pke_read(struct efa_rdm_pke *pkt_entry,
 	sge.length = len;
 	sge.lkey = ((struct efa_mr *)desc)->lkey;
 
-	wr_id = efa_rdm_pke_get_wr_id(pkt_entry);
+	wr_id = efa_proto_pke_get_wr_id(pkt_entry);
 
 	/* Only an application-issued read may carry FI_MORE */
 	assert(!(ope->fi_flags & FI_MORE) ||
@@ -662,13 +662,13 @@ int efa_rdm_pke_read(struct efa_rdm_pke *pkt_entry,
 #endif
 
 #if HAVE_LTTNG
-	efa_rdm_tracepoint_wr_id_post_read((void *)pkt_entry);
+	efa_proto_tracepoint_wr_id_post_read((void *)pkt_entry);
 #endif
 
 	if (OFI_UNLIKELY(err))
 		return (err == ENOMEM) ? -FI_EAGAIN : -err;
 
-	efa_rdm_ep_record_tx_op_submitted(ep, pkt_entry);
+	efa_proto_ep_record_tx_op_submitted(ep, pkt_entry);
 	return 0;
 }
 
@@ -683,13 +683,13 @@ int efa_rdm_pke_read(struct efa_rdm_pke *pkt_entry,
  * @return	On success, return 0
  * 		On failure, return a negative error code.
  */
-int efa_rdm_pke_write(struct efa_rdm_pke *pkt_entry)
+int efa_proto_pke_write(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	struct efa_qp *qp;
 	struct ibv_sge sge;
-	struct efa_rdm_rma_context_pkt *rma_context_pkt;
-	struct efa_rdm_ope *txe;
+	struct efa_proto_rma_context_pkt *rma_context_pkt;
+	struct efa_proto_ope *txe;
 	bool self_comm;
 	void *local_buf;
 	size_t len;
@@ -707,7 +707,7 @@ int efa_rdm_pke_write(struct efa_rdm_pke *pkt_entry)
 	qp = ep->base_ep.qp;
 	txe = pkt_entry->ope;
 
-	rma_context_pkt = (struct efa_rdm_rma_context_pkt *)pkt_entry->wiredata;
+	rma_context_pkt = (struct efa_proto_rma_context_pkt *)pkt_entry->wiredata;
 	local_buf = rma_context_pkt->local_buf;
 	len = rma_context_pkt->seg_size;
 	desc = rma_context_pkt->desc;
@@ -727,7 +727,7 @@ int efa_rdm_pke_write(struct efa_rdm_pke *pkt_entry)
 		qkey = pkt_entry->peer->qkey;
 	}
 
-	wr_id = efa_rdm_pke_get_wr_id(pkt_entry);
+	wr_id = efa_proto_pke_get_wr_id(pkt_entry);
 
 	if (txe->fi_flags & FI_REMOTE_CQ_DATA) {
 		/* assert that we are sending the entire buffer as a
@@ -747,13 +747,13 @@ int efa_rdm_pke_write(struct efa_rdm_pke *pkt_entry)
 	dlist_insert_tail(&pkt_entry->dbg_entry, &ep->tx_pkt_list);
 #endif
 #if HAVE_LTTNG
-	efa_rdm_tracepoint_wr_id_post_write((void *)pkt_entry);
+	efa_proto_tracepoint_wr_id_post_write((void *)pkt_entry);
 #endif
 
 	if (OFI_UNLIKELY(err))
 		return (err == ENOMEM) ? -FI_EAGAIN : -err;
 
-	efa_rdm_ep_record_tx_op_submitted(ep, pkt_entry);
+	efa_proto_ep_record_tx_op_submitted(ep, pkt_entry);
 	return 0;
 }
 
@@ -765,10 +765,10 @@ int efa_rdm_pke_write(struct efa_rdm_pke *pkt_entry)
  * @return		0 on success
  * 			On error, a negative value corresponding to fabric errno
  */
-ssize_t efa_rdm_pke_recvv(struct efa_rdm_pke **pke_vec,
+ssize_t efa_proto_pke_recvv(struct efa_proto_pke **pke_vec,
 			  int pke_cnt)
 {
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	struct ibv_recv_wr *bad_wr;
 	struct efa_recv_wr *recv_wr;
 	int i, err;
@@ -780,11 +780,11 @@ ssize_t efa_rdm_pke_recvv(struct efa_rdm_pke **pke_vec,
 
 	for (i = 0; i < pke_cnt; ++i) {
 		recv_wr = &ep->base_ep.efa_recv_wr_vec[i];
-		recv_wr->wr.wr_id = efa_rdm_pke_get_wr_id(pke_vec[i]);
+		recv_wr->wr.wr_id = efa_proto_pke_get_wr_id(pke_vec[i]);
 
 #if ENABLE_DEBUG
 		/* Record RECV_POST event */
-		efa_rdm_pke_record_debug_info(pke_vec[i],
+		efa_proto_pke_record_debug_info(pke_vec[i],
 		                               ep->base_ep.qp->qp_num,
 		                               ep->base_ep.qp->qkey,
 		                               pke_vec[i]->gen,
@@ -800,7 +800,7 @@ ssize_t efa_rdm_pke_recvv(struct efa_rdm_pke **pke_vec,
 		if (i > 0)
 			ep->base_ep.efa_recv_wr_vec[i-1].wr.next = &recv_wr->wr;
 #if HAVE_LTTNG
-		efa_rdm_tracepoint_wr_id_post_recv(pke_vec[i]);
+		efa_proto_tracepoint_wr_id_post_recv(pke_vec[i]);
 #endif
 	}
 
@@ -821,7 +821,7 @@ _Static_assert(EFA_RDM_PKE_DEBUG_GEN_MASK >= EFA_RDM_GEN_MASK,
  *
  * @param pkt_entry Packet entry
  */
-void efa_rdm_pke_print_debug_info(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_print_debug_info(struct efa_proto_pke *pkt_entry)
 {
 	static const char *event_str[] = {
 		"SEND_POST",
@@ -846,7 +846,7 @@ void efa_rdm_pke_print_debug_info(struct efa_rdm_pke *pkt_entry)
 
 	for (i = 0; i < count; i++) {
 		int idx = (start_idx + i) % EFA_RDM_PKE_DEBUG_INFO_SIZE;
-		struct efa_rdm_pke_debug_info *info = &pkt_entry->debug_info->entries[idx];
+		struct efa_proto_pke_debug_info *info = &pkt_entry->debug_info->entries[idx];
 		uint8_t event = EFA_RDM_PKE_DEBUG_INFO_GET_EVENT(info);
 		EFA_WARN(FI_LOG_EP_DATA,
 		         "    [%d] counter=%u gen=%u qpn=%u qkey=%u (%s)\n",

@@ -18,7 +18,7 @@
 #include "efa_proto_pke_utils.h"
 
 /*
- * The efa_rdm_ah_* helpers layer the RDM-only AH policy (split
+ * The efa_proto_ah_* helpers layer the RDM-only AH policy (split
  * explicit/implicit reference counts, the per-domain AH LRU list and
  * out-of-memory eviction of implicit-only AHs) on top of the base efa_ah_*
  * functions in efa_ah.c.
@@ -34,17 +34,17 @@
  * @param[in]	domain	efa domain
  * @param[in]	ah	address handle
  */
-static void efa_rdm_ah_implicit_av_lru_ah_move(struct efa_domain *domain,
+static void efa_proto_ah_implicit_av_lru_ah_move(struct efa_domain *domain,
 					struct efa_ah *ah)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_ah *rdm_ah = ((struct efa_rdm_ah *)(ah));
-	struct efa_rdm_domain *rdm_domain;
+	struct efa_proto_ah *rdm_ah = ((struct efa_proto_ah *)(ah));
+	struct efa_proto_domain *rdm_domain;
 
 	assert(domain->info_type == EFA_INFO_RDM);
 	assert(ofi_genlock_held(&domain->util_domain.lock));
 
-	rdm_domain = (struct efa_rdm_domain *) domain;
+	rdm_domain = (struct efa_proto_domain *) domain;
 	assert(rdm_ah->implicit_refcnt > 0 || rdm_ah->explicit_refcnt > 0);
 	assert(dlist_entry_in_list(&rdm_domain->ah_lru_list,
 				   &rdm_ah->domain_lru_ah_list_entry));
@@ -61,10 +61,10 @@ static void efa_rdm_ah_implicit_av_lru_ah_move(struct efa_domain *domain,
  * @param[in]	domain	efa domain
  * @param[in]	ah	address handle
  */
-static void efa_rdm_ah_destroy_ah(struct efa_domain *domain, struct efa_ah *ah)
+static void efa_proto_ah_destroy_ah(struct efa_domain *domain, struct efa_ah *ah)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_ah *rdm_ah = ((struct efa_rdm_ah *)(ah));
+	struct efa_proto_ah *rdm_ah = ((struct efa_proto_ah *)(ah));
 
 	dlist_remove(&rdm_ah->domain_lru_ah_list_entry);
 	efa_ah_destroy_ah(domain, ah);
@@ -76,20 +76,20 @@ static void efa_rdm_ah_destroy_ah(struct efa_domain *domain, struct efa_ah *ah)
  * @param[in]	domain	efa domain
  * @param[in]	insert_implicit_av	true when inserting for an implicit AV entry
  */
-static int efa_rdm_ah_implicit_av_evict_ah(struct efa_domain *domain,
+static int efa_proto_ah_implicit_av_evict_ah(struct efa_domain *domain,
 					   bool insert_implicit_av)
 	OFI_TSA_NO_ANALYSIS // clang cannot reason about conditional locking statically
 {
-	struct efa_rdm_av_entry *av_entry_to_release;
-	struct efa_rdm_ah *rdm_ah_tmp, *rdm_ah_to_release = NULL;
+	struct efa_proto_av_entry *av_entry_to_release;
+	struct efa_proto_ah *rdm_ah_tmp, *rdm_ah_to_release = NULL;
 	struct dlist_entry *tmp;
-	struct efa_rdm_domain *rdm_domain;
+	struct efa_proto_domain *rdm_domain;
 
 	assert(domain->info_type == EFA_INFO_RDM);
 	assert(ofi_genlock_held(&domain->util_domain.lock));
-	rdm_domain = (struct efa_rdm_domain *) domain;
+	rdm_domain = (struct efa_proto_domain *) domain;
 
-	dlist_foreach_container (&rdm_domain->ah_lru_list, struct efa_rdm_ah,
+	dlist_foreach_container (&rdm_domain->ah_lru_list, struct efa_proto_ah,
 				 rdm_ah_tmp, domain_lru_ah_list_entry) {
 		if (rdm_ah_tmp->explicit_refcnt == 0) {
 			rdm_ah_to_release = rdm_ah_tmp;
@@ -107,7 +107,7 @@ static int efa_rdm_ah_implicit_av_evict_ah(struct efa_domain *domain,
 	assert(rdm_ah_to_release->implicit_refcnt > 0);
 
 	dlist_foreach_container_safe(&rdm_ah_to_release->implicit_conn_list,
-				      struct efa_rdm_av_entry, av_entry_to_release,
+				      struct efa_proto_av_entry, av_entry_to_release,
 				      ah_implicit_conn_list_entry, tmp) {
 
 		assert(av_entry_to_release->implicit_fi_addr != FI_ADDR_NOTAVAIL &&
@@ -121,14 +121,14 @@ static int efa_rdm_ah_implicit_av_evict_ah(struct efa_domain *domain,
 			EFA_GENLOCK_LOCK(&av_entry_to_release->av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 		else
 			assert(EFA_GENLOCK_HELD(&av_entry_to_release->av->util_av_implicit.lock, efa_implicit_av_lock_sym));
-		efa_rdm_av_entry_release_implicit_ah_unsafe(&av_entry_to_release->av->efa_av, av_entry_to_release);
+		efa_proto_av_entry_release_implicit_ah_unsafe(&av_entry_to_release->av->efa_av, av_entry_to_release);
 		if (!insert_implicit_av)
 			EFA_GENLOCK_UNLOCK(&av_entry_to_release->av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 	}
 
 	if (rdm_ah_to_release->implicit_refcnt == 0 &&
 	    rdm_ah_to_release->explicit_refcnt == 0) {
-		efa_rdm_ah_destroy_ah(domain, &rdm_ah_to_release->efa_ah);
+		efa_proto_ah_destroy_ah(domain, &rdm_ah_to_release->efa_ah);
 	}
 
 	return FI_SUCCESS;
@@ -139,7 +139,7 @@ static int efa_rdm_ah_implicit_av_evict_ah(struct efa_domain *domain,
  * out-of-memory eviction retry
  *
  * Returns the existing AH (bumping its base reference count) when one already
- * exists for the GID; otherwise allocates a struct efa_rdm_ah, initializes its
+ * exists for the GID; otherwise allocates a struct efa_proto_ah, initializes its
  * base portion via efa_ah_base_construct and sets up the RDM-only policy: split
  * explicit/implicit reference counts, the per-domain AH LRU list and OOM
  * eviction of implicit-only AHs.
@@ -148,31 +148,31 @@ static int efa_rdm_ah_implicit_av_evict_ah(struct efa_domain *domain,
  * @param[in]	gid	GID
  * @param[in]	insert_implicit_av	true when inserting for an implicit AV entry
  */
-struct efa_ah *efa_rdm_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
+struct efa_ah *efa_proto_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
 				bool insert_implicit_av)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) domain;
 	struct efa_ah *ah = NULL;
-	struct efa_rdm_ah *rdm_ah;
+	struct efa_proto_ah *rdm_ah;
 	int err;
 
 	assert(domain->info_type == EFA_INFO_RDM);
 
 	HASH_FIND(hh, domain->ah_map, gid, EFA_GID_LEN, ah);
 	if (ah) {
-		rdm_ah = (struct efa_rdm_ah *)ah;
+		rdm_ah = (struct efa_proto_ah *)ah;
 		ah->refcnt++;
-		efa_rdm_ah_implicit_av_lru_ah_move(domain, ah);
+		efa_proto_ah_implicit_av_lru_ah_move(domain, ah);
 		insert_implicit_av ? rdm_ah->implicit_refcnt++ :
 				     rdm_ah->explicit_refcnt++;
 		return ah;
 	}
 
-	rdm_ah = malloc(sizeof(struct efa_rdm_ah));
+	rdm_ah = malloc(sizeof(struct efa_proto_ah));
 	if (!rdm_ah) {
 		errno = FI_ENOMEM;
-		EFA_WARN(FI_LOG_AV, "cannot allocate memory for efa_rdm_ah\n");
+		EFA_WARN(FI_LOG_AV, "cannot allocate memory for efa_proto_ah\n");
 		return NULL;
 	}
 
@@ -182,7 +182,7 @@ struct efa_ah *efa_rdm_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
 			 "ibv_create_ah failed with ENOMEM for %s AV insertion. "
 			 "Attempting to evict AH entry\n",
 			 insert_implicit_av ? "implicit" : "explicit");
-		if (efa_rdm_ah_implicit_av_evict_ah(domain, insert_implicit_av)) {
+		if (efa_proto_ah_implicit_av_evict_ah(domain, insert_implicit_av)) {
 			free(rdm_ah);
 			return NULL;
 		}
@@ -212,11 +212,11 @@ struct efa_ah *efa_rdm_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
  * @param[in]	ah	address handle
  * @param[in]	release_from_implicit_av	true when releasing an implicit-AV reference
  */
-void efa_rdm_ah_release(struct efa_domain *domain, struct efa_ah *ah,
+void efa_proto_ah_release(struct efa_domain *domain, struct efa_ah *ah,
 			bool release_from_implicit_av)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_ah *rdm_ah = ((struct efa_rdm_ah *)(ah));
+	struct efa_proto_ah *rdm_ah = ((struct efa_proto_ah *)(ah));
 
 	assert(ofi_genlock_held(&domain->util_domain.lock));
 	assert((release_from_implicit_av && rdm_ah->implicit_refcnt > 0) ||
@@ -240,7 +240,7 @@ void efa_rdm_ah_release(struct efa_domain *domain, struct efa_ah *ah,
 /*
  * Local/remote peer detection by comparing peer GID with stored local GIDs
  */
-static bool efa_rdm_av_is_local_peer(struct efa_av *av, const void *addr)
+static bool efa_proto_av_is_local_peer(struct efa_av *av, const void *addr)
 {
 	int i;
 	uint8_t *raw_gid = ((struct efa_ep_addr *)addr)->raw;
@@ -270,17 +270,17 @@ static bool efa_rdm_av_is_local_peer(struct efa_av *av, const void *addr)
  * the least recently used entry at the front and add the latest one.
  *
  * @param[in]	av	efa address vector
- * @param[in]	av_entry	efa_rdm_av_entry
+ * @param[in]	av_entry	efa_proto_av_entry
  */
-static inline int efa_rdm_av_implicit_av_lru_insert(struct efa_av *av,
-						    struct efa_rdm_av_entry *av_entry)
+static inline int efa_proto_av_implicit_av_lru_insert(struct efa_av *av,
+						    struct efa_proto_av_entry *av_entry)
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	size_t cur_size;
 	struct efa_ep_addr_hashable *ep_addr_hashable;
-	struct efa_rdm_av_entry *av_entry_to_release;
+	struct efa_proto_av_entry *av_entry_to_release;
 
 	/* Implicit AV size of 0 means we allow the implicit AV to grow without
 	 * bound */
@@ -293,7 +293,7 @@ static inline int efa_rdm_av_implicit_av_lru_insert(struct efa_av *av,
 
 	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 
-	dlist_pop_front(&rdm_av->implicit_av_lru_list, struct efa_rdm_av_entry,
+	dlist_pop_front(&rdm_av->implicit_av_lru_list, struct efa_proto_av_entry,
 			av_entry_to_release, implicit_av_lru_entry);
 	EFA_INFO(FI_LOG_AV,
 		 "Evicting AV entry for peer implicit fi_addr %" PRIu64
@@ -313,7 +313,7 @@ static inline int efa_rdm_av_implicit_av_lru_insert(struct efa_av *av,
 	memcpy(ep_addr_hashable, efa_av_entry_ep_addr(&av_entry_to_release->efa_av_entry), sizeof(struct efa_ep_addr));
 	HASH_ADD(hh, rdm_av->evicted_peers_hashset, addr, sizeof(struct efa_ep_addr), ep_addr_hashable);
 
-	efa_rdm_av_entry_release_implicit(av, av_entry_to_release);
+	efa_proto_av_entry_release_implicit(av, av_entry_to_release);
 
 	assert(HASH_CNT(hh, rdm_av->util_av_implicit.hash) == rdm_av->implicit_av_size);
 
@@ -328,11 +328,11 @@ out:
  * @brief Insert the address into SHM provider's AV for RDM endpoints
  *
  * @param[in]	av	efa address vector
- * @param[in]	av_entry	efa_rdm_av_entry
+ * @param[in]	av_entry	efa_proto_av_entry
  */
-static int efa_rdm_av_entry_insert_shm_av(struct efa_av *av, struct efa_rdm_av_entry *av_entry)
+static int efa_proto_av_entry_insert_shm_av(struct efa_av *av, struct efa_proto_av_entry *av_entry)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	struct efa_ep_addr *ep_addr = efa_av_entry_ep_addr(&av_entry->efa_av_entry);
 	int err, ret;
 	char smr_name[EFA_SHM_NAME_MAX];
@@ -340,7 +340,7 @@ static int efa_rdm_av_entry_insert_shm_av(struct efa_av *av, struct efa_rdm_av_e
 
 	assert(av->domain->info_type == EFA_INFO_RDM);
 
-	if (efa_rdm_av_is_local_peer(av, ep_addr) && rdm_av->shm_rdm_av) {
+	if (efa_proto_av_is_local_peer(av, ep_addr) && rdm_av->shm_rdm_av) {
 		if (rdm_av->shm_used >= efa_env.shm_av_size) {
 			EFA_WARN(FI_LOG_AV,
 				 "Max number of shm AV entry (%d) has been reached.\n",
@@ -352,7 +352,7 @@ static int efa_rdm_av_entry_insert_shm_av(struct efa_av *av, struct efa_rdm_av_e
 		err = efa_shm_ep_name_construct(smr_name, &smr_name_len, ep_addr);
 		if (err != FI_SUCCESS) {
 			EFA_WARN(FI_LOG_AV,
-				 "efa_rdm_ep_efa_addr_to_str() failed! err=%d\n", err);
+				 "efa_proto_ep_efa_addr_to_str() failed! err=%d\n", err);
 			return err;
 		}
 
@@ -378,19 +378,19 @@ static int efa_rdm_av_entry_insert_shm_av(struct efa_av *av, struct efa_rdm_av_e
 
 
 /**
- * @brief release the rdm related resources of an efa_rdm_av_entry (shm + peers)
+ * @brief release the rdm related resources of an efa_proto_av_entry (shm + peers)
  *
  * @param[in]	av	efa address vector
- * @param[in]	av_entry	efa_rdm_av_entry
+ * @param[in]	av_entry	efa_proto_av_entry
  */
-static void efa_rdm_av_entry_deinit(struct efa_av *av, struct efa_rdm_av_entry *av_entry)
+static void efa_proto_av_entry_deinit(struct efa_av *av, struct efa_proto_av_entry *av_entry)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	int err;
 	struct dlist_entry *entry, *tmp;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	struct efa_av_array *peer_map;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	fi_addr_t fi_addr;
 
 	assert(av->domain->info_type == EFA_INFO_RDM);
@@ -416,7 +416,7 @@ static void efa_rdm_av_entry_deinit(struct efa_av *av, struct efa_rdm_av_entry *
 	 * walk all local ep peer maps and remove the connection to the remote ep */
 	ofi_genlock_lock(&av->util_av.ep_list_lock);
 	dlist_foreach_safe(&av->util_av.ep_list, entry, tmp) {
-		ep = container_of(entry, struct efa_rdm_ep,
+		ep = container_of(entry, struct efa_proto_ep,
 				  base_ep.util_ep.av_entry);
 		if (av_entry->efa_av_entry.fi_addr != FI_ADDR_NOTAVAIL) {
 			peer_map = ep->fi_addr_to_peer_map;
@@ -426,9 +426,9 @@ static void efa_rdm_av_entry_deinit(struct efa_av *av, struct efa_rdm_av_entry *
 			fi_addr = av_entry->implicit_fi_addr;
 		}
 		EFA_GENLOCK_LOCK(&ep->ctrl_lock, efa_ctrl_lock_sym);
-		peer = efa_rdm_ep_peer_map_remove(peer_map, fi_addr);
+		peer = efa_proto_ep_peer_map_remove(peer_map, fi_addr);
 		if (peer) {
-			efa_rdm_peer_destruct(peer, ep);
+			efa_proto_peer_destruct(peer, ep);
 			ofi_buf_free(peer);
 		}
 		EFA_GENLOCK_UNLOCK(&ep->ctrl_lock, efa_ctrl_lock_sym);
@@ -445,13 +445,13 @@ static void efa_rdm_av_entry_deinit(struct efa_av *av, struct efa_rdm_av_entry *
 }
 
 
-static int efa_rdm_av_entry_publish(struct efa_av *av,
-				    struct efa_rdm_av_entry *av_entry,
+static int efa_proto_av_entry_publish(struct efa_av *av,
+				    struct efa_proto_av_entry *av_entry,
 				    fi_addr_t implicit_fi_addr)
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym);
 
 /**
- * @brief allocate an explicit efa_rdm_av_entry (base entry + rdm state + shm).
+ * @brief allocate an explicit efa_proto_av_entry (base entry + rdm state + shm).
  * caller of this function must hold av->util_av.lock
  *
  * @param[in]	av	efa address vector
@@ -459,16 +459,16 @@ static int efa_rdm_av_entry_publish(struct efa_av *av,
  * @param[in]	flags	flags passed to fi_av_insert
  * @param[in]	context	user context associated with the address
  */
-struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_explicit(struct efa_av *av,
+struct efa_proto_av_entry *efa_proto_av_entry_alloc_explicit(struct efa_av *av,
 						   struct efa_ep_addr *raw_addr,
 						   uint64_t flags, void *context)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym, efa_util_av_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	struct util_av *util_av = &av->util_av;
 	struct util_av_entry *util_av_entry;
 	struct efa_av_entry *entry;
-	struct efa_rdm_av_entry *av_entry;
+	struct efa_proto_av_entry *av_entry;
 	struct efa_ah *ah;
 	fi_addr_t fi_addr;
 	int err;
@@ -487,12 +487,12 @@ struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_explicit(struct efa_av *av,
 	util_av_entry = ofi_bufpool_get_ibuf(util_av->av_entry_pool, fi_addr);
 	entry = (struct efa_av_entry *)util_av_entry->data;
 	assert(efa_is_same_addr(raw_addr, efa_av_entry_ep_addr(entry)));
-	av_entry = container_of(entry, struct efa_rdm_av_entry, efa_av_entry);
+	av_entry = container_of(entry, struct efa_proto_av_entry, efa_av_entry);
 
 	EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
 					   EFA_RDM_AV_ENTRY_UNPUBLISHED);
 
-	ah = efa_rdm_ah_alloc(av->domain, raw_addr->raw, false);
+	ah = efa_proto_ah_alloc(av->domain, raw_addr->raw, false);
 	if (!ah)
 		goto err_remove_addr;
 
@@ -505,12 +505,12 @@ struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_explicit(struct efa_av *av,
 	dlist_init(&av_entry->implicit_av_lru_entry);
 	dlist_init(&av_entry->ah_implicit_conn_list_entry);
 
-	/* Use efa_rdm_av_entry_publish to update the reverse AV
-	 * efa_rdm_av_entry_publish enforces the ordering between the reverse
+	/* Use efa_proto_av_entry_publish to update the reverse AV
+	 * efa_proto_av_entry_publish enforces the ordering between the reverse
 	 * AV and the peer map.
 	 */
-	if (efa_rdm_av_entry_publish(av, av_entry, FI_ADDR_NOTAVAIL)) {
-		efa_rdm_ah_release(av->domain, entry->ah, false);
+	if (efa_proto_av_entry_publish(av, av_entry, FI_ADDR_NOTAVAIL)) {
+		efa_proto_ah_release(av->domain, entry->ah, false);
 		efa_av_entry_remove_from_util_av(av->entry_table, &av->util_av,
 						 entry, fi_addr);
 		return NULL;
@@ -518,16 +518,16 @@ struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_explicit(struct efa_av *av,
 
 	/*
 	 * The explicit AV insertion is triggered by the application calling the
-	 * fi_av_insert API. Attempt shm av insertion; efa_rdm_av_entry_insert_shm_av is
+	 * fi_av_insert API. Attempt shm av insertion; efa_proto_av_entry_insert_shm_av is
 	 * a no-op for peers that are not local.
 	 */
-	err = efa_rdm_av_entry_insert_shm_av(av, av_entry);
+	err = efa_proto_av_entry_insert_shm_av(av, av_entry);
 	if (err) {
 		EFA_WARN(FI_LOG_AV, "Failed to insert fi_addr %" PRIu64
 			" into shm provider's AV: %s\n", fi_addr, fi_strerror(-err));
-		efa_rdm_av_reverse_av_remove(av->cur_reverse_av,
+		efa_proto_av_reverse_av_remove(av->cur_reverse_av,
 					     &rdm_av->prv_reverse_av, entry);
-		efa_rdm_ah_release(av->domain, entry->ah, false);
+		efa_proto_ah_release(av->domain, entry->ah, false);
 		efa_av_entry_remove_from_util_av(av->entry_table, &av->util_av,
 						 entry, fi_addr);
 		return NULL;
@@ -536,7 +536,7 @@ struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_explicit(struct efa_av *av,
 	return av_entry;
 
 err_release_ah:
-	efa_rdm_ah_release(av->domain, entry->ah, false);
+	efa_proto_ah_release(av->domain, entry->ah, false);
 err_remove_addr:
 	err = ofi_av_remove_addr(util_av, fi_addr);
 	if (err)
@@ -547,7 +547,7 @@ err_remove_addr:
 
 
 /**
- * @brief allocate an efa_rdm_av_entry in the implicit AV (RDM only).
+ * @brief allocate an efa_proto_av_entry in the implicit AV (RDM only).
  * caller of this function must hold av->util_av_implicit.lock
  *
  * @param[in]	av	efa address vector
@@ -555,17 +555,17 @@ err_remove_addr:
  * @param[in]	flags	flags passed to fi_av_insert
  * @param[in]	context	user context associated with the address
  */
-struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_implicit(struct efa_av *av,
+struct efa_proto_av_entry *efa_proto_av_entry_alloc_implicit(struct efa_av *av,
 						   struct efa_ep_addr *raw_addr,
 						   uint64_t flags, void *context)
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	struct util_av *util_av_implicit = &rdm_av->util_av_implicit;
 	struct util_av_entry *util_av_entry;
 	struct efa_av_entry *efa_av_entry;
-	struct efa_rdm_av_entry *av_entry;
+	struct efa_proto_av_entry *av_entry;
 	fi_addr_t fi_addr;
 	int err;
 
@@ -586,7 +586,7 @@ struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_implicit(struct efa_av *av,
 	assert(efa_is_same_addr(raw_addr, efa_av_entry_ep_addr(efa_av_entry)));
 	assert(av->type == FI_AV_TABLE);
 
-	av_entry = container_of(efa_av_entry, struct efa_rdm_av_entry, efa_av_entry);
+	av_entry = container_of(efa_av_entry, struct efa_proto_av_entry, efa_av_entry);
 
 	EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry, EFA_RDM_AV_ENTRY_IMPLICIT);
 
@@ -597,29 +597,29 @@ struct efa_rdm_av_entry *efa_rdm_av_entry_alloc_implicit(struct efa_av *av,
 	dlist_init(&av_entry->implicit_av_lru_entry);
 	dlist_init(&av_entry->ah_implicit_conn_list_entry);
 
-	err = efa_rdm_av_implicit_av_lru_insert(av, av_entry);
+	err = efa_proto_av_implicit_av_lru_insert(av, av_entry);
 	if (err)
 		return NULL;
 
-	av_entry->efa_av_entry.ah = efa_rdm_ah_alloc(av->domain, raw_addr->raw, true);
+	av_entry->efa_av_entry.ah = efa_proto_ah_alloc(av->domain, raw_addr->raw, true);
 	if (!av_entry->efa_av_entry.ah)
 		goto err_release;
 
 	dlist_insert_tail(&av_entry->ah_implicit_conn_list_entry,
-			  &((struct efa_rdm_ah *)(av_entry->efa_av_entry.ah))->implicit_conn_list);
+			  &((struct efa_proto_ah *)(av_entry->efa_av_entry.ah))->implicit_conn_list);
 
-	err = efa_rdm_av_reverse_av_add(rdm_av->cur_reverse_av_implicit,
+	err = efa_proto_av_reverse_av_add(rdm_av->cur_reverse_av_implicit,
 					&rdm_av->prv_reverse_av_implicit, efa_av_entry);
 	if (err) {
-		efa_rdm_av_entry_deinit(av, av_entry);
+		efa_proto_av_entry_deinit(av, av_entry);
 		goto err_release;
 	}
 
 	err = efa_av_array_insert(rdm_av->entry_table_implicit, fi_addr, efa_av_entry);
 	if (err) {
-		efa_rdm_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
+		efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
 					     &rdm_av->prv_reverse_av_implicit, efa_av_entry);
-		efa_rdm_av_entry_deinit(av, av_entry);
+		efa_proto_av_entry_deinit(av, av_entry);
 		goto err_release;
 	}
 	return av_entry;
@@ -628,7 +628,7 @@ err_release:
 	dlist_remove(&av_entry->implicit_av_lru_entry);
 	if (av_entry->efa_av_entry.ah) {
 		dlist_remove(&av_entry->ah_implicit_conn_list_entry);
-		efa_rdm_ah_release(av->domain, av_entry->efa_av_entry.ah, true);
+		efa_proto_ah_release(av->domain, av_entry->efa_av_entry.ah, true);
 	}
 
 	memset(av_entry->efa_av_entry.ep_addr, 0, EFA_EP_ADDR_LEN);
@@ -642,25 +642,25 @@ err_release:
 
 
 /**
- * @brief release an explicit efa_rdm_av_entry (rdm teardown + base teardown).
+ * @brief release an explicit efa_proto_av_entry (rdm teardown + base teardown).
  * Caller must hold util_domain + util_av.
  *
  * @param[in]	av	efa address vector
- * @param[in]	av_entry	efa_rdm_av_entry
+ * @param[in]	av_entry	efa_proto_av_entry
  */
-void efa_rdm_av_entry_release_explicit(struct efa_av *av,
-				 struct efa_rdm_av_entry *av_entry)
+void efa_proto_av_entry_release_explicit(struct efa_av *av,
+				 struct efa_proto_av_entry *av_entry)
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 
 	assert(ofi_genlock_held(&av->util_av.lock));
 
-	efa_rdm_av_reverse_av_remove(av->cur_reverse_av, &rdm_av->prv_reverse_av,
+	efa_proto_av_reverse_av_remove(av->cur_reverse_av, &rdm_av->prv_reverse_av,
 				     &av_entry->efa_av_entry);
-	efa_rdm_av_entry_deinit(av, av_entry);
-	efa_rdm_ah_release(av->domain, av_entry->efa_av_entry.ah, false);
+	efa_proto_av_entry_deinit(av, av_entry);
+	efa_proto_ah_release(av->domain, av_entry->efa_av_entry.ah, false);
 	efa_av_entry_remove_from_util_av(av->entry_table, &av->util_av,
 					 &av_entry->efa_av_entry,
 					 av_entry->efa_av_entry.fi_addr);
@@ -668,26 +668,26 @@ void efa_rdm_av_entry_release_explicit(struct efa_av *av,
 
 
 /**
- * @brief release an efa_rdm_av_entry from the implicit AV
+ * @brief release an efa_proto_av_entry from the implicit AV
  *
  * @param[in]	av	efa address vector
- * @param[in]	av_entry	efa_rdm_av_entry
+ * @param[in]	av_entry	efa_proto_av_entry
  */
-void efa_rdm_av_entry_release_implicit(struct efa_av *av, struct efa_rdm_av_entry *av_entry)
+void efa_proto_av_entry_release_implicit(struct efa_av *av, struct efa_proto_av_entry *av_entry)
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 
 	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
-	efa_rdm_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
+	efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
 				     &rdm_av->prv_reverse_av_implicit,
 				     &av_entry->efa_av_entry);
 
-	efa_rdm_av_entry_deinit(av, av_entry);
+	efa_proto_av_entry_deinit(av, av_entry);
 
 	dlist_remove(&av_entry->ah_implicit_conn_list_entry);
-	efa_rdm_ah_release(av->domain, av_entry->efa_av_entry.ah, true);
+	efa_proto_ah_release(av->domain, av_entry->efa_av_entry.ah, true);
 	efa_av_entry_remove_from_util_av(rdm_av->entry_table_implicit,
 					 &rdm_av->util_av_implicit,
 					 &av_entry->efa_av_entry,
@@ -696,24 +696,24 @@ void efa_rdm_av_entry_release_implicit(struct efa_av *av, struct efa_rdm_av_entr
 
 
 /**
- * @brief release an implicit efa_rdm_av_entry during AH eviction
+ * @brief release an implicit efa_proto_av_entry during AH eviction
  *
  * @param[in]	av	efa address vector
- * @param[in]	av_entry	efa_rdm_av_entry
+ * @param[in]	av_entry	efa_proto_av_entry
  */
-void efa_rdm_av_entry_release_implicit_ah_unsafe(struct efa_av *av,
-					   struct efa_rdm_av_entry *av_entry)
+void efa_proto_av_entry_release_implicit_ah_unsafe(struct efa_av *av,
+					   struct efa_proto_av_entry *av_entry)
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 
 	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
-	efa_rdm_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
+	efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
 				     &rdm_av->prv_reverse_av_implicit,
 				     &av_entry->efa_av_entry);
 
-	efa_rdm_av_entry_deinit(av, av_entry);
+	efa_proto_av_entry_deinit(av, av_entry);
 
 	assert(ofi_genlock_held(&av->domain->util_domain.lock));
 	dlist_remove(&av_entry->ah_implicit_conn_list_entry);
@@ -722,24 +722,24 @@ void efa_rdm_av_entry_release_implicit_ah_unsafe(struct efa_av *av,
 					 &rdm_av->util_av_implicit,
 					 &av_entry->efa_av_entry,
 					 av_entry->implicit_fi_addr);
-	((struct efa_rdm_ah *)(av_entry->efa_av_entry.ah))->implicit_refcnt--;
-	/* Mirror the base reference drop that efa_rdm_ah_release would do; the
+	((struct efa_proto_ah *)(av_entry->efa_av_entry.ah))->implicit_refcnt--;
+	/* Mirror the base reference drop that efa_proto_ah_release would do; the
 	 * caller (eviction) destroys the AH once its refcnt reaches zero. */
 	av_entry->efa_av_entry.ah->refcnt--;
 }
 
 
 /**
- * @brief find the efa_rdm_av_entry using fi_addr in the implicit AV
+ * @brief find the efa_proto_av_entry using fi_addr in the implicit AV
  */
-struct efa_rdm_av_entry *efa_rdm_av_addr_to_entry_implicit(struct efa_av *av,
+struct efa_proto_av_entry *efa_proto_av_addr_to_entry_implicit(struct efa_av *av,
 							   fi_addr_t fi_addr)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
 
 	entry = efa_av_index_to_entry(rdm_av->entry_table_implicit, fi_addr);
-	return entry ? container_of(entry, struct efa_rdm_av_entry, efa_av_entry) : NULL;
+	return entry ? container_of(entry, struct efa_proto_av_entry, efa_av_entry) : NULL;
 }
 
 
@@ -762,8 +762,8 @@ struct efa_rdm_av_entry *efa_rdm_av_addr_to_entry_implicit(struct efa_av *av,
  *		means no peer is known for (ahn, qpn) at all.
  */
 static inline struct efa_av_entry *
-efa_rdm_av_reverse_lookup_cur(struct efa_av_array *cur_reverse_av, uint16_t ahn,
-			      uint16_t qpn, struct efa_rdm_pke *pkt_entry,
+efa_proto_av_reverse_lookup_cur(struct efa_av_array *cur_reverse_av, uint16_t ahn,
+			      uint16_t qpn, struct efa_proto_pke *pkt_entry,
 			      bool *check_prv, uint32_t *prv_connid)
 {
 	uint32_t *connid;
@@ -786,7 +786,7 @@ efa_rdm_av_reverse_lookup_cur(struct efa_av_array *cur_reverse_av, uint16_t ahn,
 		return cur_entry;
 	}
 
-	connid = efa_rdm_pke_connid_ptr(pkt_entry);
+	connid = efa_proto_pke_connid_ptr(pkt_entry);
 	if (!connid) {
 		EFA_WARN_ONCE(FI_LOG_EP_CTRL,
 			      "An incoming packet does NOT have connection ID "
@@ -821,7 +821,7 @@ efa_rdm_av_reverse_lookup_cur(struct efa_av_array *cur_reverse_av, uint16_t ahn,
  * @return	the matching efa_av_entry, or NULL
  */
 static struct efa_av_entry *
-efa_rdm_av_reverse_lookup_prv(struct efa_prv_reverse_av **prv_reverse_av,
+efa_proto_av_reverse_lookup_prv(struct efa_prv_reverse_av **prv_reverse_av,
 			      uint16_t ahn, uint16_t qpn, uint32_t connid)
 {
 	struct efa_prv_reverse_av *prv_entry;
@@ -851,16 +851,16 @@ efa_rdm_av_reverse_lookup_prv(struct efa_prv_reverse_av **prv_reverse_av,
  * @return	On success, return fi_addr to the peer who sent the packet.
  * 		If no such peer exists, return FI_ADDR_NOTAVAIL
  */
-fi_addr_t efa_rdm_av_reverse_lookup(struct efa_av *av, uint16_t ahn,
-				    uint16_t qpn, struct efa_rdm_pke *pkt_entry)
+fi_addr_t efa_proto_av_reverse_lookup(struct efa_av *av, uint16_t ahn,
+				    uint16_t qpn, struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
 	uint32_t prv_connid = 0;
 	bool check_prv;
 	fi_addr_t fi_addr;
 
-	entry = efa_rdm_av_reverse_lookup_cur(av->cur_reverse_av, ahn, qpn,
+	entry = efa_proto_av_reverse_lookup_cur(av->cur_reverse_av, ahn, qpn,
 					      pkt_entry, &check_prv,
 					      &prv_connid);
 	if (OFI_LIKELY(!!entry))
@@ -870,7 +870,7 @@ fi_addr_t efa_rdm_av_reverse_lookup(struct efa_av *av, uint16_t ahn,
 		return FI_ADDR_NOTAVAIL;
 
 	EFA_GENLOCK_LOCK(&av->util_av.lock, efa_util_av_lock_sym);
-	entry = efa_rdm_av_reverse_lookup_prv(&rdm_av->prv_reverse_av, ahn, qpn,
+	entry = efa_proto_av_reverse_lookup_prv(&rdm_av->prv_reverse_av, ahn, qpn,
 					      prv_connid);
 	fi_addr = (OFI_LIKELY(!!entry)) ? entry->fi_addr : FI_ADDR_NOTAVAIL;
 	EFA_GENLOCK_UNLOCK(&av->util_av.lock, efa_util_av_lock_sym);
@@ -879,7 +879,7 @@ fi_addr_t efa_rdm_av_reverse_lookup(struct efa_av *av, uint16_t ahn,
 }
 
 /**
- * @brief Same as efa_rdm_av_reverse_lookup but does not take the util_av
+ * @brief Same as efa_proto_av_reverse_lookup but does not take the util_av
  * lock. The caller is expected to hold the util_av lock.
  *
  * @param[in]	av	address vector
@@ -889,17 +889,17 @@ fi_addr_t efa_rdm_av_reverse_lookup(struct efa_av *av, uint16_t ahn,
  * @return	On success, return fi_addr to the peer who sent the packet.
  * 		If no such peer exists, return FI_ADDR_NOTAVAIL
  */
-fi_addr_t efa_rdm_av_reverse_lookup_unsafe(struct efa_av *av, uint16_t ahn,
-				    uint16_t qpn, struct efa_rdm_pke *pkt_entry)
+fi_addr_t efa_proto_av_reverse_lookup_unsafe(struct efa_av *av, uint16_t ahn,
+				    uint16_t qpn, struct efa_proto_pke *pkt_entry)
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
 	uint32_t prv_connid = 0;
 	bool check_prv;
 	fi_addr_t fi_addr;
 
-	entry = efa_rdm_av_reverse_lookup_cur(av->cur_reverse_av, ahn, qpn,
+	entry = efa_proto_av_reverse_lookup_cur(av->cur_reverse_av, ahn, qpn,
 					      pkt_entry, &check_prv,
 					      &prv_connid);
 	if (OFI_LIKELY(!!entry))
@@ -908,7 +908,7 @@ fi_addr_t efa_rdm_av_reverse_lookup_unsafe(struct efa_av *av, uint16_t ahn,
 	if (!check_prv)
 		return FI_ADDR_NOTAVAIL;
 
-	entry = efa_rdm_av_reverse_lookup_prv(&rdm_av->prv_reverse_av, ahn, qpn,
+	entry = efa_proto_av_reverse_lookup_prv(&rdm_av->prv_reverse_av, ahn, qpn,
 					      prv_connid);
 	fi_addr = (OFI_LIKELY(!!entry)) ? entry->fi_addr : FI_ADDR_NOTAVAIL;
 
@@ -928,34 +928,34 @@ fi_addr_t efa_rdm_av_reverse_lookup_unsafe(struct efa_av *av, uint16_t ahn,
  * @return	On success, return fi_addr to the peer who sent the packet.
  * 		If no such peer exists, return FI_ADDR_NOTAVAIL
  */
-fi_addr_t efa_rdm_av_reverse_lookup_implicit_unsafe(struct efa_av *av,
+fi_addr_t efa_proto_av_reverse_lookup_implicit_unsafe(struct efa_av *av,
 						    uint16_t ahn, uint16_t qpn,
-						    struct efa_rdm_pke *pkt_entry)
+						    struct efa_proto_pke *pkt_entry)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym, efa_implicit_av_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	struct efa_av_entry *entry;
-	struct efa_rdm_av_entry *av_entry;
+	struct efa_proto_av_entry *av_entry;
 	uint32_t prv_connid = 0;
 	bool check_prv;
 
 	assert(EFA_GENLOCK_HELD(&av->domain->util_domain.lock, efa_util_domain_lock_sym));
 	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 
-	entry = efa_rdm_av_reverse_lookup_cur(rdm_av->cur_reverse_av_implicit,
+	entry = efa_proto_av_reverse_lookup_cur(rdm_av->cur_reverse_av_implicit,
 					      ahn, qpn, pkt_entry, &check_prv,
 					      &prv_connid);
 	if (!entry && !check_prv)
 		return FI_ADDR_NOTAVAIL;
 
 	if (!entry)
-		entry = efa_rdm_av_reverse_lookup_prv(
+		entry = efa_proto_av_reverse_lookup_prv(
 			&rdm_av->prv_reverse_av_implicit, ahn, qpn, prv_connid);
 
 	if (OFI_UNLIKELY(!entry))
 		return FI_ADDR_NOTAVAIL;
 
-	av_entry = container_of(entry, struct efa_rdm_av_entry, efa_av_entry);
+	av_entry = container_of(entry, struct efa_proto_av_entry, efa_av_entry);
 
 	return av_entry->implicit_fi_addr;
 }
@@ -968,14 +968,14 @@ fi_addr_t efa_rdm_av_reverse_lookup_implicit_unsafe(struct efa_av *av,
  * entry.
  *
  * @param[in]	av	efa address vector
- * @param[in]	av_entry	efa_rdm_av_entry
+ * @param[in]	av_entry	efa_proto_av_entry
  */
-void efa_rdm_av_implicit_av_lru_move(struct efa_av *av,
-				     struct efa_rdm_av_entry *av_entry)
+void efa_proto_av_implicit_av_lru_move(struct efa_av *av,
+				     struct efa_proto_av_entry *av_entry)
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 
 	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 	assert(rdm_av->implicit_av_size == 0 ||
@@ -988,12 +988,12 @@ void efa_rdm_av_implicit_av_lru_move(struct efa_av *av,
 			  &rdm_av->implicit_av_lru_list);
 
 	assert(ofi_genlock_held(&av->domain->util_domain.lock));
-	efa_rdm_ah_implicit_av_lru_ah_move(av->domain, av_entry->efa_av_entry.ah);
+	efa_proto_ah_implicit_av_lru_ah_move(av->domain, av_entry->efa_av_entry.ah);
 }
 
 
 /*
- * @brief Reserve everything efa_rdm_av_reverse_av_add_reserved() will need
+ * @brief Reserve everything efa_proto_av_reverse_av_add_reserved() will need
  *
  * Allocates the cur_reverse_av slot backing and, when that slot already holds a
  * previous entry for the same (ahn, qpn), the prv_reverse_av entry that previous
@@ -1010,7 +1010,7 @@ void efa_rdm_av_implicit_av_lru_move(struct efa_av *av,
  * @return		On success, return 0.
  *			Otherwise, return a negative libfabric error code
  */
-static int efa_rdm_av_reverse_av_reserve(struct efa_av_array *cur_reverse_av,
+static int efa_proto_av_reverse_av_reserve(struct efa_av_array *cur_reverse_av,
 					 struct efa_av_entry *entry,
 					 struct efa_prv_reverse_av **prv_entry)
 {
@@ -1052,7 +1052,7 @@ static int efa_rdm_av_reverse_av_reserve(struct efa_av_array *cur_reverse_av,
  * @param[in]		entry		efa_av_entry object taking over the slot
  * @param[in]		cur_entry	efa_av_entry object holding the slot today
  */
-static void efa_rdm_av_prv_reverse_av_add(struct efa_prv_reverse_av **prv_reverse_av,
+static void efa_proto_av_prv_reverse_av_add(struct efa_prv_reverse_av **prv_reverse_av,
 					  struct efa_prv_reverse_av *prv_entry,
 					  struct efa_av_entry *entry,
 					  struct efa_av_entry *cur_entry)
@@ -1068,16 +1068,16 @@ static void efa_rdm_av_prv_reverse_av_add(struct efa_prv_reverse_av **prv_revers
  * @brief RDM reverse-AV add using a reservation, which cannot fail
  *
  * For callers that have already taken an irreversible step and so cannot report
- * a failure here; see efa_rdm_av_entry_publish. Callers that can unwind should
- * use efa_rdm_av_reverse_av_add instead.
+ * a failure here; see efa_proto_av_entry_publish. Callers that can unwind should
+ * use efa_proto_av_reverse_av_add instead.
  *
  * @param[in,out]	cur_reverse_av	Reverse AV keyed by efa_av_reverse_av_key()
  * @param[in,out]	prv_reverse_av	Reverse AV with AHN, QPN and QKEY as key
  * @param[in]		entry		efa_av_entry object
  * @param[in]		prv_entry	reservation from
- *					efa_rdm_av_reverse_av_reserve()
+ *					efa_proto_av_reverse_av_reserve()
  */
-static void efa_rdm_av_reverse_av_add_reserved(struct efa_av_array *cur_reverse_av,
+static void efa_proto_av_reverse_av_add_reserved(struct efa_av_array *cur_reverse_av,
 					       struct efa_prv_reverse_av **prv_reverse_av,
 					       struct efa_av_entry *entry,
 					       struct efa_prv_reverse_av *prv_entry)
@@ -1090,7 +1090,7 @@ static void efa_rdm_av_reverse_av_add_reserved(struct efa_av_array *cur_reverse_
 	assert(!cur_entry == !prv_entry);
 
 	if (cur_entry)
-		efa_rdm_av_prv_reverse_av_add(prv_reverse_av, prv_entry, entry,
+		efa_proto_av_prv_reverse_av_add(prv_reverse_av, prv_entry, entry,
 					      cur_entry);
 
 	/* The slot was reserved, so this cannot fail */
@@ -1109,7 +1109,7 @@ static void efa_rdm_av_reverse_av_add_reserved(struct efa_av_array *cur_reverse_
  * @return		On success, return 0.
  * 			Otherwise, return a negative libfabric error code
  */
-int efa_rdm_av_reverse_av_add(struct efa_av_array *cur_reverse_av,
+int efa_proto_av_reverse_av_add(struct efa_av_array *cur_reverse_av,
 				     struct efa_prv_reverse_av **prv_reverse_av,
 				     struct efa_av_entry *entry)
 {
@@ -1125,7 +1125,7 @@ int efa_rdm_av_reverse_av_add(struct efa_av_array *cur_reverse_av,
 			return -FI_ENOMEM;
 		}
 
-		efa_rdm_av_prv_reverse_av_add(prv_reverse_av, prv_entry, entry,
+		efa_proto_av_prv_reverse_av_add(prv_reverse_av, prv_entry, entry,
 					      cur_entry);
 	}
 
@@ -1144,7 +1144,7 @@ int efa_rdm_av_reverse_av_add(struct efa_av_array *cur_reverse_av,
  * @param[in,out]	prv_reverse_av	Reverse AV with AHN, QPN and QKEY as key
  * @param[in]		entry		efa_av_entry object
  */
-void efa_rdm_av_reverse_av_remove(struct efa_av_array *cur_reverse_av,
+void efa_proto_av_reverse_av_remove(struct efa_av_array *cur_reverse_av,
 					 struct efa_prv_reverse_av **prv_reverse_av,
 					 struct efa_av_entry *entry)
 {
@@ -1169,13 +1169,13 @@ void efa_rdm_av_reverse_av_remove(struct efa_av_array *cur_reverse_av,
 
 
 static fi_addr_t
-efa_rdm_av_get_addr_from_peer_rx_entry(struct fi_peer_rx_entry *rx_entry)
+efa_proto_av_get_addr_from_peer_rx_entry(struct fi_peer_rx_entry *rx_entry)
 {
-	struct efa_rdm_pke *pke;
+	struct efa_proto_pke *pke;
 
-	pke = (struct efa_rdm_pke *) rx_entry->peer_context;
+	pke = (struct efa_proto_pke *) rx_entry->peer_context;
 
-	return efa_rdm_peer_av_index(pke->peer);
+	return efa_proto_peer_av_index(pke->peer);
 }
 
 
@@ -1198,20 +1198,20 @@ efa_rdm_av_get_addr_from_peer_rx_entry(struct fi_peer_rx_entry *rx_entry)
  * @param[in]	implicit_fi_addr	fi_addr the peers are keyed by today
  * @return	0 on success, or a negative libfabric error code
  */
-static int efa_rdm_av_entry_move_peer_maps(struct efa_av *av,
-					   struct efa_rdm_av_entry *av_entry,
+static int efa_proto_av_entry_move_peer_maps(struct efa_av *av,
+					   struct efa_proto_av_entry *av_entry,
 					   fi_addr_t implicit_fi_addr)
 {
 	fi_addr_t fi_addr = av_entry->efa_av_entry.fi_addr;
 	struct dlist_entry *entry;
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *ep;
+	struct efa_proto_peer *peer;
 	int err = 0;
 
 	ofi_genlock_lock(&av->util_av.ep_list_lock);
 
 	dlist_foreach(&av->util_av.ep_list, entry) {
-		ep = container_of(entry, struct efa_rdm_ep,
+		ep = container_of(entry, struct efa_proto_ep,
 				  base_ep.util_ep.av_entry);
 
 		err = efa_av_array_reserve(ep->fi_addr_to_peer_map, fi_addr);
@@ -1224,20 +1224,20 @@ static int efa_rdm_av_entry_move_peer_maps(struct efa_av *av,
 	}
 
 	dlist_foreach(&av->util_av.ep_list, entry) {
-		ep = container_of(entry, struct efa_rdm_ep,
+		ep = container_of(entry, struct efa_proto_ep,
 				  base_ep.util_ep.av_entry);
 
 		EFA_GENLOCK_LOCK(&ep->ctrl_lock, efa_ctrl_lock_sym);
-		peer = efa_rdm_ep_peer_map_remove(ep->fi_addr_to_peer_map_implicit,
+		peer = efa_proto_ep_peer_map_remove(ep->fi_addr_to_peer_map_implicit,
 						  implicit_fi_addr);
 		if (peer) {
 			/* Lock-free readers can be using this peer on other
 			 * threads. The peer holds its own ah, qpn and qkey and
 			 * never points at the implicit entry, so the entry can
 			 * be freed once its fi_addr has been replaced. */
-			efa_rdm_peer_move_to_explicit(peer, fi_addr);
+			efa_proto_peer_move_to_explicit(peer, fi_addr);
 			/* The slot was reserved above, so this cannot fail */
-			err = efa_rdm_ep_peer_map_insert(ep->fi_addr_to_peer_map,
+			err = efa_proto_ep_peer_map_insert(ep->fi_addr_to_peer_map,
 							 fi_addr, peer);
 			assert(!err);
 		}
@@ -1275,12 +1275,12 @@ out:
  *				and has no peers yet
  * @return	0 on success, or a negative libfabric error code
  */
-static int efa_rdm_av_entry_publish(struct efa_av *av,
-				    struct efa_rdm_av_entry *av_entry,
+static int efa_proto_av_entry_publish(struct efa_av *av,
+				    struct efa_proto_av_entry *av_entry,
 				    fi_addr_t implicit_fi_addr)
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *) (av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *) (av));
 	struct efa_prv_reverse_av *prv_entry;
 	int err;
 
@@ -1289,13 +1289,13 @@ static int efa_rdm_av_entry_publish(struct efa_av *av,
 					      EFA_RDM_AV_ENTRY_UNPUBLISHED);
 
 	if (implicit_fi_addr != FI_ADDR_NOTAVAIL) {
-		err = efa_rdm_av_reverse_av_reserve(av->cur_reverse_av,
+		err = efa_proto_av_reverse_av_reserve(av->cur_reverse_av,
 						    &av_entry->efa_av_entry,
 						    &prv_entry);
 		if (err)
 			return err;
 
-		err = efa_rdm_av_entry_move_peer_maps(av, av_entry,
+		err = efa_proto_av_entry_move_peer_maps(av, av_entry,
 						      implicit_fi_addr);
 		if (err) {
 			free(prv_entry);
@@ -1309,7 +1309,7 @@ static int efa_rdm_av_entry_publish(struct efa_av *av,
 		EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
 						   EFA_RDM_AV_ENTRY_PUBLISHED);
 
-		efa_rdm_av_reverse_av_add_reserved(av->cur_reverse_av,
+		efa_proto_av_reverse_av_add_reserved(av->cur_reverse_av,
 						   &rdm_av->prv_reverse_av,
 						   &av_entry->efa_av_entry,
 						   prv_entry);
@@ -1319,7 +1319,7 @@ static int efa_rdm_av_entry_publish(struct efa_av *av,
 		EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
 						   EFA_RDM_AV_ENTRY_PUBLISHED);
 
-		err = efa_rdm_av_reverse_av_add(av->cur_reverse_av,
+		err = efa_proto_av_reverse_av_add(av->cur_reverse_av,
 						&rdm_av->prv_reverse_av,
 						&av_entry->efa_av_entry);
 		if (err) {
@@ -1337,7 +1337,7 @@ static int efa_rdm_av_entry_publish(struct efa_av *av,
 	return 0;
 }
 
-static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
+static int efa_proto_av_entry_implicit_to_explicit(struct efa_av *av,
 					   struct efa_ep_addr *raw_addr,
 					   fi_addr_t implicit_fi_addr,
 					   fi_addr_t *fi_addr)
@@ -1345,11 +1345,11 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	int cleanup_err, err;
 	struct efa_ah *ah;
-	struct efa_rdm_av_entry *implicit_av_entry, *explicit_av_entry;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_av_entry *implicit_av_entry, *explicit_av_entry;
+	struct efa_proto_ep *ep;
 	struct dlist_entry *entry;
 	struct util_av_entry *explicit_util_av_entry;
 	struct efa_av_entry *explicit_base_entry;
@@ -1363,7 +1363,7 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
 	assert(EFA_GENLOCK_HELD(&av->util_av.lock, efa_util_av_lock_sym));
 	assert(EFA_GENLOCK_HELD(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym));
 
-	implicit_av_entry = efa_rdm_av_addr_to_entry_implicit(av, implicit_fi_addr);
+	implicit_av_entry = efa_proto_av_addr_to_entry_implicit(av, implicit_fi_addr);
 	assert(implicit_av_entry);
 	assert(efa_is_same_addr(raw_addr, efa_av_entry_ep_addr(&implicit_av_entry->efa_av_entry)));
 	assert(implicit_av_entry->efa_av_entry.fi_addr == FI_ADDR_NOTAVAIL &&
@@ -1387,9 +1387,9 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
 	assert(av->type == FI_AV_TABLE);
 
 	/* Copy information from the implicit entry to the explicit entry */
-	explicit_av_entry = container_of(explicit_base_entry, struct efa_rdm_av_entry, efa_av_entry);
+	explicit_av_entry = container_of(explicit_base_entry, struct efa_proto_av_entry, efa_av_entry);
 
-	/* See the matching comment in efa_rdm_av_entry_alloc_explicit.
+	/* See the matching comment in efa_proto_av_entry_alloc_explicit.
 	 * Set the state to unpublished before releasing the entry.
 	 */
 	EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(explicit_av_entry,
@@ -1414,7 +1414,7 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
 		return err;
 	}
 
-	err = efa_rdm_av_entry_publish(av, explicit_av_entry, implicit_fi_addr);
+	err = efa_proto_av_entry_publish(av, explicit_av_entry, implicit_fi_addr);
 	if (err) {
 		cleanup_err = efa_av_array_insert(av->entry_table, *fi_addr, NULL);
 		assert(!cleanup_err);
@@ -1426,7 +1426,7 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
 	}
 
 	/* Handle reverse AV and AV ref counts */
-	efa_rdm_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
+	efa_proto_av_reverse_av_remove(rdm_av->cur_reverse_av_implicit,
 				     &rdm_av->prv_reverse_av_implicit,
 				     &implicit_av_entry->efa_av_entry);
 
@@ -1443,11 +1443,11 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
 
 	/* Handle AH LRU list and refcnt */
 	assert(ofi_genlock_held(&av->domain->util_domain.lock));
-	assert(!dlist_empty(&((struct efa_rdm_ah *)(ah))->implicit_conn_list));
+	assert(!dlist_empty(&((struct efa_proto_ah *)(ah))->implicit_conn_list));
 	dlist_remove(&implicit_av_entry->ah_implicit_conn_list_entry);
-	efa_rdm_ah_implicit_av_lru_ah_move(av->domain, ah);
-	((struct efa_rdm_ah *)(ah))->implicit_refcnt--;
-	((struct efa_rdm_ah *)(ah))->explicit_refcnt++;
+	efa_proto_ah_implicit_av_lru_ah_move(av->domain, ah);
+	((struct efa_proto_ah *)(ah))->implicit_refcnt--;
+	((struct efa_proto_ah *)(ah))->explicit_refcnt++;
 
 	EFA_INFO(FI_LOG_AV,
 		 "Peer with implicit fi_addr %" PRIu64
@@ -1456,15 +1456,15 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
 
 	/* Call foreach_unspec_addr to move unexpected messages
 	 * from the unspecified queue to the specified queues. The peer maps were
-	 * already updated by efa_rdm_av_entry_publish above.
+	 * already updated by efa_proto_av_entry_publish above.
 	 *
 	 * util_ep is bound to the explicit util_av, so the explicit util_av's
 	 * ep_list contains all of the endpoints bound to this AV */
 	ofi_genlock_lock(&av->util_av.ep_list_lock);
 	dlist_foreach(&av->util_av.ep_list, entry) {
-		ep = container_of(entry, struct efa_rdm_ep, base_ep.util_ep.av_entry);
+		ep = container_of(entry, struct efa_proto_ep, base_ep.util_ep.av_entry);
 		peer_srx = util_get_peer_srx(ep->peer_srx_ep);
-		peer_srx->owner_ops->foreach_unspec_addr(peer_srx, &efa_rdm_av_get_addr_from_peer_rx_entry);
+		peer_srx->owner_ops->foreach_unspec_addr(peer_srx, &efa_proto_av_get_addr_from_peer_rx_entry);
 	}
 	ofi_genlock_unlock(&av->util_av.ep_list_lock);
 
@@ -1480,14 +1480,14 @@ static int efa_rdm_av_entry_implicit_to_explicit(struct efa_av *av,
  * fi_addr. If it exists in the implicit AV, move it from implicit to
  * explicit. Otherwise allocate a new connection entry in the explicit AV.
  */
-static int efa_rdm_av_insert_one_explicit(struct efa_av *av, struct efa_ep_addr *addr,
+static int efa_proto_av_insert_one_explicit(struct efa_av *av, struct efa_ep_addr *addr,
 					  fi_addr_t *fi_addr, uint64_t flags,
 					  void *context)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
-	struct efa_rdm_av *rdm_av = ((struct efa_rdm_av *)(av));
+	struct efa_proto_av *rdm_av = ((struct efa_proto_av *)(av));
 	char raw_gid_str[INET6_ADDRSTRLEN];
-	struct efa_rdm_av_entry *av_entry;
+	struct efa_proto_av_entry *av_entry;
 	fi_addr_t efa_fiaddr;
 	fi_addr_t implicit_fi_addr;
 	int ret;
@@ -1533,7 +1533,7 @@ static int efa_rdm_av_insert_one_explicit(struct efa_av *av, struct efa_ep_addr 
 			 " for the same address\n",
 			 implicit_fi_addr);
 
-		ret = efa_rdm_av_entry_implicit_to_explicit(av, addr, implicit_fi_addr,
+		ret = efa_proto_av_entry_implicit_to_explicit(av, addr, implicit_fi_addr,
 						      fi_addr);
 		if (ret)
 			*fi_addr = FI_ADDR_NOTAVAIL;
@@ -1545,7 +1545,7 @@ static int efa_rdm_av_insert_one_explicit(struct efa_av *av, struct efa_ep_addr 
 	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 
 	/* Address not found in either AV, allocate a new explicit entry */
-	av_entry = efa_rdm_av_entry_alloc_explicit(av, addr, flags, context);
+	av_entry = efa_proto_av_entry_alloc_explicit(av, addr, flags, context);
 	if (!av_entry) {
 		*fi_addr = FI_ADDR_NOTAVAIL;
 		EFA_GENLOCK_UNLOCK(&av->util_av.lock, efa_util_av_lock_sym);
@@ -1575,13 +1575,13 @@ static int efa_rdm_av_insert_one_explicit(struct efa_av *av, struct efa_ep_addr 
  * The caller owns both locks for the whole call; this function neither
  * acquires nor releases them.
  */
-int efa_rdm_av_insert_one_implicit(struct efa_av *av, struct efa_ep_addr *addr,
+int efa_proto_av_insert_one_implicit(struct efa_av *av, struct efa_ep_addr *addr,
 				   fi_addr_t *fi_addr, uint64_t flags,
 				   void *context)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym, efa_implicit_av_lock_sym)
 {
 	char raw_gid_str[INET6_ADDRSTRLEN];
-	struct efa_rdm_av_entry *av_entry;
+	struct efa_proto_av_entry *av_entry;
 	int ret;
 
 	ret = efa_av_insert_one_validate(addr, fi_addr, raw_gid_str);
@@ -1592,7 +1592,7 @@ int efa_rdm_av_insert_one_implicit(struct efa_av *av, struct efa_ep_addr *addr,
 		 "Inserting address GID[%s] QP[%u] QKEY[%u] to implicit AV\n",
 		 raw_gid_str, addr->qpn, addr->qkey);
 
-	av_entry = efa_rdm_av_entry_alloc_implicit(av, addr, flags, context);
+	av_entry = efa_proto_av_entry_alloc_implicit(av, addr, flags, context);
 	if (!av_entry) {
 		*fi_addr = FI_ADDR_NOTAVAIL;
 		return -FI_EADDRNOTAVAIL;
@@ -1609,7 +1609,7 @@ int efa_rdm_av_insert_one_implicit(struct efa_av *av, struct efa_ep_addr *addr,
 }
 
 
-static int efa_rdm_av_insert(struct fid_av *av_fid, const void *addr,
+static int efa_proto_av_insert(struct fid_av *av_fid, const void *addr,
 			     size_t count, fi_addr_t *fi_addr,
 			     uint64_t flags, void *context)
 {
@@ -1643,7 +1643,7 @@ static int efa_rdm_av_insert(struct fid_av *av_fid, const void *addr,
 	for (i = 0; i < count; i++) {
 		addr_i = (struct efa_ep_addr *) ((uint8_t *)addr + i * EFA_EP_ADDR_LEN);
 
-		ret = efa_rdm_av_insert_one_explicit(av, addr_i, &fi_addr_res, flags, context);
+		ret = efa_proto_av_insert_one_explicit(av, addr_i, &fi_addr_res, flags, context);
 		if (ret) {
 			EFA_WARN(FI_LOG_AV, "insert raw_addr to av failed! ret=%d\n",
 				 ret);
@@ -1667,7 +1667,7 @@ static int efa_rdm_av_insert(struct fid_av *av_fid, const void *addr,
 }
 
 
-static int efa_rdm_av_remove(struct fid_av *av_fid, fi_addr_t *fi_addr,
+static int efa_proto_av_remove(struct fid_av *av_fid, fi_addr_t *fi_addr,
 			     size_t count, uint64_t flags)
 {
 	int err = 0;
@@ -1694,7 +1694,7 @@ static int efa_rdm_av_remove(struct fid_av *av_fid, fi_addr_t *fi_addr,
 			break;
 		}
 
-		efa_rdm_av_entry_release_explicit(av, container_of(entry, struct efa_rdm_av_entry, efa_av_entry));
+		efa_proto_av_entry_release_explicit(av, container_of(entry, struct efa_proto_av_entry, efa_av_entry));
 	}
 
 	if (i < count) {
@@ -1708,12 +1708,12 @@ static int efa_rdm_av_remove(struct fid_av *av_fid, fi_addr_t *fi_addr,
 }
 
 
-static struct fi_ops_av efa_rdm_av_ops = {
+static struct fi_ops_av efa_proto_av_ops = {
 	.size = sizeof(struct fi_ops_av),
-	.insert = efa_rdm_av_insert,
+	.insert = efa_proto_av_insert,
 	.insertsvc = fi_no_av_insertsvc,
 	.insertsym = fi_no_av_insertsym,
-	.remove = efa_rdm_av_remove,
+	.remove = efa_proto_av_remove,
 	.lookup = efa_av_lookup,
 	.straddr = efa_av_straddr,
 	.lookup2 = ofi_av_lookup2,
@@ -1725,44 +1725,44 @@ static struct fi_ops_av efa_rdm_av_ops = {
  * only from the close path, where clearing the slot from under the iteration is
  * safe because efa_av_array_iter has already loaded the pointer.
  */
-static int efa_rdm_av_close_release_explicit(struct efa_av_array *arr,
+static int efa_proto_av_close_release_explicit(struct efa_av_array *arr,
 					     void *entry, void *context)
 	OFI_TSA_REQUIRES(efa_util_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
 	struct efa_av *av = context;
 
-	efa_rdm_av_entry_release_explicit(
+	efa_proto_av_entry_release_explicit(
 		av, container_of((struct efa_av_entry *) entry,
-				 struct efa_rdm_av_entry, efa_av_entry));
+				 struct efa_proto_av_entry, efa_av_entry));
 	return 0;
 }
 
-/* Implicit AV counterpart of efa_rdm_av_close_release_explicit. */
-static int efa_rdm_av_close_release_implicit(struct efa_av_array *arr,
+/* Implicit AV counterpart of efa_proto_av_close_release_explicit. */
+static int efa_proto_av_close_release_implicit(struct efa_av_array *arr,
 					     void *entry, void *context)
 	OFI_TSA_REQUIRES(efa_implicit_av_lock_sym)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym)
 {
 	struct efa_av *av = context;
 
-	efa_rdm_av_entry_release_implicit(
+	efa_proto_av_entry_release_implicit(
 		av, container_of((struct efa_av_entry *) entry,
-				 struct efa_rdm_av_entry, efa_av_entry));
+				 struct efa_proto_av_entry, efa_av_entry));
 	return 0;
 }
 
-static int efa_rdm_av_close(struct fid *fid)
+static int efa_proto_av_close(struct fid *fid)
 	OFI_TSA_NO_ANALYSIS
 {
 	struct efa_av *av;
-	struct efa_rdm_av *rdm_av;
+	struct efa_proto_av *rdm_av;
 	struct efa_prv_reverse_av *prv_entry, *prvtmp;
 	struct efa_ep_addr_hashable *ep_addr_hashable, *tmp;
 	int err = 0;
 
 	av = container_of(fid, struct efa_av, util_av.av_fid.fid);
-	rdm_av = ((struct efa_rdm_av *)(av));
+	rdm_av = ((struct efa_proto_av *)(av));
 
 	err = ofi_av_close_check(&av->util_av);
 	if (err)
@@ -1775,17 +1775,17 @@ static int efa_rdm_av_close(struct fid *fid)
 
 	EFA_GENLOCK_LOCK(&av->util_av.lock, efa_util_av_lock_sym);
 	efa_av_array_iter(av->cur_reverse_av, av,
-			  efa_rdm_av_close_release_explicit);
+			  efa_proto_av_close_release_explicit);
 	HASH_ITER(hh, rdm_av->prv_reverse_av, prv_entry, prvtmp) {
-		efa_rdm_av_entry_release_explicit(av, container_of(prv_entry->entry, struct efa_rdm_av_entry, efa_av_entry));
+		efa_proto_av_entry_release_explicit(av, container_of(prv_entry->entry, struct efa_proto_av_entry, efa_av_entry));
 	}
 	EFA_GENLOCK_UNLOCK(&av->util_av.lock, efa_util_av_lock_sym);
 
 	EFA_GENLOCK_LOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 	efa_av_array_iter(rdm_av->cur_reverse_av_implicit, av,
-			  efa_rdm_av_close_release_implicit);
+			  efa_proto_av_close_release_implicit);
 	HASH_ITER(hh, rdm_av->prv_reverse_av_implicit, prv_entry, prvtmp) {
-		efa_rdm_av_entry_release_implicit(av, container_of(prv_entry->entry, struct efa_rdm_av_entry, efa_av_entry));
+		efa_proto_av_entry_release_implicit(av, container_of(prv_entry->entry, struct efa_proto_av_entry, efa_av_entry));
 	}
 	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 
@@ -1819,20 +1819,20 @@ static int efa_rdm_av_close(struct fid *fid)
 }
 
 
-static struct fi_ops efa_rdm_av_fi_ops = {
+static struct fi_ops efa_proto_av_fi_ops = {
 	.size = sizeof(struct fi_ops),
-	.close = efa_rdm_av_close,
+	.close = efa_proto_av_close,
 	.bind = fi_no_bind,
 	.control = fi_no_control,
 	.ops_open = fi_no_ops_open,
 };
 
 
-int efa_rdm_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
+int efa_proto_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 		    struct fid_av **av_fid, void *context)
 {
 	struct efa_domain *efa_domain;
-	struct efa_rdm_av *rdm_av;
+	struct efa_proto_av *rdm_av;
 	struct efa_av *av;
 	struct fi_av_attr av_attr = { 0 };
 	int ret, retv;
@@ -1847,7 +1847,7 @@ int efa_rdm_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 	av = &rdm_av->efa_av;
 
 	ret = efa_av_init_base(av, efa_domain, attr, context,
-			       sizeof(struct efa_rdm_av_entry) - EFA_EP_ADDR_LEN);
+			       sizeof(struct efa_proto_av_entry) - EFA_EP_ADDR_LEN);
 	if (ret)
 		goto err_free;
 
@@ -1860,14 +1860,14 @@ int efa_rdm_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 		goto err_destroy_implicit_map;
 
 	ret = efa_av_init_util_av(efa_domain, attr, &rdm_av->util_av_implicit, context,
-				  sizeof(struct efa_rdm_av_entry) - EFA_EP_ADDR_LEN);
+				  sizeof(struct efa_proto_av_entry) - EFA_EP_ADDR_LEN);
 	if (ret)
 		goto err_destroy_implicit_reverse_av;
 
 	if (efa_domain->fabric &&
-	    ((struct efa_rdm_fabric *) efa_domain->fabric)->shm_fabric) {
-		struct efa_rdm_domain *rdm_domain =
-			(struct efa_rdm_domain *) efa_domain;
+	    ((struct efa_proto_fabric *) efa_domain->fabric)->shm_fabric) {
+		struct efa_proto_domain *rdm_domain =
+			(struct efa_proto_domain *) efa_domain;
 		/*
 		 * shm av supports maximum 256 entries
 		 * Reset the count to 128 to reduce memory footprint and satisfy
@@ -1895,8 +1895,8 @@ int efa_rdm_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
 	*av_fid = &av->util_av.av_fid;
 	(*av_fid)->fid.fclass = FI_CLASS_AV;
 	(*av_fid)->fid.context = context;
-	(*av_fid)->fid.ops = &efa_rdm_av_fi_ops;
-	(*av_fid)->ops = &efa_rdm_av_ops;
+	(*av_fid)->fid.ops = &efa_proto_av_fi_ops;
+	(*av_fid)->ops = &efa_proto_av_ops;
 
 	dlist_init(&rdm_av->implicit_av_lru_list);
 

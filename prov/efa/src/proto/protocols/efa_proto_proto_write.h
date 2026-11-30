@@ -22,8 +22,8 @@
  * negative libfabric error code on error.
  */
 static inline
-ssize_t efa_rdm_proto_write_rtw_pke_init_common(struct efa_rdm_pke *pkt_entry,
-				    struct efa_rdm_ope *txe,
+ssize_t efa_proto_proto_write_rtw_pke_init_common(struct efa_proto_pke *pkt_entry,
+				    struct efa_proto_ope *txe,
 				    struct efa_rma_iov *rma_iov)
 {
 	size_t hdr_size;
@@ -36,9 +36,9 @@ ssize_t efa_rdm_proto_write_rtw_pke_init_common(struct efa_rdm_pke *pkt_entry,
 		rma_iov[i].key = txe->rma_iov[i].key;
 	}
 
-	hdr_size = efa_rdm_pke_get_req_hdr_size(pkt_entry);
+	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
 	data_size = MIN(txe->ep->mtu_size - hdr_size, txe->total_len);
-	return efa_rdm_pke_init_payload_from_ope(pkt_entry, txe, hdr_size, 0, data_size);
+	return efa_proto_pke_init_payload_from_ope(pkt_entry, txe, hdr_size, 0, data_size);
 }
 
 #endif /* EFA_RDM_PROTO_WRITE_H */

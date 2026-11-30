@@ -18,10 +18,10 @@
 #include "proto/protocols/efa_proto_proto_longcts.h"
 
 static struct {
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope *txe;
-	struct efa_rdm_mr stale_source_mr;
+	struct efa_proto_ep *ep;
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope *txe;
+	struct efa_proto_mr stale_source_mr;
 } g_mr_abort;
 
 static int efa_test_mr_abort_pkt_type(int pkt)
@@ -87,11 +87,11 @@ int efa_test_mr_abort_setup(struct fid_ep *ep, struct fid_av *av, int req_pkt,
 	size_t raw_addr_len = sizeof(raw_addr);
 	struct fi_msg msg = {0};
 	fi_addr_t peer_addr;
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 	int ret;
 
 	memset(&g_mr_abort, 0, sizeof(g_mr_abort));
-	g_mr_abort.ep = container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	g_mr_abort.ep = container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	ret = fi_getname(&ep->fid, &raw_addr, &raw_addr_len);
 	if (ret)
@@ -101,11 +101,11 @@ int efa_test_mr_abort_setup(struct fid_ep *ep, struct fid_av *av, int req_pkt,
 	if (fi_av_insert(av, &raw_addr, 1, &peer_addr, 0, NULL) != 1)
 		return -FI_EINVAL;
 
-	g_mr_abort.peer = efa_rdm_ep_get_peer_explicit(g_mr_abort.ep, peer_addr);
+	g_mr_abort.peer = efa_proto_ep_get_peer_explicit(g_mr_abort.ep, peer_addr);
 	if (!g_mr_abort.peer)
 		return -FI_EINVAL;
-	container_of(efa_av_addr_to_entry(g_mr_abort.peer->ep->base_ep.av, efa_rdm_peer_av_index(g_mr_abort.peer)),
-		     struct efa_rdm_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
+	container_of(efa_av_addr_to_entry(g_mr_abort.peer->ep->base_ep.av, efa_proto_peer_av_index(g_mr_abort.peer)),
+		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 	if (handshake_received) {
 		g_mr_abort.peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 		g_mr_abort.peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_PEER_ERROR;
@@ -115,7 +115,7 @@ int efa_test_mr_abort_setup(struct fid_ep *ep, struct fid_av *av, int req_pkt,
 	if (!txe)
 		return -FI_ENOMEM;
 	msg.addr = peer_addr;
-	efa_rdm_txe_construct(txe, g_mr_abort.ep, g_mr_abort.peer, &msg,
+	efa_proto_txe_construct(txe, g_mr_abort.ep, g_mr_abort.peer, &msg,
 			      ofi_op_tagged, 0, 0);
 	txe->state = EFA_RDM_TXE_REQ;
 	txe->cq_entry.flags = FI_SEND | FI_TAGGED;
@@ -135,7 +135,7 @@ int efa_test_mr_abort_setup(struct fid_ep *ep, struct fid_av *av, int req_pkt,
 void efa_test_mr_abort_set_peer_flags(bool req_sent, bool handshake_sent,
 				      bool handshake_queued)
 {
-	struct efa_rdm_peer *peer = g_mr_abort.peer;
+	struct efa_proto_peer *peer = g_mr_abort.peer;
 
 	if (req_sent)
 		peer->flags |= EFA_RDM_PEER_REQ_SENT;
@@ -151,7 +151,7 @@ void efa_test_mr_abort_set_peer_flags(bool req_sent, bool handshake_sent,
 /* The txe state right after the abort path posted its PEER_ERROR_PKT. */
 void efa_test_mr_abort_set_peer_error_emitted(void)
 {
-	struct efa_rdm_ope *txe = g_mr_abort.txe;
+	struct efa_proto_ope *txe = g_mr_abort.txe;
 
 	txe->state = EFA_RDM_OPE_ERR;
 	txe->internal_flags |= EFA_RDM_OPE_PEER_ABORT_PENDING |
@@ -161,7 +161,7 @@ void efa_test_mr_abort_set_peer_error_emitted(void)
 
 void efa_test_mr_abort_set_aborting_with_wr_in_flight(void)
 {
-	struct efa_rdm_ope *txe = g_mr_abort.txe;
+	struct efa_proto_ope *txe = g_mr_abort.txe;
 
 	txe->state = EFA_RDM_OPE_ERR;
 	txe->total_len = 4096;
@@ -172,22 +172,22 @@ void efa_test_mr_abort_set_aborting_with_wr_in_flight(void)
 
 int efa_test_mr_abort_complete_ctsdata(void)
 {
-	struct efa_rdm_ep *ep = g_mr_abort.ep;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_ep *ep = g_mr_abort.ep;
+	struct efa_proto_pke *pkt_entry;
 
-	pkt_entry = efa_rdm_pke_alloc(ep, ep->efa_tx_pkt_pool,
+	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
 				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
 	if (!pkt_entry)
 		return -FI_ENOMEM;
-	efa_rdm_pke_set_ope(pkt_entry, g_mr_abort.txe);
-	efa_rdm_proto_ctsdata_handle_send_completion(pkt_entry);
+	efa_proto_pke_set_ope(pkt_entry, g_mr_abort.txe);
+	efa_proto_proto_ctsdata_handle_send_completion(pkt_entry);
 	return 0;
 }
 
 void efa_test_mr_abort_set_read_msg_in_flight(int64_t count)
 {
 	ofi_atomic_set64(
-		&efa_rdm_ep_rdm_domain(g_mr_abort.ep)->num_read_msg_in_flight,
+		&efa_proto_ep_rdm_domain(g_mr_abort.ep)->num_read_msg_in_flight,
 		count);
 }
 
@@ -195,26 +195,26 @@ void efa_test_mr_abort_count_read_msg(void)
 {
 	g_mr_abort.txe->internal_flags |= EFA_RDM_TXE_READ_MSG_COUNTED;
 	ofi_atomic_set64(
-		&efa_rdm_ep_rdm_domain(g_mr_abort.ep)->num_read_msg_in_flight,
+		&efa_proto_ep_rdm_domain(g_mr_abort.ep)->num_read_msg_in_flight,
 		1);
 }
 
 /* A send WR of the given type that the device accepted, as after sendv. */
 void *efa_test_mr_abort_forge_tx_pke(int pkt)
 {
-	struct efa_rdm_ep *ep = g_mr_abort.ep;
-	struct efa_rdm_ope *txe = g_mr_abort.txe;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_base_hdr *base_hdr;
+	struct efa_proto_ep *ep = g_mr_abort.ep;
+	struct efa_proto_ope *txe = g_mr_abort.txe;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_base_hdr *base_hdr;
 
-	pkt_entry = efa_rdm_pke_alloc(ep, ep->efa_tx_pkt_pool,
+	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
 				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
 	if (!pkt_entry)
 		return NULL;
-	efa_rdm_pke_set_ope(pkt_entry, txe);
+	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 
-	base_hdr = (struct efa_rdm_base_hdr *) pkt_entry->wiredata;
+	base_hdr = (struct efa_proto_base_hdr *) pkt_entry->wiredata;
 	base_hdr->type = efa_test_mr_abort_pkt_type(pkt);
 	base_hdr->version = EFA_RDM_PROTOCOL_VERSION;
 	base_hdr->flags = 0;
@@ -231,20 +231,20 @@ void efa_test_mr_abort_handle_tx_error(void *pke, int err)
 		EFA_IO_COMP_STATUS_REMOTE_ERROR_RNR :
 		EFA_IO_COMP_STATUS_LOCAL_ERROR_INVALID_LKEY;
 
-	efa_rdm_pke_handle_tx_error((struct efa_rdm_pke *) pke, prov_errno);
+	efa_proto_pke_handle_tx_error((struct efa_proto_pke *) pke, prov_errno);
 }
 
 void efa_test_mr_abort_txe_handle_error(void)
 {
-	efa_rdm_txe_handle_error(g_mr_abort.txe, FI_ECANCELED,
+	efa_proto_txe_handle_error(g_mr_abort.txe, FI_ECANCELED,
 				 FI_EFA_ERR_PKT_POST);
 }
 
 void efa_test_mr_abort_snapshot(struct efa_test_mr_abort_state *out)
 {
-	struct efa_rdm_ep *ep = g_mr_abort.ep;
-	struct efa_rdm_ope *txe = g_mr_abort.txe;
-	struct efa_rdm_peer *peer = g_mr_abort.peer;
+	struct efa_proto_ep *ep = g_mr_abort.ep;
+	struct efa_proto_ope *txe = g_mr_abort.txe;
+	struct efa_proto_peer *peer = g_mr_abort.peer;
 
 	memset(out, 0, sizeof(*out));
 	out->ep_outstanding = ep->efa_outstanding_tx_ops;
@@ -254,7 +254,7 @@ void efa_test_mr_abort_snapshot(struct efa_test_mr_abort_state *out)
 	out->handshake_queued_peers =
 		efa_test_mr_abort_list_len(&ep->handshake_queued_peer_list);
 	out->read_msg_in_flight = ofi_atomic_get64(
-		&efa_rdm_ep_rdm_domain(ep)->num_read_msg_in_flight);
+		&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
 
 	out->alive = efa_test_mr_abort_txe_alive();
 	if (!out->alive)
@@ -278,18 +278,18 @@ void efa_test_mr_abort_snapshot(struct efa_test_mr_abort_state *out)
 
 void efa_test_mr_abort_complete_send(uintptr_t wr_id)
 {
-	struct efa_rdm_pke *pkt_entry =
-		efa_rdm_cq_get_pke_from_wr_id_solicited(wr_id);
+	struct efa_proto_pke *pkt_entry =
+		efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
 
 	if (pkt_entry)
-		efa_rdm_pke_handle_send_completion(pkt_entry);
+		efa_proto_pke_handle_send_completion(pkt_entry);
 }
 
 void efa_test_mr_abort_cleanup(void)
 {
-	struct efa_rdm_ope *txe = g_mr_abort.txe;
-	struct efa_rdm_peer *peer = g_mr_abort.peer;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_ope *txe = g_mr_abort.txe;
+	struct efa_proto_peer *peer = g_mr_abort.peer;
+	struct efa_proto_pke *pkt_entry;
 	struct dlist_entry *tmp;
 
 	if (peer && (peer->flags & EFA_RDM_PEER_HANDSHAKE_QUEUED)) {
@@ -303,11 +303,11 @@ void efa_test_mr_abort_cleanup(void)
 			txe->internal_flags &= ~EFA_RDM_OPE_QUEUED_FLAGS;
 		}
 		dlist_foreach_container_safe(&txe->queued_pkts,
-					     struct efa_rdm_pke, pkt_entry,
+					     struct efa_proto_pke, pkt_entry,
 					     entry, tmp)
-			efa_rdm_pke_release_tx(pkt_entry);
+			efa_proto_pke_release_tx(pkt_entry);
 		txe->internal_flags &= ~EFA_RDM_OPE_PEER_ABORT_PENDING;
-		efa_rdm_txe_release(txe);
+		efa_proto_txe_release(txe);
 	}
 
 	memset(&g_mr_abort, 0, sizeof(g_mr_abort));

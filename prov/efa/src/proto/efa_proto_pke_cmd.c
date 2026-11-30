@@ -38,10 +38,10 @@
  *
  * @param[in,out]	pkt_entry	packet entry
  */
-void efa_rdm_pke_handle_data_copied(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_handle_data_copied(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *ope;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ope *ope;
+	struct efa_proto_ep *ep;
 
 	ope = pkt_entry->ope;
 	assert(ope);
@@ -49,8 +49,8 @@ void efa_rdm_pke_handle_data_copied(struct efa_rdm_pke *pkt_entry)
 	assert(ep);
 
 	ope->bytes_copied += pkt_entry->payload_size;
-	efa_rdm_tracepoint(rx_pke_proc_matched_msg_end, (size_t) pkt_entry, pkt_entry->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
-	efa_rdm_pke_release_rx(pkt_entry);
+	efa_proto_tracepoint(rx_pke_proc_matched_msg_end, (size_t) pkt_entry, pkt_entry->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
+	efa_proto_pke_release_rx(pkt_entry);
 
 	if (ope->total_len == ope->bytes_copied) {
 		if (ope->cuda_copy_method == EFA_RDM_CUDA_COPY_BLOCKING) {
@@ -59,7 +59,7 @@ void efa_rdm_pke_handle_data_copied(struct efa_rdm_pke *pkt_entry)
 			ep->blocking_copy_rxe_num -= 1;
 		}
 
-		efa_rdm_ope_handle_recv_completed(ope);
+		efa_proto_ope_handle_recv_completed(ope);
 	}
 }
 
@@ -98,17 +98,17 @@ void efa_rdm_pke_handle_data_copied(struct efa_rdm_pke *pkt_entry)
  * @param[in]	pkt_entry	pkt entry
  * @param[in]	prov_errno	provider specific error code
  */
-void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
+void efa_proto_pke_handle_tx_error(struct efa_proto_pke *pkt_entry, int prov_errno)
 {
-	struct efa_rdm_ope *txe;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ope *txe;
+	struct efa_proto_ep *ep;
 
 	int err = to_fi_errno(prov_errno);
 
 	assert(pkt_entry->alloc_type == EFA_RDM_PKE_FROM_EFA_TX_POOL);
 
 	ep = pkt_entry->ep;
-	efa_rdm_ep_record_tx_op_completed(ep, pkt_entry);
+	efa_proto_ep_record_tx_op_completed(ep, pkt_entry);
 
 	if (!pkt_entry->peer) {
 		/*
@@ -117,24 +117,24 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 		 */
 		EFA_WARN(FI_LOG_CQ,
 			 "ignoring send error completion of a packet to a removed peer: pkt type %d, %s (%d)\n",
-			 efa_rdm_pkt_type_of(pkt_entry),
+			 efa_proto_pkt_type_of(pkt_entry),
 			 efa_strerror(prov_errno), prov_errno);
-		efa_rdm_pke_release_tx(pkt_entry);
+		efa_proto_pke_release_tx(pkt_entry);
 		return;
 	}
 
-	efa_rdm_pke_assert_ope_valid(pkt_entry);
+	efa_proto_pke_assert_ope_valid(pkt_entry);
 
 	EFA_DBG(FI_LOG_CQ,
 		"Packet send error: pkt type %d, ope type %d, ope id %u: %s (%d)\n",
-		efa_rdm_pkt_type_of(pkt_entry), pkt_entry->ope->type,
-		efa_rdm_ope_get_ope_id(pkt_entry->ope),
+		efa_proto_pkt_type_of(pkt_entry), pkt_entry->ope->type,
+		efa_proto_ope_get_ope_id(pkt_entry->ope),
 		efa_strerror(prov_errno), prov_errno);
 
 	switch (pkt_entry->ope->type) {
 	case EFA_RDM_TXE:
 		txe = pkt_entry->ope;
-		if (efa_rdm_pkt_type_of(pkt_entry) == EFA_RDM_HANDSHAKE_PKT) {
+		if (efa_proto_pkt_type_of(pkt_entry) == EFA_RDM_HANDSHAKE_PKT) {
 			switch (prov_errno) {
 				case EFA_IO_COMP_STATUS_REMOTE_ERROR_RNR:
 					/**
@@ -144,7 +144,7 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 					pkt_entry->peer->flags |= EFA_RDM_PEER_HANDSHAKE_QUEUED;
 					dlist_insert_tail(&pkt_entry->peer->handshake_queued_entry,
 						  &ep->handshake_queued_peer_list);
-					efa_rdm_ep_enqueue_progress_list(ep);
+					efa_proto_ep_enqueue_progress_list(ep);
 					break;
 				case EFA_IO_COMP_STATUS_REMOTE_ERROR_BAD_DEST_QPN: /* fall through */
 				case FI_EFA_ERR_ESTABLISHED_RECV_UNRESP: /* fall through */
@@ -173,8 +173,8 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 					break;
 				}
 			}
-			efa_rdm_pke_release_tx(pkt_entry);
-			efa_rdm_txe_release(txe);
+			efa_proto_pke_release_tx(pkt_entry);
+			efa_proto_txe_release(txe);
 
 			break;
 		}
@@ -191,15 +191,15 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 				 */
 				if (!(txe->internal_flags & EFA_RDM_TXE_WRITTEN_RNR_CQ_ERR_ENTRY)) {
 					txe->internal_flags |= EFA_RDM_TXE_WRITTEN_RNR_CQ_ERR_ENTRY;
-					efa_rdm_txe_handle_error(pkt_entry->ope, err, prov_errno);
+					efa_proto_txe_handle_error(pkt_entry->ope, err, prov_errno);
 				}
 
-				efa_rdm_pke_release_tx(pkt_entry);
+				efa_proto_pke_release_tx(pkt_entry);
 				if (!txe->efa_outstanding_tx_ops)
-					efa_rdm_txe_release(txe);
-			} else if (efa_rdm_pkt_type_of(pkt_entry) != EFA_RDM_PEER_ERROR_PKT &&
+					efa_proto_txe_release(txe);
+			} else if (efa_proto_pkt_type_of(pkt_entry) != EFA_RDM_PEER_ERROR_PKT &&
 				   (txe->state == EFA_RDM_OPE_ERR ||
-				    !efa_rdm_mr_gen_check_ope(txe))) {
+				    !efa_proto_mr_gen_check_ope(txe))) {
 				/*
 				 * The txe already errored or its source MR was
 				 * closed, so a repost can never succeed. Take the
@@ -207,8 +207,8 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 				 * PEER_ERROR_PKT is still requeued: it does not use
 				 * the source MR and the receiver needs it.
 				 */
-				efa_rdm_pke_release_tx(pkt_entry);
-				efa_rdm_txe_handle_error(txe, FI_ECANCELED,
+				efa_proto_pke_release_tx(pkt_entry);
+				efa_proto_txe_handle_error(txe, FI_ECANCELED,
 							 FI_EFA_ERR_PEER_ABORTED);
 			} else {
 				/*
@@ -216,17 +216,17 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 				 * packets include all REQ, DATA) thus shoud be queued for RNR
 				 * only if application wants EFA to manager resource.
 				 */
-				efa_rdm_ep_queue_rnr_pkt(ep, pkt_entry);
+				efa_proto_ep_queue_rnr_pkt(ep, pkt_entry);
 			}
 		} else {
 			/*
-			 * Read atomic_proto first: efa_rdm_txe_handle_error()
+			 * Read atomic_proto first: efa_proto_txe_handle_error()
 			 * can release a peer-aborting txe.
 			 */
 			bool release_atomic_txe = (txe->atomic_proto != NULL);
 
-			efa_rdm_txe_handle_error(txe, err, prov_errno);
-			efa_rdm_pke_release_tx(pkt_entry);
+			efa_proto_txe_handle_error(txe, err, prov_errno);
+			efa_proto_pke_release_tx(pkt_entry);
 			/*
 			 * This error CQE retires the atomic request's only WR.
 			 * The success-completion callback is not invoked for error CQEs,
@@ -234,7 +234,7 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 			 */
 			if (release_atomic_txe) {
 				assert(txe->efa_outstanding_tx_ops == 0);
-				efa_rdm_txe_release(txe);
+				efa_proto_txe_release(txe);
 			}
 		}
 		break;
@@ -247,10 +247,10 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 			 * ep->handle_resource_management, because resource management is
 			 * only applied to send operation.
 			 */
-			efa_rdm_ep_queue_rnr_pkt(ep, pkt_entry);
+			efa_proto_ep_queue_rnr_pkt(ep, pkt_entry);
 		} else if (pkt_entry->ope->internal_flags &
 			   EFA_RDM_OPE_PEER_ABORT_PENDING) {
-			struct efa_rdm_ope *rxe = pkt_entry->ope;
+			struct efa_proto_ope *rxe = pkt_entry->ope;
 			/*
 			 * The rxe is already peer-aborted. This failing
 			 * packet is a sibling READ WR or the PEER_ERROR_PKT
@@ -260,7 +260,7 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 			 * drain. The pkt-type check only selects whether to
 			 * warn about the PEER_ERROR_PKT's own async failure.
 			 */
-			if (efa_rdm_pkt_type_of(pkt_entry) ==
+			if (efa_proto_pkt_type_of(pkt_entry) ==
 			    EFA_RDM_PEER_ERROR_PKT) {
 				EFA_WARN(FI_LOG_CQ,
 					 "PEER_ERROR_PKT TX failed asynchronously "
@@ -268,13 +268,13 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 					 "to drain. Sender's txe will leak.\n",
 					 prov_errno, efa_strerror(prov_errno));
 			}
-			efa_rdm_pke_release_tx(pkt_entry);
-			efa_rdm_rxe_release_peer_abort_if_drained(rxe);
-		} else if (efa_rdm_pkt_is_rxe_remote_read(pkt_entry) &&
-			   efa_rdm_prov_errno_is_peer_abort(prov_errno) &&
-			   efa_rdm_rxe_mark_peer_aborted_if_needed(pkt_entry->ope,
+			efa_proto_pke_release_tx(pkt_entry);
+			efa_proto_rxe_release_peer_abort_if_drained(rxe);
+		} else if (efa_proto_pkt_is_rxe_remote_read(pkt_entry) &&
+			   efa_proto_prov_errno_is_peer_abort(prov_errno) &&
+			   efa_proto_rxe_mark_peer_aborted_if_needed(pkt_entry->ope,
 							 prov_errno)) {
-			struct efa_rdm_ope *rxe = pkt_entry->ope;
+			struct efa_proto_ope *rxe = pkt_entry->ope;
 			/*
 			 * First peer-abort failure on this rxe: receiver-side
 			 * RDMA READ (LONGREAD/RUNTREAD) failed because the peer
@@ -282,19 +282,19 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 			 * notify the sender so it can reap its txe. A declined
 			 * mark falls through to the ordinary error path below.
 			 */
-			efa_rdm_rxe_emit_peer_error(rxe, prov_errno);
-			efa_rdm_pke_release_tx(pkt_entry);
-			efa_rdm_rxe_release_peer_abort_if_drained(rxe);
+			efa_proto_rxe_emit_peer_error(rxe, prov_errno);
+			efa_proto_pke_release_tx(pkt_entry);
+			efa_proto_rxe_release_peer_abort_if_drained(rxe);
 		} else {
-			struct efa_rdm_ope *rxe = pkt_entry->ope;
+			struct efa_proto_ope *rxe = pkt_entry->ope;
 			bool release_atomic_response =
-				efa_rdm_ope_is_internal_atomic_response(rxe, efa_rdm_pkt_type_of(pkt_entry));
+				efa_proto_ope_is_internal_atomic_response(rxe, efa_proto_pkt_type_of(pkt_entry));
 
-			efa_rdm_rxe_handle_error(rxe, err, prov_errno);
-			efa_rdm_pke_release_tx(pkt_entry);
+			efa_proto_rxe_handle_error(rxe, err, prov_errno);
+			efa_proto_pke_release_tx(pkt_entry);
 			if (release_atomic_response) {
 				assert(rxe->efa_outstanding_tx_ops == 0);
-				efa_rdm_rxe_release(rxe);
+				efa_proto_rxe_release(rxe);
 			}
 		}
 		break;
@@ -302,7 +302,7 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 		EFA_WARN(FI_LOG_CQ, "Unknown x_entry type: %d\n", pkt_entry->ope->type);
 		assert(0 && "unknown x_entry state");
 		efa_base_ep_write_eq_error(&ep->base_ep, err, prov_errno);
-		efa_rdm_pke_release_tx(pkt_entry);
+		efa_proto_pke_release_tx(pkt_entry);
 		break;
 	}
 }
@@ -318,13 +318,13 @@ void efa_rdm_pke_handle_tx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
  *
  * @param[in,out]	pkt_entry	packet entry
  */
-void efa_rdm_pke_handle_send_completion(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_handle_send_completion(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	ep = pkt_entry->ep;
 
-	efa_rdm_ep_record_tx_op_completed(ep, pkt_entry);
+	efa_proto_ep_record_tx_op_completed(ep, pkt_entry);
 	/*
 	 * For a send completion, pkt_entry->peer can be NULL in 3 situations:
 	 * 1. the pkt_entry is used for a local read operation
@@ -335,16 +335,16 @@ void efa_rdm_pke_handle_send_completion(struct efa_rdm_pke *pkt_entry)
 	if (!pkt_entry->peer &&
 	    !(pkt_entry->flags & EFA_RDM_PKE_LOCAL_READ)) {
 		EFA_WARN(FI_LOG_CQ, "ignoring send completion of a packet to a removed peer.\n");
-		efa_rdm_pke_release_tx(pkt_entry);
+		efa_proto_pke_release_tx(pkt_entry);
 		return;
 	}
 
 	if (OFI_UNLIKELY(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT) &&
 	    pkt_entry->peer)
-		efa_rdm_pke_reset_rnr_backoff(pkt_entry);
+		efa_proto_pke_reset_rnr_backoff(pkt_entry);
 
 	/* Unless a pkt entry is from a removed peer (ope is already released), its ope must be valid */
-	efa_rdm_pke_assert_ope_valid(pkt_entry);
+	efa_proto_pke_assert_ope_valid(pkt_entry);
 
 	assert(pkt_entry->handle_pke);
 	pkt_entry->handle_pke(pkt_entry);
@@ -358,9 +358,9 @@ void efa_rdm_pke_handle_send_completion(struct efa_rdm_pke *pkt_entry)
  * @param[in]	pkt_entry	pkt entry
  * @param[in]	prov_errno	provider specific error code
  */
-void efa_rdm_pke_handle_rx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
+void efa_proto_pke_handle_rx_error(struct efa_proto_pke *pkt_entry, int prov_errno)
 {
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	int err = to_fi_errno(prov_errno);
 
 	ep = pkt_entry->ep;
@@ -375,7 +375,7 @@ void efa_rdm_pke_handle_rx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 	        efa_strerror(prov_errno), prov_errno);
 
 	/*
-	 * pkes posted by efa_rdm_ep_bulk_post_internal_rx_pkts
+	 * pkes posted by efa_proto_ep_bulk_post_internal_rx_pkts
 	 * are not associated with ope before being progressed
 	 */
 	if (!pkt_entry->ope) {
@@ -390,15 +390,15 @@ void efa_rdm_pke_handle_rx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 			ep_addr_str);
 
 		efa_base_ep_write_eq_error(&ep->base_ep, err, prov_errno);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return;
 	}
 
-	efa_rdm_pke_assert_ope_valid(pkt_entry);
+	efa_proto_pke_assert_ope_valid(pkt_entry);
 	if (pkt_entry->ope->type == EFA_RDM_TXE) {
-		efa_rdm_txe_handle_error(pkt_entry->ope, err, prov_errno);
+		efa_proto_txe_handle_error(pkt_entry->ope, err, prov_errno);
 	} else if (pkt_entry->ope->type == EFA_RDM_RXE) {
-		efa_rdm_rxe_handle_error(pkt_entry->ope, err, prov_errno);
+		efa_proto_rxe_handle_error(pkt_entry->ope, err, prov_errno);
 	} else {
 		EFA_WARN(FI_LOG_CQ, "unknown RDM operation entry type encountered: %d\n",
 			pkt_entry->ope->type);
@@ -406,7 +406,7 @@ void efa_rdm_pke_handle_rx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
 		efa_base_ep_write_eq_error(&ep->base_ep, err, prov_errno);
 	}
 
-	efa_rdm_pke_release_rx(pkt_entry);
+	efa_proto_pke_release_rx(pkt_entry);
 }
 
 /**
@@ -414,17 +414,17 @@ void efa_rdm_pke_handle_rx_error(struct efa_rdm_pke *pkt_entry, int prov_errno)
  *
  * @param[in]	pkt_entry	received packet entry
  */
-void efa_rdm_pke_proc_received(struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_proc_received(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_base_hdr *base_hdr;
+	struct efa_proto_ep *ep;
+	struct efa_proto_base_hdr *base_hdr;
 	size_t payload_offset;
 
 	ep = pkt_entry->ep;
 	assert(ep);
-	base_hdr = efa_rdm_pke_get_base_hdr(pkt_entry);
-	if (efa_rdm_pkt_type_contains_data(base_hdr->type)) {
-		payload_offset = efa_rdm_pke_get_payload_offset(pkt_entry);
+	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
+	if (efa_proto_pkt_type_contains_data(base_hdr->type)) {
+		payload_offset = efa_proto_pke_get_payload_offset(pkt_entry);
 		pkt_entry->payload = pkt_entry->wiredata + payload_offset;
 		pkt_entry->payload_size = pkt_entry->pkt_size - payload_offset;
 	}
@@ -435,108 +435,108 @@ void efa_rdm_pke_proc_received(struct efa_rdm_pke *pkt_entry)
 			"Received a RTS packet, which has been retired since protocol version 4\n");
 		assert(0 && "deprecated RTS pakcet received");
 		efa_base_ep_write_eq_error(&ep->base_ep, FI_EIO, FI_EFA_ERR_DEPRECATED_PKT_TYPE);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return;
 	case EFA_RDM_RETIRED_CONNACK_PKT:
 		EFA_WARN(FI_LOG_CQ,
 			"Received a CONNACK packet, which has been retired since protocol version 4\n");
 		assert(0 && "deprecated CONNACK pakcet received");
 		efa_base_ep_write_eq_error(&ep->base_ep, FI_EIO, FI_EFA_ERR_DEPRECATED_PKT_TYPE);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return;
 	case EFA_RDM_EOR_PKT:
-		efa_rdm_proto_handle_eor_recv(pkt_entry);
+		efa_proto_proto_handle_eor_recv(pkt_entry);
 		return;
 	case EFA_RDM_HANDSHAKE_PKT:
-		efa_rdm_pke_handle_handshake_recv(pkt_entry);
+		efa_proto_pke_handle_handshake_recv(pkt_entry);
 		return;
 	case EFA_RDM_CTS_PKT:
-		efa_rdm_proto_longcts_handle_cts_recv(pkt_entry);
+		efa_proto_proto_longcts_handle_cts_recv(pkt_entry);
 		return;
 	case EFA_RDM_CTSDATA_PKT:
-		efa_rdm_proto_longcts_handle_ctsdata_recv(pkt_entry);
+		efa_proto_proto_longcts_handle_ctsdata_recv(pkt_entry);
 		return;
 	case EFA_RDM_READRSP_PKT:
-		efa_rdm_pke_handle_readrsp_recv(pkt_entry);
+		efa_proto_pke_handle_readrsp_recv(pkt_entry);
 		return;
 	case EFA_RDM_ATOMRSP_PKT:
-		efa_rdm_pke_handle_atomrsp_recv(pkt_entry);
+		efa_proto_pke_handle_atomrsp_recv(pkt_entry);
 		return;
 	case EFA_RDM_RECEIPT_PKT:
-		efa_rdm_proto_handle_receipt_recv(pkt_entry);
+		efa_proto_proto_handle_receipt_recv(pkt_entry);
 		return;
 	case EFA_RDM_EAGER_MSGRTM_PKT:
 	case EFA_RDM_EAGER_TAGRTM_PKT:
 	case EFA_RDM_DC_EAGER_MSGRTM_PKT:
 	case EFA_RDM_DC_EAGER_TAGRTM_PKT:
-		efa_rdm_pke_handle_rtm_recv(pkt_entry, &efa_rdm_proto_eager);
+		efa_proto_pke_handle_rtm_recv(pkt_entry, &efa_proto_proto_eager);
 		return;
 	case EFA_RDM_MEDIUM_MSGRTM_PKT:
 	case EFA_RDM_MEDIUM_TAGRTM_PKT:
 	case EFA_RDM_DC_MEDIUM_MSGRTM_PKT:
 	case EFA_RDM_DC_MEDIUM_TAGRTM_PKT:
-		efa_rdm_pke_handle_mulreq_rtm_recv(pkt_entry,
-						  &efa_rdm_proto_medium);
+		efa_proto_pke_handle_mulreq_rtm_recv(pkt_entry,
+						  &efa_proto_proto_medium);
 		return;
 	case EFA_RDM_LONGCTS_MSGRTM_PKT:
 	case EFA_RDM_LONGCTS_TAGRTM_PKT:
 	case EFA_RDM_DC_LONGCTS_MSGRTM_PKT:
 	case EFA_RDM_DC_LONGCTS_TAGRTM_PKT:
-		efa_rdm_pke_handle_rtm_recv(pkt_entry,
-					    &efa_rdm_proto_longcts);
+		efa_proto_pke_handle_rtm_recv(pkt_entry,
+					    &efa_proto_proto_longcts);
 		return;
 	case EFA_RDM_LONGREAD_MSGRTM_PKT:
 	case EFA_RDM_LONGREAD_TAGRTM_PKT:
-		efa_rdm_pke_handle_rtm_recv(pkt_entry,
-					    &efa_rdm_proto_longread);
+		efa_proto_pke_handle_rtm_recv(pkt_entry,
+					    &efa_proto_proto_longread);
 		return;
 	case EFA_RDM_RUNTREAD_MSGRTM_PKT:
 	case EFA_RDM_RUNTREAD_TAGRTM_PKT:
-		efa_rdm_pke_handle_mulreq_rtm_recv(pkt_entry,
-						  &efa_rdm_proto_runtread);
+		efa_proto_pke_handle_mulreq_rtm_recv(pkt_entry,
+						  &efa_proto_proto_runtread);
 		return;
 	case EFA_RDM_WRITE_RTA_PKT:
-		efa_rdm_pke_handle_rta_recv(pkt_entry, &efa_rdm_pke_proc_write_rta);
+		efa_proto_pke_handle_rta_recv(pkt_entry, &efa_proto_pke_proc_write_rta);
 		return;
 	case EFA_RDM_DC_WRITE_RTA_PKT:
-		efa_rdm_pke_handle_rta_recv(pkt_entry, &efa_rdm_pke_proc_dc_write_rta);
+		efa_proto_pke_handle_rta_recv(pkt_entry, &efa_proto_pke_proc_dc_write_rta);
 		return;
 	case EFA_RDM_FETCH_RTA_PKT:
-		efa_rdm_pke_handle_rta_recv(pkt_entry, &efa_rdm_pke_proc_fetch_rta);
+		efa_proto_pke_handle_rta_recv(pkt_entry, &efa_proto_pke_proc_fetch_rta);
 		return;
 	case EFA_RDM_COMPARE_RTA_PKT:
-		efa_rdm_pke_handle_rta_recv(pkt_entry, &efa_rdm_pke_proc_compare_rta);
+		efa_proto_pke_handle_rta_recv(pkt_entry, &efa_proto_pke_proc_compare_rta);
 		return;
 	case EFA_RDM_EAGER_RTW_PKT:
-		efa_rdm_proto_eager_write_handle_rtw_recv(pkt_entry);
+		efa_proto_proto_eager_write_handle_rtw_recv(pkt_entry);
 		return;
 	case EFA_RDM_LONGCTS_RTW_PKT:
 	case EFA_RDM_DC_LONGCTS_RTW_PKT:
-		efa_rdm_proto_longcts_write_handle_rtw_recv(pkt_entry);
+		efa_proto_proto_longcts_write_handle_rtw_recv(pkt_entry);
 		return;
 	case EFA_RDM_LONGREAD_RTW_PKT:
-		efa_rdm_proto_longread_write_handle_rtw_recv(pkt_entry);
+		efa_proto_proto_longread_write_handle_rtw_recv(pkt_entry);
 		return;
 	case EFA_RDM_SHORT_RTR_PKT:
 	case EFA_RDM_LONGCTS_RTR_PKT:
-		efa_rdm_pke_handle_rtr_recv(pkt_entry);
+		efa_proto_pke_handle_rtr_recv(pkt_entry);
 		return;
 	case EFA_RDM_DC_EAGER_RTW_PKT:
-		efa_rdm_proto_eager_write_handle_dc_rtw_recv(pkt_entry);
+		efa_proto_proto_eager_write_handle_dc_rtw_recv(pkt_entry);
 		return;
 	case EFA_RDM_READ_NACK_PKT:
-		efa_rdm_pke_handle_read_nack_recv(pkt_entry);
+		efa_proto_pke_handle_read_nack_recv(pkt_entry);
 		return;
 	case EFA_RDM_PEER_ERROR_PKT:
-		efa_rdm_pke_handle_peer_error_recv(pkt_entry);
+		efa_proto_pke_handle_peer_error_recv(pkt_entry);
 		return;
 	default:
 		EFA_WARN(FI_LOG_CQ,
 			"invalid control pkt type %d\n",
-			efa_rdm_pke_get_base_hdr(pkt_entry)->type);
+			efa_proto_pke_get_base_hdr(pkt_entry)->type);
 		assert(0 && "invalid control pkt type");
 		efa_base_ep_write_eq_error(&ep->base_ep, FI_EIO, FI_EFA_ERR_INVALID_PKT_TYPE);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return;
 	}
 }

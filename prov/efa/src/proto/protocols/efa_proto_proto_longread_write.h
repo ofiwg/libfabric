@@ -6,14 +6,14 @@
 
 #include "efa_proto_proto.h"
 
-extern struct efa_rdm_proto efa_rdm_proto_longread_write;
+extern struct efa_proto_proto efa_proto_proto_longread_write;
 
-int efa_rdm_proto_longread_write_construct_tx_pkes(struct efa_rdm_ep *ep,
-						   struct efa_rdm_ope *txe,
+int efa_proto_proto_longread_write_construct_tx_pkes(struct efa_proto_ep *ep,
+						   struct efa_proto_ope *txe,
 						   uint64_t *pke_send_flags);
 
-void efa_rdm_proto_longread_write_handle_rtw_recv(struct efa_rdm_pke *pkt_entry);
+void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry);
 
-ssize_t efa_rdm_proto_longread_write_handle_rtw_send_completion(struct efa_rdm_pke *pkt_entry);
+ssize_t efa_proto_proto_longread_write_handle_rtw_send_completion(struct efa_proto_pke *pkt_entry);
 
 #endif /* _EFA_RDM_PROTO_LONGREAD_WRITE_H */

@@ -13,49 +13,49 @@ static void test_efa_mr_impl(struct efa_domain *efa_domain, struct fid_mr *mr,
 	assert_int_equal(ofi_atomic_get64(&efa_domain->ibv_mr_reg_sz), (int64_t)mr_reg_size);
 }
 
-static void test_efa_rdm_mr_impl(struct efa_domain *efa_domain, struct fid_mr *mr,
+static void test_efa_proto_mr_impl(struct efa_domain *efa_domain, struct fid_mr *mr,
 				int mr_reg_count, int mr_reg_size, bool gdrcopy_flag)
 {
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_domain;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_domain;
+	struct efa_proto_mr *efa_proto_mr;
 
 	test_efa_mr_impl(efa_domain, mr, mr_reg_count, mr_reg_size);
 
 	if (mr) {
-		efa_rdm_mr = container_of(mr, struct efa_rdm_mr, efa_mr.mr_fid);
+		efa_proto_mr = container_of(mr, struct efa_proto_mr, efa_mr.mr_fid);
 
 		/* Test RDM-specific MR map insertion status */
-		assert_true(efa_rdm_mr->inserted_to_mr_map);
+		assert_true(efa_proto_mr->inserted_to_mr_map);
 
 		/* Test SHM MR creation based on domain availability */
 		if (rdm_domain->shm_domain) {
-			assert_non_null(efa_rdm_mr->shm_mr);
+			assert_non_null(efa_proto_mr->shm_mr);
 		} else {
-			assert_null(efa_rdm_mr->shm_mr);
+			assert_null(efa_proto_mr->shm_mr);
 		}
 
 		/* Test needs_sync flag for CUDA memory */
-		if (efa_rdm_mr->efa_mr.iface == FI_HMEM_CUDA) {
-			assert_true(efa_rdm_mr->needs_sync);
+		if (efa_proto_mr->efa_mr.iface == FI_HMEM_CUDA) {
+			assert_true(efa_proto_mr->needs_sync);
 		} else {
-			assert_false(efa_rdm_mr->needs_sync);
+			assert_false(efa_proto_mr->needs_sync);
 		}
 
 		if (cuda_is_gdrcopy_enabled()) {
 			if (gdrcopy_flag) {
-				assert_true(efa_rdm_mr->flags &
+				assert_true(efa_proto_mr->flags &
 					    OFI_HMEM_DATA_DEV_REG_HANDLE);
-				assert_non_null(efa_rdm_mr->hmem_data);
+				assert_non_null(efa_proto_mr->hmem_data);
 			} else {
-				assert_false(efa_rdm_mr->flags &
+				assert_false(efa_proto_mr->flags &
 					     OFI_HMEM_DATA_DEV_REG_HANDLE);
-				assert_null(efa_rdm_mr->hmem_data);
+				assert_null(efa_proto_mr->hmem_data);
 			}
 		}
 	}
 }
 
-void test_efa_rdm_mr_reg_host_memory(void **state)
+void test_efa_proto_mr_reg_host_memory(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
@@ -81,14 +81,14 @@ void test_efa_rdm_mr_reg_host_memory(void **state)
 			 0);
 
 	/* No GDRCopy registration for host memory */
-	test_efa_rdm_mr_impl(efa_domain, mr, baseline_ct + 1, baseline_sz + mr_size, false);
+	test_efa_proto_mr_impl(efa_domain, mr, baseline_ct + 1, baseline_sz + mr_size, false);
 
 	assert_int_equal(fi_close(&mr->fid), 0);
-	test_efa_rdm_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
+	test_efa_proto_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
 	free(buf);
 }
 
-void test_efa_rdm_mr_reg_host_memory_no_mr_local(void **state)
+void test_efa_proto_mr_reg_host_memory_no_mr_local(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fi_info *hints;
@@ -120,14 +120,14 @@ void test_efa_rdm_mr_reg_host_memory_no_mr_local(void **state)
 			 0);
 
 	/* No GDRCopy registration for host memory */
-	test_efa_rdm_mr_impl(efa_domain, mr, baseline_ct + 1, baseline_sz + mr_size, false);
+	test_efa_proto_mr_impl(efa_domain, mr, baseline_ct + 1, baseline_sz + mr_size, false);
 
 	assert_int_equal(fi_close(&mr->fid), 0);
-	test_efa_rdm_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
+	test_efa_proto_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
 	free(buf);
 }
 
-void test_efa_rdm_mr_reg_host_memory_overlapping_buffers(void **state)
+void test_efa_proto_mr_reg_host_memory_overlapping_buffers(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
@@ -153,25 +153,25 @@ void test_efa_rdm_mr_reg_host_memory_overlapping_buffers(void **state)
 			 0);
 
 	/* No GDRCopy registration for host memory */
-	test_efa_rdm_mr_impl(efa_domain, mr_1, baseline_ct + 1, baseline_sz + mr_size, false);
+	test_efa_proto_mr_impl(efa_domain, mr_1, baseline_ct + 1, baseline_sz + mr_size, false);
 
 	assert_int_equal(fi_mr_reg(resource->domain, buf, mr_size,
 				   FI_SEND | FI_RECV, 0, 0, 0, &mr_2, NULL),
 			 0);
 
-	test_efa_rdm_mr_impl(efa_domain, mr_2, baseline_ct + 2, baseline_sz + mr_size * 2, false);
+	test_efa_proto_mr_impl(efa_domain, mr_2, baseline_ct + 2, baseline_sz + mr_size * 2, false);
 
 	assert_int_equal(fi_close(&mr_1->fid), 0);
-	test_efa_rdm_mr_impl(efa_domain, mr_2, baseline_ct + 1, baseline_sz + mr_size, false);
+	test_efa_proto_mr_impl(efa_domain, mr_2, baseline_ct + 1, baseline_sz + mr_size, false);
 
 	assert_int_equal(fi_close(&mr_2->fid), 0);
-	test_efa_rdm_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
+	test_efa_proto_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
 
 	free(buf);
 }
 
 #if HAVE_CUDA
-void test_efa_rdm_mr_reg_cuda_memory(void **state)
+void test_efa_proto_mr_reg_cuda_memory(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
@@ -212,17 +212,17 @@ void test_efa_rdm_mr_reg_cuda_memory(void **state)
 		assert_int_equal(err, 0);
 
 		/* FI_MR_DMABUF flag was not set, so GDRCopy should be registered if available */
-		test_efa_rdm_mr_impl(efa_domain, mr, baseline_ct + 1, baseline_sz + mr_size, true);
+		test_efa_proto_mr_impl(efa_domain, mr, baseline_ct + 1, baseline_sz + mr_size, true);
 
 		assert_int_equal(fi_close(&mr->fid), 0);
-		test_efa_rdm_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
+		test_efa_proto_mr_impl(efa_domain, NULL, baseline_ct, baseline_sz, false);
 
 		err = ofi_cudaFree(buf);
 		assert_int_equal(err, 0);
 	}
 }
 #else
-void test_efa_rdm_mr_reg_cuda_memory(void **state)
+void test_efa_proto_mr_reg_cuda_memory(void **state)
 {
 	skip();
 }
@@ -442,7 +442,7 @@ void test_efa_mr_validate_regattr_uninitialized_iface(void **state)
 /**
  * @brief Test RDM MR structure casting safety
  */
-void test_efa_rdm_mr_structure_casting(void **state)
+void test_efa_proto_mr_structure_casting(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
@@ -450,7 +450,7 @@ void test_efa_rdm_mr_structure_casting(void **state)
 	void *buf;
 	struct fid_mr *mr = NULL;
 	struct efa_mr *efa_mr;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
@@ -470,13 +470,13 @@ void test_efa_rdm_mr_structure_casting(void **state)
 	assert_ptr_equal(efa_mr->domain, efa_domain);
 	assert_int_equal(efa_mr->iface, FI_HMEM_SYSTEM);
 
-	/* Test safe casting from efa_mr to efa_rdm_mr */
-	efa_rdm_mr = (struct efa_rdm_mr *)efa_mr;
-	assert_non_null(efa_rdm_mr);
+	/* Test safe casting from efa_mr to efa_proto_mr */
+	efa_proto_mr = (struct efa_proto_mr *)efa_mr;
+	assert_non_null(efa_proto_mr);
 	/* Verify that efa_mr is the first member */
-	assert_ptr_equal(&efa_rdm_mr->efa_mr, efa_mr);
-	assert_ptr_equal(efa_rdm_mr->efa_mr.domain, efa_domain);
-	assert_int_equal(efa_rdm_mr->efa_mr.iface, FI_HMEM_SYSTEM);
+	assert_ptr_equal(&efa_proto_mr->efa_mr, efa_mr);
+	assert_ptr_equal(efa_proto_mr->efa_mr.domain, efa_domain);
+	assert_int_equal(efa_proto_mr->efa_mr.iface, FI_HMEM_SYSTEM);
 
 	assert_int_equal(fi_close(&mr->fid), 0);
 	free(buf);
@@ -818,7 +818,7 @@ void test_efa_mr_close_warn_outstanding_direct_ope_multi_ep(void **state)
 void test_efa_mr_close_warn_outstanding_rdm_txe(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 	struct fid_mr *mr = NULL;
 	struct efa_mr *efa_mr;
 	size_t mr_size = 64;
@@ -848,19 +848,19 @@ void test_efa_mr_close_warn_outstanding_rdm_txe(void **state)
 	assert_null(txe->desc[0]);
 
 	/* Clean up the txe */
-	efa_rdm_txe_release(txe);
+	efa_proto_txe_release(txe);
 
 	free(buf);
 }
 
 /**
- * @brief Test efa_rdm_mr_cache_regv with cache disabled
+ * @brief Test efa_proto_mr_cache_regv with cache disabled
  *
- * This test verifies that efa_rdm_mr_cache_regv properly handles the no-cache
+ * This test verifies that efa_proto_mr_cache_regv properly handles the no-cache
  * scenario by falling back to internal registration and creates the expected
  * MR structure without cache entries.
  */
-void test_efa_rdm_mr_cache_regv_no_cache(void **state)
+void test_efa_proto_mr_cache_regv_no_cache(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fi_info *hints;
@@ -868,7 +868,7 @@ void test_efa_rdm_mr_cache_regv_no_cache(void **state)
 	size_t mr_size = 64;
 	void *buf;
 	struct fid_mr *mr = NULL;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 	struct iovec iov;
 
 	/* Create domain with cache disabled (FI_MR_LOCAL) */
@@ -880,7 +880,7 @@ void test_efa_rdm_mr_cache_regv_no_cache(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	/* Verify cache is not available */
 	assert_null(rdm_domain->cache);
@@ -892,19 +892,19 @@ void test_efa_rdm_mr_cache_regv_no_cache(void **state)
 	iov.iov_base = buf;
 	iov.iov_len = mr_size;
 
-	assert_int_equal(efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	assert_int_equal(efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 					      FI_SEND | FI_RECV, 0, 0, 0, &mr, NULL),
 			 0);
 	assert_non_null(mr);
 
-	efa_rdm_mr = container_of(mr, struct efa_rdm_mr, efa_mr.mr_fid);
+	efa_proto_mr = container_of(mr, struct efa_proto_mr, efa_mr.mr_fid);
 	/* Verify that shm_mr is NULL even if shm_domain exists */
-	assert_null(efa_rdm_mr->shm_mr);
+	assert_null(efa_proto_mr->shm_mr);
 
 	/* Verify no cache entry since cache is disabled */
-	assert_null(efa_rdm_mr->entry);
+	assert_null(efa_proto_mr->entry);
 	/* Verify MR is inserted to domain map */
-	assert_true(efa_rdm_mr->inserted_to_mr_map);
+	assert_true(efa_proto_mr->inserted_to_mr_map);
 
 	assert_int_equal(fi_close(&mr->fid), 0);
 	free(buf);
@@ -912,12 +912,12 @@ void test_efa_rdm_mr_cache_regv_no_cache(void **state)
 }
 
 /**
- * @brief Test efa_rdm_mr_cache_regv with cache enabled
+ * @brief Test efa_proto_mr_cache_regv with cache enabled
  *
- * This test validates that efa_rdm_mr_cache_regv properly uses the MR cache
+ * This test validates that efa_proto_mr_cache_regv properly uses the MR cache
  * when it's available and creates the expected MR structure.
  */
-void test_efa_rdm_mr_cache_regv_with_cache(void **state)
+void test_efa_proto_mr_cache_regv_with_cache(void **state)
 {
 #ifdef ENABLE_ASAN
 	skip();
@@ -925,7 +925,7 @@ void test_efa_rdm_mr_cache_regv_with_cache(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
 	struct fid_mr *mr = NULL;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 	struct iovec iov;
 	size_t mr_size = 64;
 	void *buf;
@@ -940,7 +940,7 @@ void test_efa_rdm_mr_cache_regv_with_cache(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	/* Verify cache is available */
 	assert_non_null(rdm_domain->cache);
@@ -952,17 +952,17 @@ void test_efa_rdm_mr_cache_regv_with_cache(void **state)
 	iov.iov_base = buf;
 	iov.iov_len = mr_size;
 
-	/* Test efa_rdm_mr_cache_regv with cache available */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	/* Test efa_proto_mr_cache_regv with cache available */
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr);
 
-	/* Verify it's an efa_rdm_mr from cache */
-	efa_rdm_mr = container_of(mr, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr->entry); /* Should have cache entry */
-	assert_true(efa_rdm_mr->inserted_to_mr_map);
-	assert_ptr_equal(efa_rdm_mr->efa_mr.domain, efa_domain);
+	/* Verify it's an efa_proto_mr from cache */
+	efa_proto_mr = container_of(mr, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr->entry); /* Should have cache entry */
+	assert_true(efa_proto_mr->inserted_to_mr_map);
+	assert_ptr_equal(efa_proto_mr->efa_mr.domain, efa_domain);
 
 	assert_int_equal(fi_close(&mr->fid), 0);
 	free(buf);
@@ -970,12 +970,12 @@ void test_efa_rdm_mr_cache_regv_with_cache(void **state)
 }
 
 /**
- * @brief Test efa_rdm_mr_cache_regv cache hit scenario
+ * @brief Test efa_proto_mr_cache_regv cache hit scenario
  *
  * This test validates that multiple registrations of the same buffer
  * result in cache hits when cache is enabled.
  */
-void test_efa_rdm_mr_cache_regv_cache_hit(void **state)
+void test_efa_proto_mr_cache_regv_cache_hit(void **state)
 {
 #ifdef ENABLE_ASAN
 	skip();
@@ -983,7 +983,7 @@ void test_efa_rdm_mr_cache_regv_cache_hit(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
 	struct fid_mr *mr1 = NULL, *mr2 = NULL;
-	struct efa_rdm_mr *efa_rdm_mr1, *efa_rdm_mr2;
+	struct efa_proto_mr *efa_proto_mr1, *efa_proto_mr2;
 	struct iovec iov;
 	size_t mr_size = 64;
 	void *buf;
@@ -998,7 +998,7 @@ void test_efa_rdm_mr_cache_regv_cache_hit(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	/* Verify cache is available */
 	assert_non_null(rdm_domain->cache);
@@ -1010,25 +1010,25 @@ void test_efa_rdm_mr_cache_regv_cache_hit(void **state)
 	iov.iov_len = mr_size;
 
 	/* First registration - should create cache entry */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr1, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr1);
 
-	efa_rdm_mr1 = container_of(mr1, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr1->entry);
+	efa_proto_mr1 = container_of(mr1, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr1->entry);
 
 	/* Second registration of same buffer - should hit cache */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr2, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr2);
 
-	efa_rdm_mr2 = container_of(mr2, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr2->entry);
+	efa_proto_mr2 = container_of(mr2, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr2->entry);
 
 	/* Both should reference the same cache entry */
-	assert_ptr_equal(efa_rdm_mr1->entry, efa_rdm_mr2->entry);
+	assert_ptr_equal(efa_proto_mr1->entry, efa_proto_mr2->entry);
 
 	assert_int_equal(fi_close(&mr1->fid), 0);
 	assert_int_equal(fi_close(&mr2->fid), 0);
@@ -1042,14 +1042,14 @@ void test_efa_rdm_mr_cache_regv_cache_hit(void **state)
  * New registration is smaller and fully encapsulated within a previous region.
  * The reference count should be incremented and the same cache entry returned.
  */
-void test_efa_rdm_mr_cache_encapsulation_smaller(void **state)
+void test_efa_proto_mr_cache_encapsulation_smaller(void **state)
 {
 #ifdef ENABLE_ASAN
 	skip();
 #else
 	struct efa_resource *resource = *state;
 	struct fid_mr *mr_large = NULL, *mr_small = NULL;
-	struct efa_rdm_mr *efa_rdm_mr_large, *efa_rdm_mr_small;
+	struct efa_proto_mr *efa_proto_mr_large, *efa_proto_mr_small;
 	struct iovec iov_large, iov_small;
 	size_t large_size = 1024, small_size = 256;
 	void *buf;
@@ -1069,28 +1069,28 @@ void test_efa_rdm_mr_cache_encapsulation_smaller(void **state)
 	iov_large.iov_base = buf;
 	iov_large.iov_len = large_size;
 
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov_large, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov_large, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr_large, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr_large);
 
-	efa_rdm_mr_large = container_of(mr_large, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr_large->entry);
+	efa_proto_mr_large = container_of(mr_large, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr_large->entry);
 
 	/* Register smaller region within the large region */
 	iov_small.iov_base = (char *)buf + 100; /* Offset within large region */
 	iov_small.iov_len = small_size;
 
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov_small, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov_small, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr_small, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr_small);
 
-	efa_rdm_mr_small = container_of(mr_small, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr_small->entry);
+	efa_proto_mr_small = container_of(mr_small, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr_small->entry);
 
 	/* Both should reference the same cache entry (encapsulation) */
-	assert_ptr_equal(efa_rdm_mr_large->entry, efa_rdm_mr_small->entry);
+	assert_ptr_equal(efa_proto_mr_large->entry, efa_proto_mr_small->entry);
 
 	assert_int_equal(fi_close(&mr_large->fid), 0);
 	assert_int_equal(fi_close(&mr_small->fid), 0);
@@ -1104,14 +1104,14 @@ void test_efa_rdm_mr_cache_encapsulation_smaller(void **state)
  * New registration and previous registrations have no full encapsulations.
  * A new registration should be created with reference count of 1.
  */
-void test_efa_rdm_mr_cache_non_overlapping(void **state)
+void test_efa_proto_mr_cache_non_overlapping(void **state)
 {
 #ifdef ENABLE_ASAN
 	skip();
 #else
 	struct efa_resource *resource = *state;
 	struct fid_mr *mr1 = NULL, *mr2 = NULL;
-	struct efa_rdm_mr *efa_rdm_mr1, *efa_rdm_mr2;
+	struct efa_proto_mr *efa_proto_mr1, *efa_proto_mr2;
 	struct iovec iov1, iov2;
 	size_t mr_size = 256;
 	void *buf1, *buf2;
@@ -1138,28 +1138,28 @@ void test_efa_rdm_mr_cache_non_overlapping(void **state)
 	iov1.iov_base = buf1;
 	iov1.iov_len = mr_size;
 
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov1, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov1, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr1, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr1);
 
-	efa_rdm_mr1 = container_of(mr1, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr1->entry);
+	efa_proto_mr1 = container_of(mr1, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr1->entry);
 
 	/* Register second, non-overlapping region */
 	iov2.iov_base = buf2;
 	iov2.iov_len = mr_size;
 
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov2, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov2, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr2, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr2);
 
-	efa_rdm_mr2 = container_of(mr2, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr2->entry);
+	efa_proto_mr2 = container_of(mr2, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr2->entry);
 
 	/* Should have different cache entries (non-overlapping) */
-	assert_ptr_not_equal(efa_rdm_mr1->entry, efa_rdm_mr2->entry);
+	assert_ptr_not_equal(efa_proto_mr1->entry, efa_proto_mr2->entry);
 
 	assert_int_equal(fi_close(&mr1->fid), 0);
 	assert_int_equal(fi_close(&mr2->fid), 0);
@@ -1174,7 +1174,7 @@ void test_efa_rdm_mr_cache_non_overlapping(void **state)
  * Tests that MRs with reference count of zero are moved to LRU list
  * and can be reused when the same region is registered again.
  */
-void test_efa_rdm_mr_cache_lru_behavior(void **state)
+void test_efa_proto_mr_cache_lru_behavior(void **state)
 {
 #ifdef ENABLE_ASAN
 	skip();
@@ -1182,7 +1182,7 @@ void test_efa_rdm_mr_cache_lru_behavior(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
 	struct fid_mr *mr1 = NULL, *mr2 = NULL;
-	struct efa_rdm_mr *efa_rdm_mr1, *efa_rdm_mr2;
+	struct efa_proto_mr *efa_proto_mr1, *efa_proto_mr2;
 	struct iovec iov;
 	size_t mr_size = 256;
 	void *buf;
@@ -1197,7 +1197,7 @@ void test_efa_rdm_mr_cache_lru_behavior(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	buf = malloc(mr_size);
 	assert_non_null(buf);
@@ -1209,13 +1209,13 @@ void test_efa_rdm_mr_cache_lru_behavior(void **state)
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* First registration */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr1, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr1);
 
-	efa_rdm_mr1 = container_of(mr1, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr1->entry);
+	efa_proto_mr1 = container_of(mr1, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr1->entry);
 	/* LRU should be empty while entry is in use */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
@@ -1225,16 +1225,16 @@ void test_efa_rdm_mr_cache_lru_behavior(void **state)
 	assert_false(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* Register same region again - should reuse from LRU */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr2, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr2);
 
-	efa_rdm_mr2 = container_of(mr2, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr2->entry);
+	efa_proto_mr2 = container_of(mr2, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr2->entry);
 
 	/* Should reuse the same cache entry from LRU */
-	assert_ptr_equal(efa_rdm_mr1->entry, efa_rdm_mr2->entry);
+	assert_ptr_equal(efa_proto_mr1->entry, efa_proto_mr2->entry);
 	/* LRU should be empty again since entry is back in use */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
@@ -1252,7 +1252,7 @@ void test_efa_rdm_mr_cache_lru_behavior(void **state)
  * Tests that cache flush operations properly clean up entries
  * and that subsequent registrations create new entries.
  */
-void test_efa_rdm_mr_cache_flush_behavior(void **state)
+void test_efa_proto_mr_cache_flush_behavior(void **state)
 {
 #ifdef ENABLE_ASAN
 	skip();
@@ -1260,7 +1260,7 @@ void test_efa_rdm_mr_cache_flush_behavior(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
 	struct fid_mr *mr1 = NULL, *mr2 = NULL;
-	struct efa_rdm_mr *efa_rdm_mr1, *efa_rdm_mr2;
+	struct efa_proto_mr *efa_proto_mr1, *efa_proto_mr2;
 	struct iovec iov;
 	size_t mr_size = 256;
 	void *buf;
@@ -1275,7 +1275,7 @@ void test_efa_rdm_mr_cache_flush_behavior(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	buf = malloc(mr_size);
 	assert_non_null(buf);
@@ -1287,13 +1287,13 @@ void test_efa_rdm_mr_cache_flush_behavior(void **state)
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* First registration */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr1, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr1);
 
-	efa_rdm_mr1 = container_of(mr1, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr1->entry);
+	efa_proto_mr1 = container_of(mr1, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr1->entry);
 	/* LRU should be empty while entry is in use */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
@@ -1308,15 +1308,15 @@ void test_efa_rdm_mr_cache_flush_behavior(void **state)
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* Register same region again - should create new entry after flush */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr2, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr2);
 
-	efa_rdm_mr2 = container_of(mr2, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr2->entry);
+	efa_proto_mr2 = container_of(mr2, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr2->entry);
 	/* Should have a valid new cache entry */
-	assert_int_equal(efa_rdm_mr2->entry->use_cnt, 1);
+	assert_int_equal(efa_proto_mr2->entry->use_cnt, 1);
 
 	assert_int_equal(fi_close(&mr2->fid), 0);
 	free(buf);
@@ -1329,7 +1329,7 @@ void test_efa_rdm_mr_cache_flush_behavior(void **state)
  * Tests that multiple references to the same cached region properly
  * increment/decrement reference counts and manage LRU list placement.
  */
-void test_efa_rdm_mr_cache_reference_counting(void **state)
+void test_efa_proto_mr_cache_reference_counting(void **state)
 {
 #ifdef ENABLE_ASAN
 	skip();
@@ -1337,7 +1337,7 @@ void test_efa_rdm_mr_cache_reference_counting(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
 	struct fid_mr *mr1 = NULL, *mr2 = NULL, *mr3 = NULL;
-	struct efa_rdm_mr *efa_rdm_mr1, *efa_rdm_mr2, *efa_rdm_mr3;
+	struct efa_proto_mr *efa_proto_mr1, *efa_proto_mr2, *efa_proto_mr3;
 	struct iovec iov;
 	size_t mr_size = 256;
 	void *buf;
@@ -1352,7 +1352,7 @@ void test_efa_rdm_mr_cache_reference_counting(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	buf = malloc(mr_size);
 	assert_non_null(buf);
@@ -1364,50 +1364,50 @@ void test_efa_rdm_mr_cache_reference_counting(void **state)
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* First registration - creates cache entry with use_cnt = 1 */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr1, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr1);
 
-	efa_rdm_mr1 = container_of(mr1, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr1->entry);
-	assert_int_equal(efa_rdm_mr1->entry->use_cnt, 1);
+	efa_proto_mr1 = container_of(mr1, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr1->entry);
+	assert_int_equal(efa_proto_mr1->entry->use_cnt, 1);
 	/* LRU should still be empty since use_cnt > 0 */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* Second registration - should increment reference count to 2 */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr2, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr2);
 
-	efa_rdm_mr2 = container_of(mr2, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_ptr_equal(efa_rdm_mr1->entry, efa_rdm_mr2->entry);
-	assert_int_equal(efa_rdm_mr1->entry->use_cnt, 2);
+	efa_proto_mr2 = container_of(mr2, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_ptr_equal(efa_proto_mr1->entry, efa_proto_mr2->entry);
+	assert_int_equal(efa_proto_mr1->entry->use_cnt, 2);
 	/* LRU should still be empty since use_cnt > 0 */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* Third registration - should increment reference count to 3 */
-	ret = efa_rdm_mr_cache_regv(resource->domain, &iov, 1,
+	ret = efa_proto_mr_cache_regv(resource->domain, &iov, 1,
 				    FI_SEND | FI_RECV, 0, 0, 0, &mr3, NULL);
 	assert_int_equal(ret, 0);
 	assert_non_null(mr3);
 
-	efa_rdm_mr3 = container_of(mr3, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_ptr_equal(efa_rdm_mr1->entry, efa_rdm_mr3->entry);
-	assert_int_equal(efa_rdm_mr1->entry->use_cnt, 3);
+	efa_proto_mr3 = container_of(mr3, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_ptr_equal(efa_proto_mr1->entry, efa_proto_mr3->entry);
+	assert_int_equal(efa_proto_mr1->entry->use_cnt, 3);
 	/* LRU should still be empty since use_cnt > 0 */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* Close first MR - should decrement reference count to 2, not move to LRU */
 	assert_int_equal(fi_close(&mr1->fid), 0);
-	assert_int_equal(efa_rdm_mr2->entry->use_cnt, 2);
+	assert_int_equal(efa_proto_mr2->entry->use_cnt, 2);
 	/* LRU should still be empty since use_cnt > 0 */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
 	/* Close second MR - should decrement reference count to 1, not move to LRU */
 	assert_int_equal(fi_close(&mr2->fid), 0);
-	assert_int_equal(efa_rdm_mr3->entry->use_cnt, 1);
+	assert_int_equal(efa_proto_mr3->entry->use_cnt, 1);
 	/* LRU should still be empty since use_cnt > 0 */
 	assert_true(dlist_empty(&rdm_domain->cache->lru_list));
 
@@ -1428,7 +1428,7 @@ void test_efa_rdm_mr_cache_reference_counting(void **state)
  * properly initializes the MR structure, including the mem_desc field
  * and iface field. It uses fi_mr_desc to verify the descriptor is correct.
  */
-void test_efa_rdm_mr_reg_cuda_memory_non_p2p(void **state)
+void test_efa_proto_mr_reg_cuda_memory_non_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
@@ -1437,7 +1437,7 @@ void test_efa_rdm_mr_reg_cuda_memory_non_p2p(void **state)
 	struct fid_mr *mr = NULL, *mr2 = NULL;
 	struct fi_mr_attr mr_reg_attr = { 0 };
 	struct iovec iovec;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 	void *desc;
 	int err, baseline_ct, baseline_sz;
 	bool orig_p2p;
@@ -1481,16 +1481,16 @@ void test_efa_rdm_mr_reg_cuda_memory_non_p2p(void **state)
 	assert_non_null(mr);
 
 	/* Verify this is an RDM MR */
-	efa_rdm_mr = container_of(mr, struct efa_rdm_mr, efa_mr.mr_fid);
-	assert_non_null(efa_rdm_mr);
+	efa_proto_mr = container_of(mr, struct efa_proto_mr, efa_mr.mr_fid);
+	assert_non_null(efa_proto_mr);
 
 	/* Test fi_mr_desc returns the correct descriptor */
 	desc = fi_mr_desc(mr);
 	assert_non_null(desc);
-	assert_ptr_equal(desc, &efa_rdm_mr->efa_mr);
+	assert_ptr_equal(desc, &efa_proto_mr->efa_mr);
 
 	/* Verify iface is properly set (second bug fix) */
-	assert_int_equal(efa_rdm_mr->efa_mr.iface, FI_HMEM_CUDA);
+	assert_int_equal(efa_proto_mr->efa_mr.iface, FI_HMEM_CUDA);
 
 	/* Verify key is set (non-p2p path should generate proprietary key) */
 	assert_true(fi_mr_key(mr) != FI_KEY_NOTAVAIL);
@@ -1512,8 +1512,8 @@ void test_efa_rdm_mr_reg_cuda_memory_non_p2p(void **state)
 	assert_int_equal(ofi_atomic_get64(&efa_domain->ibv_mr_reg_sz), baseline_sz);
 
 	/* Verify RDM-specific fields are properly initialized */
-	assert_true(efa_rdm_mr->inserted_to_mr_map);
-	assert_true(efa_rdm_mr->needs_sync); /* CUDA memory should need sync */
+	assert_true(efa_proto_mr->inserted_to_mr_map);
+	assert_true(efa_proto_mr->needs_sync); /* CUDA memory should need sync */
 
 	/* Cleanup */
 	assert_int_equal(fi_close(&mr->fid), 0);
@@ -1523,7 +1523,7 @@ void test_efa_rdm_mr_reg_cuda_memory_non_p2p(void **state)
 	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = orig_p2p;
 }
 #else
-void test_efa_rdm_mr_reg_cuda_memory_non_p2p(void **state)
+void test_efa_proto_mr_reg_cuda_memory_non_p2p(void **state)
 {
 	skip();
 }
@@ -1808,12 +1808,12 @@ void test_efa_direct_ope_released_on_write_error(void **state)
 }
 
 /*
- * Verify that closing an efa_rdm_mr advances its generation counter and
+ * Verify that closing an efa_proto_mr advances its generation counter and
  * that the counter survives bufpool slot reuse. After a close/reopen
  * cycle we expect the same slot back (ofi_bufpool is LIFO) with a strictly
  * greater gen.
  */
-void test_efa_rdm_mr_gen_bumps_on_close(void **state)
+void test_efa_proto_mr_gen_bumps_on_close(void **state)
 {
 	struct efa_resource *resource = *state;
 	size_t mr_size = 64;
@@ -1821,8 +1821,8 @@ void test_efa_rdm_mr_gen_bumps_on_close(void **state)
 	void *buf2;
 	struct fid_mr *mr_fid1 = NULL;
 	struct fid_mr *mr_fid2 = NULL;
-	struct efa_rdm_mr *rdm_mr1;
-	struct efa_rdm_mr *rdm_mr2;
+	struct efa_proto_mr *rdm_mr1;
+	struct efa_proto_mr *rdm_mr2;
 	uint32_t first_gen;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
@@ -1835,7 +1835,7 @@ void test_efa_rdm_mr_gen_bumps_on_close(void **state)
 	assert_int_equal(fi_mr_reg(resource->domain, buf1, mr_size,
 				   FI_SEND | FI_RECV, 0, 0, 0, &mr_fid1, NULL),
 			 0);
-	rdm_mr1 = container_of(mr_fid1, struct efa_rdm_mr, efa_mr.mr_fid);
+	rdm_mr1 = container_of(mr_fid1, struct efa_proto_mr, efa_mr.mr_fid);
 	first_gen = rdm_mr1->gen;
 	assert_int_equal(rdm_mr1->efa_mr.lkey,
 			 rdm_mr1->efa_mr.ibv_mr->lkey);
@@ -1844,7 +1844,7 @@ void test_efa_rdm_mr_gen_bumps_on_close(void **state)
 	assert_int_equal(fi_mr_reg(resource->domain, buf2, mr_size,
 				   FI_SEND | FI_RECV, 0, 0, 0, &mr_fid2, NULL),
 			 0);
-	rdm_mr2 = container_of(mr_fid2, struct efa_rdm_mr, efa_mr.mr_fid);
+	rdm_mr2 = container_of(mr_fid2, struct efa_proto_mr, efa_mr.mr_fid);
 	assert_true(rdm_mr2 == rdm_mr1);
 	assert_true(rdm_mr2->gen == first_gen + 1);
 
@@ -1854,22 +1854,22 @@ void test_efa_rdm_mr_gen_bumps_on_close(void **state)
 }
 
 /**
- * Verify that efa_rdm_mr_gen_check_ope skips the gen check for an RXE
+ * Verify that efa_proto_mr_gen_check_ope skips the gen check for an RXE
  * queued with EFA_RDM_OPE_QUEUED_CTRL (CTS packet). On the receiver side
  * of a long CTS operation, if posting the CTS fails with -FI_EAGAIN the
- * RXE is added to ope_queued_list. When efa_rdm_ep_progress_peers_and_queues
- * processes this entry it calls efa_rdm_mr_gen_check_ope, which must
+ * RXE is added to ope_queued_list. When efa_proto_ep_progress_peers_and_queues
+ * processes this entry it calls efa_proto_mr_gen_check_ope, which must
  * return true without reading ope->desc_gen (since the check is TXE-only).
  */
-void test_efa_rdm_mr_gen_check_ope_skips_rxe_queued_ctrl_cts(void **state)
+void test_efa_proto_mr_gen_check_ope_skips_rxe_queued_ctrl_cts(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_ep *efa_proto_ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	/* Allocate RXE simulating receiver side of a long CTS operation */
@@ -1877,7 +1877,7 @@ void test_efa_rdm_mr_gen_check_ope_skips_rxe_queued_ctrl_cts(void **state)
 	assert_non_null(rxe);
 
 	/*
-	 * Set desc_gen to the invalid sentinel. If efa_rdm_mr_gen_check_ope
+	 * Set desc_gen to the invalid sentinel. If efa_proto_mr_gen_check_ope
 	 * ever tries to read this for an RXE, it would hit the assert that
 	 * desc_gen is valid. The fact that the test passes proves the check
 	 * is skipped for RXEs.
@@ -1889,24 +1889,24 @@ void test_efa_rdm_mr_gen_check_ope_skips_rxe_queued_ctrl_cts(void **state)
 	/* Simulate EAGAIN on CTS post: set QUEUED_CTRL and add to queue */
 	rxe->internal_flags |= EFA_RDM_OPE_QUEUED_CTRL;
 	rxe->queued_ctrl_type = EFA_RDM_CTS_PKT;
-	dlist_insert_tail(&rxe->queued_entry, &efa_rdm_ep->ope_queued_list);
+	dlist_insert_tail(&rxe->queued_entry, &efa_proto_ep->ope_queued_list);
 
 	assert_int_equal(
-		efa_unit_test_get_dlist_length(&efa_rdm_ep->ope_queued_list), 1);
+		efa_unit_test_get_dlist_length(&efa_proto_ep->ope_queued_list), 1);
 
 	/*
-	 * Directly invoke efa_rdm_mr_gen_check_ope on the RXE.
-	 * This is the same check that efa_rdm_ope_process_queued_ope calls
+	 * Directly invoke efa_proto_mr_gen_check_ope on the RXE.
+	 * This is the same check that efa_proto_ope_process_queued_ope calls
 	 * before attempting to repost. For an RXE it must return true
 	 * without attempting to read ope->desc_gen (which holds the
 	 * invalid sentinel and would trigger an assert if accessed).
 	 */
-	assert_true(efa_rdm_mr_gen_check_ope(rxe));
+	assert_true(efa_proto_mr_gen_check_ope(rxe));
 
 	/* Clean up: remove from queued list and release */
 	dlist_remove(&rxe->queued_entry);
 	rxe->internal_flags &= ~EFA_RDM_OPE_QUEUED_CTRL;
-	efa_rdm_rxe_release(rxe);
+	efa_proto_rxe_release(rxe);
 }
 
  /*
@@ -1915,10 +1915,10 @@ void test_efa_rdm_mr_gen_check_ope_skips_rxe_queued_ctrl_cts(void **state)
   * a second capture after MR close would snapshot the new gen, causing
   * the gen check to incorrectly pass.
   */
-void test_efa_rdm_mr_gen_capture_not_overwritten_on_repost(void **state)
+void test_efa_proto_mr_gen_capture_not_overwritten_on_repost(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 	struct fid_mr *mr = NULL;
 	struct efa_mr *efa_mr;
 	size_t mr_size = 64;
@@ -1939,35 +1939,35 @@ void test_efa_rdm_mr_gen_capture_not_overwritten_on_repost(void **state)
 	assert_non_null(txe);
 	txe->iov_count = 1;
 	txe->desc[0] = efa_mr;
-	efa_rdm_mr_gen_capture_in_ope_desc(txe);
+	efa_proto_mr_gen_capture_in_ope_desc(txe);
 	captured_gen = txe->desc_gen[0];
-	assert_true(efa_rdm_mr_gen_value_is_valid(captured_gen));
+	assert_true(efa_proto_mr_gen_value_is_valid(captured_gen));
 
 	/* Close MR (bumps gen) */
 	assert_int_equal(fi_close(&mr->fid), 0);
 
 	/* Simulate repost: capture called again — must NOT overwrite */
-	efa_rdm_mr_gen_capture_in_ope_desc(txe);
+	efa_proto_mr_gen_capture_in_ope_desc(txe);
 	assert_int_equal(txe->desc_gen[0], captured_gen);
 
 	/* Gen check detects mismatch */
-	assert_false(efa_rdm_mr_gen_check_ope(txe));
+	assert_false(efa_proto_mr_gen_check_ope(txe));
 
 	/* Clean up */
-	efa_rdm_txe_release(txe);
+	efa_proto_txe_release(txe);
 	free(buf);
 }
 
 /**
- * Verify that efa_rdm_mr_gen_check_ope detects a closed MR.
+ * Verify that efa_proto_mr_gen_check_ope detects a closed MR.
  * Simulates the queued-before-handshake scenario: an ope captures
  * desc state at dispatch, the app closes the MR while the ope is
  * queued, and the gen check catches the mismatch before repost.
  */
-void test_efa_rdm_mr_gen_check_ope_detects_closed_mr(void **state)
+void test_efa_proto_mr_gen_check_ope_detects_closed_mr(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 	struct fid_mr *mr = NULL;
 	struct efa_mr *efa_mr;
 	size_t mr_size = 64;
@@ -1987,19 +1987,19 @@ void test_efa_rdm_mr_gen_check_ope_detects_closed_mr(void **state)
 	assert_non_null(txe);
 	txe->iov_count = 1;
 	txe->desc[0] = efa_mr;
-	efa_rdm_mr_gen_capture_in_ope_desc(txe);
+	efa_proto_mr_gen_capture_in_ope_desc(txe);
 
 	/* Before close: gen check should pass (MR valid) */
-	assert_true(efa_rdm_mr_gen_check_ope(txe));
+	assert_true(efa_proto_mr_gen_check_ope(txe));
 
 	/* Close MR (bumps gen) */
 	assert_int_equal(fi_close(&mr->fid), 0);
 
 	/* After close: gen check should detect mismatch (MR invalid) */
-	assert_false(efa_rdm_mr_gen_check_ope(txe));
+	assert_false(efa_proto_mr_gen_check_ope(txe));
 
 	/* Clean up */
-	efa_rdm_txe_release(txe);
+	efa_proto_txe_release(txe);
 	free(buf);
 }
 
@@ -2066,17 +2066,17 @@ void test_efa_direct_fi_send_with_closed_mr_no_crash(void **state)
  * when the MR is closed while the pkt is queued for retransmit.
  * Progress drives process_queued_ope → gen check fails → CQ error.
  */
-void test_efa_rdm_mr_gen_check_cancels_rnr_queued_ope(void **state)
+void test_efa_proto_mr_gen_check_cancels_rnr_queued_ope(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope *txe;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope *txe;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_cq *efa_proto_cq;
 	struct efa_ibv_cq *ibv_cq;
 	struct fi_cq_data_entry cq_entry;
 	struct fi_cq_err_entry cq_err_entry = {0};
@@ -2101,8 +2101,8 @@ void test_efa_rdm_mr_gen_check_cancels_rnr_queued_ope(void **state)
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, peer_addr);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 
 	/* Mock a successful send, the packet is tracked as submitted */
@@ -2114,16 +2114,16 @@ void test_efa_rdm_mr_gen_check_cancels_rnr_queued_ope(void **state)
 	assert_int_equal(ret, 0);
 
 	/* Retrieve the txe and pkt */
-	txe = container_of(efa_rdm_ep->base_ep.ope_list.next, struct efa_rdm_ope, ep_entry);
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
-	ibv_cq = &efa_rdm_cq->efa_cq.ibv_cq;
+	txe = container_of(efa_proto_ep->base_ep.ope_list.next, struct efa_proto_ope, ep_entry);
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
+	ibv_cq = &efa_proto_cq->efa_cq.ibv_cq;
 	wr_id = (uint64_t)g_ibv_submitted_wr_id_vec[0];
-	pkt_entry = efa_rdm_cq_get_pke_from_wr_id(ibv_cq, wr_id);
+	pkt_entry = efa_proto_cq_get_pke_from_wr_id(ibv_cq, wr_id);
 	pkt_entry->ope = txe;
 
 	/* Simulate RNR: complete the tx operation, then queue the packet for retransmit */
-	efa_rdm_ep_record_tx_op_completed(efa_rdm_ep, pkt_entry);
-	efa_rdm_ep_queue_rnr_pkt(efa_rdm_ep, pkt_entry);
+	efa_proto_ep_record_tx_op_completed(efa_proto_ep, pkt_entry);
+	efa_proto_ep_queue_rnr_pkt(efa_proto_ep, pkt_entry);
 
 	/* Close MR while the packet is queued */
 	assert_int_equal(fi_close(&mr->fid), 0);
@@ -2149,20 +2149,20 @@ void test_efa_rdm_mr_gen_check_cancels_rnr_queued_ope(void **state)
  * MR is closed while the ope is on ope_longcts_send_list waiting to
  * drip CTSDATA packets.
  */
-void test_efa_rdm_mr_gen_check_cancels_longcts_ope(void **state)
+void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope *txe;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope *txe;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_cq *efa_proto_cq;
 	struct efa_ibv_cq *ibv_cq;
-	struct efa_rdm_pke *cts_pke;
-	struct efa_rdm_cts_hdr *cts_hdr;
+	struct efa_proto_pke *cts_pke;
+	struct efa_proto_cts_hdr *cts_hdr;
 	struct fi_cq_data_entry cq_entry;
 	struct fi_cq_err_entry cq_err_entry = {0};
 	struct fid_mr *mr = NULL;
@@ -2186,8 +2186,8 @@ void test_efa_rdm_mr_gen_check_cancels_longcts_ope(void **state)
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, peer_addr);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 
 	/* Mock a successful send, the initial RTM goes out */
@@ -2199,42 +2199,42 @@ void test_efa_rdm_mr_gen_check_cancels_longcts_ope(void **state)
 	assert_int_equal(ret, 0);
 
 	/* Complete the initial RTM pkt so it doesn't leak on teardown */
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
-	ibv_cq = &efa_rdm_cq->efa_cq.ibv_cq;
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
+	ibv_cq = &efa_proto_cq->efa_cq.ibv_cq;
 	wr_id = (uint64_t)g_ibv_submitted_wr_id_vec[0];
-	pkt_entry = efa_rdm_cq_get_pke_from_wr_id(ibv_cq, wr_id);
-	efa_rdm_ep_record_tx_op_completed(efa_rdm_ep, pkt_entry);
-	efa_rdm_pke_release_tx(pkt_entry);
+	pkt_entry = efa_proto_cq_get_pke_from_wr_id(ibv_cq, wr_id);
+	efa_proto_ep_record_tx_op_completed(efa_proto_ep, pkt_entry);
+	efa_proto_pke_release_tx(pkt_entry);
 
 	/* Retrieve the txe */
-	txe = container_of(efa_rdm_ep->base_ep.ope_list.next, struct efa_rdm_ope, ep_entry);
+	txe = container_of(efa_proto_ep->base_ep.ope_list.next, struct efa_proto_ope, ep_entry);
 
 	/*
 	 * Simulate receiving a CTS: craft a CTS pke and call the handler.
 	 * This sets ope->window and inserts the ope onto ope_longcts_send_list.
 	 */
-	cts_pke = efa_rdm_pke_alloc(efa_rdm_ep, efa_rdm_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	cts_pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(cts_pke);
-	cts_pke->ep = efa_rdm_ep;
-	cts_hdr = (struct efa_rdm_cts_hdr *)cts_pke->wiredata;
+	cts_pke->ep = efa_proto_ep;
+	cts_hdr = (struct efa_proto_cts_hdr *)cts_pke->wiredata;
 	cts_hdr->type = EFA_RDM_CTS_PKT;
 	cts_hdr->send_id = txe->tx_id;
 	cts_hdr->recv_id = 0;
 	cts_hdr->recv_length = 4096;
 
-	efa_rdm_proto_longcts_handle_cts_recv(cts_pke);
+	efa_proto_proto_longcts_handle_cts_recv(cts_pke);
 
 	/* Force RX counters to satisfy invariant after CTS handler released the pke */
-	efa_rdm_ep->efa_rx_pkts_to_post = 0;
-	efa_rdm_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_rdm_ep->base_ep);
-	efa_rdm_ep->efa_rx_pkts_held = 0;
+	efa_proto_ep->efa_rx_pkts_to_post = 0;
+	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
+	efa_proto_ep->efa_rx_pkts_held = 0;
 
 	/* Verify ope is on the longcts list */
 	assert_int_equal(txe->state, EFA_RDM_OPE_SEND);
 	assert_true(txe->window > 0);
-	assert_false(dlist_empty(&efa_rdm_ep->ope_longcts_send_list));
-	assert_true(efa_rdm_ep->needs_progress);
-	assert_false(dlist_empty(&efa_rdm_cq->progress_ep_list));
+	assert_false(dlist_empty(&efa_proto_ep->ope_longcts_send_list));
+	assert_true(efa_proto_ep->needs_progress);
+	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));
 
 	/* Close the MR while the ope is waiting to drip CTSDATA */
 	assert_int_equal(fi_close(&mr->fid), 0);

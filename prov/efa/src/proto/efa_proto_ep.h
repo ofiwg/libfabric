@@ -25,8 +25,8 @@
  * do them at the same time can avoid memory barriers between
  * copies, and improve performance.
  */
-struct efa_rdm_ep_queued_copy {
-	struct efa_rdm_pke *pkt_entry;
+struct efa_proto_ep_queued_copy {
+	struct efa_proto_pke *pkt_entry;
 	char *data;
 	size_t data_size;
 	size_t data_offset;
@@ -65,7 +65,7 @@ struct efa_rdm_ep_queued_copy {
 
 #define EFA_RDM_EP_MIN_PEER_POOL_SIZE (1024)
 
-struct efa_rdm_ep {
+struct efa_proto_ep {
 	struct efa_base_ep base_ep;
 
 	struct ofi_genlock srx_lock;
@@ -149,11 +149,11 @@ struct efa_rdm_ep {
 	struct dlist_entry ope_queued_list;
 	/* tx/rx_entries used by long CTS msg/write/read protocol which have data to be sent */
 	struct dlist_entry ope_longcts_send_list;
-	/* list of #efa_rdm_peer that are in backoff due to RNR */
+	/* list of #efa_proto_peer that are in backoff due to RNR */
 	struct dlist_entry peer_backoff_list;
-	/* list of #efa_rdm_peer that will retry posting handshake pkt */
+	/* list of #efa_proto_peer that will retry posting handshake pkt */
 	struct dlist_entry handshake_queued_peer_list;
-	/* linked into efa_rdm_cq->progress_ep_list when this EP has queued work */
+	/* linked into efa_proto_cq->progress_ep_list when this EP has queued work */
 	struct dlist_entry progress_ep_entry
 		OFI_TSA_GUARDED_BY(efa_progress_ep_list_lock_sym);
 	/* whether this EP is on the CQ's progress_ep_list */
@@ -161,10 +161,10 @@ struct efa_rdm_ep {
 
 	/* fi_addr-indexed maps from this endpoint to its peers,
 	 * one for the explicit AV and one for the implicit AV. Peers are
-	 * allocated from efa_rdm_peer_pool and the maps hold pointers to them. */
+	 * allocated from efa_proto_peer_pool and the maps hold pointers to them. */
 	struct efa_av_array *fi_addr_to_peer_map;
 	struct efa_av_array *fi_addr_to_peer_map_implicit;
-	struct ofi_bufpool *efa_rdm_peer_pool;
+	struct ofi_bufpool *efa_proto_peer_pool;
 	/* Serializes configuration-path ep-level operations. */
 	struct ofi_genlock ctrl_lock;
 
@@ -211,7 +211,7 @@ struct efa_rdm_ep {
 	/* number of outstanding tx ops on efa device */
 	size_t efa_outstanding_tx_ops;
 
-	struct efa_rdm_ep_queued_copy queued_copy_vec[EFA_RDM_MAX_QUEUED_COPY];
+	struct efa_proto_ep_queued_copy queued_copy_vec[EFA_RDM_MAX_QUEUED_COPY];
 	int queued_copy_num;
 	int blocking_copy_rxe_num; /* number of RX entries that are using gdrcopy/cudaMemcpy */
 
@@ -232,9 +232,9 @@ struct efa_rdm_ep {
 
 	bool sendrecv_in_order_aligned_128_bytes; /**< whether to support in order send/recv of each aligned 128 bytes memory region */
 	bool write_in_order_aligned_128_bytes; /**< whether to support in order write of each aligned 128 bytes memory region */
-	struct efa_rdm_pke **pke_vec;
+	struct efa_proto_pke **pke_vec;
 	/* Work arrays for posting send packets, to avoid stack allocation */
-	struct efa_rdm_pke **send_pkt_entry_vec;
+	struct efa_proto_pke **send_pkt_entry_vec;
 	size_t *send_pkt_entry_vec_data_sizes;
 	size_t send_pkt_entry_vec_size;
 	struct dlist_entry entry;
@@ -247,43 +247,43 @@ struct efa_rdm_ep {
 	struct dlist_entry ope_posted_ack_list;
 };
 
-int efa_rdm_ep_flush_queued_blocking_copy_to_hmem(struct efa_rdm_ep *ep);
+int efa_proto_ep_flush_queued_blocking_copy_to_hmem(struct efa_proto_ep *ep);
 
-void efa_rdm_ep_progress_peers_and_queues(struct efa_rdm_ep *ep)
+void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_progress_ep_list_lock_sym, efa_srx_lock_sym);
 
-void efa_rdm_ep_enqueue_progress_list(struct efa_rdm_ep *ep);
+void efa_proto_ep_enqueue_progress_list(struct efa_proto_ep *ep);
 
-void efa_rdm_ep_dequeue_progress_list(struct efa_rdm_ep *ep)
+void efa_proto_ep_dequeue_progress_list(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym);
 
-void efa_rdm_ep_purge_queued_blocking_copy_for_rxe(struct efa_rdm_ope *rxe);
+void efa_proto_ep_purge_queued_blocking_copy_for_rxe(struct efa_proto_ope *rxe);
 
-#define efa_rdm_rx_flags(efa_rdm_ep) ((efa_rdm_ep)->base_ep.util_ep.rx_op_flags)
-#define efa_rdm_tx_flags(efa_rdm_ep) ((efa_rdm_ep)->base_ep.util_ep.tx_op_flags)
+#define efa_proto_rx_flags(efa_proto_ep) ((efa_proto_ep)->base_ep.util_ep.rx_op_flags)
+#define efa_proto_tx_flags(efa_proto_ep) ((efa_proto_ep)->base_ep.util_ep.tx_op_flags)
 
-struct efa_ep_addr *efa_rdm_ep_raw_addr(struct efa_rdm_ep *ep);
+struct efa_ep_addr *efa_proto_ep_raw_addr(struct efa_proto_ep *ep);
 
-struct efa_rdm_peer *efa_rdm_ep_get_peer_explicit(struct efa_rdm_ep *ep, fi_addr_t addr);
+struct efa_proto_peer *efa_proto_ep_get_peer_explicit(struct efa_proto_ep *ep, fi_addr_t addr);
 
-int32_t efa_rdm_ep_get_peer_ahn(struct efa_rdm_ep *ep, fi_addr_t addr);
+int32_t efa_proto_ep_get_peer_ahn(struct efa_proto_ep *ep, fi_addr_t addr);
 
-struct efa_rdm_peer *efa_rdm_ep_get_peer_implicit_unsafe(struct efa_rdm_ep *ep,
+struct efa_proto_peer *efa_proto_ep_get_peer_implicit_unsafe(struct efa_proto_ep *ep,
 							 fi_addr_t addr)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym, efa_implicit_av_lock_sym);
 
-int efa_rdm_ep_peer_map_init(struct efa_av_array **arr);
+int efa_proto_ep_peer_map_init(struct efa_av_array **arr);
 
-struct efa_rdm_peer *efa_rdm_ep_peer_map_lookup(struct efa_av_array *arr, fi_addr_t addr);
+struct efa_proto_peer *efa_proto_ep_peer_map_lookup(struct efa_av_array *arr, fi_addr_t addr);
 
-int efa_rdm_ep_peer_map_insert(struct efa_av_array *arr, fi_addr_t addr, struct efa_rdm_peer *peer)
+int efa_proto_ep_peer_map_insert(struct efa_av_array *arr, fi_addr_t addr, struct efa_proto_peer *peer)
 	OFI_TSA_REQUIRES(efa_ctrl_lock_sym);
 
-struct efa_rdm_peer *efa_rdm_ep_peer_map_remove(struct efa_av_array *arr, fi_addr_t addr)
+struct efa_proto_peer *efa_proto_ep_peer_map_remove(struct efa_av_array *arr, fi_addr_t addr)
 	OFI_TSA_REQUIRES(efa_ctrl_lock_sym);
 
-struct efa_rdm_ope *efa_rdm_ep_alloc_rxe(struct efa_rdm_ep *ep,
-					   struct efa_rdm_peer *peer, uint32_t op);
+struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
+					   struct efa_proto_peer *peer, uint32_t op);
 
 /**
  * @brief resolve a txe id, rejecting one that no longer names its own txe
@@ -299,19 +299,19 @@ struct efa_rdm_ope *efa_rdm_ep_alloc_rxe(struct efa_rdm_ep *ep,
  * @param[in] txe_id	txe id read out of a received packet
  * @return the txe that created @p txe_id, or NULL if it is no longer live
  */
-static inline struct efa_rdm_ope *
-efa_rdm_ep_live_txe_from_id(struct efa_rdm_ep *ep, uint32_t txe_id)
+static inline struct efa_proto_ope *
+efa_proto_ep_live_txe_from_id(struct efa_proto_ep *ep, uint32_t txe_id)
 {
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 	size_t index;
 
-	if (txe_id == EFA_RDM_OPE_ID_INVALID || efa_rdm_ope_id_is_rxe(txe_id)) {
+	if (txe_id == EFA_RDM_OPE_ID_INVALID || efa_proto_ope_id_is_rxe(txe_id)) {
 		EFA_DBG(FI_LOG_EP_DATA,
 			"ep %p: txe id %u does not name a txe\n", ep, txe_id);
 		return NULL;
 	}
 
-	index = efa_rdm_txe_id_index(txe_id);
+	index = efa_proto_txe_id_index(txe_id);
 	if (!ofi_bufpool_ibuf_is_valid(ep->base_ep.txe_pool, index)) {
 		EFA_DBG(FI_LOG_EP_DATA,
 			"ep %p: txe id %u names txe pool slot %zu, which holds no txe\n",
@@ -322,10 +322,10 @@ efa_rdm_ep_live_txe_from_id(struct efa_rdm_ep *ep, uint32_t txe_id)
 	txe = ofi_bufpool_get_ibuf(ep->base_ep.txe_pool, index);
 	assert(txe->type == EFA_RDM_TXE);
 
-	if (txe->gen != efa_rdm_txe_id_gen(txe_id)) {
+	if (txe->gen != efa_proto_txe_id_gen(txe_id)) {
 		EFA_DBG(FI_LOG_EP_DATA,
 			"ep %p: txe id %u is from generation %u, but txe pool slot %zu is on generation %u\n",
-			ep, txe_id, efa_rdm_txe_id_gen(txe_id), index,
+			ep, txe_id, efa_proto_txe_id_gen(txe_id), index,
 			(unsigned) txe->gen);
 		return NULL;
 	}
@@ -343,18 +343,18 @@ efa_rdm_ep_live_txe_from_id(struct efa_rdm_ep *ep, uint32_t txe_id)
  * @param[in] ope_id	ope id read out of a received packet
  * @return the ope named by @p ope_id
  */
-static inline struct efa_rdm_ope *
-efa_rdm_ep_get_ope_from_ope_id(struct efa_rdm_ep *ep, uint32_t ope_id)
+static inline struct efa_proto_ope *
+efa_proto_ep_get_ope_from_ope_id(struct efa_proto_ep *ep, uint32_t ope_id)
 {
 	size_t index;
 
-	if (efa_rdm_ope_id_is_rxe(ope_id)) {
-		index = efa_rdm_rxe_id_index(ope_id);
+	if (efa_proto_ope_id_is_rxe(ope_id)) {
+		index = efa_proto_rxe_id_index(ope_id);
 		assert(ofi_bufpool_ibuf_is_valid(ep->base_ep.rxe_pool, index));
 		return ofi_bufpool_get_ibuf(ep->base_ep.rxe_pool, index);
 	}
 
-	index = efa_rdm_txe_id_index(ope_id);
+	index = efa_proto_txe_id_index(ope_id);
 	assert(ofi_bufpool_ibuf_is_valid(ep->base_ep.txe_pool, index));
 	return ofi_bufpool_get_ibuf(ep->base_ep.txe_pool, index);
 }
@@ -362,7 +362,7 @@ efa_rdm_ep_get_ope_from_ope_id(struct efa_rdm_ep *ep, uint32_t ope_id)
 /**
  * @brief resolve an ope id, rejecting one that no longer names its own ope
  *
- * Same contract as efa_rdm_ep_live_txe_from_id(), for the ids whose pool is
+ * Same contract as efa_proto_ep_live_txe_from_id(), for the ids whose pool is
  * only known from the tag. An rxe id carries no generation, so its pool slot
  * is only checked for still holding a live rxe.
  *
@@ -370,16 +370,16 @@ efa_rdm_ep_get_ope_from_ope_id(struct efa_rdm_ep *ep, uint32_t ope_id)
  * @param[in] ope_id	ope id read out of a received packet
  * @return the ope that created @p ope_id, or NULL if it is no longer live
  */
-static inline struct efa_rdm_ope *
-efa_rdm_ep_live_ope_from_id(struct efa_rdm_ep *ep, uint32_t ope_id)
+static inline struct efa_proto_ope *
+efa_proto_ep_live_ope_from_id(struct efa_proto_ep *ep, uint32_t ope_id)
 {
-	struct efa_rdm_ope *ope;
+	struct efa_proto_ope *ope;
 	size_t index;
 
-	if (!efa_rdm_ope_id_is_rxe(ope_id))
-		return efa_rdm_ep_live_txe_from_id(ep, ope_id);
+	if (!efa_proto_ope_id_is_rxe(ope_id))
+		return efa_proto_ep_live_txe_from_id(ep, ope_id);
 
-	index = efa_rdm_rxe_id_index(ope_id);
+	index = efa_proto_rxe_id_index(ope_id);
 	if (!ofi_bufpool_ibuf_is_valid(ep->base_ep.rxe_pool, index)) {
 		EFA_DBG(FI_LOG_EP_DATA,
 			"ep %p: rxe id %u names rxe pool slot %zu, which holds no rxe\n",
@@ -393,24 +393,24 @@ efa_rdm_ep_live_ope_from_id(struct efa_rdm_ep *ep, uint32_t ope_id)
 	return ope;
 }
 
-void efa_rdm_ep_record_tx_op_submitted(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_entry);
+void efa_proto_ep_record_tx_op_submitted(struct efa_proto_ep *ep, struct efa_proto_pke *pkt_entry);
 
-void efa_rdm_ep_record_tx_op_completed(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_entry);
+void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_proto_pke *pkt_entry);
 
-static inline int efa_rdm_ep_need_sas(struct efa_rdm_ep *ep)
+static inline int efa_proto_ep_need_sas(struct efa_proto_ep *ep)
 {
 	return ((ep->base_ep.info->tx_attr->msg_order & FI_ORDER_SAS) || (ep->base_ep.info->rx_attr->msg_order & FI_ORDER_SAS));
 }
 
 /* Initialization functions */
-int efa_rdm_ep_open(struct fid_domain *domain, struct fi_info *info,
+int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 		    struct fid_ep **ep, void *context);
 
-struct efa_rdm_peer;
+struct efa_proto_peer;
 
-void efa_rdm_ep_queue_rnr_pkt(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_entry);
+void efa_proto_ep_queue_rnr_pkt(struct efa_proto_ep *ep, struct efa_proto_pke *pkt_entry);
 
-ssize_t efa_rdm_ep_post_queued_pkts(struct efa_rdm_ep *ep,
+ssize_t efa_proto_ep_post_queued_pkts(struct efa_proto_ep *ep,
 				    struct dlist_entry *pkts);
 
 /**
@@ -420,7 +420,7 @@ ssize_t efa_rdm_ep_post_queued_pkts(struct efa_rdm_ep *ep,
  * @param iface hmem iface
  * @return size_t the memory alignment
  */
-static inline size_t efa_rdm_ep_get_memory_alignment(struct efa_rdm_ep *ep,
+static inline size_t efa_proto_ep_get_memory_alignment(struct efa_proto_ep *ep,
 						     enum fi_hmem_iface iface)
 {
 	size_t memory_alignment = EFA_RDM_EP_DEFAULT_MEMORY_ALIGNMENT;
@@ -435,34 +435,34 @@ static inline size_t efa_rdm_ep_get_memory_alignment(struct efa_rdm_ep *ep,
 }
 
 static inline
-struct efa_domain *efa_rdm_ep_domain(struct efa_rdm_ep *ep)
+struct efa_domain *efa_proto_ep_domain(struct efa_proto_ep *ep)
 {
 	return container_of(ep->base_ep.util_ep.domain, struct efa_domain, util_domain);
 }
 
 static inline
-struct efa_rdm_domain *efa_rdm_ep_rdm_domain(struct efa_rdm_ep *ep)
+struct efa_proto_domain *efa_proto_ep_rdm_domain(struct efa_proto_ep *ep)
 {
-	return (struct efa_rdm_domain *) efa_rdm_ep_domain(ep);
+	return (struct efa_proto_domain *) efa_proto_ep_domain(ep);
 }
 
-void efa_rdm_ep_post_internal_rx_pkts(struct efa_rdm_ep *ep)
+void efa_proto_ep_post_internal_rx_pkts(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym);
 
-int efa_rdm_ep_bulk_post_internal_rx_pkts(struct efa_rdm_ep *ep)
+int efa_proto_ep_bulk_post_internal_rx_pkts(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym);
 
 /*
  * @brief: check whether we should use p2p for this transaction
  *
- * @param[in]	ep	efa_rdm_ep
+ * @param[in]	ep	efa_proto_ep
  * @param[in]	efa_mr	memory registration struct
  *
  * @return: 0 if p2p should not be used, 1 if it should, and negative FI code
  * if the transfer should fail.
  */
 static inline
-int efa_rdm_ep_use_p2p_for_mr(struct efa_rdm_ep *efa_rdm_ep, struct efa_mr *efa_mr)
+int efa_proto_ep_use_p2p_for_mr(struct efa_proto_ep *efa_proto_ep, struct efa_mr *efa_mr)
 {
 	/*
 	 * P2P is always available for host memory (Unregistered buffer will be
@@ -472,9 +472,9 @@ int efa_rdm_ep_use_p2p_for_mr(struct efa_rdm_ep *efa_rdm_ep, struct efa_mr *efa_
 		return 1;
 
 	if (g_efa_hmem_info[efa_mr->iface].p2p_supported_by_device)
-		return (efa_rdm_ep->hmem_p2p_opt != FI_HMEM_P2P_DISABLED);
+		return (efa_proto_ep->hmem_p2p_opt != FI_HMEM_P2P_DISABLED);
 
-	if (efa_rdm_ep->hmem_p2p_opt == FI_HMEM_P2P_REQUIRED) {
+	if (efa_proto_ep->hmem_p2p_opt == FI_HMEM_P2P_REQUIRED) {
 		EFA_WARN(FI_LOG_EP_CTRL,
 			 "Peer to peer support is currently required, but not available.\n");
 		return -FI_ENOSYS;
@@ -486,7 +486,7 @@ int efa_rdm_ep_use_p2p_for_mr(struct efa_rdm_ep *efa_rdm_ep, struct efa_mr *efa_
 /**
  * @brief Endpoint-level p2p capability check.
  *
- * Unlike efa_rdm_ep_use_p2p_for_mr() which checks a specific memory
+ * Unlike efa_proto_ep_use_p2p_for_mr() which checks a specific memory
  * registration, this function checks the general endpoint-level p2p
  * capability without per-MR granularity. It is used to determine what
  * to advertise in the handshake (peer's view of our p2p capability)
@@ -495,11 +495,11 @@ int efa_rdm_ep_use_p2p_for_mr(struct efa_rdm_ep *efa_rdm_ep, struct efa_mr *efa_
  * Returns true if FI_HMEM is not requested (all buffers are system memory),
  * or if hmem_p2p_opt is not DISABLED (device has p2p support).
  *
- * @param[in] ep	efa_rdm_ep
+ * @param[in] ep	efa_proto_ep
  * @return bool		Whether the endpoint supports p2p
  */
 static inline
-bool efa_rdm_ep_use_p2p(struct efa_rdm_ep *ep)
+bool efa_proto_ep_use_p2p(struct efa_proto_ep *ep)
 {
 	return !(ep->base_ep.info->caps & FI_HMEM) ||
 	       (ep->hmem_p2p_opt != FI_HMEM_P2P_DISABLED);
@@ -515,7 +515,7 @@ bool efa_rdm_ep_use_p2p(struct efa_rdm_ep *ep)
  * buffer is NIC-accessible. It is always checked first as the authoritative
  * local gating condition.
  *
- * The ep/peer level p2p (efa_rdm_ep_support_p2p / peer->p2p_supported) is
+ * The ep/peer level p2p (efa_proto_ep_support_p2p / peer->p2p_supported) is
  * a best-effort check that lacks per-buffer granularity — it reflects the
  * general capability advertised during handshake.
  *
@@ -525,14 +525,14 @@ bool efa_rdm_ep_use_p2p(struct efa_rdm_ep *ep)
  * @return bool		Whether both sides support p2p
  */
 static inline
-bool efa_both_support_p2p(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer,
+bool efa_both_support_p2p(struct efa_proto_ep *ep, struct efa_proto_peer *peer,
 			  bool use_p2p)
 {
 	if (!use_p2p)
 		return false;
 
 	if (ep->homogeneous_peers || peer->is_self)
-		return efa_rdm_ep_use_p2p(ep);
+		return efa_proto_ep_use_p2p(ep);
 
 	assert(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
 	return peer->p2p_supported;
@@ -541,16 +541,16 @@ bool efa_both_support_p2p(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer,
 /*
  * @brief: check whether RDMA read is allowed and supported.
  *
- * @param[in]	endpoint	struct efa_rdm_ep*
+ * @param[in]	endpoint	struct efa_proto_ep*
  *
  * @return: true if rdma read is supported. false otherwise.
  */
 static inline
-bool efa_rdm_ep_support_rdma_read(struct efa_rdm_ep *ep)
+bool efa_proto_ep_support_rdma_read(struct efa_proto_ep *ep)
 {
 	if (!ep->use_device_rdma)
 		return false;
-	return efa_rdm_ep_domain(ep)->device->device_caps & EFADV_DEVICE_ATTR_CAPS_RDMA_READ;
+	return efa_proto_ep_domain(ep)->device->device_caps & EFADV_DEVICE_ATTR_CAPS_RDMA_READ;
 }
 
 /**
@@ -563,10 +563,10 @@ bool efa_rdm_ep_support_rdma_read(struct efa_rdm_ep *ep)
  * @return		boolean		both self and peer support RDMA read
  */
 static inline
-bool efa_both_support_rdma_read(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer)
+bool efa_both_support_rdma_read(struct efa_proto_ep *ep, struct efa_proto_peer *peer)
 {
-	return efa_rdm_ep_support_rdma_read(ep) &&
-	       efa_rdm_peer_support_rdma_read(peer);
+	return efa_proto_ep_support_rdma_read(ep) &&
+	       efa_proto_peer_support_rdma_read(peer);
 }
 
 /**
@@ -592,17 +592,17 @@ bool efa_both_support_rdma_read(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer
  * @return true if peers can interoperate via RDMA read; false otherwise
  */
 static inline
-bool efa_rdm_interop_rdma_read(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer)
+bool efa_proto_interop_rdma_read(struct efa_proto_ep *ep, struct efa_proto_peer *peer)
 {
 	uint32_t ep_dev_ver, peer_dev_ver;
 
 	if (ep->homogeneous_peers || peer->is_self)
-		return efa_rdm_ep_support_rdma_read(ep);
+		return efa_proto_ep_support_rdma_read(ep);
 
 	if (!efa_both_support_rdma_read(ep, peer))
 		return false;
 
-	ep_dev_ver = efa_rdm_ep_domain(ep)->device->ibv_attr.vendor_part_id;
+	ep_dev_ver = efa_proto_ep_domain(ep)->device->ibv_attr.vendor_part_id;
 	peer_dev_ver = peer->device_version;
 
 	return (ep_dev_ver == 0xEFA0) ? (peer_dev_ver == 0xEFA0) : (peer_dev_ver != 0xEFA0);
@@ -611,18 +611,18 @@ bool efa_rdm_interop_rdma_read(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer)
 /*
  * @brief: check whether the endpoint supports rdma write
  *
- * @param[in]	endpoint	struct efa_rdm_ep*
+ * @param[in]	endpoint	struct efa_proto_ep*
  *
  * @return: true if rdma write is supported. false otherwise.
  */
 static inline
-bool efa_rdm_ep_support_rdma_write(struct efa_rdm_ep *ep)
+bool efa_proto_ep_support_rdma_write(struct efa_proto_ep *ep)
 {
 	if (!ep->use_device_rdma)
 		return false;
 
 #if HAVE_CAPS_RDMA_WRITE
-	return efa_rdm_ep_domain(ep)->device->device_caps & EFADV_DEVICE_ATTR_CAPS_RDMA_WRITE;
+	return efa_proto_ep_domain(ep)->device->device_caps & EFADV_DEVICE_ATTR_CAPS_RDMA_WRITE;
 #else
 	return false;
 #endif
@@ -639,10 +639,10 @@ bool efa_rdm_ep_support_rdma_write(struct efa_rdm_ep *ep)
  * @return		boolean		both self and peer support RDMA write
  */
 static inline
-bool efa_both_support_rdma_write(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer)
+bool efa_both_support_rdma_write(struct efa_proto_ep *ep, struct efa_proto_peer *peer)
 {
-	return efa_rdm_ep_support_rdma_write(ep) &&
-	       (ep->homogeneous_peers || peer->is_self || efa_rdm_peer_support_rdma_write(peer));
+	return efa_proto_ep_support_rdma_write(ep) &&
+	       (ep->homogeneous_peers || peer->is_self || efa_proto_peer_support_rdma_write(peer));
 }
 
 /**
@@ -656,7 +656,7 @@ bool efa_both_support_rdma_write(struct efa_rdm_ep *ep, struct efa_rdm_peer *pee
  * @return		boolean		peer expects zero-copy data transfer
  */
 static inline
-bool efa_rdm_peer_expects_zero_hdr_data_transfer(struct efa_rdm_peer *peer)
+bool efa_proto_peer_expects_zero_hdr_data_transfer(struct efa_proto_peer *peer)
 {
 	return (peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
 }
@@ -665,7 +665,7 @@ bool efa_rdm_peer_expects_zero_hdr_data_transfer(struct efa_rdm_peer *peer)
  * @brief check whether endpoint was configured with FI_RMA capability
  * @return -FI_EOPNOTSUPP if FI_RMA wasn't requested, 0 if it was.
  */
-static inline int efa_rdm_ep_cap_check_rma(struct efa_rdm_ep *ep) {
+static inline int efa_proto_ep_cap_check_rma(struct efa_proto_ep *ep) {
 	if ((ep->base_ep.info->caps & FI_RMA) == FI_RMA)
 		return 0;
 	EFA_WARN_ONCE(FI_LOG_EP_DATA, "Operation requires FI_RMA capability, which was not requested.\n");
@@ -676,7 +676,7 @@ static inline int efa_rdm_ep_cap_check_rma(struct efa_rdm_ep *ep) {
  * @brief check whether endpoint was configured with FI_ATOMIC capability
  * @return -FI_EOPNOTSUPP if FI_ATOMIC wasn't requested, 0 if it was.
  */
-static inline int efa_rdm_ep_cap_check_atomic(struct efa_rdm_ep *ep) {
+static inline int efa_proto_ep_cap_check_atomic(struct efa_proto_ep *ep) {
 	if ((ep->base_ep.info->caps & FI_ATOMIC) == FI_ATOMIC)
 		return 0;
 	EFA_WARN_ONCE(FI_LOG_EP_DATA, "Operation requires FI_ATOMIC capability, which was not requested.\n");
@@ -689,39 +689,39 @@ static inline int efa_rdm_ep_cap_check_atomic(struct efa_rdm_ep *ep) {
  * @param ep efa rdm endpoint
  * @return struct fid_peer_srx* a ptr to the peer srx
  */
-static inline struct fid_peer_srx *efa_rdm_ep_get_peer_srx(struct efa_rdm_ep *ep)
+static inline struct fid_peer_srx *efa_proto_ep_get_peer_srx(struct efa_proto_ep *ep)
 {
 	return container_of(ep->peer_srx_ep, struct fid_peer_srx, ep_fid);
 }
 
-static inline struct util_srx_ctx *efa_rdm_ep_get_peer_srx_ctx(struct efa_rdm_ep *ep)
+static inline struct util_srx_ctx *efa_proto_ep_get_peer_srx_ctx(struct efa_proto_ep *ep)
 {
 	return (struct util_srx_ctx *) ep->peer_srx_ep->fid.context;
 }
 
-ssize_t efa_rdm_ep_trigger_handshake(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer);
+ssize_t efa_proto_ep_trigger_handshake(struct efa_proto_ep *ep, struct efa_proto_peer *peer);
 
-ssize_t efa_rdm_ep_post_handshake(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer);
+ssize_t efa_proto_ep_post_handshake(struct efa_proto_ep *ep, struct efa_proto_peer *peer);
 
-int efa_rdm_ep_enforce_handshake_for_txe(struct efa_rdm_ep *ep, struct efa_rdm_ope *txe);
+int efa_proto_ep_enforce_handshake_for_txe(struct efa_proto_ep *ep, struct efa_proto_ope *txe);
 
-void efa_rdm_ep_post_handshake_or_queue(struct efa_rdm_ep *ep,
-				     struct efa_rdm_peer *peer);
+void efa_proto_ep_post_handshake_or_queue(struct efa_proto_ep *ep,
+				     struct efa_proto_peer *peer);
 
-static inline int efa_rdm_attempt_to_sync_memops_iov(struct efa_rdm_ep *ep, struct iovec *iov, void **desc, int num_desc)
+static inline int efa_proto_attempt_to_sync_memops_iov(struct efa_proto_ep *ep, struct iovec *iov, void **desc, int num_desc)
 {
 	int err = 0, i;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 
 	if (!desc)
 		return err;
 
 	if (OFI_UNLIKELY(ep->cuda_api_permitted)) {
 		for (i = 0; i < num_desc; i++) {
-			efa_rdm_mr = (struct efa_rdm_mr *) desc[i];
-			if (efa_rdm_mr && efa_rdm_mr->needs_sync) {
+			efa_proto_mr = (struct efa_proto_mr *) desc[i];
+			if (efa_proto_mr && efa_proto_mr->needs_sync) {
 				err = efa_hmem_set_sync_memops(
-					iov[i].iov_base, efa_rdm_mr->device);
+					iov[i].iov_base, efa_proto_mr->device);
 				if (err) {
 					EFA_WARN(FI_LOG_MR,
 						 "Unable to set memops for "
@@ -729,7 +729,7 @@ static inline int efa_rdm_attempt_to_sync_memops_iov(struct efa_rdm_ep *ep, stru
 						 iov[i].iov_base);
 					return err;
 				}
-				efa_rdm_mr->needs_sync = false;
+				efa_proto_mr->needs_sync = false;
 			}
 		}
 	}
@@ -737,20 +737,20 @@ static inline int efa_rdm_attempt_to_sync_memops_iov(struct efa_rdm_ep *ep, stru
 	return err;
 }
 
-static inline int efa_rdm_attempt_to_sync_memops_ioc(struct efa_rdm_ep *ep, struct fi_ioc *ioc, void **desc, int num_desc)
+static inline int efa_proto_attempt_to_sync_memops_ioc(struct efa_proto_ep *ep, struct fi_ioc *ioc, void **desc, int num_desc)
 {
 	int err = 0, i;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 
 	if (!desc)
 		return err;
 
 	if (OFI_UNLIKELY(ep->cuda_api_permitted)) {
 		for (i = 0; i < num_desc; i++) {
-			efa_rdm_mr = (struct efa_rdm_mr *) desc[i];
-			if (efa_rdm_mr && efa_rdm_mr->needs_sync) {
+			efa_proto_mr = (struct efa_proto_mr *) desc[i];
+			if (efa_proto_mr && efa_proto_mr->needs_sync) {
 				err = efa_hmem_set_sync_memops(
-					ioc[i].addr, efa_rdm_mr->device);
+					ioc[i].addr, efa_proto_mr->device);
 				if (err) {
 					EFA_WARN(FI_LOG_MR,
 						 "Unable to set memops for "
@@ -758,7 +758,7 @@ static inline int efa_rdm_attempt_to_sync_memops_ioc(struct efa_rdm_ep *ep, stru
 						 ioc[i].addr);
 					return err;
 				}
-				efa_rdm_mr->needs_sync = false;
+				efa_proto_mr->needs_sync = false;
 			}
 		}
 	}
@@ -767,14 +767,14 @@ static inline int efa_rdm_attempt_to_sync_memops_ioc(struct efa_rdm_ep *ep, stru
 }
 
 static inline
-bool efa_rdm_ep_support_unsolicited_write_recv(struct efa_rdm_ep *ep)
+bool efa_proto_ep_support_unsolicited_write_recv(struct efa_proto_ep *ep)
 {
 	return ep->extra_info[0] & EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 }
 
-bool efa_rdm_ep_has_unfinished_send(struct efa_rdm_ep *efa_rdm_ep);
+bool efa_proto_ep_has_unfinished_send(struct efa_proto_ep *efa_proto_ep);
 
-void efa_rdm_ep_wait_send(struct efa_rdm_ep *efa_rdm_ep);
+void efa_proto_ep_wait_send(struct efa_proto_ep *efa_proto_ep);
 
 /* Macro for getting local endpoint address string */
 #define EFA_RDM_GET_EP_ADDR_STR(ep, ep_addr_str) \
@@ -782,15 +782,15 @@ void efa_rdm_ep_wait_send(struct efa_rdm_ep *efa_rdm_ep);
 	efa_base_ep_raw_addr_str(&ep->base_ep, ep_addr_str, &(size_t){sizeof ep_addr_str});
 
 static inline
-fi_addr_t efa_rdm_ep_get_explicit_shm_fi_addr(struct efa_rdm_ep *ep, fi_addr_t addr)
+fi_addr_t efa_proto_ep_get_explicit_shm_fi_addr(struct efa_proto_ep *ep, fi_addr_t addr)
 {
 	struct efa_av_entry *entry;
 
 	entry = efa_av_addr_to_entry(ep->base_ep.av, addr);
-	return entry ? container_of(entry, struct efa_rdm_av_entry, efa_av_entry)->shm_fi_addr : FI_ADDR_NOTAVAIL;
+	return entry ? container_of(entry, struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr : FI_ADDR_NOTAVAIL;
 }
 
-static inline size_t efa_rdm_ep_get_available_tx_pkts(struct efa_rdm_ep *ep)
+static inline size_t efa_proto_ep_get_available_tx_pkts(struct efa_proto_ep *ep)
 {
 	return ep->efa_max_outstanding_tx_ops - ep->efa_outstanding_tx_ops -
 	       ep->efa_rnr_queued_pkt_cnt;
@@ -807,7 +807,7 @@ static inline size_t efa_rdm_ep_get_available_tx_pkts(struct efa_rdm_ep *ep)
  *
  * @return	minimum rx size
  */
-static inline size_t efa_rdm_ep_get_min_rx_size(void)
+static inline size_t efa_proto_ep_get_min_rx_size(void)
 {
 	return efa_env.internal_rx_refill_threshold + efa_env.max_queued_copy;
 }
@@ -815,18 +815,18 @@ static inline size_t efa_rdm_ep_get_min_rx_size(void)
 /**
  * @brief rx size of an efa-protocol endpoint
  *
- * Raise the requested rx size to at least efa_rdm_ep_get_min_rx_size() and
+ * Raise the requested rx size to at least efa_proto_ep_get_min_rx_size() and
  * cap it at the device limit.
  *
  * @param[in]	device_rx_size	rx size supported by the device
  * @param[in]	requested_rx_size	rx size requested by the app
  * @return	rx size of the endpoint
  */
-static inline size_t efa_rdm_ep_get_rx_size(size_t device_rx_size,
+static inline size_t efa_proto_ep_get_rx_size(size_t device_rx_size,
 					    size_t requested_rx_size)
 {
 	return MIN(device_rx_size,
-		   MAX(efa_rdm_ep_get_min_rx_size(), requested_rx_size));
+		   MAX(efa_proto_ep_get_min_rx_size(), requested_rx_size));
 }
 
 #endif

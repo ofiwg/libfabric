@@ -175,8 +175,8 @@ static void efa_ah_cnt_av_efa_impl(void **state, bool multi_av)
 	assert_int_equal(HASH_CNT(hh, efa_domain->ah_map), 1);
 	HASH_FIND(hh, efa_domain->ah_map, raw_addr.raw, EFA_GID_LEN, efa_ah);
 	assert_non_null(efa_ah);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 1);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 0);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 1);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 0);
 
 	if (multi_av) {
 		/* We open 2 avs with the same domain (PD) so they should share same AH given the same GID */
@@ -204,8 +204,8 @@ static void efa_ah_cnt_av_efa_impl(void **state, bool multi_av)
 
 	/* So far we should still have 1 ah, and its refcnt is 3 (including self AH) */
 	assert_int_equal(HASH_CNT(hh, efa_domain->ah_map), 1);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 3);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 0);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 3);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 0);
 
 	if (multi_av) {
 		/* ah refcnt should be decremented to 1 after av close */
@@ -219,8 +219,8 @@ static void efa_ah_cnt_av_efa_impl(void **state, bool multi_av)
 
 	/* efa_ah is still alive because self-AH holds a reference */
 	assert_int_equal(HASH_CNT(hh, efa_domain->ah_map), 1);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 1);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 0);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 1);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 0);
 
 	/* ah map should be empty now after closing ep which destroys the self ah */
 	assert_int_equal(fi_close(&resource->ep->fid), 0);

@@ -80,7 +80,7 @@ TEST_F(EfaRdmMrTest, reg_map_insert_failure_propagates_error)
  *
  * FI_EFA_MR_RELAXED_ORDERING (an EFA-specific hint stripped before the shm MR
  * registration) must not share a bit with OFI_HMEM_DATA_DEV_REG_HANDLE (the
- * gdrcopy device-registration handle flag stored in efa_rdm_mr->flags). If they
+ * gdrcopy device-registration handle flag stored in efa_proto_mr->flags). If they
  * ever alias, deriving the shm flags would clear the gdrcopy handle bit, which
  * on the intra-node (shm) CUDA path silently drops the fast GDRCopy copy in
  * favor of the slower cudaMemcpy fallback.

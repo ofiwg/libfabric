@@ -7,7 +7,7 @@
 #include "efa_domain.h"
 #include <stddef.h>
 
-struct efa_rdm_domain {
+struct efa_proto_domain {
 	struct efa_domain	efa_domain;
 
 	struct fid_domain	*shm_domain;
@@ -21,8 +21,8 @@ struct efa_rdm_domain {
 	struct dlist_entry ah_lru_list OFI_TSA_GUARDED_BY(efa_util_domain_lock_sym);
 };
 
-_Static_assert(offsetof(struct efa_rdm_domain, efa_domain) == 0,
-	       "efa_domain must be the first member of efa_rdm_domain for safe casting");
+_Static_assert(offsetof(struct efa_proto_domain, efa_domain) == 0,
+	       "efa_domain must be the first member of efa_proto_domain for safe casting");
 
 /*
  * efa_is_cache_available() is a check to see whether a memory registration
@@ -32,21 +32,21 @@ _Static_assert(offsetof(struct efa_rdm_domain, efa_domain) == 0,
  *    return true if a memory registration cache exists in this domain.
  *    return false if a memory registration cache does not exist in this domain.
  */
-static inline bool efa_is_cache_available(struct efa_rdm_domain *rdm_domain)
+static inline bool efa_is_cache_available(struct efa_proto_domain *rdm_domain)
 {
 	return rdm_domain->cache;
 }
 
-int efa_rdm_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
+int efa_proto_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 			struct fid_domain **domain_fid, void *context);
 
-static inline void efa_rdm_domain_ope_list_lock(struct efa_rdm_domain *rdm_domain)
+static inline void efa_proto_domain_ope_list_lock(struct efa_proto_domain *rdm_domain)
 {
 	if (efa_env.track_mr)
 		ofi_genlock_lock(&rdm_domain->efa_domain.util_domain.lock);
 }
 
-static inline void efa_rdm_domain_ope_list_unlock(struct efa_rdm_domain *rdm_domain)
+static inline void efa_proto_domain_ope_list_unlock(struct efa_proto_domain *rdm_domain)
 {
 	if (efa_env.track_mr)
 		ofi_genlock_unlock(&rdm_domain->efa_domain.util_domain.lock);

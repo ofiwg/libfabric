@@ -45,10 +45,10 @@ struct efa_domain {
 	void *zero_byte_bounce_buf;
 	struct efa_mr *zero_byte_bounce_buf_mr;
 	/*
-	 * Pool backing MR structs. The pool entries (efa_mr/efa_rdm_mr) are
+	 * Pool backing MR structs. The pool entries (efa_mr/efa_proto_mr) are
 	 * determined by info_type at creation time. Slots are recycled on MR
 	 * close and stale desc pointers from in-flight ops remain dereferenceable.
-	 * For efa_rdm the embedded gen counter detects slot reuse.
+	 * For efa_proto the embedded gen counter detects slot reuse.
 	 */
 	struct ofi_bufpool *mr_pool;
 };

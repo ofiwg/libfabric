@@ -12,49 +12,49 @@
 #endif
 
 /*
- * Reset every field of an efa_rdm_mr instance to its initial state,
+ * Reset every field of an efa_proto_mr instance to its initial state,
  * EXCEPT for gen. The gen counter must be preserved across
  * bufpool slot reuse so in-flight ops that captured a stale desc
  * pointer can detect invalidation via a generation mismatch.
  *
- * When adding a new field to struct efa_rdm_mr extend this function
+ * When adding a new field to struct efa_proto_mr extend this function
  * to initialize it here.
  */
-static inline void efa_rdm_mr_reset(struct efa_rdm_mr *efa_rdm_mr)
+static inline void efa_proto_mr_reset(struct efa_proto_mr *efa_proto_mr)
 {
-	memset(&efa_rdm_mr->efa_mr, 0, sizeof(struct efa_mr));
+	memset(&efa_proto_mr->efa_mr, 0, sizeof(struct efa_mr));
 
-	efa_rdm_mr->inserted_to_mr_map = false;
-	efa_rdm_mr->needs_sync         = false;
-	efa_rdm_mr->hmem_data          = NULL;
-	efa_rdm_mr->flags              = 0;
-	efa_rdm_mr->device             = 0;
-	efa_rdm_mr->entry              = NULL;
-	efa_rdm_mr->shm_mr             = NULL;
+	efa_proto_mr->inserted_to_mr_map = false;
+	efa_proto_mr->needs_sync         = false;
+	efa_proto_mr->hmem_data          = NULL;
+	efa_proto_mr->flags              = 0;
+	efa_proto_mr->device             = 0;
+	efa_proto_mr->entry              = NULL;
+	efa_proto_mr->shm_mr             = NULL;
 
 	/* gen: intentionally not reset */
 }
 
-static inline struct efa_rdm_mr *efa_rdm_mr_alloc(struct efa_domain *efa_domain)
+static inline struct efa_proto_mr *efa_proto_mr_alloc(struct efa_domain *efa_domain)
 {
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 
 	ofi_genlock_lock(&efa_domain->util_domain.lock);
-	efa_rdm_mr = ofi_buf_alloc(efa_domain->mr_pool);
-	if (efa_rdm_mr)
+	efa_proto_mr = ofi_buf_alloc(efa_domain->mr_pool);
+	if (efa_proto_mr)
 		ofi_atomic_inc32(&efa_domain->util_domain.ref);
 	ofi_genlock_unlock(&efa_domain->util_domain.lock);
-	return efa_rdm_mr;
+	return efa_proto_mr;
 
 }
 
-static inline void efa_rdm_mr_free(struct efa_rdm_mr *efa_rdm_mr)
+static inline void efa_proto_mr_free(struct efa_proto_mr *efa_proto_mr)
 {
-	struct efa_domain *efa_domain = efa_rdm_mr->efa_mr.domain;
+	struct efa_domain *efa_domain = efa_proto_mr->efa_mr.domain;
 
 	ofi_genlock_lock(&efa_domain->util_domain.lock);
 	ofi_atomic_dec32(&efa_domain->util_domain.ref);
-	ofi_buf_free(efa_rdm_mr);
+	ofi_buf_free(efa_proto_mr);
 	ofi_genlock_unlock(&efa_domain->util_domain.lock);
 }
 
@@ -80,7 +80,7 @@ size_t efa_mr_max_cached_size;
  * @param domain	The EFA domain where cache will be used.
  * @return 0 on success, fi_errno on failure.
  */
-int efa_rdm_mr_cache_open(struct ofi_mr_cache **cache, struct efa_domain *domain)
+int efa_proto_mr_cache_open(struct ofi_mr_cache **cache, struct efa_domain *domain)
 {
 	struct ofi_mem_monitor *memory_monitors[OFI_HMEM_MAX] = {
 		[FI_HMEM_SYSTEM] = default_monitor,
@@ -169,9 +169,9 @@ int efa_rdm_mr_cache_open(struct ofi_mr_cache **cache, struct efa_domain *domain
 	 */
 	cache_params.max_cnt = efa_mr_max_cached_count;
 	cache_params.max_size = efa_mr_max_cached_size;
-	(*cache)->entry_data_size = sizeof(struct efa_rdm_mr);
-	(*cache)->add_region = efa_rdm_mr_cache_entry_reg;
-	(*cache)->delete_region = efa_rdm_mr_cache_entry_dereg;
+	(*cache)->entry_data_size = sizeof(struct efa_proto_mr);
+	(*cache)->add_region = efa_proto_mr_cache_entry_reg;
+	(*cache)->delete_region = efa_proto_mr_cache_entry_dereg;
 	err = ofi_mr_cache_init(&domain->util_domain, memory_monitors,
 				*cache);
 	if (err) {
@@ -187,20 +187,20 @@ int efa_rdm_mr_cache_open(struct ofi_mr_cache **cache, struct efa_domain *domain
 	return 0;
 }
 
-static int efa_rdm_mr_cache_close(fid_t fid)
+static int efa_proto_mr_cache_close(fid_t fid)
 {
 	struct efa_mr *efa_mr = container_of(fid, struct efa_mr,
 					       mr_fid.fid);
 
-	/* Safe cast: efa_mr is first member of efa_rdm_mr, verified by static assertion */
-	ofi_mr_cache_delete(((struct efa_rdm_domain *) efa_mr->domain)->cache, ((struct efa_rdm_mr *) efa_mr)->entry);
+	/* Safe cast: efa_mr is first member of efa_proto_mr, verified by static assertion */
+	ofi_mr_cache_delete(((struct efa_proto_domain *) efa_mr->domain)->cache, ((struct efa_proto_mr *) efa_mr)->entry);
 
 	return 0;
 }
 
-static struct fi_ops efa_rdm_mr_cache_ops = {
+static struct fi_ops efa_proto_mr_cache_ops = {
 	.size = sizeof(struct fi_ops),
-	.close = efa_rdm_mr_cache_close,
+	.close = efa_proto_mr_cache_close,
 	.bind = fi_no_bind,
 	.control = fi_no_control,
 	.ops_open = fi_no_ops_open,
@@ -214,7 +214,7 @@ static struct fi_ops efa_rdm_mr_cache_ops = {
  * efa_mr->mr_fid.key. The key must be larger than UINT32_MAX to avoid potential
  * collisions with keys returned by ibv_reg_mr() for standard MR registrations.
  */
-static int efa_rdm_mr_non_p2p_keygen(struct efa_domain *domain, uint64_t *key)
+static int efa_proto_mr_non_p2p_keygen(struct efa_domain *domain, uint64_t *key)
 {
 	uint64_t val;
 
@@ -227,7 +227,7 @@ static int efa_rdm_mr_non_p2p_keygen(struct efa_domain *domain, uint64_t *key)
 	return 0;
 }
 
-static int efa_rdm_mr_map_insert(struct efa_mr *efa_mr, struct fi_mr_attr *mr_attr,
+static int efa_proto_mr_map_insert(struct efa_mr *efa_mr, struct fi_mr_attr *mr_attr,
 				 uint64_t flags, bool gen_key)
 {
 	struct efa_domain *domain = efa_mr->domain;
@@ -236,7 +236,7 @@ static int efa_rdm_mr_map_insert(struct efa_mr *efa_mr, struct fi_mr_attr *mr_at
 	max_tries = gen_key ? EFA_RDM_MR_NON_P2P_KEYGEN_MAX_RETRY : 1;
 	for (i = 0; i < max_tries; i++) {
 		if (gen_key) {
-			err = efa_rdm_mr_non_p2p_keygen(domain,
+			err = efa_proto_mr_non_p2p_keygen(domain,
 							&efa_mr->mr_fid.key);
 			if (err)
 				return err;
@@ -257,13 +257,13 @@ static int efa_rdm_mr_map_insert(struct efa_mr *efa_mr, struct fi_mr_attr *mr_at
 
 #if HAVE_CUDA
 static inline
-int efa_rdm_mr_is_cuda_memory_freed(struct efa_rdm_mr *efa_rdm_mr, bool *freed)
+int efa_proto_mr_is_cuda_memory_freed(struct efa_proto_mr *efa_proto_mr, bool *freed)
 {
 	int err;
 	uint64_t buffer_id;
 
 	err = ofi_cuPointerGetAttribute(&buffer_id, CU_POINTER_ATTRIBUTE_BUFFER_ID,
-					(CUdeviceptr)efa_rdm_mr->efa_mr.ibv_mr->addr);
+					(CUdeviceptr)efa_proto_mr->efa_mr.ibv_mr->addr);
 
 	if (err == CUDA_ERROR_INVALID_VALUE) {
 		/* According to CUDA document, the return code of ofi_cuPointerGetAttribute() being CUDA_ERROR_INVALID_VALUE
@@ -278,7 +278,7 @@ int efa_rdm_mr_is_cuda_memory_freed(struct efa_rdm_mr *efa_rdm_mr, bool *freed)
 		/* Buffer ID mismatch means the original buffer was freed, and a new buffer has been
 		 * allocated with the same address
 		 */
-		*freed = (buffer_id != efa_rdm_mr->entry->hmem_info.cuda_id);
+		*freed = (buffer_id != efa_proto_mr->entry->hmem_info.cuda_id);
 		return 0;
 	}
 
@@ -294,23 +294,23 @@ int efa_rdm_mr_is_cuda_memory_freed(struct efa_rdm_mr *efa_rdm_mr, bool *freed)
  * the active MR in it. This function add the information of a new MR into
  * the mr_map.
  *
- * @param	efa_rdm_mr	the pointer to the efa_rdm_mr object
+ * @param	efa_proto_mr	the pointer to the efa_proto_mr object
  * @param	mr_attr		the pointer to an fi_mr_attr object.
  * @param	gen_key		whether the MR key is generated by the provider
  * @return	0 on success.
  * 		negative libfabric error code on failure.
  */
 static
-int efa_rdm_mr_update_domain_mr_map(struct efa_rdm_mr *efa_rdm_mr, struct fi_mr_attr *mr_attr,
+int efa_proto_mr_update_domain_mr_map(struct efa_proto_mr *efa_proto_mr, struct fi_mr_attr *mr_attr,
 				     uint64_t flags, bool gen_key)
 {
 	struct fid_mr *existing_mr_fid;
 	struct efa_mr *existing_mr;
 	bool cuda_memory_freed;
 	int err;
-	struct efa_mr *efa_mr = &efa_rdm_mr->efa_mr;
+	struct efa_mr *efa_mr = &efa_proto_mr->efa_mr;
 
-	err = efa_rdm_mr_map_insert(efa_mr, mr_attr, flags, gen_key);
+	err = efa_proto_mr_map_insert(efa_mr, mr_attr, flags, gen_key);
 	if (!err)
 		return 0;
 
@@ -366,7 +366,7 @@ int efa_rdm_mr_update_domain_mr_map(struct efa_rdm_mr *efa_rdm_mr, struct fi_mr_
 		return -FI_ENOKEY;
 	}
 
-	err = efa_rdm_mr_is_cuda_memory_freed((struct efa_rdm_mr *)existing_mr, &cuda_memory_freed);
+	err = efa_proto_mr_is_cuda_memory_freed((struct efa_proto_mr *)existing_mr, &cuda_memory_freed);
 	if (err)
 		return err;
 
@@ -387,7 +387,7 @@ int efa_rdm_mr_update_domain_mr_map(struct efa_rdm_mr *efa_rdm_mr, struct fi_mr_
 
 	/* this can only happen when MR cache is enabled, hence the assertion */
 	{
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_mr->domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_mr->domain;
 	assert(rdm_domain->cache);
 	pthread_mutex_lock(&mm_lock);
 	ofi_mr_cache_notify(rdm_domain->cache, existing_mr->ibv_mr->addr, existing_mr->ibv_mr->length);
@@ -404,7 +404,7 @@ int efa_rdm_mr_update_domain_mr_map(struct efa_rdm_mr *efa_rdm_mr, struct fi_mr_
 	 * When MR cache removes a MR, it will call its delete_region() call back. delete_region() calls efa_mr_dereg_impl(),
 	 * which should remove the staled entry from MR map. So insert again here.
 	 */
-	err = efa_rdm_mr_map_insert(efa_mr, mr_attr, flags, false);
+	err = efa_proto_mr_map_insert(efa_mr, mr_attr, flags, false);
 	if (err) {
 		EFA_WARN(FI_LOG_MR,
 			"Unable to add MR to map, even though we already tried to evict staled memory registration."
@@ -422,13 +422,13 @@ int efa_rdm_mr_update_domain_mr_map(struct efa_rdm_mr *efa_rdm_mr, struct fi_mr_
 }
 #else /* HAVE_CUDA */
 static
-int efa_rdm_mr_update_domain_mr_map(struct efa_rdm_mr *efa_rdm_mr, struct fi_mr_attr *mr_attr,
+int efa_proto_mr_update_domain_mr_map(struct efa_proto_mr *efa_proto_mr, struct fi_mr_attr *mr_attr,
 				     uint64_t flags, bool gen_key)
 {
 	int err;
-	struct efa_mr *efa_mr = &efa_rdm_mr->efa_mr;
+	struct efa_mr *efa_mr = &efa_proto_mr->efa_mr;
 
-	err = efa_rdm_mr_map_insert(efa_mr, mr_attr, flags, gen_key);
+	err = efa_proto_mr_map_insert(efa_mr, mr_attr, flags, gen_key);
 	if (err) {
 		EFA_WARN(FI_LOG_MR,
 			"Unable to add MR to map. errno: %d errmsg: (%s) key: %ld buff: %p hmem_iface: %s len: %zu\n",
@@ -447,27 +447,27 @@ int efa_rdm_mr_update_domain_mr_map(struct efa_rdm_mr *efa_rdm_mr, struct fi_mr_
 #endif /* HAVE_CUDA */
 
 /* RDM MR deregistration implementation */
-static int efa_rdm_mr_dereg_impl(struct efa_rdm_mr *efa_rdm_mr)
+static int efa_proto_mr_dereg_impl(struct efa_proto_mr *efa_proto_mr)
 {
 	struct efa_domain *efa_domain;
 	int ret = 0;
 	int err;
 
-	if (efa_rdm_mr->shm_mr) {
-		err = fi_close(&efa_rdm_mr->shm_mr->fid);
+	if (efa_proto_mr->shm_mr) {
+		err = fi_close(&efa_proto_mr->shm_mr->fid);
 		if (err) {
 			EFA_WARN_FI_ERRNO(FI_LOG_MR,
 				"Unable to close shm MR", -err);
 			ret = err;
 		}
-		efa_rdm_mr->shm_mr = NULL;
+		efa_proto_mr->shm_mr = NULL;
 	}
 
-	if (efa_rdm_mr->inserted_to_mr_map) {
-		efa_domain = efa_rdm_mr->efa_mr.domain;
+	if (efa_proto_mr->inserted_to_mr_map) {
+		efa_domain = efa_proto_mr->efa_mr.domain;
 		ofi_genlock_lock(&efa_domain->util_domain.lock);
 		err = ofi_mr_map_remove(&efa_domain->util_domain.mr_map,
-					efa_rdm_mr->efa_mr.mr_fid.key);
+					efa_proto_mr->efa_mr.mr_fid.key);
 		ofi_genlock_unlock(&efa_domain->util_domain.lock);
 
 		if (err) {
@@ -476,19 +476,19 @@ static int efa_rdm_mr_dereg_impl(struct efa_rdm_mr *efa_rdm_mr)
 				-err);
 			ret = err;
 		}
-		efa_rdm_mr->inserted_to_mr_map = false;
+		efa_proto_mr->inserted_to_mr_map = false;
 	}
 
 	/* RDM-specific: GDRCopy cleanup */
-	if (efa_rdm_mr->efa_mr.iface == FI_HMEM_CUDA &&
-	    (efa_rdm_mr->flags & OFI_HMEM_DATA_DEV_REG_HANDLE)) {
-		assert(efa_rdm_mr->hmem_data);
-		int err = ofi_hmem_dev_unregister(FI_HMEM_CUDA, (uint64_t)efa_rdm_mr->hmem_data);
+	if (efa_proto_mr->efa_mr.iface == FI_HMEM_CUDA &&
+	    (efa_proto_mr->flags & OFI_HMEM_DATA_DEV_REG_HANDLE)) {
+		assert(efa_proto_mr->hmem_data);
+		int err = ofi_hmem_dev_unregister(FI_HMEM_CUDA, (uint64_t)efa_proto_mr->hmem_data);
 		if (err) {
 			EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to de-register cuda handle", -err);
 			ret = err;
 		}
-		efa_rdm_mr->hmem_data = NULL;
+		efa_proto_mr->hmem_data = NULL;
 	}
 
 	/*
@@ -498,9 +498,9 @@ static int efa_rdm_mr_dereg_impl(struct efa_rdm_mr *efa_rdm_mr)
 	 * Bumping beforehand better serves the user's fi_close intent immediately,
 	 * regardless of the deregistration's progress.
 	 */
-	efa_rdm_mr_gen_bump(efa_rdm_mr);
+	efa_proto_mr_gen_bump(efa_proto_mr);
 
-	err = efa_mr_dereg_impl(&efa_rdm_mr->efa_mr);
+	err = efa_mr_dereg_impl(&efa_proto_mr->efa_mr);
 	if (err) {
 		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to de-register efa_mr", -err);
 		ret = err;
@@ -510,54 +510,54 @@ static int efa_rdm_mr_dereg_impl(struct efa_rdm_mr *efa_rdm_mr)
 }
 
 /**
- * @brief Populate efa_rdm_mr struct's hmem fields
+ * @brief Populate efa_proto_mr struct's hmem fields
  *
- * Update the efa_rdm_mr structure based on the attributes requested by the user.
+ * Update the efa_proto_mr structure based on the attributes requested by the user.
  *
- * @param[in]	efa_rdm_mr	efa_rdm_mr structure to be updated
+ * @param[in]	efa_proto_mr	efa_proto_mr structure to be updated
  * @param[in]	attr	a copy of fi_mr_attr updated from the user's registration call
  * @param[in]	flags   MR flags
  *
  */
-static void efa_rdm_mr_hmem_setup(struct efa_rdm_mr *efa_rdm_mr,
+static void efa_proto_mr_hmem_setup(struct efa_proto_mr *efa_proto_mr,
                              const struct fi_mr_attr *attr,
 							 uint64_t flags)
 {
-	efa_rdm_mr->needs_sync = false;
-	efa_rdm_mr->hmem_data = NULL;
-	efa_rdm_mr->flags = flags & ~OFI_HMEM_DATA_DEV_REG_HANDLE;
-	efa_rdm_mr->device = 0;
+	efa_proto_mr->needs_sync = false;
+	efa_proto_mr->hmem_data = NULL;
+	efa_proto_mr->flags = flags & ~OFI_HMEM_DATA_DEV_REG_HANDLE;
+	efa_proto_mr->device = 0;
 
 	/* RDM-specific: GDRCopy registration for CUDA */
 	if (attr->iface == FI_HMEM_CUDA) {
-		efa_rdm_mr->device = attr->device.cuda;
-		efa_rdm_mr->needs_sync = true;
+		efa_proto_mr->device = attr->device.cuda;
+		efa_proto_mr->needs_sync = true;
 
 		if (!(flags & FI_MR_DMABUF) && cuda_is_gdrcopy_enabled()) {
 			struct iovec mr_iov = *attr->mr_iov;
 			int err = ofi_hmem_dev_register(FI_HMEM_CUDA, mr_iov.iov_base, mr_iov.iov_len,
-							(uint64_t *)&efa_rdm_mr->hmem_data);
-			efa_rdm_mr->flags |= OFI_HMEM_DATA_DEV_REG_HANDLE;
+							(uint64_t *)&efa_proto_mr->hmem_data);
+			efa_proto_mr->flags |= OFI_HMEM_DATA_DEV_REG_HANDLE;
 			if (err) {
 				EFA_WARN(FI_LOG_MR,
 					 "Unable to register handle for GPU memory. err: %d buf: %p len: %zu\n",
 					 err, mr_iov.iov_base, mr_iov.iov_len);
 				/* When gdrcopy pin buf failed, fallback to cudaMemcpy */
-				efa_rdm_mr->hmem_data = NULL;
-				efa_rdm_mr->flags &= ~OFI_HMEM_DATA_DEV_REG_HANDLE;
+				efa_proto_mr->hmem_data = NULL;
+				efa_proto_mr->flags &= ~OFI_HMEM_DATA_DEV_REG_HANDLE;
 			}
 		}
 	} else if (attr->iface == FI_HMEM_ROCR) {
-		efa_rdm_mr->device = attr->device.rocr;
+		efa_proto_mr->device = attr->device.rocr;
 	} else if (attr->iface == FI_HMEM_NEURON) {
-		efa_rdm_mr->device = attr->device.neuron;
+		efa_proto_mr->device = attr->device.neuron;
 	} else if (attr->iface == FI_HMEM_SYNAPSEAI) {
-		efa_rdm_mr->device = attr->device.synapseai;
+		efa_proto_mr->device = attr->device.synapseai;
 	}
 }
 
 /* RDM MR registration implementation - wraps core EFA MR registration */
-static int efa_rdm_mr_reg_impl(struct efa_rdm_mr *efa_rdm_mr, uint64_t flags,
+static int efa_proto_mr_reg_impl(struct efa_proto_mr *efa_proto_mr, uint64_t flags,
 			       const struct fi_mr_attr *mr_attr)
 {
 	int ret, err;
@@ -565,7 +565,7 @@ static int efa_rdm_mr_reg_impl(struct efa_rdm_mr *efa_rdm_mr, uint64_t flags,
 
 	/* RDM-specific: MR cache flush */
 	{
-	struct efa_rdm_domain *rdm_domain = (struct efa_rdm_domain *) efa_rdm_mr->efa_mr.domain;
+	struct efa_proto_domain *rdm_domain = (struct efa_proto_domain *) efa_proto_mr->efa_mr.domain;
 	if (rdm_domain->cache)
 		ofi_mr_cache_flush(rdm_domain->cache, false);
 	}
@@ -576,30 +576,30 @@ static int efa_rdm_mr_reg_impl(struct efa_rdm_mr *efa_rdm_mr, uint64_t flags,
 	 */
 	if ((mr_attr->iface == FI_HMEM_CUDA || mr_attr->iface == FI_HMEM_ROCR)
 		&& !g_efa_hmem_info[mr_attr->iface].p2p_supported_by_device) {
-		ret = efa_mr_hmem_setup(&efa_rdm_mr->efa_mr, mr_attr, flags);
+		ret = efa_mr_hmem_setup(&efa_proto_mr->efa_mr, mr_attr, flags);
 		if (ret)
 			return ret;
 		gen_key = true;
-		efa_rdm_mr->efa_mr.mr_fid.mem_desc = &efa_rdm_mr->efa_mr;
+		efa_proto_mr->efa_mr.mr_fid.mem_desc = &efa_proto_mr->efa_mr;
 	} else {
 		/* base mr registration (ibv mr), must be called the first before RDM specific fields are setup */
-		ret = efa_mr_reg_impl(&efa_rdm_mr->efa_mr, flags, mr_attr);
+		ret = efa_mr_reg_impl(&efa_proto_mr->efa_mr, flags, mr_attr);
 		if (ret)
 			return ret;
 	}
 
 	/* Initialize RDM-specific fields */
-	efa_rdm_mr->inserted_to_mr_map = false;
-	efa_rdm_mr->shm_mr = NULL;
-	efa_rdm_mr->entry = NULL;
+	efa_proto_mr->inserted_to_mr_map = false;
+	efa_proto_mr->shm_mr = NULL;
+	efa_proto_mr->entry = NULL;
 
 	/* RDM specific mr hmem setup */
-	efa_rdm_mr_hmem_setup(efa_rdm_mr, mr_attr, flags);
+	efa_proto_mr_hmem_setup(efa_proto_mr, mr_attr, flags);
 	/* RDM-specific: Update domain MR map */
-	assert(gen_key || efa_rdm_mr->efa_mr.mr_fid.key != FI_KEY_NOTAVAIL);
-	ret = efa_rdm_mr_update_domain_mr_map(efa_rdm_mr, (struct fi_mr_attr *)mr_attr, flags, gen_key);
+	assert(gen_key || efa_proto_mr->efa_mr.mr_fid.key != FI_KEY_NOTAVAIL);
+	ret = efa_proto_mr_update_domain_mr_map(efa_proto_mr, (struct fi_mr_attr *)mr_attr, flags, gen_key);
 	if (ret) {
-		err = efa_rdm_mr_dereg_impl(efa_rdm_mr);
+		err = efa_proto_mr_dereg_impl(efa_proto_mr);
 		if (err)
 			EFA_WARN_FI_ERRNO(FI_LOG_MR,
 					"MR registration failed, then deregistering "
@@ -607,7 +607,7 @@ static int efa_rdm_mr_reg_impl(struct efa_rdm_mr *efa_rdm_mr, uint64_t flags,
 		return ret;
 	}
 
-	efa_rdm_mr->inserted_to_mr_map = true;
+	efa_proto_mr->inserted_to_mr_map = true;
 
 	return 0;
 }
@@ -620,7 +620,7 @@ static int efa_rdm_mr_reg_impl(struct efa_rdm_mr *efa_rdm_mr, uint64_t flags,
  *
  * @param[in] efa_mr	The MR being closed
  */
-static void efa_rdm_mr_close_check_inflight_ope(struct efa_mr *efa_mr)
+static void efa_proto_mr_close_check_inflight_ope(struct efa_mr *efa_mr)
 {
 	struct efa_domain *efa_domain = efa_mr->domain;
 	struct efa_base_ep *base_ep;
@@ -629,10 +629,10 @@ static void efa_rdm_mr_close_check_inflight_ope(struct efa_mr *efa_mr)
 	ofi_genlock_lock(&efa_domain->util_domain.lock);
 	dlist_foreach_container(&efa_domain->base_ep_list, struct efa_base_ep,
 				base_ep, base_ep_entry) {
-		struct efa_rdm_ope *ope;
+		struct efa_proto_ope *ope;
 
 		dlist_foreach_container_safe (
-			&base_ep->ope_list, struct efa_rdm_ope,
+			&base_ep->ope_list, struct efa_proto_ope,
 			ope, ep_entry, tmp) {
 			efa_mr_close_warn_inflight_ope(ope->desc, ope->iov_count, &ope->cq_entry, efa_mr, base_ep);
 		}
@@ -641,38 +641,38 @@ static void efa_rdm_mr_close_check_inflight_ope(struct efa_mr *efa_mr)
 }
 
 /* RDM MR close operation */
-static int efa_rdm_mr_close(fid_t fid)
+static int efa_proto_mr_close(fid_t fid)
 {
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_mr *efa_proto_mr;
 	int ret = 0;
 
-	efa_rdm_mr = container_of(fid, struct efa_rdm_mr, efa_mr.mr_fid.fid);
+	efa_proto_mr = container_of(fid, struct efa_proto_mr, efa_mr.mr_fid.fid);
 	if (efa_env.track_mr)
-		efa_rdm_mr_close_check_inflight_ope(&efa_rdm_mr->efa_mr);
+		efa_proto_mr_close_check_inflight_ope(&efa_proto_mr->efa_mr);
 
-	ret = efa_rdm_mr_dereg_impl(efa_rdm_mr);
+	ret = efa_proto_mr_dereg_impl(efa_proto_mr);
 	if (ret)
-		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to close efa_rdm_mr", -ret);
+		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to close efa_proto_mr", -ret);
 
-	efa_rdm_mr_free(efa_rdm_mr);
+	efa_proto_mr_free(efa_proto_mr);
 
 	return ret;
 }
 
-static struct fi_ops efa_rdm_mr_ops = {
+static struct fi_ops efa_proto_mr_ops = {
 	.size = sizeof(struct fi_ops),
-	.close = efa_rdm_mr_close,
+	.close = efa_proto_mr_close,
 	.bind = fi_no_bind,
 	.control = fi_no_control,
 	.ops_open = fi_no_ops_open,
 };
 
-int efa_rdm_mr_cache_entry_reg(struct ofi_mr_cache *cache,
+int efa_proto_mr_cache_entry_reg(struct ofi_mr_cache *cache,
 			       struct ofi_mr_entry *entry)
 {
 	int ret = 0;
 	/* TODO
-	 * Since, access is not passed as a parameter to efa_rdm_mr_cache_entry_reg,
+	 * Since, access is not passed as a parameter to efa_proto_mr_cache_entry_reg,
 	 * for now we will set access to all supported access modes. Once access
 	 * information is available this can be removed.
 	 * Issue: https://github.com/ofiwg/libfabric/issues/5677
@@ -683,7 +683,7 @@ int efa_rdm_mr_cache_entry_reg(struct ofi_mr_cache *cache,
 
 	efa_mr->domain = container_of(cache->domain, struct efa_domain,
 				      util_domain);
-	efa_mr->mr_fid.fid.ops = &efa_rdm_mr_cache_ops;
+	efa_mr->mr_fid.fid.ops = &efa_proto_mr_cache_ops;
 	efa_mr->mr_fid.fid.fclass = FI_CLASS_MR;
 	efa_mr->mr_fid.fid.context = NULL;
 
@@ -708,38 +708,38 @@ int efa_rdm_mr_cache_entry_reg(struct ofi_mr_cache *cache,
 	 * should be removed and the attr.device should be populated as entry->info.device.
 	 */
 	assert(attr.iface == FI_HMEM_SYSTEM);
-	/* Safe cast: MR cache allocates full efa_rdm_mr structure (entry_data_size) */
-	ret = efa_rdm_mr_reg_impl((struct efa_rdm_mr *)efa_mr, 0, &attr);
+	/* Safe cast: MR cache allocates full efa_proto_mr structure (entry_data_size) */
+	ret = efa_proto_mr_reg_impl((struct efa_proto_mr *)efa_mr, 0, &attr);
 	return ret;
 }
 
-void efa_rdm_mr_cache_entry_dereg(struct ofi_mr_cache *cache,
+void efa_proto_mr_cache_entry_dereg(struct ofi_mr_cache *cache,
 				   struct ofi_mr_entry *entry)
 {
 	struct efa_mr *efa_mr = (struct efa_mr *)entry->data;
 	int ret;
 
-	/* Safe cast: MR cache allocates full efa_rdm_mr structure (entry_data_size) */
-	ret = efa_rdm_mr_dereg_impl((struct efa_rdm_mr *)efa_mr);
+	/* Safe cast: MR cache allocates full efa_proto_mr structure (entry_data_size) */
+	ret = efa_proto_mr_dereg_impl((struct efa_proto_mr *)efa_mr);
 	if (ret)
-		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to dereg efa_rdm_mr", -ret);
+		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to dereg efa_proto_mr", -ret);
 }
 
-int efa_rdm_mr_cache_regv(struct fid_domain *domain_fid, const struct iovec *iov,
+int efa_proto_mr_cache_regv(struct fid_domain *domain_fid, const struct iovec *iov,
 			  size_t count, uint64_t access, uint64_t offset,
 			  uint64_t requested_key, uint64_t flags,
 			  struct fid_mr **mr, void *context)
 {
 	struct fi_mr_attr attr = EFA_MR_ATTR_INIT_SYSTEM(iov, count, access, offset, requested_key, context);
 	struct efa_domain *domain;
-	struct efa_rdm_domain *rdm_domain;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_mr *efa_proto_mr;
 	struct ofi_mr_entry *entry;
 	struct ofi_mr_info info = {0};
 	int ret;
 
 	domain = container_of(domain_fid, struct efa_domain, util_domain.domain_fid);
-	rdm_domain = (struct efa_rdm_domain *) domain;
+	rdm_domain = (struct efa_proto_domain *) domain;
 
 	/* If cache is available, use it */
 	if (rdm_domain->cache) {
@@ -750,61 +750,61 @@ int efa_rdm_mr_cache_regv(struct fid_domain *domain_fid, const struct iovec *iov
 		if (OFI_UNLIKELY(ret))
 			return ret;
 
-		/* Safe cast: MR cache allocates full efa_rdm_mr structure (entry_data_size) */
-		efa_rdm_mr = (struct efa_rdm_mr *)entry->data;
-		efa_rdm_mr->entry = entry;
+		/* Safe cast: MR cache allocates full efa_proto_mr structure (entry_data_size) */
+		efa_proto_mr = (struct efa_proto_mr *)entry->data;
+		efa_proto_mr->entry = entry;
 
-		*mr = &efa_rdm_mr->efa_mr.mr_fid;
+		*mr = &efa_proto_mr->efa_mr.mr_fid;
 		return 0;
 	}
 
 	/* No cache available - inline internal registration */
 	*mr = NULL;
 
-	efa_rdm_mr = efa_rdm_mr_alloc(domain);
-	if (!efa_rdm_mr) {
+	efa_proto_mr = efa_proto_mr_alloc(domain);
+	if (!efa_proto_mr) {
 		EFA_WARN(FI_LOG_MR, "Unable to initialize MR\n");
 		return -FI_ENOMEM;
 	}
-	efa_rdm_mr_reset(efa_rdm_mr);
+	efa_proto_mr_reset(efa_proto_mr);
 
-	efa_rdm_mr->efa_mr.domain = domain;
-	efa_rdm_mr->efa_mr.mr_fid.fid.fclass = FI_CLASS_MR;
-	efa_rdm_mr->efa_mr.mr_fid.fid.context = attr.context;
-	efa_rdm_mr->efa_mr.mr_fid.fid.ops = &efa_rdm_mr_ops;
+	efa_proto_mr->efa_mr.domain = domain;
+	efa_proto_mr->efa_mr.mr_fid.fid.fclass = FI_CLASS_MR;
+	efa_proto_mr->efa_mr.mr_fid.fid.context = attr.context;
+	efa_proto_mr->efa_mr.mr_fid.fid.ops = &efa_proto_mr_ops;
 
-	ret = efa_rdm_mr_reg_impl(efa_rdm_mr, flags, &attr);
+	ret = efa_proto_mr_reg_impl(efa_proto_mr, flags, &attr);
 	if (ret) {
-		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to register efa_rdm_mr",
+		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to register efa_proto_mr",
 			-ret);
-		efa_rdm_mr_free(efa_rdm_mr);
+		efa_proto_mr_free(efa_proto_mr);
 		return ret;
 	}
-	*mr = &efa_rdm_mr->efa_mr.mr_fid;
+	*mr = &efa_proto_mr->efa_mr.mr_fid;
 	return 0;
 }
 
 
 /**
  * @brief Derive the flags to use for the shm MR registration from the flags
- * stored on the efa_rdm_mr.
+ * stored on the efa_proto_mr.
  *
  * The shm provider does not understand EFA-device-specific hints, so any such
  * hint (e.g. FI_EFA_MR_RELAXED_ORDERING) is stripped here, along with
  * FI_MR_RELAXED_ORDERING, which only applies to EFA device writes. Device
  * memory is marked with FI_HMEM_DEVICE_ONLY so shm can handle it correctly.
  *
- * This is factored out (rather than inlined in efa_rdm_mr_regattr) so the flag
+ * This is factored out (rather than inlined in efa_proto_mr_regattr) so the flag
  * derivation can be unit tested directly. In particular it guards against a
  * regression where stripping an EFA-specific bit would also clear an unrelated
  * internal bit such as OFI_HMEM_DATA_DEV_REG_HANDLE (the gdrcopy handle flag)
  * if the two ever shared a bit position.
  *
- * @param[in] mr_flags	the flags stored on efa_rdm_mr->flags
+ * @param[in] mr_flags	the flags stored on efa_proto_mr->flags
  * @param[in] iface	the memory interface of the region
  * @return the flags to pass to fi_mr_regattr for the shm MR
  */
-uint64_t efa_rdm_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface)
+uint64_t efa_proto_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface)
 {
 	uint64_t shm_flags = mr_flags;
 
@@ -822,12 +822,12 @@ uint64_t efa_rdm_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface)
 }
 
 /* RDM MR registration - handles SHM integration and advanced features */
-static int efa_rdm_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
+static int efa_proto_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
 			      uint64_t flags, struct fid_mr **mr_fid)
 {
 	struct efa_domain *domain;
-	struct efa_rdm_domain *rdm_domain;
-	struct efa_rdm_mr *efa_rdm_mr;
+	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_mr *efa_proto_mr;
 	int ret;
 	struct fi_mr_attr mr_attr = {0};
 
@@ -836,64 +836,64 @@ static int efa_rdm_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
 		return ret;
 
 	domain = container_of(fid, struct efa_domain, util_domain.domain_fid.fid);
-	rdm_domain = (struct efa_rdm_domain *) domain;
+	rdm_domain = (struct efa_proto_domain *) domain;
 
-	efa_rdm_mr = efa_rdm_mr_alloc(domain);
-	if (!efa_rdm_mr) {
+	efa_proto_mr = efa_proto_mr_alloc(domain);
+	if (!efa_proto_mr) {
 		EFA_WARN(FI_LOG_MR, "Unable to initialize MR\n");
 		return -FI_ENOMEM;
 	}
-	efa_rdm_mr_reset(efa_rdm_mr);
+	efa_proto_mr_reset(efa_proto_mr);
 
-	efa_rdm_mr->efa_mr.domain = domain;
-	efa_rdm_mr->efa_mr.mr_fid.fid.fclass = FI_CLASS_MR;
-	efa_rdm_mr->efa_mr.mr_fid.fid.context = attr->context;
-	efa_rdm_mr->efa_mr.mr_fid.fid.ops = &efa_rdm_mr_ops;
+	efa_proto_mr->efa_mr.domain = domain;
+	efa_proto_mr->efa_mr.mr_fid.fid.fclass = FI_CLASS_MR;
+	efa_proto_mr->efa_mr.mr_fid.fid.context = attr->context;
+	efa_proto_mr->efa_mr.mr_fid.fid.ops = &efa_proto_mr_ops;
 
 	/* Update attr for ABI compatibility */
 	ofi_mr_update_attr(domain->util_domain.fabric->fabric_fid.api_version,
 			    domain->util_domain.info_domain_caps,
 			    attr, &mr_attr, flags);
 
-	ret = efa_rdm_mr_reg_impl(efa_rdm_mr, flags, &mr_attr);
+	ret = efa_proto_mr_reg_impl(efa_proto_mr, flags, &mr_attr);
 	if (ret) {
-		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to register efa_rdm_mr",
+		EFA_WARN_FI_ERRNO(FI_LOG_MR, "Unable to register efa_proto_mr",
 			-ret);
-		efa_rdm_mr_free(efa_rdm_mr);
+		efa_proto_mr_free(efa_proto_mr);
 		return ret;
 	}
 
 	/* RDM-specific: SHM MR registration */
 	if (rdm_domain->shm_domain) {
-		uint64_t shm_flags = efa_rdm_mr_shm_flags(efa_rdm_mr->flags,
+		uint64_t shm_flags = efa_proto_mr_shm_flags(efa_proto_mr->flags,
 							  mr_attr.iface);
 		struct fi_mr_attr shm_attr = mr_attr;
 
-		shm_attr.hmem_data = efa_rdm_mr->hmem_data;
+		shm_attr.hmem_data = efa_proto_mr->hmem_data;
 		ret = fi_mr_regattr(rdm_domain->shm_domain,
 				    &shm_attr, shm_flags,
-				    &efa_rdm_mr->shm_mr);
+				    &efa_proto_mr->shm_mr);
 		if (ret) {
 			EFA_WARN(FI_LOG_MR,
 				 "Unable to register shm MR. errno: %d "
 				 "err_msg: (%s) key: %ld buf: %p len: %zu "
 				 "flags %ld\n",
-				 ret, fi_strerror(-ret), efa_rdm_mr->efa_mr.mr_fid.key,
+				 ret, fi_strerror(-ret), efa_proto_mr->efa_mr.mr_fid.key,
 				 mr_attr.mr_iov ? mr_attr.mr_iov->iov_base :
 						  NULL,
 				 mr_attr.mr_iov ? mr_attr.mr_iov->iov_len : 0,
 				 flags);
-			efa_rdm_mr_dereg_impl(efa_rdm_mr);
-			efa_rdm_mr_free(efa_rdm_mr);
+			efa_proto_mr_dereg_impl(efa_proto_mr);
+			efa_proto_mr_free(efa_proto_mr);
 			return ret;
 		}
 	}
 
-	*mr_fid = &efa_rdm_mr->efa_mr.mr_fid;
+	*mr_fid = &efa_proto_mr->efa_mr.mr_fid;
 	return 0;
 }
 
-static int efa_rdm_mr_regv(struct fid *fid, const struct iovec *iov,
+static int efa_proto_mr_regv(struct fid *fid, const struct iovec *iov,
 			   size_t count, uint64_t access, uint64_t offset,
 			   uint64_t requested_key, uint64_t flags,
 			   struct fid_mr **mr_fid, void *context)
@@ -903,10 +903,10 @@ static int efa_rdm_mr_regv(struct fid *fid, const struct iovec *iov,
 							  requested_key,
 							  context);
 
-	return efa_rdm_mr_regattr(fid, &attr, flags, mr_fid);
+	return efa_proto_mr_regattr(fid, &attr, flags, mr_fid);
 }
 
-static int efa_rdm_mr_reg(struct fid *fid, const void *buf, size_t len,
+static int efa_proto_mr_reg(struct fid *fid, const void *buf, size_t len,
 			  uint64_t access, uint64_t offset,
 			  uint64_t requested_key, uint64_t flags,
 			  struct fid_mr **mr_fid, void *context)
@@ -917,12 +917,12 @@ static int efa_rdm_mr_reg(struct fid *fid, const void *buf, size_t len,
 							  requested_key,
 							  context);
 
-	return efa_rdm_mr_regattr(fid, &attr, flags, mr_fid);
+	return efa_proto_mr_regattr(fid, &attr, flags, mr_fid);
 }
 
-struct fi_ops_mr efa_rdm_domain_mr_ops = {
+struct fi_ops_mr efa_proto_domain_mr_ops = {
 	.size = sizeof(struct fi_ops_mr),
-	.reg = efa_rdm_mr_reg,
-	.regv = efa_rdm_mr_regv,
-	.regattr = efa_rdm_mr_regattr,
+	.reg = efa_proto_mr_reg,
+	.regv = efa_proto_mr_regv,
+	.regattr = efa_proto_mr_regattr,
 };

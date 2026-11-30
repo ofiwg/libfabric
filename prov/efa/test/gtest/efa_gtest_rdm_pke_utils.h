@@ -29,16 +29,16 @@ extern "C" {
  */
 int efa_test_rtm_read_nack_missing_rxe(struct fid_ep *ep, fi_addr_t peer_addr,
 				       int tagged, ssize_t *ret);
-struct efa_rdm_pke;
+struct efa_proto_pke;
 
 /**
  * @brief Allocate a linked list of n unexpected packet entries from the
  * endpoint's unexpected packet pool.
  * @return head of the chain, or NULL on allocation failure.
  */
-struct efa_rdm_pke *efa_test_pke_build_unexp_chain(struct fid_ep *ep, size_t n);
+struct efa_proto_pke *efa_test_pke_build_unexp_chain(struct fid_ep *ep, size_t n);
 
-void efa_test_pke_release_cloned(struct efa_rdm_pke *head);
+void efa_test_pke_release_cloned(struct efa_proto_pke *head);
 
 /**
  * @brief Count allocated buffers in the unexpected packet pool.
@@ -308,7 +308,7 @@ struct efa_test_queued_copy_step {
 
 /**
  * @brief Copy @p num_pkts rx packets of EFA_TEST_COPY_HMEM_DATA_SIZE bytes
- * into an hmem rxe through efa_rdm_pke_copy_payload_to_ope(), and record the
+ * into an hmem rxe through efa_proto_pke_copy_payload_to_ope(), and record the
  * queued copy state after each packet. The rxe's message is longer than all
  * the packets, so it never completes.
  *

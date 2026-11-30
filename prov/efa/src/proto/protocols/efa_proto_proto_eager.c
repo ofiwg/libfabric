@@ -27,21 +27,21 @@
  */
 
 static ssize_t
-efa_rdm_proto_eager_handle_matched_rtm(struct efa_rdm_pke *pkt_entry)
+efa_proto_proto_eager_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *rxe = pkt_entry->ope;
+	struct efa_proto_ope *rxe = pkt_entry->ope;
 
-	efa_rdm_pke_prepare_matched_rtm(pkt_entry);
+	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 	if (rxe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED)
 		rxe->tx_id =
-			efa_rdm_pke_get_dc_eager_rtm_base_hdr(pkt_entry)->send_id;
+			efa_proto_pke_get_dc_eager_rtm_base_hdr(pkt_entry)->send_id;
 
-	return efa_rdm_pke_proc_matched_eager_rtm(pkt_entry);
+	return efa_proto_pke_proc_matched_eager_rtm(pkt_entry);
 }
 
-ssize_t efa_rdm_pke_proc_matched_eager_rtm(struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_pke_proc_matched_eager_rtm(struct efa_proto_pke *pkt_entry)
 {
-	return efa_rdm_pke_copy_payload_to_ope(pkt_entry, pkt_entry->ope);
+	return efa_proto_pke_copy_payload_to_ope(pkt_entry, pkt_entry->ope);
 }
 
 /**
@@ -50,8 +50,8 @@ ssize_t efa_rdm_pke_proc_matched_eager_rtm(struct efa_rdm_pke *pkt_entry)
  * Returns true if the message fits in a single MTU-sized packet after
  * accounting for the request header size.
  */
-static bool efa_rdm_proto_eager_can_use_for_send(struct efa_rdm_proto *proto,
-						 struct efa_rdm_ope *txe,
+static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto,
+						 struct efa_proto_ope *txe,
 						 int req_pkt_type,
 						 uint16_t header_flags,
 						 int iface, bool use_p2p)
@@ -59,14 +59,14 @@ static bool efa_rdm_proto_eager_can_use_for_send(struct efa_rdm_proto *proto,
 	size_t max_data_offset, max_rtm_data_capacity;
 
 	/* A valid injected send fits eager, so the bounds must not reject it. */
-	if (!(txe->fi_flags & FI_INJECT) && !efa_rdm_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!(txe->fi_flags & FI_INJECT) && !efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
 		return false;
 
 	/* TODO: For emulated read and atomics, need to consider RMA
 	 * IOVs in the header
 	 * https://github.com/ofiwg/libfabric/blob/cff899c9ef6dd823a1e3b35d3205622013c6eb6c/prov/efa/src/proto/efa_proto_pkt_type.c#L101-L103
 	 */
-	max_data_offset = efa_rdm_pkt_type_get_req_hdr_size(req_pkt_type,
+	max_data_offset = efa_proto_pkt_type_get_req_hdr_size(req_pkt_type,
 							    header_flags, 0);
 	max_rtm_data_capacity = txe->ep->mtu_size - max_data_offset;
 
@@ -76,14 +76,14 @@ static bool efa_rdm_proto_eager_can_use_for_send(struct efa_rdm_proto *proto,
 EFA_RDM_PROTO_DEF(eager,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_message_size",
-	.can_use_protocol = &efa_rdm_proto_eager_can_use_for_send,
-	.construct_tx_pkes = &efa_rdm_proto_eager_construct_tx_pkes,
+	.can_use_protocol = &efa_proto_proto_eager_can_use_for_send,
+	.construct_tx_pkes = &efa_proto_proto_eager_construct_tx_pkes,
 	.req_pkt_type = EFA_RDM_EAGER_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_RDM_DC_EAGER_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_RDM_EAGER_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_RDM_DC_EAGER_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_rdm_proto_handle_tx_pkes_posted_no_op,
-	.handle_unexp_pke_match = &efa_rdm_proto_eager_handle_matched_rtm,
+	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
+	.handle_unexp_pke_match = &efa_proto_proto_eager_handle_matched_rtm,
 );
 
 /* TX path callbacks - one callback for each packet type that this protocol uses
@@ -96,25 +96,25 @@ EFA_RDM_PROTO_DEF(eager,
  * reports the completion and releases the TXE here. A delivery complete send
  * must also wait for the peer's RECEIPT, so it only releases the TXE here if
  * that RECEIPT already arrived; otherwise
- * efa_rdm_proto_handle_receipt_recv() reports the completion and releases it.
+ * efa_proto_proto_handle_receipt_recv() reports the completion and releases it.
  */
-ssize_t efa_rdm_proto_eager_handle_rtm_send_completion(
-	struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_proto_eager_handle_rtm_send_completion(
+	struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 
 	txe = pkt_entry->ope;
 	assert(txe);
 	assert(txe->total_len == pkt_entry->payload_size);
 
 	if (txe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED) {
-		if (efa_rdm_txe_with_remote_ack_ready_for_release(txe))
-			efa_rdm_txe_release(txe);
+		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+			efa_proto_txe_release(txe);
 	} else {
-		efa_rdm_ope_handle_send_completed(txe);
+		efa_proto_ope_handle_send_completed(txe);
 	}
 
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
 }
 
@@ -130,14 +130,14 @@ ssize_t efa_rdm_proto_eager_handle_rtm_send_completion(
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_rdm_proto_eager_construct_tx_pkes(struct efa_rdm_ep *ep,
-					  struct efa_rdm_ope *txe,
+int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
+					  struct efa_proto_ope *txe,
 					  uint64_t *pke_send_flags)
 {
 	int ret, pkt_entry_cnt;
 	bool delivery_complete_requested;
-	struct efa_rdm_pke *pkt_entry = NULL;
-	struct efa_rdm_dc_eager_rtm_base_hdr *dc_base_hdr;
+	struct efa_proto_pke *pkt_entry = NULL;
+	struct efa_proto_dc_eager_rtm_base_hdr *dc_base_hdr;
 
 	// Eager protocol sends 1 packet by definition
 	pkt_entry_cnt = 1;
@@ -157,31 +157,31 @@ int efa_rdm_proto_eager_construct_tx_pkes(struct efa_rdm_ep *ep,
 	 * A peer that only accepts headerless packets uses the zero-copy
 	 * protocol; this protocol always writes a REQ header.
 	 */
-	assert(!efa_rdm_peer_expects_zero_hdr_data_transfer(txe->peer));
+	assert(!efa_proto_peer_expects_zero_hdr_data_transfer(txe->peer));
 
 	delivery_complete_requested =
-		efa_rdm_proto_get_dc(txe, &efa_rdm_proto_eager);
+		efa_proto_proto_get_dc(txe, &efa_proto_proto_eager);
 
-	pkt_entry = efa_rdm_proto_tx_pke_init_common(txe, txe->peer);
+	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
-	pkt_entry->handle_pke = &efa_rdm_proto_eager_handle_rtm_send_completion;
+	pkt_entry->handle_pke = &efa_proto_proto_eager_handle_rtm_send_completion;
 
 	EFA_DBG(FI_LOG_EP_DATA,
 		"eager protocol: dc_requested=%d tagged=%d req_pkt_type=%d\n",
-		delivery_complete_requested, efa_rdm_proto_get_tagged(txe),
+		delivery_complete_requested, efa_proto_proto_get_tagged(txe),
 		txe->req_pkt_type);
 
 	if (delivery_complete_requested) {
 		txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
-		dc_base_hdr = (struct efa_rdm_dc_eager_rtm_base_hdr *)
+		dc_base_hdr = (struct efa_proto_dc_eager_rtm_base_hdr *)
 				      pkt_entry->wiredata;
 		dc_base_hdr->send_id = txe->tx_id;
 	}
 
-	ret = efa_rdm_pke_init_payload_from_ope(
-		pkt_entry, txe, efa_rdm_pke_get_req_hdr_size(pkt_entry), 0,
+	ret = efa_proto_pke_init_payload_from_ope(
+		pkt_entry, txe, efa_proto_pke_get_req_hdr_size(pkt_entry), 0,
 		txe->total_len);
 	if (ret)
 		goto err;
@@ -203,6 +203,6 @@ err:
 	 * allocated by the caller, which releases it and rolls back
 	 * peer->next_msg_id when this function fails.
 	 */
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_pke_release_tx(pkt_entry);
 	return ret;
 }

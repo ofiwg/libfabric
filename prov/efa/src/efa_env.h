@@ -110,7 +110,7 @@ extern struct efa_env efa_env;
  *
  * @return true  - FI_EFA_USE_DEVICE_RDMA is defined in the environment
  * @return false - otherwise.
- * @related efa_rdm_get_use_device_rdma
+ * @related efa_proto_get_use_device_rdma
  */
 static inline bool efa_env_has_use_device_rdma() {
 	int ret, param_val;

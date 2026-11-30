@@ -17,18 +17,18 @@
  *
  * The TX send path works as follows:
  *
- * 1. efa_rdm_proto_select_send_protocol() iterates through the protocol
- *    registry (efa_rdm_protocols[]) in priority order, calling
+ * 1. efa_proto_proto_select_send_protocol() iterates through the protocol
+ *    registry (efa_proto_protocols[]) in priority order, calling
  *    can_use_protocol() on each. The first match is selected.
  *    Some fields (e.g. MR descriptor) are required by multiple protocols.
  *    Instead of repeating the calculations for those fields, some fields in
  *    txe are populated at this stage. The remaining fields are populated
- *    by efa_rdm_proto_txe_fill after the protocol is selected.
+ *    by efa_proto_proto_txe_fill after the protocol is selected.
  *
  * 2. The selected protocol's construct_tx_pkes() builds the packet
  *    entries and stores them in ep->send_pkt_entry_vec.
  *
- * 3. efa_rdm_msg_generic_send posts all packet entries via efa_rdm_pke_sendv().
+ * 3. efa_proto_msg_generic_send posts all packet entries via efa_proto_pke_sendv().
  *
  * 4. handle_tx_pkes_posted() is called for post-send bookkeeping.
  *
@@ -36,12 +36,12 @@
  *    per-packet callback (set in step 2) which handles completion
  *    logic, CQ reporting, and TXE/PKE release.
  *
- * Protocol priority is determined by position in efa_rdm_protocols[].
+ * Protocol priority is determined by position in efa_proto_protocols[].
  * Protocols are ordered from most restrictive (eager) to least
  * restrictive (long CTS) so the most efficient protocol is always
  * selected.
  */
-struct efa_rdm_proto {
+struct efa_proto_proto {
 	/* Human readable protocol name, e.g. "eager". Used for tracing the
 	 * outcome of protocol selection and in unit test assertions.
 	 */
@@ -63,7 +63,7 @@ struct efa_rdm_proto {
 	* Use the target interface's bounds profile when P2P is available,
 	* otherwise, use the target hmem iface's min/max settings.
 	*/
-	bool (*set_bounds)(struct efa_rdm_proto *proto,
+	bool (*set_bounds)(struct efa_proto_proto *proto,
 			   enum fi_hmem_iface target_iface,
 			   enum fi_hmem_iface bounds_profile_iface);
 
@@ -73,8 +73,8 @@ struct efa_rdm_proto {
 	 * TX operation. use_p2p reports whether peer-to-peer access is
 	 * available; the read based protocols need it.
 	 */
-	bool (*can_use_protocol)(struct efa_rdm_proto *proto,
-				 struct efa_rdm_ope *txe,
+	bool (*can_use_protocol)(struct efa_proto_proto *proto,
+				 struct efa_proto_ope *txe,
 				 int req_pkt_type, uint16_t header_flags,
 				 int iface, bool use_p2p);
 
@@ -92,13 +92,13 @@ struct efa_rdm_proto {
 	 * once for the same operation if the txe gets queued in the ep->ope_queued_list.
 	 *
 	 * pke_send_flags is an output: the flags to pass to
-	 * efa_rdm_pke_sendv() when posting the packets (currently either 0 or
+	 * efa_proto_pke_sendv() when posting the packets (currently either 0 or
 	 * FI_MORE). A protocol sets FI_MORE only when it honors the caller's
 	 * FI_MORE request; multi-packet protocols leave it 0 so the doorbell is
 	 * rung immediately.
 	 */
-	int (*construct_tx_pkes)(struct efa_rdm_ep *ep,
-				 struct efa_rdm_ope *txe,
+	int (*construct_tx_pkes)(struct efa_proto_ep *ep,
+				 struct efa_proto_ope *txe,
 				 uint64_t *pke_send_flags);
 
 	/* This function is called after all pkes are posted to the EFA device.
@@ -106,18 +106,18 @@ struct efa_rdm_proto {
 	 * posting a Long CTS RTM pke or to update the number of in flight reads
 	 * and read bytes
 	 */
-	void (*handle_tx_pkes_posted)(struct efa_rdm_ep *ep,
-				      struct efa_rdm_ope *txe);
+	void (*handle_tx_pkes_posted)(struct efa_proto_ep *ep,
+				      struct efa_proto_ope *txe);
 
 	/* RX path handler */
-	efa_rdm_pke_callback handle_unexp_pke_match;
+	efa_proto_pke_callback handle_unexp_pke_match;
 
 	/* Send the next batch of data for a flow-controlled transfer whose
 	 * peer has granted more window (long CTS). Called from the progress
 	 * engine for an ope on ep->ope_longcts_send_list, so every protocol
 	 * whose ope can go on that list must set it.
 	 */
-	ssize_t (*post_continuation)(struct efa_rdm_ope *ope);
+	ssize_t (*post_continuation)(struct efa_proto_ope *ope);
 
 	/* TX utitlities */
 	int req_pkt_type;
@@ -127,18 +127,18 @@ struct efa_rdm_proto {
 };
 
 #define EFA_RDM_PROTO_DEF(_name, ...) \
-	struct efa_rdm_proto efa_rdm_proto_##_name = { \
+	struct efa_proto_proto efa_proto_proto_##_name = { \
 		.name = #_name, \
 		__VA_ARGS__ \
 	}
 
-size_t efa_rdm_proto_max_eager_msg_size_with_largest_header(void);
+size_t efa_proto_proto_max_eager_msg_size_with_largest_header(void);
 
-void efa_rdm_proto_define_bound_params(void);
-void efa_rdm_proto_init_bounds_for_iface(enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface);
-void efa_rdm_proto_configure_force_send(const char *proto_name);
+void efa_proto_proto_define_bound_params(void);
+void efa_proto_proto_init_bounds_for_iface(enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface);
+void efa_proto_proto_configure_force_send(const char *proto_name);
 
-static inline bool efa_rdm_proto_msg_size_in_bounds(const struct efa_rdm_proto *proto, enum fi_hmem_iface iface, size_t len)
+static inline bool efa_proto_proto_msg_size_in_bounds(const struct efa_proto_proto *proto, enum fi_hmem_iface iface, size_t len)
 {
 	return len >= proto->min_size[iface] && len <= proto->max_size[iface];
 }
@@ -168,11 +168,11 @@ static inline bool efa_rdm_proto_msg_size_in_bounds(const struct efa_rdm_proto *
  * @return 0 on success, negative errno on failure. -FI_EOPNOTSUPP if no
  *         registered protocol can carry the operation.
  */
-int efa_rdm_proto_select_send_protocol(struct efa_rdm_ep *ep,
-				       struct efa_rdm_peer *peer,
+int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
+				       struct efa_proto_peer *peer,
 				       const struct fi_msg *msg, uint32_t op,
-				       uint64_t flags, struct efa_rdm_ope *txe,
-				       struct efa_rdm_proto **proto);
+				       uint64_t flags, struct efa_proto_ope *txe,
+				       struct efa_proto_proto **proto);
 
 /**
  * @brief Select the emulated write protocol for a one-sided write.
@@ -186,11 +186,11 @@ int efa_rdm_proto_select_send_protocol(struct efa_rdm_ep *ep,
  * @param[in]  txe   Constructed TX entry for the write
  * @param[out] proto Selected protocol, or NULL if none matched
  */
-void efa_rdm_proto_select_emulated_write_protocol(struct efa_rdm_ep *ep,
-						  struct efa_rdm_peer *peer,
-						  struct efa_rdm_ope *txe,
+void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
+						  struct efa_proto_peer *peer,
+						  struct efa_proto_ope *txe,
 						  bool use_p2p,
-						  struct efa_rdm_proto **proto);
+						  struct efa_proto_proto **proto);
 
 /**
  * @brief Select the emulated read protocol for a one-sided read.
@@ -205,24 +205,24 @@ void efa_rdm_proto_select_emulated_write_protocol(struct efa_rdm_ep *ep,
  * @param[in]  txe   Constructed TX entry for the read
  * @param[out] proto Selected protocol, or NULL if none matched
  */
-void efa_rdm_proto_select_emulated_read_protocol(struct efa_rdm_ep *ep,
-						 struct efa_rdm_peer *peer,
-						 struct efa_rdm_ope *txe,
-						 struct efa_rdm_proto **proto);
+void efa_proto_proto_select_emulated_read_protocol(struct efa_proto_ep *ep,
+						 struct efa_proto_peer *peer,
+						 struct efa_proto_ope *txe,
+						 struct efa_proto_proto **proto);
 
-void efa_rdm_proto_handle_receipt_recv(struct efa_rdm_pke *pkt_entry);
+void efa_proto_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry);
 
-void efa_rdm_proto_handle_eor_recv(struct efa_rdm_pke *pkt_entry);
+void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry);
 
 /* Utility funcions */
 
-void efa_rdm_proto_txe_init_buffers(struct efa_rdm_ep *ep,
+void efa_proto_proto_txe_init_buffers(struct efa_proto_ep *ep,
 				    const struct fi_msg *msg,
-				    struct efa_rdm_ope *txe);
+				    struct efa_proto_ope *txe);
 
 static inline void
-efa_rdm_proto_handle_tx_pkes_posted_no_op(struct efa_rdm_ep *ep,
-					  struct efa_rdm_ope *txe)
+efa_proto_proto_handle_tx_pkes_posted_no_op(struct efa_proto_ep *ep,
+					  struct efa_proto_ope *txe)
 {
 	return;
 };
@@ -230,7 +230,7 @@ efa_rdm_proto_handle_tx_pkes_posted_no_op(struct efa_rdm_ep *ep,
 /**
  * @brief The option headers a REQ packet for this operation will carry.
  *
- * Both REQ sizing and efa_rdm_pke_init_req_hdr_common(), which writes the
+ * Both REQ sizing and efa_proto_pke_init_req_hdr_common(), which writes the
  * headers, use these flags: a REQ carries the raw address header on the first
  * message to a peer, or the connid header once a handshake has said the peer
  * wants one - never both - plus the CQ data header when the operation carries
@@ -240,13 +240,13 @@ efa_rdm_proto_handle_tx_pkes_posted_no_op(struct efa_rdm_ep *ep,
  * @param[in] flags	effective operation flags, i.e. what txe->fi_flags holds
  */
 static inline uint16_t
-efa_rdm_proto_req_header_flags(struct efa_rdm_peer *peer, uint64_t flags)
+efa_proto_proto_req_header_flags(struct efa_proto_peer *peer, uint64_t flags)
 {
 	uint16_t header_flags = 0;
 
-	if (efa_rdm_peer_need_raw_addr_hdr(peer))
+	if (efa_proto_peer_need_raw_addr_hdr(peer))
 		header_flags |= EFA_RDM_REQ_OPT_RAW_ADDR_HDR;
-	else if (efa_rdm_peer_need_connid(peer))
+	else if (efa_proto_peer_need_connid(peer))
 		header_flags |= EFA_RDM_PKT_CONNID_HDR;
 
 	if (flags & FI_REMOTE_CQ_DATA)
@@ -263,7 +263,7 @@ efa_rdm_proto_req_header_flags(struct efa_rdm_peer *peer, uint64_t flags)
  *				header plus anything a protocol places after it
  */
 static inline size_t
-efa_rdm_proto_max_req_data_capacity(struct efa_rdm_ep *ep, size_t req_hdr_size)
+efa_proto_proto_max_req_data_capacity(struct efa_proto_ep *ep, size_t req_hdr_size)
 {
 	assert(req_hdr_size < ep->mtu_size);
 	return ep->mtu_size - req_hdr_size;
@@ -279,12 +279,12 @@ efa_rdm_proto_max_req_data_capacity(struct efa_rdm_ep *ep, size_t req_hdr_size)
  * @param[in] proto	protocol that will carry the operation
  * @param[in] op	operation type (ofi_op_msg or ofi_op_tagged)
  * @param[in] flags	effective operation flags, as returned by
- *			efa_rdm_msg_get_tx_flags()
+ *			efa_proto_msg_get_tx_flags()
  * @param[in] peer	peer the operation is addressed to
  */
-static inline int efa_rdm_proto_req_pkt_type(struct efa_rdm_proto *proto,
+static inline int efa_proto_proto_req_pkt_type(struct efa_proto_proto *proto,
 					     uint32_t op, uint64_t flags,
-					     struct efa_rdm_peer *peer)
+					     struct efa_proto_peer *peer)
 {
 	bool tagged = (op == ofi_op_tagged);
 	bool delivery_complete_requested;
@@ -310,50 +310,50 @@ static inline int efa_rdm_proto_req_pkt_type(struct efa_rdm_proto *proto,
 					     proto->req_pkt_type + tagged;
 }
 
-static inline bool efa_rdm_proto_get_tagged(struct efa_rdm_ope *txe)
+static inline bool efa_proto_proto_get_tagged(struct efa_proto_ope *txe)
 {
 	return (txe->op == ofi_op_tagged);
 }
 
-static inline bool efa_rdm_proto_get_dc(struct efa_rdm_ope *txe,
-					struct efa_rdm_proto *proto)
+static inline bool efa_proto_proto_get_dc(struct efa_proto_ope *txe,
+					struct efa_proto_proto *proto)
 {
 	return (txe->req_pkt_type == proto->req_pkt_type_dc ||
 		txe->req_pkt_type == proto->req_pkt_type_tagged_dc);
 }
 
-static inline struct efa_rdm_pke* efa_rdm_proto_tx_pke_init_common(struct efa_rdm_ope *txe, struct efa_rdm_peer *peer) {
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_rtm_base_hdr *rtm_hdr;
+static inline struct efa_proto_pke* efa_proto_proto_tx_pke_init_common(struct efa_proto_ope *txe, struct efa_proto_peer *peer) {
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_rtm_base_hdr *rtm_hdr;
 	bool tagged;
 
-	tagged = efa_rdm_proto_get_tagged(txe);
+	tagged = efa_proto_proto_get_tagged(txe);
 
-	pkt_entry = efa_rdm_pke_alloc(txe->ep, txe->ep->efa_tx_pkt_pool,
+	pkt_entry = efa_proto_pke_alloc(txe->ep, txe->ep->efa_tx_pkt_pool,
 				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
 
 	if (OFI_UNLIKELY(!pkt_entry))
 		return NULL;
 
-	efa_rdm_pke_set_ope(pkt_entry, txe);
+	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = peer;
 
-	efa_rdm_pke_init_req_hdr_common(pkt_entry, txe->req_pkt_type, txe);
+	efa_proto_pke_init_req_hdr_common(pkt_entry, txe->req_pkt_type, txe);
 
-	rtm_hdr = (struct efa_rdm_rtm_base_hdr *) pkt_entry->wiredata;
+	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pkt_entry->wiredata;
 	rtm_hdr->flags |= EFA_RDM_REQ_MSG;
 	rtm_hdr->msg_id = txe->msg_id;
 
 	if (tagged) {
 		rtm_hdr->flags |= EFA_RDM_REQ_TAGGED;
-		efa_rdm_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
 	}
 
 	return pkt_entry;
 }
 
-ssize_t efa_rdm_proto_split_req_data(struct efa_rdm_ep *ep,
-				     struct efa_rdm_ope *txe,
+ssize_t efa_proto_proto_split_req_data(struct efa_proto_ep *ep,
+				     struct efa_proto_ope *txe,
 				     size_t total_data_size,
 				     size_t max_data_size,
 				     size_t *pkt_entry_cnt,
@@ -362,13 +362,13 @@ ssize_t efa_rdm_proto_split_req_data(struct efa_rdm_ep *ep,
 /**
  * @brief Initialize a TXE for use by the new protocol interface.
  *
- * Similar to efa_rdm_txe_construct but does not set mr, desc, or
+ * Similar to efa_proto_txe_construct but does not set mr, desc, or
  * total_len since those are already populated by
- * efa_rdm_proto_select_send_protocol.
+ * efa_proto_proto_select_send_protocol.
  */
-void efa_rdm_proto_txe_fill(struct efa_rdm_ope *txe, struct efa_rdm_ep *ep,
-			    struct efa_rdm_peer *peer, const struct fi_msg *msg,
+void efa_proto_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
+			    struct efa_proto_peer *peer, const struct fi_msg *msg,
 			    uint32_t op, uint64_t tag, uint64_t flags,
-			    uint32_t internal_flags, struct efa_rdm_proto *proto);
+			    uint32_t internal_flags, struct efa_proto_proto *proto);
 
 #endif /* _EFA_RDM_PROTO_H */

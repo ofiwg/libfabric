@@ -12,7 +12,7 @@
 #include "efa_mr.h"
 
 static inline
-bool efa_rdm_pke_has_base_hdr(struct efa_rdm_pke *pke)
+bool efa_proto_pke_has_base_hdr(struct efa_proto_pke *pke)
 {
 	return !(pke->flags & EFA_RDM_PKE_HAS_NO_BASE_HDR);
 }
@@ -24,26 +24,26 @@ bool efa_rdm_pke_has_base_hdr(struct efa_rdm_pke *pke)
  * @returns	base header
  */
 static inline
-struct efa_rdm_base_hdr *efa_rdm_pke_get_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_base_hdr *efa_proto_pke_get_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_base_hdr *)pke->wiredata;
 }
 
-#define efa_rdm_pkt_type_of(obj) _Generic((obj), \
-		struct efa_rdm_pke *: efa_rdm_pkt_type_of_pke, \
-		default: efa_rdm_pkt_type_of_base_hdr)(obj)
+#define efa_proto_pkt_type_of(obj) _Generic((obj), \
+		struct efa_proto_pke *: efa_proto_pkt_type_of_pke, \
+		default: efa_proto_pkt_type_of_base_hdr)(obj)
 
 static inline
-int efa_rdm_pkt_type_of_base_hdr(struct efa_rdm_base_hdr *base_hdr)
+int efa_proto_pkt_type_of_base_hdr(struct efa_proto_base_hdr *base_hdr)
 {
 	return base_hdr->type;
 }
 
 static inline
-int efa_rdm_pkt_type_of_pke(struct efa_rdm_pke *pke)
+int efa_proto_pkt_type_of_pke(struct efa_proto_pke *pke)
 {
-	if (efa_rdm_pke_has_base_hdr(pke)) {
-		return efa_rdm_pkt_type_of_base_hdr(efa_rdm_pke_get_base_hdr(pke));
+	if (efa_proto_pke_has_base_hdr(pke)) {
+		return efa_proto_pkt_type_of_base_hdr(efa_proto_pke_get_base_hdr(pke));
 	}
 	return EFA_RDM_HEADERLESS_PKT;
 }
@@ -61,9 +61,9 @@ int efa_rdm_pkt_type_of_pke(struct efa_rdm_pke *pke)
  *         or 0 if no valid packet type is found
  */
 static inline
-int efa_rdm_pke_get_ctrl_pkt_type_from_queued_ope(struct efa_rdm_ope *ope)
+int efa_proto_pke_get_ctrl_pkt_type_from_queued_ope(struct efa_proto_ope *ope)
 {
-	struct efa_rdm_pke *pke;
+	struct efa_proto_pke *pke;
 
 	if (ope->internal_flags & EFA_RDM_OPE_QUEUED_RNR) {
 		assert(!dlist_empty(&ope->queued_pkts));
@@ -74,9 +74,9 @@ int efa_rdm_pke_get_ctrl_pkt_type_from_queued_ope(struct efa_rdm_ope *ope)
 		 * they are the only tx pkt posted
 		 * from the ope
 		 */
-		pke = container_of(ope->queued_pkts.next, struct efa_rdm_pke,
+		pke = container_of(ope->queued_pkts.next, struct efa_proto_pke,
 				   entry);
-		return efa_rdm_pkt_type_of_pke(pke);
+		return efa_proto_pkt_type_of_pke(pke);
 	} else if (ope->internal_flags & EFA_RDM_OPE_QUEUED_CTRL) {
 		return ope->queued_ctrl_type;
 	} else { /* No valid ctrl pkt type */
@@ -94,23 +94,23 @@ int efa_rdm_pke_get_ctrl_pkt_type_from_queued_ope(struct efa_rdm_ope *ope)
  * @return	the value of seg_offset in the packet
  */
 static inline
-size_t efa_rdm_pke_get_segment_offset(struct efa_rdm_pke *pke)
+size_t efa_proto_pke_get_segment_offset(struct efa_proto_pke *pke)
 {
 	int pkt_type, hdr_offset;
 	static const int offset_of_seg_offset_in_header[] = {
-		[EFA_RDM_CTSDATA_PKT] = offsetof(struct efa_rdm_ctsdata_hdr, seg_offset),
-		[EFA_RDM_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_rdm_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_rdm_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_DC_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_rdm_dc_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_DC_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_rdm_dc_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_RUNTREAD_MSGRTM_PKT] = offsetof(struct efa_rdm_runtread_rtm_base_hdr, seg_offset),
-		[EFA_RDM_RUNTREAD_TAGRTM_PKT] = offsetof(struct efa_rdm_runtread_rtm_base_hdr, seg_offset),
+		[EFA_RDM_CTSDATA_PKT] = offsetof(struct efa_proto_ctsdata_hdr, seg_offset),
+		[EFA_RDM_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_proto_medium_rtm_base_hdr, seg_offset),
+		[EFA_RDM_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_proto_medium_rtm_base_hdr, seg_offset),
+		[EFA_RDM_DC_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_proto_dc_medium_rtm_base_hdr, seg_offset),
+		[EFA_RDM_DC_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_proto_dc_medium_rtm_base_hdr, seg_offset),
+		[EFA_RDM_RUNTREAD_MSGRTM_PKT] = offsetof(struct efa_proto_runtread_rtm_base_hdr, seg_offset),
+		[EFA_RDM_RUNTREAD_TAGRTM_PKT] = offsetof(struct efa_proto_runtread_rtm_base_hdr, seg_offset),
 	};
 
-	pkt_type = efa_rdm_pke_get_base_hdr(pke)->type;
-	assert(efa_rdm_pkt_type_contains_data(pkt_type));
+	pkt_type = efa_proto_pke_get_base_hdr(pke)->type;
+	assert(efa_proto_pkt_type_contains_data(pkt_type));
 
-	if (efa_rdm_pkt_type_contains_seg_offset(pkt_type)) {
+	if (efa_proto_pkt_type_contains_seg_offset(pkt_type)) {
 		/* all such packet types has been listed in the array */
 		hdr_offset = offset_of_seg_offset_in_header[pkt_type];
 
@@ -135,8 +135,8 @@ size_t efa_rdm_pke_get_segment_offset(struct efa_rdm_pke *pke)
  * @return		length of data copied, or a negative error code.
  */
 static inline ssize_t
-efa_rdm_pke_copy_from_mr_iov(struct efa_rdm_mr *mr, struct efa_rdm_pke *pke,
-			     struct efa_rdm_ope *ope, void *dest, size_t size,
+efa_proto_pke_copy_from_mr_iov(struct efa_proto_mr *mr, struct efa_proto_pke *pke,
+			     struct efa_proto_ope *ope, void *dest, size_t size,
 			     const struct iovec *iov, size_t iov_count,
 			     size_t iov_offset)
 {
@@ -164,8 +164,8 @@ efa_rdm_pke_copy_from_mr_iov(struct efa_rdm_mr *mr, struct efa_rdm_pke *pke,
  * @brief whether memory described by two registrations is copied the same way:
  * both in host memory, or with the same interface, device and gdrcopy handle.
  */
-static inline bool efa_rdm_mr_copy_compatible(struct efa_rdm_mr *a,
-					      struct efa_rdm_mr *b)
+static inline bool efa_proto_mr_copy_compatible(struct efa_proto_mr *a,
+					      struct efa_proto_mr *b)
 {
 	enum fi_hmem_iface a_iface = a ? a->efa_mr.iface : FI_HMEM_SYSTEM;
 	enum fi_hmem_iface b_iface = b ? b->efa_mr.iface : FI_HMEM_SYSTEM;
@@ -185,12 +185,12 @@ static inline bool efa_rdm_mr_copy_compatible(struct efa_rdm_mr *a,
  * @brief whether all iovs of an operation can be copied with the
  * registration of the first one.
  */
-static inline bool efa_rdm_ope_iovs_copy_together(struct efa_rdm_ope *ope)
+static inline bool efa_proto_ope_iovs_copy_together(struct efa_proto_ope *ope)
 {
 	size_t i;
 
 	for (i = 1; i < ope->iov_count; i++) {
-		if (!efa_rdm_mr_copy_compatible(ope->desc[0], ope->desc[i]))
+		if (!efa_proto_mr_copy_compatible(ope->desc[0], ope->desc[i]))
 			return false;
 	}
 	return true;
@@ -212,15 +212,15 @@ static inline bool efa_rdm_ope_iovs_copy_together(struct efa_rdm_ope *ope)
  * @return		data_size on success, or a negative error code.
  */
 static inline ssize_t
-efa_rdm_pke_copy_from_hmem_iov(struct efa_rdm_mr *iov_mr, struct efa_rdm_pke *pke,
-			       struct efa_rdm_ope *ope, size_t payload_offset,
+efa_proto_pke_copy_from_hmem_iov(struct efa_proto_mr *iov_mr, struct efa_proto_pke *pke,
+			       struct efa_proto_ope *ope, size_t payload_offset,
 			       size_t segment_offset, size_t data_size)
 {
 	size_t i, len, copied = 0;
 	ssize_t ret;
 
-	if (efa_rdm_ope_iovs_copy_together(ope)) {
-		ret = efa_rdm_pke_copy_from_mr_iov(iov_mr, pke, ope,
+	if (efa_proto_ope_iovs_copy_together(ope)) {
+		ret = efa_proto_pke_copy_from_mr_iov(iov_mr, pke, ope,
 						   pke->wiredata + payload_offset,
 						   data_size, ope->iov,
 						   ope->iov_count, segment_offset);
@@ -235,7 +235,7 @@ efa_rdm_pke_copy_from_hmem_iov(struct efa_rdm_mr *iov_mr, struct efa_rdm_pke *pk
 			continue;
 		}
 		len = MIN(ope->iov[i].iov_len - segment_offset, data_size - copied);
-		ret = efa_rdm_pke_copy_from_mr_iov(ope->desc[i], pke, ope,
+		ret = efa_proto_pke_copy_from_mr_iov(ope->desc[i], pke, ope,
 						   pke->wiredata + payload_offset + copied,
 						   len, &ope->iov[i], 1, segment_offset);
 		if (ret < 0)
@@ -260,22 +260,22 @@ efa_rdm_pke_copy_from_hmem_iov(struct efa_rdm_mr *iov_mr, struct efa_rdm_pke *pk
  * @return 0 on success, or a negative error code.
  */
 static inline int
-efa_rdm_pke_post_remote_read_or_nack(struct efa_rdm_ep *ep,
-				     struct efa_rdm_pke *pkt_entry,
-				     struct efa_rdm_ope *rxe)
+efa_proto_pke_post_remote_read_or_nack(struct efa_proto_ep *ep,
+				     struct efa_proto_pke *pkt_entry,
+				     struct efa_proto_ope *rxe)
 {
 	int err = 0;
 	int pkt_type;
 	int p2p_avail;
 
-	pkt_type = efa_rdm_pke_get_base_hdr(pkt_entry)->type;
-	err = efa_rdm_ep_use_p2p_for_mr(ep, rxe->desc[0]);
+	pkt_type = efa_proto_pke_get_base_hdr(pkt_entry)->type;
+	err = efa_proto_ep_use_p2p_for_mr(ep, rxe->desc[0]);
 	if (err < 0)
 		return err;
 
 	p2p_avail = err;
 	if (p2p_avail) {
-		err = efa_rdm_ope_post_remote_read_or_queue(rxe);
+		err = efa_proto_ope_post_remote_read_or_queue(rxe);
 	} else {
 		EFA_INFO(FI_LOG_EP_CTRL,
 			 "Receiver sending long read "
@@ -301,42 +301,42 @@ send_nack:
 	/* Only set the flag for runting read. The NACK
 	 * packet is sent after all runting read
 	 * RTM packets have been received */
-	if (efa_rdm_pkt_type_is_runtread(pkt_type)) {
+	if (efa_proto_pkt_type_is_runtread(pkt_type)) {
 		return 0;
 	}
 
-	if (efa_rdm_pkt_type_is_rtm(pkt_type)) {
-		efa_rdm_rxe_map_insert(&pkt_entry->peer->rxe_map, efa_rdm_pke_get_rtm_msg_id(pkt_entry), rxe);
+	if (efa_proto_pkt_type_is_rtm(pkt_type)) {
+		efa_proto_rxe_map_insert(&pkt_entry->peer->rxe_map, efa_proto_pke_get_rtm_msg_id(pkt_entry), rxe);
 	}
 
-	return efa_rdm_ope_post_send_or_queue(rxe, EFA_RDM_READ_NACK_PKT);
+	return efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_READ_NACK_PKT);
 }
 
-size_t efa_rdm_pke_get_payload_offset(struct efa_rdm_pke *pkt_entry);
+size_t efa_proto_pke_get_payload_offset(struct efa_proto_pke *pkt_entry);
 
-ssize_t efa_rdm_pke_init_payload_from_ope(struct efa_rdm_pke *pke,
-					  struct efa_rdm_ope *ope,
+ssize_t efa_proto_pke_init_payload_from_ope(struct efa_proto_pke *pke,
+					  struct efa_proto_ope *ope,
 					  size_t payload_offset,
 					  size_t segment_offset,
 					  size_t data_size);
 
-ssize_t efa_rdm_pke_copy_payload_to_ope(struct efa_rdm_pke *pke,
-					struct efa_rdm_ope *ope);
+ssize_t efa_proto_pke_copy_payload_to_ope(struct efa_proto_pke *pke,
+					struct efa_proto_ope *ope);
 
-uint32_t *efa_rdm_pke_connid_ptr(struct efa_rdm_pke *pkt_entry);
+uint32_t *efa_proto_pke_connid_ptr(struct efa_proto_pke *pkt_entry);
 
-int efa_rdm_pke_get_available_copy_methods(struct efa_rdm_ep *ep,
-					   struct efa_rdm_mr *efa_rdm_mr,
+int efa_proto_pke_get_available_copy_methods(struct efa_proto_ep *ep,
+					   struct efa_proto_mr *efa_proto_mr,
 					   bool *restrict local_read_available,
 					   bool *restrict cuda_memcpy_available,
 					   bool *restrict gdrcopy_available);
 
-struct efa_rdm_pke *efa_rdm_pke_get_ooo_pke(struct efa_rdm_pke *pkt_entry);
+struct efa_proto_pke *efa_proto_pke_get_ooo_pke(struct efa_proto_pke *pkt_entry);
 
 /**
  * @brief Set the ope pointer on a pke and capture the ope's current gen.
  */
-static inline void efa_rdm_pke_set_ope(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope)
+static inline void efa_proto_pke_set_ope(struct efa_proto_pke *pke, struct efa_proto_ope *ope)
 {
 	assert(ope);
 	pke->ope = ope;
@@ -346,7 +346,7 @@ static inline void efa_rdm_pke_set_ope(struct efa_rdm_pke *pke, struct efa_rdm_o
 /**
  * @brief Assert that the pke's ope reference is still valid (not freed/reused).
  */
-static inline void efa_rdm_pke_assert_ope_valid(struct efa_rdm_pke *pke)
+static inline void efa_proto_pke_assert_ope_valid(struct efa_proto_pke *pke)
 {
 	assert(pke->ope);
 	assert(pke->ope->gen == pke->ope_gen);

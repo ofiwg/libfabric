@@ -96,8 +96,8 @@ TEST_F(EfaRdmProtoTest, medium_construct_tiles_message_over_packets)
  * @brief construct_tx_pkes() is idempotent, so a txe queued before the
  * handshake can be reposted.
  *
- * efa_rdm_ope_repost_ope_queued_before_handshake() re-enters it on a txe the
- * first attempt already set up, and efa_rdm_ope_process_queued_ope() retries a
+ * efa_proto_ope_repost_ope_queued_before_handshake() re-enters it on a txe the
+ * first attempt already set up, and efa_proto_ope_process_queued_ope() retries a
  * txe that returned -FI_EAGAIN without clearing its queued state.
  */
 TEST_F(EfaRdmProtoTest, medium_construct_is_idempotent_on_repost)
@@ -289,7 +289,7 @@ TEST_F(EfaRdmProtoMediumCompletionTest, completes_only_after_last_packet)
  * packets sharing one txe, so an early failure can mark the txe peer-aborting
  * while the later packets are still in flight and go on to report success.
  * Without the branch the first such success walks into
- * efa_rdm_ope_handle_send_completed(), which asserts the flag is clear and
+ * efa_proto_ope_handle_send_completed(), which asserts the flag is clear and
  * double-completes the txe.
  */
 TEST_F(EfaRdmProtoMediumCompletionTest, peer_abort_completes_txe_once)

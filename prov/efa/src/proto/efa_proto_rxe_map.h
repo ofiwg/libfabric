@@ -9,7 +9,7 @@
 #include "uthash.h"
 
 
-struct efa_rdm_rxe_map_entry;
+struct efa_proto_rxe_map_entry;
 
 /**
  * @brief a hashmap between sender address + msg_id to RX entry
@@ -22,32 +22,32 @@ struct efa_rdm_rxe_map_entry;
  * to this map, the later arriving RTM packet will use
  * this hashmap to find the RX entry.
  */
-struct efa_rdm_rxe_map {
-	struct efa_rdm_rxe_map_entry *head;
+struct efa_proto_rxe_map {
+	struct efa_proto_rxe_map_entry *head;
 };
 
-struct efa_rdm_ope;
+struct efa_proto_ope;
 
-struct efa_rdm_rxe_map_entry {
+struct efa_proto_rxe_map_entry {
 	uint64_t msg_id;
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_ope *rxe;
 	UT_hash_handle hh;
 };
 
 static inline
-void efa_rdm_rxe_map_construct(struct efa_rdm_rxe_map *rxe_map)
+void efa_proto_rxe_map_construct(struct efa_proto_rxe_map *rxe_map)
 {
 	rxe_map->head = NULL;
 }
 
-struct efa_rdm_pke;
+struct efa_proto_pke;
 
-struct efa_rdm_ope *efa_rdm_rxe_map_lookup(struct efa_rdm_rxe_map *rxe_map,
+struct efa_proto_ope *efa_proto_rxe_map_lookup(struct efa_proto_rxe_map *rxe_map,
 					   uint64_t msg_id);
 
-void efa_rdm_rxe_map_insert(struct efa_rdm_rxe_map *rxe_map, uint64_t msg_id,
-			    struct efa_rdm_ope *rxe);
+void efa_proto_rxe_map_insert(struct efa_proto_rxe_map *rxe_map, uint64_t msg_id,
+			    struct efa_proto_ope *rxe);
 
-void efa_rdm_rxe_map_remove(struct efa_rdm_rxe_map *rxe_map, uint64_t msg_id,
-			    struct efa_rdm_ope *rxe);
+void efa_proto_rxe_map_remove(struct efa_proto_rxe_map *rxe_map, uint64_t msg_id,
+			    struct efa_proto_ope *rxe);
 #endif

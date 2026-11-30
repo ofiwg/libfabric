@@ -16,13 +16,13 @@
 void test_efa_srx_min_multi_recv_size(void **state)
 {
         struct efa_resource *resource = *state;
-        struct efa_rdm_ep *efa_rdm_ep;
+        struct efa_proto_ep *efa_proto_ep;
         struct util_srx_ctx *srx_ctx;
         size_t min_multi_recv_size_new;
 
         efa_unit_test_resource_construct_ep_not_enabled(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-        efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+        efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
         /* Set a new min_multi_recv_size via setopt*/
         min_multi_recv_size_new = 1024;
         assert_int_equal(fi_setopt(&resource->ep->fid, FI_OPT_ENDPOINT, FI_OPT_MIN_MULTI_RECV,
@@ -32,7 +32,7 @@ void test_efa_srx_min_multi_recv_size(void **state)
         assert_int_equal(fi_enable(resource->ep), FI_SUCCESS);
 
         /* Check whether srx->min_multi_recv_size is set correctly */
-        srx_ctx = efa_rdm_ep_get_peer_srx_ctx(efa_rdm_ep);
+        srx_ctx = efa_proto_ep_get_peer_srx_ctx(efa_proto_ep);
         assert_true(srx_ctx->min_multi_recv_size == min_multi_recv_size_new);
 }
 
@@ -41,13 +41,13 @@ void test_efa_srx_min_multi_recv_size(void **state)
 void test_efa_srx_cq(void **state)
 {
         struct efa_resource *resource = *state;
-        struct efa_rdm_ep *efa_rdm_ep;
+        struct efa_proto_ep *efa_proto_ep;
         struct util_srx_ctx *srx_ctx;
 
         efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-        efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-        srx_ctx = efa_rdm_ep_get_peer_srx_ctx(efa_rdm_ep);
+        efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+        srx_ctx = efa_proto_ep_get_peer_srx_ctx(efa_proto_ep);
         assert_true((void *) &srx_ctx->cq->cq_fid == (void *) resource->cq);
 }
 
@@ -55,14 +55,14 @@ void test_efa_srx_cq(void **state)
 void test_efa_srx_lock(void **state)
 {
         struct efa_resource *resource = *state;
-        struct efa_rdm_ep *efa_rdm_ep;
+        struct efa_proto_ep *efa_proto_ep;
         struct util_srx_ctx *srx_ctx;
 
         efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-        efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-        srx_ctx = efa_rdm_ep_get_peer_srx_ctx(efa_rdm_ep);
-        assert_true(((void *) srx_ctx->lock == (void *) &efa_rdm_ep->srx_lock));
+        efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+        srx_ctx = efa_proto_ep_get_peer_srx_ctx(efa_proto_ep);
+        assert_true(((void *) srx_ctx->lock == (void *) &efa_proto_ep->srx_lock));
 }
 
 
@@ -90,7 +90,7 @@ static int test_foreach_unspec_discard_no_op(struct fi_peer_rx_entry *entry)
 void test_efa_srx_foreach_unspec_skips_other_provider(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	struct util_srx_ctx *srx_ctx;
 	struct util_rx_entry *msg_entry_efa, *msg_entry_shm;
 	struct util_rx_entry *tag_entry_efa, *tag_entry_shm;
@@ -107,11 +107,11 @@ void test_efa_srx_foreach_unspec_skips_other_provider(void **state)
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
-	srx_ctx = efa_rdm_ep_get_peer_srx_ctx(efa_rdm_ep);
+	srx_ctx = efa_proto_ep_get_peer_srx_ctx(efa_proto_ep);
 	efa_srx = &srx_ctx->peer_srx;
-	shm_srx = efa_rdm_ep->shm_peer_srx;
+	shm_srx = efa_proto_ep->shm_peer_srx;
 
 	/* Enable directed receive so foreach_unspec will move resolved entries */
 	srx_ctx->dir_recv = true;
@@ -228,13 +228,13 @@ void test_efa_srx_foreach_unspec_skips_other_provider(void **state)
  * After changing peer_construct from void to int, verify that the normal
  * path still works correctly and returns 0.
  */
-void test_efa_rdm_peer_construct_robuf_failure(void **state)
+void test_efa_proto_peer_construct_robuf_failure(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer peer = {0};
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer peer = {0};
 	struct efa_ep_addr raw_addr;
-	struct efa_rdm_av_entry av_entry = {0};
+	struct efa_proto_av_entry av_entry = {0};
 	fi_addr_t peer_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
 	struct ofi_bufpool *saved_pool;
@@ -244,7 +244,7 @@ void test_efa_rdm_peer_construct_robuf_failure(void **state)
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	ret = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
 	assert_int_equal(ret, 0);
@@ -259,7 +259,7 @@ void test_efa_rdm_peer_construct_robuf_failure(void **state)
 
 	/* Create a tiny pool with max_cnt=1 and exhaust it */
 	ret = ofi_bufpool_create(&tiny_pool,
-				 efa_rdm_ep->peer_robuf_pool->entry_size,
+				 efa_proto_ep->peer_robuf_pool->entry_size,
 				 EFA_RDM_BUFPOOL_ALIGNMENT, 1 /* max_cnt */,
 				 1, 0);
 	assert_int_equal(ret, 0);
@@ -269,15 +269,15 @@ void test_efa_rdm_peer_construct_robuf_failure(void **state)
 	assert_non_null(buf);
 
 	/* Swap in the exhausted pool */
-	saved_pool = efa_rdm_ep->peer_robuf_pool;
-	efa_rdm_ep->peer_robuf_pool = tiny_pool;
+	saved_pool = efa_proto_ep->peer_robuf_pool;
+	efa_proto_ep->peer_robuf_pool = tiny_pool;
 
 	/* peer_construct should fail with -FI_ENOMEM */
-	ret = efa_rdm_peer_construct(&peer, efa_rdm_ep, &av_entry);
+	ret = efa_proto_peer_construct(&peer, efa_proto_ep, &av_entry);
 	assert_int_equal(ret, -FI_ENOMEM);
 
 	/* Restore and cleanup */
-	efa_rdm_ep->peer_robuf_pool = saved_pool;
+	efa_proto_ep->peer_robuf_pool = saved_pool;
 	ofi_buf_free(buf);
 	ofi_bufpool_destroy(tiny_pool);
 }
@@ -301,15 +301,15 @@ static void test_efa_srx_free_unqueued_entry_common(struct efa_resource *resourc
 	size_t raw_addr_len = sizeof(raw_addr);
 	bool msg_queue_empty, tag_queue_empty;
 	struct util_srx_ctx *srx_ctx;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	fi_addr_t addr;
 	int cnt, ret;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
-	srx_ctx = efa_rdm_ep_get_peer_srx_ctx(efa_rdm_ep);
+	srx_ctx = efa_proto_ep_get_peer_srx_ctx(efa_proto_ep);
 	srx_ctx->dir_recv = dir_recv;
 
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr,

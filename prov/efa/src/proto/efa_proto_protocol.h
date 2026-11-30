@@ -31,8 +31,8 @@
 #define EFA_RDM_EXTRA_FEATURE_PEER_ERROR		BIT_ULL(9)
 #define EFA_RDM_NUM_EXTRA_FEATURE_OR_REQUEST		10
 /*
- * The length of 64-bit extra_info array used in efa_rdm_ep
- * and efa_rdm_peer
+ * The length of 64-bit extra_info array used in efa_proto_ep
+ * and efa_proto_peer
  * 4 means 64*4=256 bits of extra features or requests
  */
 #define EFA_RDM_MAX_NUM_EXINFO				(4)
@@ -123,20 +123,20 @@
 		uint16_t	flags;		\
 	}
 
-struct efa_rdm_base_hdr {
+struct efa_proto_base_hdr {
 	EFA_RDM_BASE_HEADER();
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_base_hdr, 4);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_base_hdr, 4);
 
-/* Universal flags that can be applied on "efa_rdm_base_hdr.flags".
+/* Universal flags that can be applied on "efa_proto_base_hdr.flags".
  *
  * Universal flags start from the last bit and goes backwards.
- * Because "efa_rdm_base_hdr.flags" is a 16-bits integer, the
+ * Because "efa_proto_base_hdr.flags" is a 16-bits integer, the
  * last bit is the 15th bit.
  * Other than universal flags, each packet type defines its
  * own set of flags, which generally starts from the 0th bit
- * in "efa_rdm_base_hdr.flags".
+ * in "efa_proto_base_hdr.flags".
  */
 
 /* indicate this packet has the sender connid */
@@ -163,7 +163,7 @@ struct efa_rma_iov {
  *
  * In emulated read, requester is receiver, and responder is sender.
  */
-struct efa_rdm_cts_hdr {
+struct efa_proto_cts_hdr {
 	EFA_RDM_BASE_HEADER();
 	union {
 		uint32_t connid; /* sender connection ID, set when EFA_RDM_PKT_CONNID_HDR is on */
@@ -174,7 +174,7 @@ struct efa_rdm_cts_hdr {
 	uint64_t recv_length; /* number of bytes receiver is ready to receive */
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_cts_hdr, 24);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_cts_hdr, 24);
 
 /* this flag is to indicated the CTS is the response of a RTR packet */
 #define EFA_RDM_CTS_READ_REQ		BIT_ULL(7)
@@ -183,7 +183,7 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_cts_hdr, 24);
 /*
  * @brief optional connid header for DATA packet
  */
-struct efa_rdm_ctsdata_opt_connid_hdr {
+struct efa_proto_ctsdata_opt_connid_hdr {
 	uint32_t connid;
 	uint32_t padding;
 };
@@ -203,16 +203,16 @@ struct efa_rdm_ctsdata_opt_connid_hdr {
  *
  * In emulated read, requester is receiver, and responder is sender.
  */
-struct efa_rdm_ctsdata_hdr {
+struct efa_proto_ctsdata_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t recv_id; /* ID of the receive operation on receiver */
 	uint64_t seg_length;
 	uint64_t seg_offset;
 	/* optional connid header, present when EFA_RDM_PKT_CONNID_HDR is on */
-	struct efa_rdm_ctsdata_opt_connid_hdr connid_hdr[0];
+	struct efa_proto_ctsdata_opt_connid_hdr connid_hdr[0];
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_ctsdata_hdr, 24);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_ctsdata_hdr, 24);
 
 /*
  *  @brief READRSP packet header (Packet Type ID 5)
@@ -220,7 +220,7 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_ctsdata_hdr, 24);
  *  READRSP is sent from read responder to read requester, and it contains
  *  application data.
  */
-struct efa_rdm_readrsp_hdr {
+struct efa_proto_readrsp_hdr {
 	EFA_RDM_BASE_HEADER();
 	union {
 		uint32_t connid; /* sender connection ID, set when EFA_RDM_PKT_CONNID_HDR is on */
@@ -231,10 +231,10 @@ struct efa_rdm_readrsp_hdr {
 	uint64_t seg_length;
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_readrsp_hdr, 24);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_readrsp_hdr, 24);
 
-struct efa_rdm_readrsp_pkt {
-	struct efa_rdm_readrsp_hdr hdr;
+struct efa_proto_readrsp_pkt {
+	struct efa_proto_readrsp_hdr hdr;
 	char data[];
 };
 
@@ -260,7 +260,7 @@ struct efa_rdm_readrsp_pkt {
  *
  * In emulated write, requester is sender, and responder is receiver.
  */
-struct efa_rdm_eor_hdr {
+struct efa_proto_eor_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t send_id; /* ID of the send operation on sender */
 	uint32_t recv_id; /* ID of the receive operation on receiver */
@@ -270,13 +270,13 @@ struct efa_rdm_eor_hdr {
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_eor_hdr, 16);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_eor_hdr, 16);
 
 /*
  * @brief format of the read NACK packet. (Packet Type ID 11)
  *
  */
-struct efa_rdm_read_nack_hdr {
+struct efa_proto_read_nack_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t send_id; /* ID of the send operation on sender */
 	uint32_t recv_id; /* ID of the receive operation on receiver */
@@ -286,7 +286,7 @@ struct efa_rdm_read_nack_hdr {
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_read_nack_hdr, 16);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_read_nack_hdr, 16);
 
 /*
  * @brief format of the peer error packet. (Packet Type ID 12)
@@ -301,11 +301,11 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_read_nack_hdr, 16);
  * search. It holds EFA_RDM_OPE_ID_INVALID when the emitter knows no id, and
  * is usable only when it still resolves to the ope that created it.
  */
-struct efa_rdm_peer_error_hdr {
+struct efa_proto_peer_error_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t msg_id;      /* per-peer msg_id of the aborted transfer (always valid) */
 	uint32_t op_id;       /* peer-owned ope id, or EFA_RDM_OPE_ID_INVALID */
-	uint32_t emitter_ope_type; /* enum efa_rdm_ope_type of the emitting side: EFA_RDM_TXE (1) or EFA_RDM_RXE (2) */
+	uint32_t emitter_ope_type; /* enum efa_proto_ope_type of the emitting side: EFA_RDM_TXE (1) or EFA_RDM_RXE (2) */
 	uint32_t prov_errno;  /* the prov_errno that triggered the abort, for logging */
 	union {
 		uint32_t connid;  /* set when EFA_RDM_PKT_CONNID_HDR is on */
@@ -313,7 +313,7 @@ struct efa_rdm_peer_error_hdr {
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_peer_error_hdr, 24);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_peer_error_hdr, 24);
 
 /**
  * @brief header format of ATOMRSP packet. (Packet Type ID 8)
@@ -322,7 +322,7 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_peer_error_hdr, 24);
  * It is sent from responder to requester, which contains the response
  * to a fetch/compare atomic request
  */
-struct efa_rdm_atomrsp_hdr {
+struct efa_proto_atomrsp_hdr {
 	EFA_RDM_BASE_HEADER();
 	union {
 		uint32_t connid; /* sender connid. set when EFA_RDM_PKT_CONNID_HDR is on in flags */
@@ -333,10 +333,10 @@ struct efa_rdm_atomrsp_hdr {
 	uint64_t seg_length;
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_atomrsp_hdr, 24);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_atomrsp_hdr, 24);
 
-struct efa_rdm_atomrsp_pkt {
-	struct efa_rdm_atomrsp_hdr hdr;
+struct efa_proto_atomrsp_pkt {
+	struct efa_proto_atomrsp_hdr hdr;
 	char data[];
 };
 
@@ -348,7 +348,7 @@ struct efa_rdm_atomrsp_pkt {
  * Upon receiving 1st packet from a peer, an endpoint will
  * send a HANDSHAKE packet back, which contains its capablity bits
  */
-struct efa_rdm_handshake_hdr {
+struct efa_proto_handshake_hdr {
 	EFA_RDM_BASE_HEADER();
 	/* nextra_p3 is number of members in extra_info plus 3.
 	 * The "p3" part was introduced for backward compatibility.
@@ -364,27 +364,27 @@ struct efa_rdm_handshake_hdr {
 #define EFA_RDM_HANDSHAKE_USER_RECV_QP_HDR	BIT_ULL(2)
 #define EFA_RDM_HANDSHAKE_HMEM_P2P_HDR		BIT_ULL(3)
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_handshake_hdr, 8);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_hdr, 8);
 
-struct efa_rdm_handshake_opt_connid_hdr {
+struct efa_proto_handshake_opt_connid_hdr {
 	union {
 		uint32_t connid;
 		uint64_t padding;
 	};
 };
 
-struct efa_rdm_handshake_opt_host_id_hdr {
+struct efa_proto_handshake_opt_host_id_hdr {
 	uint64_t host_id;
 };
 
-struct efa_rdm_handshake_opt_device_version_hdr {
+struct efa_proto_handshake_opt_device_version_hdr {
 	union {
 		uint32_t device_version;
 		uint64_t reserved;
 	};
 };
 
-struct efa_rdm_handshake_opt_user_recv_qp_hdr {
+struct efa_proto_handshake_opt_user_recv_qp_hdr {
 	uint32_t qpn;
 	uint32_t qkey;
 };
@@ -399,7 +399,7 @@ struct efa_rdm_handshake_opt_user_recv_qp_hdr {
  * support, so operations posted directly to the NIC involving that peer's
  * buffers may fail.
  */
-struct efa_rdm_handshake_opt_hmem_cap_hdr {
+struct efa_proto_handshake_opt_hmem_cap_hdr {
 	union {
 		struct {
 			uint8_t p2p_supported;
@@ -408,14 +408,14 @@ struct efa_rdm_handshake_opt_hmem_cap_hdr {
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_handshake_opt_connid_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_handshake_opt_host_id_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_handshake_opt_device_version_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_handshake_opt_user_recv_qp_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_rdm_handshake_opt_hmem_cap_hdr, 8);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_connid_hdr, 8);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_host_id_hdr, 8);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_device_version_hdr, 8);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_user_recv_qp_hdr, 8);
+EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_hmem_cap_hdr, 8);
 
 /* @brief header format of RECEIPT packet */
-struct efa_rdm_receipt_hdr {
+struct efa_proto_receipt_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t tx_id;
 	uint32_t msg_id;
@@ -453,26 +453,26 @@ struct efa_rdm_receipt_hdr {
 /*
  * optional headers for REQ packets
  */
-struct efa_rdm_req_opt_raw_addr_hdr {
+struct efa_proto_req_opt_raw_addr_hdr {
 	uint32_t addr_len;
 	char raw_addr[0];
 };
 
-struct efa_rdm_req_opt_cq_data_hdr {
+struct efa_proto_req_opt_cq_data_hdr {
 	uint64_t cq_data;
 };
 
-struct efa_rdm_req_opt_connid_hdr {
+struct efa_proto_req_opt_connid_hdr {
 	uint32_t connid; /* sender's connection ID */
 };
 
 #define EFA_RDM_REQ_OPT_HDR_ALIGNMENT 8
-#define EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE (((sizeof(struct efa_rdm_req_opt_raw_addr_hdr) + EFA_EP_ADDR_LEN - 1)/EFA_RDM_REQ_OPT_HDR_ALIGNMENT + 1) * EFA_RDM_REQ_OPT_HDR_ALIGNMENT)
+#define EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE (((sizeof(struct efa_proto_req_opt_raw_addr_hdr) + EFA_EP_ADDR_LEN - 1)/EFA_RDM_REQ_OPT_HDR_ALIGNMENT + 1) * EFA_RDM_REQ_OPT_HDR_ALIGNMENT)
 
 /*
  * Base header for all RTM packets
  */
-struct efa_rdm_rtm_base_hdr {
+struct efa_proto_rtm_base_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t msg_id;
 };
@@ -480,21 +480,21 @@ struct efa_rdm_rtm_base_hdr {
 /**
  * @brief header format of EAGER_MSGRTM packet (Packet Type ID 64)
  */
-struct efa_rdm_eager_msgrtm_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_eager_msgrtm_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 };
 
 
 /**
  * @brief header format of EAGER_TAGRTM packet (Packet Type ID 65)
  */
-struct efa_rdm_eager_tagrtm_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_eager_tagrtm_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
-struct efa_rdm_medium_rtm_base_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_medium_rtm_base_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
 	uint64_t seg_offset;
 };
@@ -502,20 +502,20 @@ struct efa_rdm_medium_rtm_base_hdr {
 /**
  * @brief header format of MEDIUM_MSGRTM packet (Packet Type ID 66)
  */
-struct efa_rdm_medium_msgrtm_hdr {
-	struct efa_rdm_medium_rtm_base_hdr hdr;
+struct efa_proto_medium_msgrtm_hdr {
+	struct efa_proto_medium_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of MEDIUM_TAGRTM packet (Packet Type ID 67)
  */
-struct efa_rdm_medium_tagrtm_hdr {
-	struct efa_rdm_medium_rtm_base_hdr hdr;
+struct efa_proto_medium_tagrtm_hdr {
+	struct efa_proto_medium_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
-struct efa_rdm_longcts_rtm_base_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_longcts_rtm_base_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
 	uint32_t send_id;
 	uint32_t credit_request;
@@ -524,19 +524,19 @@ struct efa_rdm_longcts_rtm_base_hdr {
 /**
  * @brief header format of LONGCTS_MSGRTM packet (Packet Type ID 68)
  */
-struct efa_rdm_longcts_msgrtm_hdr {
-	struct efa_rdm_longcts_rtm_base_hdr hdr;
+struct efa_proto_longcts_msgrtm_hdr {
+	struct efa_proto_longcts_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of LONGCTS_TAGRTM packet (Packet Type ID 69)
  */
-struct efa_rdm_longcts_tagrtm_hdr {
-	struct efa_rdm_longcts_rtm_base_hdr hdr;
+struct efa_proto_longcts_tagrtm_hdr {
+	struct efa_proto_longcts_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
-struct efa_rdm_rtw_base_hdr {
+struct efa_proto_rtw_base_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 };
@@ -544,7 +544,7 @@ struct efa_rdm_rtw_base_hdr {
 /**
  * @brief header format of EAGER_RTW packet (Packet Type ID 70)
  */
-struct efa_rdm_eager_rtw_hdr {
+struct efa_proto_eager_rtw_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	struct efa_rma_iov rma_iov[0];
@@ -553,7 +553,7 @@ struct efa_rdm_eager_rtw_hdr {
 /**
  * @brief header format of LONGCTS_RTW packet (Packet Type ID 71)
  */
-struct efa_rdm_longcts_rtw_hdr {
+struct efa_proto_longcts_rtw_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
@@ -563,10 +563,10 @@ struct efa_rdm_longcts_rtw_hdr {
 };
 
 /*
- * efa_rdm_rtr_hdr is used by both SHORT_RTR (Packet Type ID 72)
+ * efa_proto_rtr_hdr is used by both SHORT_RTR (Packet Type ID 72)
  * and LONGCTS_RTR (Packet Type ID 73)
  */
-struct efa_rdm_rtr_hdr {
+struct efa_proto_rtr_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
@@ -575,13 +575,13 @@ struct efa_rdm_rtr_hdr {
 	struct efa_rma_iov rma_iov[0];
 };
 
-/* @brief efa_rdm_rta_hdr are shared by 4 types of RTA:
+/* @brief efa_proto_rta_hdr are shared by 4 types of RTA:
  *    WRITE_RTA (Packet Type ID 74),
  *    FETCH_RTA (Packet Type ID 75),
  *    COMPARE_RTA (Packet Type ID 76) and
  *    DC_WRTIE_RTA (Packe Type ID 141)
  */
-struct efa_rdm_rta_hdr {
+struct efa_proto_rta_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t msg_id;
 	/* end of rtm_base_hdr, atomic packet need msg_id for reordering */
@@ -607,8 +607,8 @@ struct efa_rdm_rta_hdr {
 /*
  * Extra request: RDMA read based data transfer (section 4.1)
  */
-struct efa_rdm_longread_rtm_base_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_longread_rtm_base_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
 	uint32_t send_id;
 	uint32_t read_iov_count;
@@ -617,22 +617,22 @@ struct efa_rdm_longread_rtm_base_hdr {
 /**
  * @brief header format of LONGREAD_MSGRTM (Packet Type ID 128)
  */
-struct efa_rdm_longread_msgrtm_hdr {
-	struct efa_rdm_longread_rtm_base_hdr hdr;
+struct efa_proto_longread_msgrtm_hdr {
+	struct efa_proto_longread_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of LONGREAD_MSGRTM (Packet Type ID 129)
  */
-struct efa_rdm_longread_tagrtm_hdr {
-	struct efa_rdm_longread_rtm_base_hdr hdr;
+struct efa_proto_longread_tagrtm_hdr {
+	struct efa_proto_longread_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
 /**
  * @brief header format of LONGREAD_MSGRTM (Packet Type ID 130)
  */
-struct efa_rdm_longread_rtw_hdr {
+struct efa_proto_longread_rtw_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
@@ -645,7 +645,7 @@ struct efa_rdm_longread_rtw_hdr {
  * Extra requester: delivery complete (section 4.2)
  */
 
-struct efa_rdm_dc_eager_rtm_base_hdr {
+struct efa_proto_dc_eager_rtm_base_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t msg_id;
 	uint32_t send_id;
@@ -655,20 +655,20 @@ struct efa_rdm_dc_eager_rtm_base_hdr {
 /**
  * @brief header format of a DC_EAGER_MSGRTM packet
  */
-struct efa_rdm_dc_eager_msgrtm_hdr {
-	struct efa_rdm_dc_eager_rtm_base_hdr hdr;
+struct efa_proto_dc_eager_msgrtm_hdr {
+	struct efa_proto_dc_eager_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of a DC_EAGER_TAGRTM packet
  */
-struct efa_rdm_dc_eager_tagrtm_hdr {
-	struct efa_rdm_dc_eager_rtm_base_hdr hdr;
+struct efa_proto_dc_eager_tagrtm_hdr {
+	struct efa_proto_dc_eager_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
-struct efa_rdm_dc_medium_rtm_base_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_dc_medium_rtm_base_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 	uint32_t send_id;
 	uint32_t padding;
 	uint64_t msg_length;
@@ -678,40 +678,40 @@ struct efa_rdm_dc_medium_rtm_base_hdr {
 /**
  * @brief header format of a DC_MEDIUM_MSGRTM packet
  */
-struct efa_rdm_dc_medium_msgrtm_hdr {
-	struct efa_rdm_dc_medium_rtm_base_hdr hdr;
+struct efa_proto_dc_medium_msgrtm_hdr {
+	struct efa_proto_dc_medium_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of a DC_MEDIUM_TAGRTM packet
  */
-struct efa_rdm_dc_medium_tagrtm_hdr {
-	struct efa_rdm_dc_medium_rtm_base_hdr hdr;
+struct efa_proto_dc_medium_tagrtm_hdr {
+	struct efa_proto_dc_medium_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
 /**
  * @brief header format of a DC_LONGCTS_MSGRTM packet
  */
-struct efa_rdm_dc_longcts_msgrtm_hdr {
-	struct efa_rdm_longcts_rtm_base_hdr hdr;
+struct efa_proto_dc_longcts_msgrtm_hdr {
+	struct efa_proto_longcts_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of a DC_LONGCTS_TAGRTM packet
  */
-struct efa_rdm_dc_longcts_tagrtm_hdr {
-	struct efa_rdm_longcts_rtm_base_hdr hdr;
+struct efa_proto_dc_longcts_tagrtm_hdr {
+	struct efa_proto_longcts_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
 /**
  * @brief header format of a DC_EAGER_RTW packet
  */
-struct efa_rdm_dc_eager_rtw_hdr {
+struct efa_proto_dc_eager_rtw_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
-	/* end of efa_rdm_rtw_base_hdr */
+	/* end of efa_proto_rtw_base_hdr */
 	uint32_t send_id;
 	uint32_t padding;
 	struct efa_rma_iov rma_iov[0];
@@ -720,7 +720,7 @@ struct efa_rdm_dc_eager_rtw_hdr {
 /**
  * @brief header format of a DC_LONGCTS_RTW packet
  */
-struct efa_rdm_dc_longcts_rtw_hdr {
+struct efa_proto_dc_longcts_rtw_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
@@ -729,12 +729,12 @@ struct efa_rdm_dc_longcts_rtw_hdr {
 	struct efa_rma_iov rma_iov[0];
 };
 
-/* DC_WRITE_RTA header format is merged into efa_rdm_rta_hdr */
+/* DC_WRITE_RTA header format is merged into efa_proto_rta_hdr */
 
 /* Extra feature runting protocols related headers */
 
-struct efa_rdm_runtcts_rtm_base_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_runtcts_rtm_base_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
 	uint32_t send_id;
 	uint32_t credit_request;
@@ -745,22 +745,22 @@ struct efa_rdm_runtcts_rtm_base_hdr {
 /**
  * @brief header format of RUNTCTS_MSGRTM (Packet Type ID 142)
  */
-struct efa_rdm_runtcts_msgrtm_hdr {
-	struct efa_rdm_runtcts_rtm_base_hdr hdr;
+struct efa_proto_runtcts_msgrtm_hdr {
+	struct efa_proto_runtcts_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of RUNTCTS_TAGRTM (Packet Type ID 143)
  */
-struct efa_rdm_runtcts_tagrtm_hdr {
-	struct efa_rdm_runtcts_rtm_base_hdr hdr;
+struct efa_proto_runtcts_tagrtm_hdr {
+	struct efa_proto_runtcts_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
 /**
  * @brief header format of RUNTCTS_RTW (Packet Type ID 144)
  */
-struct efa_rdm_runtcts_rtw_hdr {
+struct efa_proto_runtcts_rtw_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
@@ -771,8 +771,8 @@ struct efa_rdm_runtcts_rtw_hdr {
 	struct efa_rma_iov rma_iov[0];
 };
 
-struct efa_rdm_runtread_rtm_base_hdr {
-	struct efa_rdm_rtm_base_hdr hdr;
+struct efa_proto_runtread_rtm_base_hdr {
+	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
 	uint32_t send_id;
 	uint32_t read_iov_count;
@@ -783,22 +783,22 @@ struct efa_rdm_runtread_rtm_base_hdr {
 /**
  * @brief header format of RUNTREAD_MSGRTM (Packet Type ID 145)
  */
-struct efa_rdm_runtread_msgrtm_hdr {
-	struct efa_rdm_runtread_rtm_base_hdr hdr;
+struct efa_proto_runtread_msgrtm_hdr {
+	struct efa_proto_runtread_rtm_base_hdr hdr;
 };
 
 /**
  * @brief header format of RUNTREAD_MSGRTM (Packet Type ID 146)
  */
-struct efa_rdm_runtread_tagrtm_hdr {
-	struct efa_rdm_runtread_rtm_base_hdr hdr;
+struct efa_proto_runtread_tagrtm_hdr {
+	struct efa_proto_runtread_rtm_base_hdr hdr;
 	uint64_t tag;
 };
 
 /**
  * @brief header format of RUNTREAD_RTW (Packet Type ID 147)
  */
-struct efa_rdm_runtread_rtw_hdr {
+struct efa_proto_runtread_rtw_hdr {
 	EFA_RDM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;

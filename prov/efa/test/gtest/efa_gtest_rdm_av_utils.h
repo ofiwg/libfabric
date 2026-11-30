@@ -62,7 +62,7 @@ int efa_test_av_publish_ordering_promote(struct fid_av *av,
 /**
  * @brief Run the CQ read path's lookups from inside the publish sequence
  *
- * Call this from a wrapped efa_rdm_av_reverse_av_add, before __real_, so it runs
+ * Call this from a wrapped efa_proto_av_reverse_av_add, before __real_, so it runs
  * at the exact point a concurrent CQ read could first observe the entry through
  * the lock-free reverse AV. Records what it saw in the observation the test
  * reads back; does not assert, so a violation is reported by the test rather

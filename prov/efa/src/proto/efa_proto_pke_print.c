@@ -16,7 +16,7 @@
 #define EFA_RDM_PKE_DUMP_DATA_LEN 64
 
 static inline
-void efa_rdm_pke_print_fi_rma_iov(char *prefix, int iov_count, struct fi_rma_iov *rma_iov)
+void efa_proto_pke_print_fi_rma_iov(char *prefix, int iov_count, struct fi_rma_iov *rma_iov)
 {
 	int i;
 
@@ -30,8 +30,8 @@ void efa_rdm_pke_print_fi_rma_iov(char *prefix, int iov_count, struct fi_rma_iov
 }
 
 static
-void efa_rdm_pke_print_handshake(char *prefix,
-			         struct efa_rdm_handshake_hdr *handshake_hdr)
+void efa_proto_pke_print_handshake(char *prefix,
+			         struct efa_proto_handshake_hdr *handshake_hdr)
 {
 	EFA_DBG(FI_LOG_EP_DATA,
 	       "%s EFA RDM HANDSHAKE packet - version: %" PRIu8
@@ -44,7 +44,7 @@ void efa_rdm_pke_print_handshake(char *prefix,
 }
 
 static
-void efa_rdm_pke_print_cts(char *prefix, struct efa_rdm_cts_hdr *cts_hdr)
+void efa_proto_pke_print_cts(char *prefix, struct efa_proto_cts_hdr *cts_hdr)
 {
 	EFA_DBG(FI_LOG_EP_DATA,
 	       "%s EFA RDM CTS packet - version: %"	PRIu8
@@ -56,9 +56,9 @@ void efa_rdm_pke_print_cts(char *prefix, struct efa_rdm_cts_hdr *cts_hdr)
 }
 
 static
-void efa_rdm_pke_print_data(char *prefix, struct efa_rdm_pke *pkt_entry)
+void efa_proto_pke_print_data(char *prefix, struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ctsdata_hdr *data_hdr;
+	struct efa_proto_ctsdata_hdr *data_hdr;
 	char str[EFA_RDM_PKE_DUMP_DATA_LEN * 4];
 	size_t str_len = EFA_RDM_PKE_DUMP_DATA_LEN * 4, l, hdr_size;
 	uint8_t *data;
@@ -66,7 +66,7 @@ void efa_rdm_pke_print_data(char *prefix, struct efa_rdm_pke *pkt_entry)
 
 	str[str_len - 1] = '\0';
 
-	data_hdr = efa_rdm_pke_get_ctsdata_hdr(pkt_entry);
+	data_hdr = efa_proto_pke_get_ctsdata_hdr(pkt_entry);
 
 	EFA_DBG(FI_LOG_EP_DATA,
 	       "%s EFA RDM CTSDATA packet -  version: %" PRIu8
@@ -77,9 +77,9 @@ void efa_rdm_pke_print_data(char *prefix, struct efa_rdm_pke *pkt_entry)
 	       data_hdr->recv_id, data_hdr->seg_length,
 	       data_hdr->seg_offset);
 
-	hdr_size = sizeof(struct efa_rdm_ctsdata_hdr);
+	hdr_size = sizeof(struct efa_proto_ctsdata_hdr);
 	if (data_hdr->flags & EFA_RDM_PKT_CONNID_HDR) {
-		hdr_size += sizeof(struct efa_rdm_ctsdata_opt_connid_hdr);
+		hdr_size += sizeof(struct efa_proto_ctsdata_opt_connid_hdr);
 		EFA_DBG(FI_LOG_EP_DATA,
 		       "sender_connid: %d\n",
 		       data_hdr->connid_hdr->connid);
@@ -96,17 +96,17 @@ void efa_rdm_pke_print_data(char *prefix, struct efa_rdm_pke *pkt_entry)
 }
 
 static inline
-void efa_rdm_pke_print_req_hdr(struct efa_rdm_pke *pkt_entry, struct efa_rdm_rtm_base_hdr *base_hdr, char **opt_hdr)
+void efa_proto_pke_print_req_hdr(struct efa_proto_pke *pkt_entry, struct efa_proto_rtm_base_hdr *base_hdr, char **opt_hdr)
 {
 	char *hdr_ptr;
 	char raw_gid_str[INET6_ADDRSTRLEN];
-	struct efa_rdm_req_opt_raw_addr_hdr *raw_addr_hdr;
+	struct efa_proto_req_opt_raw_addr_hdr *raw_addr_hdr;
 
-	/* logic copied from efa_rdm_pke_init_req_hdr_common */
+	/* logic copied from efa_proto_pke_init_req_hdr_common */
 	hdr_ptr = (char *) base_hdr +
-		  efa_rdm_pke_get_req_base_hdr_size(pkt_entry);
+		  efa_proto_pke_get_req_base_hdr_size(pkt_entry);
 	if (base_hdr->flags & EFA_RDM_REQ_OPT_RAW_ADDR_HDR) {
-		raw_addr_hdr = (struct efa_rdm_req_opt_raw_addr_hdr *) hdr_ptr;
+		raw_addr_hdr = (struct efa_proto_req_opt_raw_addr_hdr *) hdr_ptr;
 		if (!inet_ntop(AF_INET6, raw_addr_hdr->raw_addr, raw_gid_str,
 			       INET6_ADDRSTRLEN)) {
 			EFA_DBG(FI_LOG_EP_DATA,
@@ -119,15 +119,15 @@ void efa_rdm_pke_print_req_hdr(struct efa_rdm_pke *pkt_entry, struct efa_rdm_rtm
 	}
 
 	if (base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR) {
-		struct efa_rdm_req_opt_cq_data_hdr *cq_data_hdr;
-		cq_data_hdr = (struct efa_rdm_req_opt_cq_data_hdr *) hdr_ptr;
+		struct efa_proto_req_opt_cq_data_hdr *cq_data_hdr;
+		cq_data_hdr = (struct efa_proto_req_opt_cq_data_hdr *) hdr_ptr;
 		EFA_DBG(FI_LOG_EP_DATA, "cq_data %lu\n", cq_data_hdr->cq_data);
 		hdr_ptr += sizeof(*cq_data_hdr);
 	}
 
 	if (base_hdr->flags & EFA_RDM_PKT_CONNID_HDR) {
-		struct efa_rdm_req_opt_connid_hdr *connid_hdr;
-		connid_hdr = (struct efa_rdm_req_opt_connid_hdr *) hdr_ptr;
+		struct efa_proto_req_opt_connid_hdr *connid_hdr;
+		connid_hdr = (struct efa_proto_req_opt_connid_hdr *) hdr_ptr;
 		EFA_DBG(FI_LOG_EP_DATA, "sender_connid: %d\n",
 			connid_hdr->connid);
 		hdr_ptr += sizeof(*connid_hdr);
@@ -136,11 +136,11 @@ void efa_rdm_pke_print_req_hdr(struct efa_rdm_pke *pkt_entry, struct efa_rdm_rtm
     *opt_hdr = hdr_ptr;
 }
 
-static void efa_rdm_pke_print_eager_tag_rtm(char *prefix,
-					    struct efa_rdm_pke *pkt_entry)
+static void efa_proto_pke_print_eager_tag_rtm(char *prefix,
+					    struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_rtm_base_hdr *base_hdr;
-	struct efa_rdm_eager_tagrtm_hdr *tag_rtm_hdr;
+	struct efa_proto_rtm_base_hdr *base_hdr;
+	struct efa_proto_eager_tagrtm_hdr *tag_rtm_hdr;
 	char str[EFA_RDM_PKE_DUMP_DATA_LEN * 4];
 	size_t str_len = EFA_RDM_PKE_DUMP_DATA_LEN * 4, l;
 	char *opt_hdr;
@@ -150,11 +150,11 @@ static void efa_rdm_pke_print_eager_tag_rtm(char *prefix,
 
 	str[str_len - 1] = '\0';
 
-	base_hdr = (struct efa_rdm_rtm_base_hdr *) pkt_entry->wiredata;
-	tag_rtm_hdr = (struct efa_rdm_eager_tagrtm_hdr *) pkt_entry->wiredata;
+	base_hdr = (struct efa_proto_rtm_base_hdr *) pkt_entry->wiredata;
+	tag_rtm_hdr = (struct efa_proto_eager_tagrtm_hdr *) pkt_entry->wiredata;
 
 	if (pkt_entry->peer)
-		fi_addr = efa_rdm_peer_av_index(pkt_entry->peer);
+		fi_addr = efa_proto_peer_av_index(pkt_entry->peer);
 
 	EFA_DBG(FI_LOG_EP_DATA,
 		"%s EFA RDM RTM packet - type: %" PRIu32 "  version: %" PRIu8
@@ -163,7 +163,7 @@ static void efa_rdm_pke_print_eager_tag_rtm(char *prefix,
 		prefix, base_hdr->type, base_hdr->version, base_hdr->flags,
 		fi_addr, base_hdr->msg_id, tag_rtm_hdr->tag);
 
-    efa_rdm_pke_print_req_hdr(pkt_entry, base_hdr, &opt_hdr);
+    efa_proto_pke_print_req_hdr(pkt_entry, base_hdr, &opt_hdr);
 
 	if (pkt_entry->payload) {
 		data = (uint8_t *) pkt_entry->payload;
@@ -178,15 +178,15 @@ static void efa_rdm_pke_print_eager_tag_rtm(char *prefix,
 	EFA_DBG(FI_LOG_EP_DATA, "%s\n", str);
 }
 
-static void efa_rdm_pke_print_longread_rtw(char *prefix,
-					   struct efa_rdm_pke *pkt_entry)
+static void efa_proto_pke_print_longread_rtw(char *prefix,
+					   struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_rtm_base_hdr *base_hdr;
-	struct efa_rdm_longread_rtw_hdr *rtw_hdr;
+	struct efa_proto_rtm_base_hdr *base_hdr;
+	struct efa_proto_longread_rtw_hdr *rtw_hdr;
 	char *opt_hdr;
 
-	base_hdr = (struct efa_rdm_rtm_base_hdr *) pkt_entry->wiredata;
-	rtw_hdr = (struct efa_rdm_longread_rtw_hdr *) pkt_entry->wiredata;
+	base_hdr = (struct efa_proto_rtm_base_hdr *) pkt_entry->wiredata;
+	rtw_hdr = (struct efa_proto_longread_rtw_hdr *) pkt_entry->wiredata;
 
 	EFA_DBG(FI_LOG_EP_DATA,
 		"%s EFA RDM longread RTW packet - type: %" PRIu32
@@ -195,39 +195,39 @@ static void efa_rdm_pke_print_longread_rtw(char *prefix,
 		" msg_length: %" PRIu64 " send_id: %" PRIu32
 		" read_iov_count: %" PRIu32 "\n",
 		prefix, base_hdr->type, base_hdr->version, base_hdr->flags,
-		efa_rdm_peer_av_index(pkt_entry->peer), base_hdr->msg_id, rtw_hdr->rma_iov_count,
+		efa_proto_peer_av_index(pkt_entry->peer), base_hdr->msg_id, rtw_hdr->rma_iov_count,
 		rtw_hdr->msg_length, rtw_hdr->send_id, rtw_hdr->read_iov_count);
 
-	efa_rdm_pke_print_fi_rma_iov("rma_iov", rtw_hdr->rma_iov_count,
+	efa_proto_pke_print_fi_rma_iov("rma_iov", rtw_hdr->rma_iov_count,
 				     (struct fi_rma_iov *) &rtw_hdr->rma_iov);
 
-	efa_rdm_pke_print_req_hdr(pkt_entry, base_hdr, &opt_hdr);
+	efa_proto_pke_print_req_hdr(pkt_entry, base_hdr, &opt_hdr);
 
-	efa_rdm_pke_print_fi_rma_iov("read_iov", rtw_hdr->read_iov_count,
+	efa_proto_pke_print_fi_rma_iov("read_iov", rtw_hdr->read_iov_count,
 				     (struct fi_rma_iov *) opt_hdr);
 }
 
-void efa_rdm_pke_print(struct efa_rdm_pke *pkt_entry, char *prefix)
+void efa_proto_pke_print(struct efa_proto_pke *pkt_entry, char *prefix)
 {
-	struct efa_rdm_base_hdr *hdr;
+	struct efa_proto_base_hdr *hdr;
 
-	hdr = efa_rdm_pke_get_base_hdr(pkt_entry);
+	hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 
 	switch (hdr->type) {
 	case EFA_RDM_HANDSHAKE_PKT:
-		efa_rdm_pke_print_handshake(prefix, efa_rdm_pke_get_handshake_hdr(pkt_entry));
+		efa_proto_pke_print_handshake(prefix, efa_proto_pke_get_handshake_hdr(pkt_entry));
 		break;
 	case EFA_RDM_CTS_PKT:
-		efa_rdm_pke_print_cts(prefix, efa_rdm_pke_get_cts_hdr(pkt_entry));
+		efa_proto_pke_print_cts(prefix, efa_proto_pke_get_cts_hdr(pkt_entry));
 		break;
 	case EFA_RDM_CTSDATA_PKT:
-		efa_rdm_pke_print_data(prefix, pkt_entry);
+		efa_proto_pke_print_data(prefix, pkt_entry);
 		break;
 	case EFA_RDM_EAGER_TAGRTM_PKT:
-		efa_rdm_pke_print_eager_tag_rtm(prefix, pkt_entry);
+		efa_proto_pke_print_eager_tag_rtm(prefix, pkt_entry);
 		break;
 	case EFA_RDM_LONGREAD_RTW_PKT:
-		efa_rdm_pke_print_longread_rtw(prefix, pkt_entry);
+		efa_proto_pke_print_longread_rtw(prefix, pkt_entry);
 		break;
 	default:
 		EFA_WARN(FI_LOG_CQ, "Cannot print pkt type %d\n",

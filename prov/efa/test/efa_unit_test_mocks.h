@@ -41,19 +41,19 @@ int efa_mock_ibv_destroy_ah_dont_create_self_ah(struct ibv_ah *ibv_ah);
 int __real_efadv_query_device(struct ibv_context *ibvctx, struct efadv_device_attr *attr,
 			      uint32_t inlen);
 
-struct efa_ah *__real_efa_rdm_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
+struct efa_ah *__real_efa_proto_ah_alloc(struct efa_domain *domain, const uint8_t *gid,
 			    bool insert_implicit_av);
 
-struct efa_ah *efa_mock_efa_rdm_ah_alloc_return_null(struct efa_domain *domain, const uint8_t *gid,
+struct efa_ah *efa_mock_efa_proto_ah_alloc_return_null(struct efa_domain *domain, const uint8_t *gid,
 			    bool insert_implicit_av);
 
-struct efa_ah *efa_mock_efa_rdm_ah_alloc_dont_create_self_ah(struct efa_domain *domain, const uint8_t *gid,
+struct efa_ah *efa_mock_efa_proto_ah_alloc_dont_create_self_ah(struct efa_domain *domain, const uint8_t *gid,
 			    bool insert_implicit_av);
 
-void __real_efa_rdm_ah_release(struct efa_domain *domain, struct efa_ah *ah,
+void __real_efa_proto_ah_release(struct efa_domain *domain, struct efa_ah *ah,
 		    bool release_from_implicit_av);
 
-void efa_mock_efa_rdm_ah_release_dont_create_self_ah(struct efa_domain *domain,
+void efa_mock_efa_proto_ah_release_dont_create_self_ah(struct efa_domain *domain,
 						 struct efa_ah *ah,
 						 bool release_from_implicit_av);
 
@@ -104,17 +104,17 @@ ssize_t efa_mock_ofi_copy_from_hmem_iov_inc_counter(void *dest, size_t size,
 						    const struct iovec *hmem_iov,
 						    size_t hmem_iov_count, uint64_t hmem_iov_offset);
 
-ssize_t __real_efa_rdm_pke_copy_payload_to_ope(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope);
+ssize_t __real_efa_proto_pke_copy_payload_to_ope(struct efa_proto_pke *pke, struct efa_proto_ope *ope);
 
-ssize_t efa_mock_efa_rdm_pke_copy_payload_to_ope_return_mock(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope);
+ssize_t efa_mock_efa_proto_pke_copy_payload_to_ope_return_mock(struct efa_proto_pke *pke, struct efa_proto_ope *ope);
 
-ssize_t efa_mock_efa_rdm_pke_copy_payload_to_ope_release_and_return_mock(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope);
+ssize_t efa_mock_efa_proto_pke_copy_payload_to_ope_release_and_return_mock(struct efa_proto_pke *pke, struct efa_proto_ope *ope);
 
-int __real_efa_rdm_pke_read(struct efa_rdm_ope *ope);
+int __real_efa_proto_pke_read(struct efa_proto_ope *ope);
 
 bool __real_efa_device_support_unsolicited_write_recv();
 
-int efa_mock_efa_rdm_pke_read_return_mock(struct efa_rdm_ope *ope);
+int efa_mock_efa_proto_pke_read_return_mock(struct efa_proto_ope *ope);
 
 
 /* EFA data path ops real functions */
@@ -225,10 +225,10 @@ struct efa_unit_test_mocks
 
 	int (*efadv_query_device)(struct ibv_context *ibvctx, struct efadv_device_attr *attr,
 							  uint32_t inlen);
-	struct efa_ah *(*efa_rdm_ah_alloc)(struct efa_domain *domain,
+	struct efa_ah *(*efa_proto_ah_alloc)(struct efa_domain *domain,
 				       const uint8_t *gid,
 				       bool insert_implicit_av);
-	void (*efa_rdm_ah_release)(struct efa_domain *domain, struct efa_ah *ah,
+	void (*efa_proto_ah_release)(struct efa_domain *domain, struct efa_ah *ah,
 		    bool release_from_implicit_av);
 #if HAVE_EFADV_CQ_EX
 
@@ -269,9 +269,9 @@ struct efa_unit_test_mocks
 					size_t hmem_iov_count, uint64_t hmem_iov_offset,
 					const void *src, size_t size);
 
-	ssize_t (*efa_rdm_pke_copy_payload_to_ope)(struct efa_rdm_pke *pke, struct efa_rdm_ope *ope);
+	ssize_t (*efa_proto_pke_copy_payload_to_ope)(struct efa_proto_pke *pke, struct efa_proto_ope *ope);
 
-	int (*efa_rdm_pke_read)(struct efa_rdm_ope *ope);
+	int (*efa_proto_pke_read)(struct efa_proto_ope *ope);
 
 	bool (*efa_device_support_unsolicited_write_recv)(void);
 

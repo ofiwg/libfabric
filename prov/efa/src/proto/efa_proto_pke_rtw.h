@@ -8,11 +8,11 @@
 #include "efa_proto_protocol.h"
 
 static inline
-struct efa_rdm_rtw_base_hdr *efa_rdm_pke_get_rtw_base_hdr(struct efa_rdm_pke *pkt_entry)
+struct efa_proto_rtw_base_hdr *efa_proto_pke_get_rtw_base_hdr(struct efa_proto_pke *pkt_entry)
 {
-	return (struct efa_rdm_rtw_base_hdr *)pkt_entry->wiredata;
+	return (struct efa_proto_rtw_base_hdr *)pkt_entry->wiredata;
 }
 
-struct efa_rdm_ope *efa_rdm_pke_alloc_rtw_rxe(struct efa_rdm_pke *pkt_entry);
+struct efa_proto_ope *efa_proto_pke_alloc_rtw_rxe(struct efa_proto_pke *pkt_entry);
 
 #endif

@@ -11,7 +11,7 @@
  *
  * @param[in]	state		struct efa_resource that is managed by the framework
  */
-void test_efa_domain_info_type_efa_rdm(void **state)
+void test_efa_domain_info_type_efa_proto(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
@@ -62,8 +62,8 @@ void test_efa_domain_rdm_mr_ops(void **state)
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	efa_domain = container_of(resource->domain, struct efa_domain, util_domain.domain_fid);
 
-	/* RDM domains should use efa_rdm_domain_mr_ops */
-	assert_ptr_equal(efa_domain->util_domain.domain_fid.mr, &efa_rdm_domain_mr_ops);
+	/* RDM domains should use efa_proto_domain_mr_ops */
+	assert_ptr_equal(efa_domain->util_domain.domain_fid.mr, &efa_proto_domain_mr_ops);
 	assert_int_equal(efa_domain->info_type, EFA_INFO_RDM);
 }
 /**
@@ -72,7 +72,7 @@ void test_efa_domain_rdm_mr_ops(void **state)
  * @param efa_domain EFA RDM domain to test
  * @param cache_expected Whether MR cache should be enabled
  */
-static void test_efa_rdm_domain_mr_cache_common(struct efa_rdm_domain *rdm_domain, bool cache_expected)
+static void test_efa_proto_domain_mr_cache_common(struct efa_proto_domain *rdm_domain, bool cache_expected)
 {
 	struct ofi_mr_cache *cache = rdm_domain->cache;
 
@@ -84,14 +84,14 @@ static void test_efa_rdm_domain_mr_cache_common(struct efa_rdm_domain *rdm_domai
 		assert_non_null(cache);
 		assert_true(efa_is_cache_available(rdm_domain));
 
-		/* Validate entry_data_size is correct for efa_rdm_mr */
-		assert_int_equal(cache->entry_data_size, sizeof(struct efa_rdm_mr));
+		/* Validate entry_data_size is correct for efa_proto_mr */
+		assert_int_equal(cache->entry_data_size, sizeof(struct efa_proto_mr));
 
 		/* Validate add_region function pointer */
-		assert_ptr_equal(cache->add_region, efa_rdm_mr_cache_entry_reg);
+		assert_ptr_equal(cache->add_region, efa_proto_mr_cache_entry_reg);
 
 		/* Validate delete_region function pointer */
-		assert_ptr_equal(cache->delete_region, efa_rdm_mr_cache_entry_dereg);
+		assert_ptr_equal(cache->delete_region, efa_proto_mr_cache_entry_dereg);
 	} else {
 		/* Test Case: MR cache should be disabled for RDM */
 		assert_null(cache);
@@ -112,7 +112,7 @@ void test_efa_domain_mr_cache_enabled(void **state)
 #else
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
-	struct efa_rdm_domain *rdm_domain;
+	struct efa_proto_domain *rdm_domain;
 	struct fi_info *hints;
 
 	/* Create hints without FI_MR_LOCAL to enable cache */
@@ -124,10 +124,10 @@ void test_efa_domain_mr_cache_enabled(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	/* Validate cache is enabled and properly configured */
-	test_efa_rdm_domain_mr_cache_common(rdm_domain, true);
+	test_efa_proto_domain_mr_cache_common(rdm_domain, true);
 	fi_freeinfo(hints);
 #endif
 }
@@ -141,7 +141,7 @@ void test_efa_domain_mr_cache_disabled_with_mr_local(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_domain *efa_domain;
-	struct efa_rdm_domain *rdm_domain;
+	struct efa_proto_domain *rdm_domain;
 	struct fi_info *hints;
 
 	/* Create hints with FI_MR_LOCAL to disable cache */
@@ -153,22 +153,22 @@ void test_efa_domain_mr_cache_disabled_with_mr_local(void **state)
 
 	efa_domain = container_of(resource->domain, struct efa_domain,
 				  util_domain.domain_fid);
-	rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	/* Validate cache is disabled */
-	test_efa_rdm_domain_mr_cache_common(rdm_domain, false);
+	test_efa_proto_domain_mr_cache_common(rdm_domain, false);
 	fi_freeinfo(hints);
 }
 
 /**
  * @brief Verify EFA RDM domains install RDM-specific domain ops
  *
- * After the domain split, struct efa_rdm_domain installs efa_domain_ops_rdm
+ * After the domain split, struct efa_proto_domain installs efa_domain_ops_rdm
  * which routes av/cq/endpoint/cntr operations to RDM-specific functions.
  *
  * @param[in]	state	struct efa_resource managed by the framework
  */
-void test_efa_rdm_domain_open_installs_rdm_domain_ops(void **state)
+void test_efa_proto_domain_open_installs_rdm_domain_ops(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fi_ops_domain *ops;
@@ -176,11 +176,11 @@ void test_efa_rdm_domain_open_installs_rdm_domain_ops(void **state)
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	ops = resource->domain->ops;
 
-	assert_ptr_equal(ops->av_open, efa_rdm_av_open);
-	assert_ptr_equal(ops->cq_open, efa_rdm_cq_open);
-	assert_ptr_equal(ops->endpoint, efa_rdm_ep_open);
-	assert_ptr_equal(ops->cntr_open, efa_rdm_cntr_open);
-	assert_ptr_equal(ops->query_atomic, efa_rdm_atomic_query);
+	assert_ptr_equal(ops->av_open, efa_proto_av_open);
+	assert_ptr_equal(ops->cq_open, efa_proto_cq_open);
+	assert_ptr_equal(ops->endpoint, efa_proto_ep_open);
+	assert_ptr_equal(ops->cntr_open, efa_proto_cntr_open);
+	assert_ptr_equal(ops->query_atomic, efa_proto_atomic_query);
 }
 /**
  * @brief Verify FI_EFA_GDA_OPS is rejected on the RDM path

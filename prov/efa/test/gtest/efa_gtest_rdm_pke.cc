@@ -52,7 +52,7 @@ class EfaRdmPkeChainTest : public EfaRdmPkeTest,
 TEST_P(EfaRdmPkeChainTest, release_cloned_frees_whole_chain)
 {
 	size_t n = GetParam();
-	struct efa_rdm_pke *head;
+	struct efa_proto_pke *head;
 
 	head = efa_test_pke_build_unexp_chain(resource.ep, n);
 	ASSERT_EQ(head == nullptr, n == 0);

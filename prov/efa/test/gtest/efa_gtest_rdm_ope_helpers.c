@@ -21,32 +21,32 @@
 int efa_test_drive_rxe_unexp_handle_error(struct fid_ep *ep, void *op_context,
 					  int err, int *prov_errno_out)
 {
-	struct efa_rdm_ep *efa_rdm_ep =
-		container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_ep *efa_proto_ep =
+		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	fi_addr_t peer_addr = 0;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope *rxe;
 	int prov_errno = EFA_IO_COMP_STATUS_LOCAL_ERROR_UNREACH_REMOTE;
 	int ret;
 
 	ret = efa_test_av_insert_self(
-		ep, &efa_rdm_ep->base_ep.util_ep.av->av_fid, &peer_addr);
+		ep, &efa_proto_ep->base_ep.util_ep.av->av_fid, &peer_addr);
 	if (ret != 1)
 		return -FI_EINVAL;
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	if (!peer)
 		return -FI_EINVAL;
 
-	rxe = efa_rdm_ep_alloc_rxe(efa_rdm_ep, peer, ofi_op_tagged);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, ofi_op_tagged);
 	if (!rxe)
 		return -FI_ENOMEM;
 
 	rxe->state = EFA_RDM_RXE_UNEXP;
 	rxe->cq_entry.op_context = op_context;
 
-	efa_rdm_rxe_handle_error(rxe, err, prov_errno);
-	efa_rdm_rxe_release(rxe);
+	efa_proto_rxe_handle_error(rxe, err, prov_errno);
+	efa_proto_rxe_release(rxe);
 
 	if (prov_errno_out)
 		*prov_errno_out = prov_errno;
@@ -58,7 +58,7 @@ int efa_test_queue_op_with_fi_more(struct fid_ep *ep_fid, struct fid_av *av_fid,
 				   struct fid_domain *domain_fid, int op_kind,
 				   struct efa_test_queued_op *qop)
 {
-	struct efa_rdm_ep *ep = container_of(ep_fid, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -80,14 +80,14 @@ int efa_test_queue_op_with_fi_more(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	if (fi_av_insert(av_fid, &raw_addr, 1, &peer_addr, 0, NULL) != 1)
 		return -FI_EINVAL;
 
-	qop->peer = efa_rdm_ep_get_peer_explicit(ep, peer_addr);
+	qop->peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
 	if (!qop->peer)
 		return -FI_EINVAL;
 	/* REQ already sent, so enforce_handshake queues instead of posting a
 	 * handshake REQ; no handshake received yet. */
 	qop->peer->flags = EFA_RDM_PEER_REQ_SENT;
-	container_of(efa_av_addr_to_entry(qop->peer->ep->base_ep.av, efa_rdm_peer_av_index(qop->peer)),
-		     struct efa_rdm_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
+	container_of(efa_av_addr_to_entry(qop->peer->ep->base_ep.av, efa_proto_peer_av_index(qop->peer)),
+		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 
 	ret = fi_mr_reg(domain_fid, qop->buf, sizeof(qop->buf),
 			FI_SEND | FI_RECV | FI_READ | FI_WRITE, 0, 0, 0,
@@ -139,7 +139,7 @@ int efa_test_queue_op_with_fi_more(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	if (dlist_empty(&ep->ope_queued_list))
 		return -FI_EINVAL;
 	qop->txe = container_of(ep->ope_queued_list.next,
-				struct efa_rdm_ope, queued_entry);
+				struct efa_proto_ope, queued_entry);
 	if (!(qop->txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE))
 		return -FI_EINVAL;
 
@@ -149,7 +149,7 @@ int efa_test_queue_op_with_fi_more(struct fid_ep *ep_fid, struct fid_av *av_fid,
 
 int efa_test_process_queued_ope_after_handshake(struct efa_test_queued_op *qop)
 {
-	struct efa_rdm_ep *ep = container_of(qop->ep, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(qop->ep, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 
 	/* Simulate the handshake landing: peer advertises device RDMA
@@ -164,22 +164,22 @@ int efa_test_process_queued_ope_after_handshake(struct efa_test_queued_op *qop)
 	 * skip gate; force the software toggle so the device path is taken. */
 	ep->use_device_rdma = true;
 
-	return efa_rdm_ope_process_queued_ope(qop->txe);
+	return efa_proto_ope_process_queued_ope(qop->txe);
 }
 
 void efa_test_queued_op_cleanup(struct efa_test_queued_op *qop, uint64_t wr_id)
 {
-	struct efa_rdm_ep *ep = container_of(qop->ep, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(qop->ep, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_pke *pkt_entry;
 
 	if (wr_id) {
-		pkt_entry = efa_rdm_cq_get_pke_from_wr_id_solicited(wr_id);
+		pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
 		if (pkt_entry)
-			efa_rdm_pke_release_tx(pkt_entry);
+			efa_proto_pke_release_tx(pkt_entry);
 	}
 	if (qop->txe)
-		efa_rdm_txe_release(qop->txe);
+		efa_proto_txe_release(qop->txe);
 	ep->efa_outstanding_tx_ops = 0;
 
 	if (qop->mr) {
@@ -189,7 +189,7 @@ void efa_test_queued_op_cleanup(struct efa_test_queued_op *qop, uint64_t wr_id)
 }
 
 static void efa_test_fill_process_queued_result(
-	struct efa_rdm_ep *ep, struct efa_rdm_ope *txe,
+	struct efa_proto_ep *ep, struct efa_proto_ope *txe,
 	struct efa_test_process_queued_result *res)
 {
 	res->before_handshake_flag_set =
@@ -205,7 +205,7 @@ int efa_test_process_queued_ope_derives_before_handshake_flag(
 	struct efa_test_queued_op *qop,
 	struct efa_test_process_queued_result *res)
 {
-	struct efa_rdm_ep *ep = container_of(qop->ep, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(qop->ep, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 
 	if (!qop->txe || !qop->peer)
@@ -215,7 +215,7 @@ int efa_test_process_queued_ope_derives_before_handshake_flag(
 	if (!(qop->txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE))
 		return -FI_EINVAL;
 
-	res->ret = efa_rdm_ope_process_queued_ope(qop->txe);
+	res->ret = efa_proto_ope_process_queued_ope(qop->txe);
 	efa_test_fill_process_queued_result(ep, qop->txe, res);
 	return 0;
 }
@@ -224,7 +224,7 @@ int efa_test_process_queued_ope_after_handshake_result(
 	struct efa_test_queued_op *qop,
 	struct efa_test_process_queued_result *res)
 {
-	struct efa_rdm_ep *ep = container_of(qop->ep, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(qop->ep, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 
 	if (!qop->txe || !qop->peer)
@@ -238,12 +238,12 @@ int efa_test_process_queued_ope_after_handshake_result(
 int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 				 int flag_kind, struct efa_test_queued_op *qop)
 {
-	struct efa_rdm_ep *ep = container_of(ep_fid, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr = FI_ADDR_NOTAVAIL;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_pke *pkt_entry;
 	struct fi_msg msg = {0};
 	struct iovec iov;
 	int ret;
@@ -259,11 +259,11 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	if (fi_av_insert(av_fid, &raw_addr, 1, &peer_addr, 0, NULL) != 1)
 		return -FI_EINVAL;
 
-	qop->peer = efa_rdm_ep_get_peer_explicit(ep, peer_addr);
+	qop->peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
 	if (!qop->peer)
 		return -FI_EINVAL;
-	container_of(efa_av_addr_to_entry(qop->peer->ep->base_ep.av, efa_rdm_peer_av_index(qop->peer)),
-		     struct efa_rdm_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
+	container_of(efa_av_addr_to_entry(qop->peer->ep->base_ep.av, efa_proto_peer_av_index(qop->peer)),
+		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 
 	iov.iov_base = qop->buf;
 	iov.iov_len = sizeof(qop->buf);
@@ -274,17 +274,17 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	qop->txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	if (!qop->txe)
 		return -FI_ENOMEM;
-	efa_rdm_txe_construct(qop->txe, ep, qop->peer, &msg, ofi_op_msg, 0, 0);
+	efa_proto_txe_construct(qop->txe, ep, qop->peer, &msg, ofi_op_msg, 0, 0);
 
 	switch (flag_kind) {
 	case EFA_TEST_QUEUED_FLAG_RNR:
-		pkt_entry = efa_rdm_pke_alloc(ep, ep->efa_tx_pkt_pool,
+		pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
 					      EFA_RDM_PKE_FROM_EFA_TX_POOL);
 		if (!pkt_entry)
 			return -FI_ENOMEM;
-		efa_rdm_pke_set_ope(pkt_entry, qop->txe);
+		efa_proto_pke_set_ope(pkt_entry, qop->txe);
 		pkt_entry->peer = qop->peer;
-		efa_rdm_ep_queue_rnr_pkt(ep, pkt_entry);
+		efa_proto_ep_queue_rnr_pkt(ep, pkt_entry);
 		break;
 	case EFA_TEST_QUEUED_FLAG_CTRL:
 		qop->queued_ctrl_type = EFA_RDM_CTS_PKT;
@@ -294,7 +294,7 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 		break;
 	case EFA_TEST_QUEUED_FLAG_READ:
 		/*
-		 * efa_rdm_ope_post_read() asserts a non-empty rma_iov, and
+		 * efa_proto_ope_post_read() asserts a non-empty rma_iov, and
 		 * takes its zero-byte branch while bytes_read_total_len is 0.
 		 */
 		qop->txe->rma_iov_count = 1;
@@ -317,13 +317,13 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 int efa_test_process_queued_flag_op(struct efa_test_queued_op *qop,
 				    struct efa_test_process_queued_result *res)
 {
-	struct efa_rdm_ep *ep = container_of(qop->ep, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(qop->ep, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 
 	if (!qop->txe)
 		return -FI_EINVAL;
 
-	res->ret = efa_rdm_ope_process_queued_ope(qop->txe);
+	res->ret = efa_proto_ope_process_queued_ope(qop->txe);
 	efa_test_fill_process_queued_result(ep, qop->txe, res);
 	return 0;
 }
@@ -335,7 +335,7 @@ void efa_test_simulate_source_mr_canceled(struct efa_test_queued_op *qop)
 	 * longer matches the snapshot taken when the op was dispatched, which
 	 * is how a closed MR presents to the repost path.
 	 */
-	static struct efa_rdm_mr stale_source_mr;
+	static struct efa_proto_mr stale_source_mr;
 
 	stale_source_mr.gen = 1;
 	qop->txe->iov_count = 1;
@@ -350,29 +350,29 @@ int efa_test_peer_abort_prov_errno(void)
 
 int efa_test_wire_pkt_type_from_wr_id(uintptr_t wr_id)
 {
-	struct efa_rdm_pke *pkt_entry =
-		efa_rdm_cq_get_pke_from_wr_id_solicited(wr_id);
+	struct efa_proto_pke *pkt_entry =
+		efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
 
 	if (!pkt_entry)
 		return -FI_EINVAL;
 
-	return efa_rdm_pke_get_base_hdr(pkt_entry)->type;
+	return efa_proto_pke_get_base_hdr(pkt_entry)->type;
 }
 
 /**
  * @brief Build a recv matched through the SRX, so the abort path has a
  * peer_rxe to return and the caller's op_context to report.
  */
-static int efa_test_alloc_matched_rxe(struct efa_rdm_ep *ep, struct fid_av *av,
+static int efa_test_alloc_matched_rxe(struct efa_proto_ep *ep, struct fid_av *av,
 				      char *buf, size_t len, void *op_context,
-				      struct efa_rdm_ope **rxe_out)
+				      struct efa_proto_ope **rxe_out)
 {
-	struct util_srx_ctx *srx_ctx = efa_rdm_ep_get_peer_srx_ctx(ep);
+	struct util_srx_ctx *srx_ctx = efa_proto_ep_get_peer_srx_ctx(ep);
 	struct fid_peer_srx *peer_srx = util_get_peer_srx(ep->peer_srx_ep);
 	struct fi_peer_match_attr match_attr = {0};
 	struct fi_peer_rx_entry *peer_rxe = NULL;
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_peer *peer;
 	fi_addr_t peer_addr = 0;
 	struct iovec iov;
 	void *desc = NULL;
@@ -383,7 +383,7 @@ static int efa_test_alloc_matched_rxe(struct efa_rdm_ep *ep, struct fid_av *av,
 	if (ret != 1)
 		return -FI_EINVAL;
 
-	peer = efa_rdm_ep_get_peer_explicit(ep, peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
 	if (!peer)
 		return -FI_EINVAL;
 
@@ -404,7 +404,7 @@ static int efa_test_alloc_matched_rxe(struct efa_rdm_ep *ep, struct fid_av *av,
 		return ret ? ret : -FI_EINVAL;
 	}
 
-	rxe = efa_rdm_ep_alloc_rxe(ep, peer, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg);
 	if (!rxe) {
 		ofi_genlock_unlock(srx_ctx->lock);
 		return -FI_ENOMEM;
@@ -424,26 +424,26 @@ static int efa_test_alloc_matched_rxe(struct efa_rdm_ep *ep, struct fid_av *av,
 	return 0;
 }
 
-static void efa_test_mark_and_drain(struct efa_rdm_ep *ep,
-				    struct efa_rdm_ope *rxe)
+static void efa_test_mark_and_drain(struct efa_proto_ep *ep,
+				    struct efa_proto_ope *rxe)
 {
-	struct util_srx_ctx *srx_ctx = efa_rdm_ep_get_peer_srx_ctx(ep);
+	struct util_srx_ctx *srx_ctx = efa_proto_ep_get_peer_srx_ctx(ep);
 
 	ofi_genlock_lock(srx_ctx->lock);
-	efa_rdm_rxe_mark_peer_aborted_if_needed(
+	efa_proto_rxe_mark_peer_aborted_if_needed(
 		rxe, EFA_IO_COMP_STATUS_REMOTE_ERROR_BAD_ADDRESS);
-	efa_rdm_rxe_release_peer_abort_if_drained(rxe);
+	efa_proto_rxe_release_peer_abort_if_drained(rxe);
 	ofi_genlock_unlock(srx_ctx->lock);
 }
 
-static struct efa_rdm_ope *efa_test_find_local_read_txe(struct efa_rdm_ep *ep,
-						       struct efa_rdm_pke *pke)
+static struct efa_proto_ope *efa_test_find_local_read_txe(struct efa_proto_ep *ep,
+						       struct efa_proto_pke *pke)
 {
-	struct efa_rdm_ope *ope;
+	struct efa_proto_ope *ope;
 	struct dlist_entry *item;
 
 	dlist_foreach(&ep->base_ep.ope_list, item) {
-		ope = container_of(item, struct efa_rdm_ope, ep_entry);
+		ope = container_of(item, struct efa_proto_ope, ep_entry);
 		if (ope->type == EFA_RDM_TXE &&
 		    ope->local_read_pkt_entry == pke)
 			return ope;
@@ -454,14 +454,14 @@ static struct efa_rdm_ope *efa_test_find_local_read_txe(struct efa_rdm_ep *ep,
 
 int efa_test_ope_list_rxe_count(struct fid_ep *ep)
 {
-	struct efa_rdm_ep *efa_rdm_ep =
-		container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	struct efa_rdm_ope *ope;
+	struct efa_proto_ep *efa_proto_ep =
+		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_ope *ope;
 	struct dlist_entry *item;
 	int count = 0;
 
-	dlist_foreach(&efa_rdm_ep->base_ep.ope_list, item) {
-		ope = container_of(item, struct efa_rdm_ope, ep_entry);
+	dlist_foreach(&efa_proto_ep->base_ep.ope_list, item) {
+		ope = container_of(item, struct efa_proto_ope, ep_entry);
 		if (ope->type == EFA_RDM_RXE)
 			count++;
 	}
@@ -473,13 +473,13 @@ int efa_test_abort_waits_for_local_read_copy_setup(
 	struct fid_ep *ep, struct fid_av *av, void *op_context,
 	struct efa_test_local_read_abort *state)
 {
-	struct efa_rdm_ep *efa_rdm_ep =
-		container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	static struct efa_rdm_mr hmem_mr;
+	struct efa_proto_ep *efa_proto_ep =
+		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	static struct efa_proto_mr hmem_mr;
 	int ret;
 
 	state->ep = ep;
-	ret = efa_test_alloc_matched_rxe(efa_rdm_ep, av, state->buf,
+	ret = efa_test_alloc_matched_rxe(efa_proto_ep, av, state->buf,
 					 sizeof(state->buf), op_context,
 					 &state->rxe);
 	if (ret)
@@ -487,49 +487,49 @@ int efa_test_abort_waits_for_local_read_copy_setup(
 
 	/* An rx pool packet is registered, so the copy read needs no read-copy
 	 * clone (which would require an FI_HMEM domain). */
-	state->data_pkt_entry = efa_rdm_pke_alloc(efa_rdm_ep,
-						  efa_rdm_ep->efa_rx_pkt_pool,
+	state->data_pkt_entry = efa_proto_pke_alloc(efa_proto_ep,
+						  efa_proto_ep->efa_rx_pkt_pool,
 						  EFA_RDM_PKE_FROM_EFA_RX_POOL);
 	if (!state->data_pkt_entry)
 		return -FI_ENOMEM;
 
 	state->data_pkt_entry->payload = state->data_pkt_entry->wiredata;
 	state->data_pkt_entry->payload_size = sizeof(state->buf);
-	efa_rdm_pke_set_ope(state->data_pkt_entry, state->rxe);
+	efa_proto_pke_set_ope(state->data_pkt_entry, state->rxe);
 
 	/* The copy read is only taken for device memory. */
 	hmem_mr.efa_mr.iface = FI_HMEM_CUDA;
 	state->rxe->desc[0] = &hmem_mr;
 
-	ret = efa_rdm_rxe_post_local_read_or_queue(state->rxe, 0,
+	ret = efa_proto_rxe_post_local_read_or_queue(state->rxe, 0,
 						   state->data_pkt_entry,
 						   state->data_pkt_entry->payload,
 						   sizeof(state->buf));
 	if (ret)
 		return ret;
 
-	state->read_txe = efa_test_find_local_read_txe(efa_rdm_ep,
+	state->read_txe = efa_test_find_local_read_txe(efa_proto_ep,
 						      state->data_pkt_entry);
 	if (!state->read_txe)
 		return -FI_EINVAL;
 
-	efa_test_mark_and_drain(efa_rdm_ep, state->rxe);
+	efa_test_mark_and_drain(efa_proto_ep, state->rxe);
 	return 0;
 }
 
 void efa_test_abort_waits_for_local_read_copy_retire(
 	struct efa_test_local_read_abort *state,
-	struct efa_rdm_pke *ctx_pkt_entry)
+	struct efa_proto_pke *ctx_pkt_entry)
 {
-	struct efa_rdm_ep *ep = container_of(state->ep, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(state->ep, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
-	struct util_srx_ctx *srx_ctx = efa_rdm_ep_get_peer_srx_ctx(ep);
+	struct util_srx_ctx *srx_ctx = efa_proto_ep_get_peer_srx_ctx(ep);
 
-	/* efa_rdm_pke_read() would have set this when it posted the WR. */
+	/* efa_proto_pke_read() would have set this when it posted the WR. */
 	ctx_pkt_entry->flags |= EFA_RDM_PKE_LOCAL_READ;
 
 	ofi_genlock_lock(srx_ctx->lock);
-	efa_rdm_pke_handle_rma_completion(ctx_pkt_entry);
+	efa_proto_pke_handle_rma_completion(ctx_pkt_entry);
 	ofi_genlock_unlock(srx_ctx->lock);
 }
 
@@ -537,17 +537,17 @@ int efa_test_abort_without_local_read_copy_completes_now(
 	struct fid_ep *ep, struct fid_av *av, void *op_context,
 	struct efa_test_local_read_abort *state)
 {
-	struct efa_rdm_ep *efa_rdm_ep =
-		container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_ep *efa_proto_ep =
+		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	int ret;
 
 	state->ep = ep;
-	ret = efa_test_alloc_matched_rxe(efa_rdm_ep, av, state->buf,
+	ret = efa_test_alloc_matched_rxe(efa_proto_ep, av, state->buf,
 					 sizeof(state->buf), op_context,
 					 &state->rxe);
 	if (ret)
 		return ret;
 
-	efa_test_mark_and_drain(efa_rdm_ep, state->rxe);
+	efa_test_mark_and_drain(efa_proto_ep, state->rxe);
 	return 0;
 }

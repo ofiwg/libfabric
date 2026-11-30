@@ -332,11 +332,11 @@ void efa_test_dp_probe_set_submit_error(struct efa_test_dp_probe *p, int err)
 int efa_test_rdm_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 			    fi_addr_t *peer_addr)
 {
-	struct efa_rdm_ep *ep = container_of(ep_fid, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	int ret;
 
 	ret = fi_getname(&ep_fid->fid, &raw_addr, &raw_addr_len);
@@ -349,7 +349,7 @@ int efa_test_rdm_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	if (fi_av_insert(av_fid, &raw_addr, 1, peer_addr, 0, NULL) != 1)
 		return -FI_EINVAL;
 
-	peer = efa_rdm_ep_get_peer_explicit(ep, *peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(ep, *peer_addr);
 	if (!peer)
 		return -FI_EINVAL;
 
@@ -357,8 +357,8 @@ int efa_test_rdm_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ |
 			       EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
 	peer->p2p_supported = true;
-	container_of(efa_av_addr_to_entry(peer->ep->base_ep.av, efa_rdm_peer_av_index(peer)),
-		     struct efa_rdm_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
+	container_of(efa_av_addr_to_entry(peer->ep->base_ep.av, efa_proto_peer_av_index(peer)),
+		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 	/* use_device_rdma defaults off on some platforms, which would route a
 	 * read or write through the emulated protocols instead of the QP. */
 	ep->use_device_rdma = true;
@@ -368,8 +368,8 @@ int efa_test_rdm_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 
 uint64_t efa_test_rdm_ep_swap_tx_op_flags(struct fid_ep *ep_fid, uint64_t flags)
 {
-	struct efa_rdm_ep *ep =
-		container_of(ep_fid, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_ep *ep =
+		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	uint64_t old = ep->base_ep.util_ep.tx_op_flags;
 
 	ep->base_ep.util_ep.tx_op_flags = flags;
@@ -383,32 +383,32 @@ void *efa_test_rdm_pke_from_wr_id(uintptr_t wr_id)
 
 void efa_test_rdm_record_tx_op_completed(void *pkt_entry)
 {
-	struct efa_rdm_pke *pke = pkt_entry;
+	struct efa_proto_pke *pke = pkt_entry;
 
-	efa_rdm_ep_record_tx_op_completed(pke->ep, pke);
+	efa_proto_ep_record_tx_op_completed(pke->ep, pke);
 }
 
 uint64_t efa_test_rdm_srx_update_rxe_flags(struct fid_ep *ep_fid,
 					   fi_addr_t peer_addr,
 					   uint64_t flags)
 {
-	struct efa_rdm_ep *ep =
-		container_of(ep_fid, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_ep *ep =
+		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	struct fi_peer_rx_entry peer_rxe = {0};
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope *rxe;
 	uint64_t fi_flags;
 
-	peer = efa_rdm_ep_get_peer_explicit(ep, peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
 	assert(peer);
-	rxe = efa_rdm_ep_alloc_rxe(ep, peer, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg);
 	assert(rxe);
 
 	peer_rxe.flags = flags;
-	efa_rdm_srx_update_rxe(&peer_rxe, rxe);
+	efa_proto_srx_update_rxe(&peer_rxe, rxe);
 	fi_flags = rxe->fi_flags;
 
 	rxe->peer_rxe = NULL;
-	efa_rdm_rxe_release(rxe);
+	efa_proto_rxe_release(rxe);
 	return fi_flags;
 }

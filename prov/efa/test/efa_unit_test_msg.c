@@ -546,36 +546,36 @@ void test_efa_msg_inject_with_large_msg_fails(void **state)
 }
 
 /**
- * @brief Test efa_rdm_msg_get_tx_flags correctly merges per-op flags with
+ * @brief Test efa_proto_msg_get_tx_flags correctly merges per-op flags with
  * endpoint tx_op_flags and respects tx_msg_flags for FI_COMPLETION.
  */
-void test_efa_rdm_msg_get_tx_flags(void **state)
+void test_efa_proto_msg_get_tx_flags(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	uint64_t result;
 
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	/* DC with completion: both DC and COMPLETION should be present */
 	ep->base_ep.util_ep.tx_op_flags = FI_COMPLETION | FI_DELIVERY_COMPLETE;
 	ep->base_ep.util_ep.tx_msg_flags = FI_COMPLETION;
-	result = efa_rdm_msg_get_tx_flags(ep, 0);
+	result = efa_proto_msg_get_tx_flags(ep, 0);
 	assert_true(result & FI_DELIVERY_COMPLETE);
 	assert_true(result & FI_COMPLETION);
 
 	/* Selective completion (tx_msg_flags=0): DC present, COMPLETION stripped */
 	ep->base_ep.util_ep.tx_msg_flags = 0;
-	result = efa_rdm_msg_get_tx_flags(ep, 0);
+	result = efa_proto_msg_get_tx_flags(ep, 0);
 	assert_true(result & FI_DELIVERY_COMPLETE);
 	assert_false(result & FI_COMPLETION);
 
 	/* Per-op flags merged with ep flags */
 	ep->base_ep.util_ep.tx_op_flags = FI_DELIVERY_COMPLETE;
 	ep->base_ep.util_ep.tx_msg_flags = FI_COMPLETION;
-	result = efa_rdm_msg_get_tx_flags(ep, FI_INJECT);
+	result = efa_proto_msg_get_tx_flags(ep, FI_INJECT);
 	assert_true(result & FI_INJECT);
 	assert_true(result & FI_DELIVERY_COMPLETE);
 }
@@ -584,14 +584,14 @@ void test_efa_rdm_msg_get_tx_flags(void **state)
  * @brief Test that sending with FI_DELIVERY_COMPLETE in tx_op_flags produces
  * a DC eager packet type.
  */
-void test_efa_rdm_msg_send_dc_eager_pkt_type(void **state)
+void test_efa_proto_msg_send_dc_eager_pkt_type(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_unit_test_buff send_buff;
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_base_hdr *base_hdr;
+	struct efa_proto_ep *ep;
+	struct efa_proto_peer *peer;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_base_hdr *base_hdr;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t addr;
@@ -600,7 +600,7 @@ void test_efa_rdm_msg_send_dc_eager_pkt_type(void **state)
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
 	efa_unit_test_buff_construct(&send_buff, resource, 64);
 
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	assert_int_equal(
@@ -614,7 +614,7 @@ void test_efa_rdm_msg_send_dc_eager_pkt_type(void **state)
 	ep->base_ep.util_ep.tx_msg_flags = FI_COMPLETION;
 
 	/* Mark peer as handshake received so DC send doesn't queue */
-	peer = efa_rdm_ep_get_peer_explicit(ep, addr);
+	peer = efa_proto_ep_get_peer_explicit(ep, addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_DELIVERY_COMPLETE;
 
@@ -626,14 +626,14 @@ void test_efa_rdm_msg_send_dc_eager_pkt_type(void **state)
 	assert_int_equal(ret, 0);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
 
-	pkt_entry = efa_rdm_cq_get_pke_from_wr_id_solicited(
+	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(
 		(uint64_t)g_ibv_submitted_wr_id_vec[0]);
-	base_hdr = efa_rdm_pke_get_base_hdr(pkt_entry);
+	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	assert_int_equal(base_hdr->type, EFA_RDM_DC_EAGER_MSGRTM_PKT);
 	assert_true(pkt_entry->ope->fi_flags & FI_DELIVERY_COMPLETE);
 
-	efa_rdm_txe_release(pkt_entry->ope);
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_txe_release(pkt_entry->ope);
+	efa_proto_pke_release_tx(pkt_entry);
 	efa_unit_test_buff_destruct(&send_buff);
 }
 
@@ -642,12 +642,12 @@ void test_efa_rdm_msg_send_dc_eager_pkt_type(void **state)
  * and that a send without FI_COMPLETION flag does not set FI_COMPLETION in the
  * ope
  */
-void test_efa_rdm_msg_send_selective_completion(void **state)
+void test_efa_proto_msg_send_selective_completion(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_unit_test_buff send_buff;
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_ep *ep;
+	struct efa_proto_pke *pkt_entry;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t addr;
@@ -677,7 +677,7 @@ void test_efa_rdm_msg_send_selective_completion(void **state)
 	ret = fi_enable(resource->ep);
 	assert_int_equal(ret, 0);
 
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	/* Verify tx_msg_flags is 0 (selective completion) */
@@ -704,11 +704,11 @@ void test_efa_rdm_msg_send_selective_completion(void **state)
 	assert_int_equal(ret, 0);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
 
-	pkt_entry = efa_rdm_cq_get_pke_from_wr_id_solicited(
+	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(
 		(uint64_t)g_ibv_submitted_wr_id_vec[0]);
 	assert_false(pkt_entry->ope->fi_flags & FI_COMPLETION);
 
-	efa_rdm_txe_release(pkt_entry->ope);
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_txe_release(pkt_entry->ope);
+	efa_proto_pke_release_tx(pkt_entry);
 	efa_unit_test_buff_destruct(&send_buff);
 }

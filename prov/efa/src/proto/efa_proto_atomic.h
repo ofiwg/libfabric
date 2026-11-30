@@ -8,10 +8,10 @@
 #ifndef _EFA_RDM_ATOMIC_H_
 #define _EFA_RDM_ATOMIC_H_
 
-int efa_rdm_atomic_query(struct fid_domain *domain,
+int efa_proto_atomic_query(struct fid_domain *domain,
 			 enum fi_datatype datatype, enum fi_op op,
 			 struct fi_atomic_attr *attr, uint64_t flags);
 
-extern struct fi_ops_atomic efa_rdm_atomic_ops;
+extern struct fi_ops_atomic efa_proto_atomic_ops;
 
 #endif

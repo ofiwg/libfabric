@@ -14,26 +14,26 @@
  * State shared between the setup, the injected reader and the read back. The
  * gtest suite runs one test at a time, so a single set is enough.
  */
-static struct efa_rdm_ep *test_ep;
+static struct efa_proto_ep *test_ep;
 static struct efa_av *test_av;
 static struct efa_ep_addr test_raw_addr;
 static fi_addr_t test_implicit_fi_addr;
-static struct efa_rdm_peer *test_implicit_peer;
+static struct efa_proto_peer *test_implicit_peer;
 static struct efa_test_av_publish_observation test_observation;
 
 int efa_test_av_publish_ordering_setup(struct fid_ep *ep, struct fid_av *av)
 {
 	struct efa_av *efa_av = container_of(av, struct efa_av, util_av.av_fid);
-	struct efa_rdm_av *rdm_av = (struct efa_rdm_av *) efa_av;
-	struct efa_rdm_ep *efa_rdm_ep =
-		container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_av *rdm_av = (struct efa_proto_av *) efa_av;
+	struct efa_proto_ep *efa_proto_ep =
+		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	size_t addr_len = sizeof(test_raw_addr);
 	static uint16_t next_qpn = 1;
 	fi_addr_t implicit_fi_addr;
 	int err;
 
 	memset(&test_observation, 0, sizeof(test_observation));
-	test_ep = efa_rdm_ep;
+	test_ep = efa_proto_ep;
 	test_av = efa_av;
 
 	/* Keep the endpoint's own GID so the real ibv_create_ah succeeds, and
@@ -49,14 +49,14 @@ int efa_test_av_publish_ordering_setup(struct fid_ep *ep, struct fid_av *av)
 
 	ofi_genlock_lock(&efa_av->domain->util_domain.lock);
 	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
-	err = efa_rdm_av_insert_one_implicit(efa_av, &test_raw_addr,
+	err = efa_proto_av_insert_one_implicit(efa_av, &test_raw_addr,
 					     &implicit_fi_addr, 0, NULL);
 
 	/* Give the implicit fi_addr a peer, so the promotion has one to re-key.
 	 * Both implicit AV accessors require these locks to be held. */
 	if (!err) {
-		test_implicit_peer = efa_rdm_ep_get_peer_implicit_unsafe(
-			efa_rdm_ep, implicit_fi_addr);
+		test_implicit_peer = efa_proto_ep_get_peer_implicit_unsafe(
+			efa_proto_ep, implicit_fi_addr);
 		if (!test_implicit_peer)
 			err = -FI_ENOMEM;
 	}
@@ -81,7 +81,7 @@ int efa_test_av_publish_ordering_promote(struct fid_av *av,
 void efa_test_av_publish_ordering_probe(struct efa_av_entry *entry)
 	OFI_TSA_NO_ANALYSIS
 {
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	fi_addr_t fi_addr = entry->fi_addr;
 	uint16_t ahn = entry->ah->ahn;
 	uint16_t qpn = efa_av_entry_ep_addr(entry)->qpn;
@@ -92,11 +92,11 @@ void efa_test_av_publish_ordering_probe(struct efa_av_entry *entry)
 	/* Lookup 1: must still miss, otherwise this probe is not running before
 	 * the entry becomes visible and the test would prove nothing */
 	test_observation.reverse_av_resolves =
-		efa_rdm_av_reverse_lookup_unsafe(test_av, ahn, qpn, NULL) !=
+		efa_proto_av_reverse_lookup_unsafe(test_av, ahn, qpn, NULL) !=
 		FI_ADDR_NOTAVAIL;
 
 	/* Lookup 2: must already hit, which is the ordering under test */
-	peer = efa_rdm_ep_peer_map_lookup(test_ep->fi_addr_to_peer_map, fi_addr);
+	peer = efa_proto_ep_peer_map_lookup(test_ep->fi_addr_to_peer_map, fi_addr);
 	test_observation.peer_map_resolves = !!peer;
 	test_observation.peer_is_migrated_peer = peer == test_implicit_peer;
 }
@@ -109,9 +109,9 @@ efa_test_av_publish_ordering_observation(void)
 
 bool efa_test_av_publish_ordering_single_peer(fi_addr_t explicit_fi_addr)
 {
-	return !efa_rdm_ep_peer_map_lookup(test_ep->fi_addr_to_peer_map_implicit,
+	return !efa_proto_ep_peer_map_lookup(test_ep->fi_addr_to_peer_map_implicit,
 					   test_implicit_fi_addr) &&
-	       efa_rdm_ep_peer_map_lookup(test_ep->fi_addr_to_peer_map,
+	       efa_proto_ep_peer_map_lookup(test_ep->fi_addr_to_peer_map,
 					  explicit_fi_addr) ==
 		       test_implicit_peer;
 }
@@ -173,9 +173,9 @@ int efa_test_av_insert_local_peer(struct fid_ep *ep, struct fid_av *av,
 
 bool efa_test_av_peer_uses_shm(struct fid_ep *ep, fi_addr_t addr)
 {
-	struct efa_rdm_ep *efa_rdm_ep =
-		container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_ep *efa_proto_ep =
+		container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
-	return efa_rdm_ep_get_explicit_shm_fi_addr(efa_rdm_ep, addr) !=
+	return efa_proto_ep_get_explicit_shm_fi_addr(efa_proto_ep, addr) !=
 	       FI_ADDR_NOTAVAIL;
 }

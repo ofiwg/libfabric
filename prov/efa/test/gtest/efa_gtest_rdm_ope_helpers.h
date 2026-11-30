@@ -31,15 +31,15 @@ enum efa_test_queued_flag_kind {
 	EFA_TEST_QUEUED_FLAG_READ = 2,
 };
 
-struct efa_rdm_ope;
-struct efa_rdm_peer;
-struct efa_rdm_pke;
+struct efa_proto_ope;
+struct efa_proto_peer;
+struct efa_proto_pke;
 
 struct efa_test_queued_op {
 	struct fid_ep *ep;
 	struct fid_mr *mr;
-	struct efa_rdm_ope *txe;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ope *txe;
+	struct efa_proto_peer *peer;
 	int fi_more_was_set;
 	int queued_ctrl_type;
 	char buf[16];
@@ -65,7 +65,7 @@ int efa_test_process_queued_ope_after_handshake(struct efa_test_queued_op *qop);
 void efa_test_queued_op_cleanup(struct efa_test_queued_op *qop, uint64_t wr_id);
 
 /**
- * @brief Observable state after a efa_rdm_ope_process_queued_ope() call.
+ * @brief Observable state after a efa_proto_ope_process_queued_ope() call.
  */
 struct efa_test_process_queued_result {
 	int ret;
@@ -77,7 +77,7 @@ struct efa_test_process_queued_result {
 };
 
 /**
- * @brief Drive efa_rdm_ope_process_queued_ope() on a queued ope whose peer has
+ * @brief Drive efa_proto_ope_process_queued_ope() on a queued ope whose peer has
  * not handshaked, so the derived BEFORE_HANDSHAKE dispatch returns -FI_EAGAIN
  * without a device round trip.
  *
@@ -101,7 +101,7 @@ int efa_test_process_queued_ope_after_handshake_result(
 /**
  * @brief Queue a txe on the endpoint's ope_queued_list carrying exactly one of
  * the RNR / CTRL / READ flags, so the dispatch arm the derivation selects can
- * be observed. The RNR case goes through efa_rdm_ep_queue_rnr_pkt() so the
+ * be observed. The RNR case goes through efa_proto_ep_queue_rnr_pkt() so the
  * ope's queued_pkts list is populated as production would leave it.
  *
  * @return 0 on success, negative otherwise.
@@ -110,7 +110,7 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep, struct fid_av *av,
 				 int flag_kind, struct efa_test_queued_op *qop);
 
 /**
- * @brief Drive efa_rdm_ope_process_queued_ope() on an ope queued by
+ * @brief Drive efa_proto_ope_process_queued_ope() on an ope queued by
  * efa_test_queue_ope_with_flag() and report the post-call bookkeeping state.
  *
  * @return 0 if @p res was filled, negative otherwise.
@@ -144,9 +144,9 @@ int efa_test_wire_pkt_type_from_wr_id(uintptr_t wr_id);
  */
 struct efa_test_local_read_abort {
 	struct fid_ep *ep;
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_ope *read_txe;
-	struct efa_rdm_pke *data_pkt_entry;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_ope *read_txe;
+	struct efa_proto_pke *data_pkt_entry;
 	char buf[16];
 };
 
@@ -156,7 +156,7 @@ int efa_test_ope_list_rxe_count(struct fid_ep *ep);
 /**
  * @brief Peer-abort a matched recv whose local-read payload copy is still
  * outstanding, and attempt the drain once. The caller must arm
- * efa_rdm_pke_read so no WR reaches the device, and keep its packet argument
+ * efa_proto_pke_read so no WR reaches the device, and keep its packet argument
  * for the retire call.
  *
  * @return 0 if @p state was filled, negative otherwise.
@@ -171,7 +171,7 @@ int efa_test_abort_waits_for_local_read_copy_setup(
  */
 void efa_test_abort_waits_for_local_read_copy_retire(
 	struct efa_test_local_read_abort *state,
-	struct efa_rdm_pke *ctx_pkt_entry);
+	struct efa_proto_pke *ctx_pkt_entry);
 
 /**
  * @brief Peer-abort a matched recv that has no payload copy outstanding.

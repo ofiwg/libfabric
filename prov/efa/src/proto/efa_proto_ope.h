@@ -10,27 +10,27 @@
 
 #define EFA_RDM_IOV_LIMIT		(4)
 
-struct efa_rdm_atomic_proto;
+struct efa_proto_atomic_proto;
 
 /**
  * @brief EFA RDM operation entry (ope) type
  */
-enum efa_rdm_ope_type {
+enum efa_proto_ope_type {
 	EFA_RDM_TXE = 1, /**< this ope is for an TX operation */
 	EFA_RDM_RXE,     /**< this ope is for an RX operation */
 };
 
 /*
- * These values are serialized in efa_rdm_peer_error_hdr
+ * These values are serialized in efa_proto_peer_error_hdr
  * (emitter_ope_type), so they are wire format and may never change.
  */
 static_assert(EFA_RDM_TXE == 1 && EFA_RDM_RXE == 2,
-	      "efa_rdm_ope_type values are serialized in efa_rdm_peer_error_hdr");
+	      "efa_proto_ope_type values are serialized in efa_proto_peer_error_hdr");
 
 /**
  * @brief EFA RDM operation entry (ope)'s state
  */
-enum efa_rdm_ope_state {
+enum efa_proto_ope_state {
 	EFA_RDM_TXE_REQ = 1,	/**< txe sending REQ packet */
 	EFA_RDM_OPE_SEND,	/**< ope sending data in progress */
 	EFA_RDM_RXE_INIT,	/**< rxe ready to recv RTM */
@@ -44,7 +44,7 @@ enum efa_rdm_ope_state {
  * @brief basic information of an atomic operation
  * used by all 3 types of atomic operations: fetch, compare and write
  */
-struct efa_rdm_atomic_hdr {
+struct efa_proto_atomic_hdr {
 	/* atomic_op is different from tx_op */
 	uint32_t atomic_op;
 	uint32_t datatype;
@@ -56,7 +56,7 @@ struct efa_rdm_atomic_hdr {
  *     resp stands for response
  *     comp stands for compare
  */
-struct efa_rdm_atomic_ex {
+struct efa_proto_atomic_ex {
 	struct iovec resp_iov[EFA_RDM_IOV_LIMIT];
 	int resp_iov_count;
 	struct iovec comp_iov[EFA_RDM_IOV_LIMIT];
@@ -68,7 +68,7 @@ struct efa_rdm_atomic_ex {
 /**
  * @brief how to copy data from bounce buffer to CUDA receive buffer
  */
-enum efa_rdm_cuda_copy_method {
+enum efa_proto_cuda_copy_method {
 	EFA_RDM_CUDA_COPY_UNSPEC = 0,
 	EFA_RDM_CUDA_COPY_BLOCKING,   /** gdrcopy or cudaMemcpy */
 	EFA_RDM_CUDA_COPY_LOCALREAD   /** device driven copy by using local RDMA read */
@@ -78,8 +78,8 @@ enum efa_rdm_cuda_copy_method {
  * @brief EFA RDM operation entry (ope)
  *
  */
-struct efa_rdm_ope {
-	enum efa_rdm_ope_type type;
+struct efa_proto_ope {
+	enum efa_proto_ope_type type;
 	/**
 	 * @brief generation of this pool slot
 	 *
@@ -91,17 +91,17 @@ struct efa_rdm_ope {
 	 */
 	uint8_t gen;
 
-	struct efa_rdm_ep *ep;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_proto *proto; /**< protocol selected for the operation; NULL when it uses none */
-	const struct efa_rdm_atomic_proto *atomic_proto;
+	struct efa_proto_ep *ep;
+	struct efa_proto_peer *peer;
+	struct efa_proto_proto *proto; /**< protocol selected for the operation; NULL when it uses none */
+	const struct efa_proto_atomic_proto *atomic_proto;
 
 	uint32_t tx_id;
 	uint32_t rx_id;
 	uint32_t op;
 
-	struct efa_rdm_atomic_hdr atomic_hdr;
-	struct efa_rdm_atomic_ex atomic_ex;
+	struct efa_proto_atomic_hdr atomic_hdr;
+	struct efa_proto_atomic_ex atomic_ex;
 
 	uint32_t msg_id;
 
@@ -112,7 +112,7 @@ struct efa_rdm_ope {
 
 	uint64_t total_len;
 
-	enum efa_rdm_ope_state state;
+	enum efa_proto_ope_state state;
 	int queued_ctrl_type;
 
 	uint64_t fi_flags;
@@ -132,7 +132,7 @@ struct efa_rdm_ope {
 	struct iovec iov[EFA_RDM_IOV_LIMIT];
 	void *desc[EFA_RDM_IOV_LIMIT];
 	/**
-	 * Snapshots of each desc[i] efa_rdm_mr generation counter,
+	 * Snapshots of each desc[i] efa_proto_mr generation counter,
 	 * captured at dispatch time (and re-captured whenever desc[] is
 	 * rewritten). Used by the data path to detect a closed MR.
 	 */
@@ -144,16 +144,16 @@ struct efa_rdm_ope {
 
 	struct fi_cq_tagged_entry cq_entry;
 
-	/* entry is linked with ope_longcts_send_list in efa_rdm_ep */
+	/* entry is linked with ope_longcts_send_list in efa_proto_ep */
 	struct dlist_entry entry;
 
 	/* ep_entry is linked to base_ep.ope_list */
 	struct dlist_entry ep_entry;
 
-	/* ack_list_entry is linked to ope_posted_ack_list in efa_rdm_ep */
+	/* ack_list_entry is linked to ope_posted_ack_list in efa_proto_ep */
 	struct dlist_entry ack_list_entry;
 
-	/* queued_entry is linked with ope_queued_list in efa_rdm_ep */
+	/* queued_entry is linked with ope_queued_list in efa_proto_ep */
 	struct dlist_entry queued_entry;
 
 	/* Queued packets due to TX queue full or RNR backoff */
@@ -172,17 +172,17 @@ struct efa_rdm_ope {
 	uint64_t bytes_queued_blocking_copy;
 
 #if ENABLE_DEBUG
-	/* linked with ope_recv_list in efa_rdm_ep */
+	/* linked with ope_recv_list in efa_proto_ep */
 	struct dlist_entry pending_recv_entry;
 #endif
 
 	size_t efa_outstanding_tx_ops;
 
-	struct efa_rdm_pke *unexp_pkt;
+	struct efa_proto_pke *unexp_pkt;
 	char *atomrsp_data;
-	enum efa_rdm_cuda_copy_method cuda_copy_method;
+	enum efa_proto_cuda_copy_method cuda_copy_method;
 	/* the rxe_map that the rxe is ever inserted */
-	struct efa_rdm_rxe_map *rxe_map;
+	struct efa_proto_rxe_map *rxe_map;
 	/* end of RX related variables */
 	/* the following variables are for TX operation only */
 	uint64_t bytes_acked;
@@ -203,7 +203,7 @@ struct efa_rdm_ope {
 	struct fi_peer_rx_entry *peer_rxe;
 
 	/** the source packet entry of a local read operation */
-	struct efa_rdm_pke *local_read_pkt_entry;
+	struct efa_proto_pke *local_read_pkt_entry;
 
 	/**
 	 * @brief The REQ packet type selected for this ope.
@@ -213,8 +213,8 @@ struct efa_rdm_ope {
 	/**
 	 * @brief Provider errno to attach when emitting an EFA_RDM_PEER_ERROR_PKT
 	 *
-	 * Set by efa_rdm_rxe_emit_peer_error (LONGREAD direction), by the LONGCTS
-	 * sender-side abort path, and read by efa_rdm_pke_init_peer_error to
+	 * Set by efa_proto_rxe_emit_peer_error (LONGREAD direction), by the LONGCTS
+	 * sender-side abort path, and read by efa_proto_pke_init_peer_error to
 	 * populate the wire header's prov_errno field. Has no meaning if no
 	 * PEER_ERROR_PKT is being emitted from this ope.
 	 */
@@ -266,13 +266,13 @@ static_assert((EFA_RDM_OPE_ID_TAG | EFA_RDM_TXE_ID_GEN_MASK |
 	      "the largest txe id must stop short of the sentinel");
 static_assert(EFA_RDM_TXE_POOL_SIZE_DEFAULT <= EFA_RDM_TXE_POOL_MAX_CNT,
 	      "the default txe pool cap must fit in a txe id");
-static_assert(sizeof(((struct efa_rdm_ope *) NULL)->gen) == sizeof(uint8_t),
+static_assert(sizeof(((struct efa_proto_ope *) NULL)->gen) == sizeof(uint8_t),
 	      "the generation field must match the width of ope::gen");
 
 /**
  * @brief whether an ope id names an rxe, which is to say its tag is clear
  */
-static inline bool efa_rdm_ope_id_is_rxe(uint32_t ope_id)
+static inline bool efa_proto_ope_id_is_rxe(uint32_t ope_id)
 {
 	return !(ope_id & EFA_RDM_OPE_ID_TAG);
 }
@@ -280,7 +280,7 @@ static inline bool efa_rdm_ope_id_is_rxe(uint32_t ope_id)
 /**
  * @brief pool index named by an rxe id
  */
-static inline size_t efa_rdm_rxe_id_index(uint32_t rxe_id)
+static inline size_t efa_proto_rxe_id_index(uint32_t rxe_id)
 {
 	return rxe_id & EFA_RDM_OPE_ID_MASK;
 }
@@ -288,7 +288,7 @@ static inline size_t efa_rdm_rxe_id_index(uint32_t rxe_id)
 /**
  * @brief pool index named by a txe id
  */
-static inline size_t efa_rdm_txe_id_index(uint32_t txe_id)
+static inline size_t efa_proto_txe_id_index(uint32_t txe_id)
 {
 	return txe_id & EFA_RDM_TXE_ID_INDEX_MASK;
 }
@@ -296,7 +296,7 @@ static inline size_t efa_rdm_txe_id_index(uint32_t txe_id)
 /**
  * @brief slot generation named by a txe id
  */
-static inline uint32_t efa_rdm_txe_id_gen(uint32_t txe_id)
+static inline uint32_t efa_proto_txe_id_gen(uint32_t txe_id)
 {
 	return (txe_id & EFA_RDM_TXE_ID_GEN_MASK) >> EFA_RDM_TXE_ID_GEN_SHIFT;
 }
@@ -304,7 +304,7 @@ static inline uint32_t efa_rdm_txe_id_gen(uint32_t txe_id)
 /**
  * @brief Initialize the ope id
  */
-static inline uint32_t efa_rdm_ope_get_ope_id(struct efa_rdm_ope *ope)
+static inline uint32_t efa_proto_ope_get_ope_id(struct efa_proto_ope *ope)
 {
 	size_t index = ofi_buf_index(ope);
 
@@ -326,30 +326,30 @@ static inline uint32_t efa_rdm_ope_get_ope_id(struct efa_rdm_ope *ope)
  * Does not touch txe->mr, txe->desc or the MR generation snapshot: the
  * protocol path populates those before the txe is filled, so that
  * protocol selection can attempt memory registration. Callers that have not
- * already populated them must use efa_rdm_txe_construct() instead.
+ * already populated them must use efa_proto_txe_construct() instead.
  */
-void efa_rdm_txe_construct_common(struct efa_rdm_ope *txe,
-				  struct efa_rdm_ep *ep,
-				  struct efa_rdm_peer *peer,
+void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
+				  struct efa_proto_ep *ep,
+				  struct efa_proto_peer *peer,
 				  const struct fi_msg *msg,
 				  uint32_t op, uint64_t fi_flags,
 				  uint32_t internal_flags);
 
-void efa_rdm_txe_construct(struct efa_rdm_ope *txe,
-			   struct efa_rdm_ep *ep,
-		      	   struct efa_rdm_peer *peer,
+void efa_proto_txe_construct(struct efa_proto_ope *txe,
+			   struct efa_proto_ep *ep,
+		      	   struct efa_proto_peer *peer,
 			   const struct fi_msg *msg,
 			   uint32_t op, uint64_t fi_flags,
 			   uint32_t internal_flags);
 
-void efa_rdm_txe_release(struct efa_rdm_ope *txe);
+void efa_proto_txe_release(struct efa_proto_ope *txe);
 
-void efa_rdm_rxe_release(struct efa_rdm_ope *rxe);
+void efa_proto_rxe_release(struct efa_proto_ope *rxe);
 
-void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
+void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
 
 /* The follow flags are applied to the internal_flags field
- * of an efa_rdm_ope*/
+ * of an efa_proto_ope*/
 
 /**
  * @brief indicate an ope's receive has been cancel
@@ -381,18 +381,18 @@ void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
  * queued but its send completion has not yet arrived. While set,
  * the rxe cannot be released.
  *
- * For EOR: set in efa_rdm_pke_handle_rma_read_completion,
- *          cleared in efa_rdm_pke_handle_eor_send_completion.
- * For RECEIPT: set in efa_rdm_ope_handle_recv_completed (before
+ * For EOR: set in efa_proto_pke_handle_rma_read_completion,
+ *          cleared in efa_proto_pke_handle_eor_send_completion.
+ * For RECEIPT: set in efa_proto_ope_handle_recv_completed (before
  *              posting RECEIPT), cleared in
- *              efa_rdm_pke_handle_receipt_send_completion.
+ *              efa_proto_pke_handle_receipt_send_completion.
  */
 #define EFA_RDM_RXE_ACK_IN_FLIGHT BIT_ULL(10)
 
 /**
  * @brief The peer-abort machinery owns this ope's drain-gated cleanup.
  *
- * Set on the first peer-abort failure (rxe: efa_rdm_rxe_mark_peer_aborted_if_needed();
+ * Set on the first peer-abort failure (rxe: efa_proto_rxe_mark_peer_aborted_if_needed();
  * txe: the sender-side abort paths) -- one shared bit since an ope is only ever
  * one type, sticky until free. Once every WR using the ope as wr_id has drained
  * (efa_outstanding_tx_ops == 0, nothing queued), the type's drain helper writes
@@ -453,9 +453,9 @@ void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
  * @brief Flag to indicate that a txe has received a remote
  * acknowledgment (RECEIPT or ATOMRSP).
  *
- * For DC protocols: set in efa_rdm_proto_handle_receipt_recv when
+ * For DC protocols: set in efa_proto_proto_handle_receipt_recv when
  *                   the RECEIPT packet arrives from the remote.
- * For fetch/compare atomics: set in efa_rdm_pke_handle_atomrsp_recv
+ * For fetch/compare atomics: set in efa_proto_pke_handle_atomrsp_recv
  *                            when the ATOMRSP packet arrives.
  *
  * The txe can only be released when both this flag is set AND all
@@ -471,7 +471,7 @@ void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
  *
  * It is used by emulated injection (per inject semantics, the op
  * completes without a CQ entry but still counts as a completed
- * transfer), by #efa_rdm_ep_trigger_handshake, and by the partial-post
+ * transfer), by #efa_proto_ep_trigger_handshake, and by the partial-post
  * error paths (see #EFA_RDM_TXE_NO_COUNTER).
  */
 #define EFA_RDM_TXE_NO_COMPLETION	BIT_ULL(17)
@@ -481,15 +481,15 @@ void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
  * This flag suppresses the counter update; a CQ entry is still
  * written unless #EFA_RDM_TXE_NO_COMPLETION is also set.
  *
- * It is used by #efa_rdm_ep_trigger_handshake, and by the partial-post
- * error paths of efa_rdm_rma_generic_writemsg() /
- * efa_rdm_rma_generic_readmsg(): those paths report the error to the
+ * It is used by #efa_proto_ep_trigger_handshake, and by the partial-post
+ * error paths of efa_proto_rma_generic_writemsg() /
+ * efa_proto_rma_generic_readmsg(): those paths report the error to the
  * app synchronously (via the return value of the data transfer call)
  * and set EFA_RDM_TXE_NO_COMPLETION | EFA_RDM_TXE_NO_COUNTER so the
  * in-flight segments' deferred completions are fully silent.
  *
  * A non-internal txe with both flags set is an op whose error was
- * already returned synchronously: efa_rdm_txe_handle_error() relies on
+ * already returned synchronously: efa_proto_txe_handle_error() relies on
  * this combination to suppress the duplicate error CQ entry and error
  * counter. Inject ops set only EFA_RDM_TXE_NO_COMPLETION, so an inject
  * op that fails asynchronously still writes the error CQ entry required
@@ -498,7 +498,7 @@ void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
 #define EFA_RDM_TXE_NO_COUNTER		BIT_ULL(18)
 
 /**
- * @brief flag to indicate that efa_rdm_ope_handle_recv_completed was called.
+ * @brief flag to indicate that efa_proto_ope_handle_recv_completed was called.
  *
  * For txe: this means an emulated read protocol received all data from
  * the remote. For rxe: this means all data has been received and copied
@@ -519,7 +519,7 @@ void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
  * segment of a tail-read RUNTREAD sent); consumed, exactly once per
  * txe, by whichever decrement site resolves the transfer first --
  * EOR, READ_NACK, or PEER_ERROR receipt, or the sender-side abort
- * path -- via efa_rdm_txe_release_read_msg_slot(). An RTM canceled before
+ * path -- via efa_proto_txe_release_read_msg_slot(). An RTM canceled before
  * its first post never set the flag.
  */
 #define EFA_RDM_TXE_READ_MSG_COUNTED		BIT_ULL(22)
@@ -531,11 +531,11 @@ void efa_rdm_rxe_release_internal(struct efa_rdm_ope *rxe);
  * paths (receiver's terminal packet vs. sender-side abort) decrement
  * exactly once between them. No-op for a txe that never bumped.
  */
-void efa_rdm_txe_release_read_msg_slot(struct efa_rdm_ope *txe);
+void efa_proto_txe_release_read_msg_slot(struct efa_proto_ope *txe);
 
 #define EFA_RDM_OPE_QUEUED_FLAGS (EFA_RDM_OPE_QUEUED_RNR | EFA_RDM_OPE_QUEUED_CTRL | EFA_RDM_OPE_QUEUED_READ | EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE)
 
-bool efa_rdm_ope_is_internal_atomic_response(const struct efa_rdm_ope *ope, int pkt_type);
+bool efa_proto_ope_is_internal_atomic_response(const struct efa_proto_ope *ope, int pkt_type);
 
 /**
  * @brief Whether an ope is in scope for the peer-abort (MR abort) protocol.
@@ -544,37 +544,37 @@ bool efa_rdm_ope_is_internal_atomic_response(const struct efa_rdm_ope *ope, int 
  * terminal completion. Emulated RMA and atomic ops are not supported, and
  * device RMA needs no efa protocol cleanup.
  */
-static inline bool efa_rdm_ope_is_peer_abort_capable(struct efa_rdm_ope *ope)
+static inline bool efa_proto_ope_is_peer_abort_capable(struct efa_proto_ope *ope)
 {
 	return ope->op == ofi_op_msg || ope->op == ofi_op_tagged;
 }
 
-void efa_rdm_ope_try_fill_desc(struct efa_rdm_ope *ope, int mr_iov_start, uint64_t access);
+void efa_proto_ope_try_fill_desc(struct efa_proto_ope *ope, int mr_iov_start, uint64_t access);
 
-int efa_rdm_txe_prepare_to_be_read(struct efa_rdm_ope *txe,
+int efa_proto_txe_prepare_to_be_read(struct efa_proto_ope *txe,
 				    struct fi_rma_iov *read_iov);
 
-size_t efa_rdm_ope_mulreq_total_data_size(struct efa_rdm_ope *ope, int pkt_type);
+size_t efa_proto_ope_mulreq_total_data_size(struct efa_proto_ope *ope, int pkt_type);
 
-void efa_rdm_txe_handle_error(struct efa_rdm_ope *txe, int err, int prov_errno);
+void efa_proto_txe_handle_error(struct efa_proto_ope *txe, int err, int prov_errno);
 
-void efa_rdm_rxe_handle_error(struct efa_rdm_ope *rxe, int err, int prov_errno);
+void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_errno);
 
-bool efa_rdm_rxe_mark_peer_aborted_if_needed(struct efa_rdm_ope *rxe, int prov_errno);
+bool efa_proto_rxe_mark_peer_aborted_if_needed(struct efa_proto_ope *rxe, int prov_errno);
 
-void efa_rdm_rxe_emit_peer_error(struct efa_rdm_ope *rxe, int prov_errno);
+void efa_proto_rxe_emit_peer_error(struct efa_proto_ope *rxe, int prov_errno);
 
-void efa_rdm_txe_progress_peer_abort_if_drained(struct efa_rdm_ope *txe);
+void efa_proto_txe_progress_peer_abort_if_drained(struct efa_proto_ope *txe);
 
-void efa_rdm_rxe_release_peer_abort_if_drained(struct efa_rdm_ope *rxe);
+void efa_proto_rxe_release_peer_abort_if_drained(struct efa_proto_ope *rxe);
 
-void efa_rdm_txe_report_completion(struct efa_rdm_ope *txe);
+void efa_proto_txe_report_completion(struct efa_proto_ope *txe);
 
-void efa_rdm_rxe_report_completion(struct efa_rdm_ope *rxe);
+void efa_proto_rxe_report_completion(struct efa_proto_ope *rxe);
 
-void efa_rdm_ope_handle_recv_completed(struct efa_rdm_ope *ope);
+void efa_proto_ope_handle_recv_completed(struct efa_proto_ope *ope);
 
-void efa_rdm_ope_handle_send_completed(struct efa_rdm_ope *ope);
+void efa_proto_ope_handle_send_completed(struct efa_proto_ope *ope);
 
 /**
  * @brief Check if a DC or atomic txe is ready for release.
@@ -591,7 +591,7 @@ void efa_rdm_ope_handle_send_completed(struct efa_rdm_ope *ope);
  * @param[in] txe TX operation entry to check
  * @return true if txe is ready for release, false otherwise
  */
-static inline bool efa_rdm_txe_with_remote_ack_ready_for_release(struct efa_rdm_ope *txe)
+static inline bool efa_proto_txe_with_remote_ack_ready_for_release(struct efa_proto_ope *txe)
 {
 	return (txe->efa_outstanding_tx_ops == 0 &&
 	       (txe->internal_flags & EFA_RDM_TXE_REMOTE_ACK_RECEIVED));
@@ -601,7 +601,7 @@ static inline bool efa_rdm_txe_with_remote_ack_ready_for_release(struct efa_rdm_
  * @brief Whether all of an ope's data is acked, none of its packets are in
  * flight, and none of its work is queued to be sent.
  */
-static inline bool efa_rdm_ope_send_done(struct efa_rdm_ope *ope)
+static inline bool efa_proto_ope_send_done(struct efa_proto_ope *ope)
 {
 	return ope->total_len == ope->bytes_acked &&
 	       ope->efa_outstanding_tx_ops == 0 &&
@@ -626,7 +626,7 @@ static inline bool efa_rdm_ope_send_done(struct efa_rdm_ope *ope)
  * @param[in] rxe RX operation entry to check
  * @return true if rxe is ready for release, false otherwise
  */
-static inline bool efa_rdm_rxe_cts_ready_for_release(struct efa_rdm_ope *rxe)
+static inline bool efa_proto_rxe_cts_ready_for_release(struct efa_proto_ope *rxe)
 {
 	return (rxe->efa_outstanding_tx_ops == 0 &&
 		(rxe->internal_flags & EFA_RDM_OPE_RECV_COMPLETED) &&
@@ -648,33 +648,33 @@ static inline bool efa_rdm_rxe_cts_ready_for_release(struct efa_rdm_ope *rxe)
  * @param[in] txe TX operation entry to check
  * @return true if txe is ready for release, false otherwise
  */
-static inline bool efa_rdm_txe_emulated_read_ready_for_release(struct efa_rdm_ope *txe)
+static inline bool efa_proto_txe_emulated_read_ready_for_release(struct efa_proto_ope *txe)
 {
 	return (txe->efa_outstanding_tx_ops == 0 &&
 	       (txe->internal_flags & EFA_RDM_OPE_RECV_COMPLETED));
 }
 
-int efa_rdm_ope_prepare_to_post_read(struct efa_rdm_ope *ope);
+int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope);
 
-void efa_rdm_ope_prepare_to_post_write(struct efa_rdm_ope *ope);
+void efa_proto_ope_prepare_to_post_write(struct efa_proto_ope *ope);
 
-int efa_rdm_ope_post_read(struct efa_rdm_ope *ope);
+int efa_proto_ope_post_read(struct efa_proto_ope *ope);
 
-int efa_rdm_ope_post_remote_write(struct efa_rdm_ope *ope);
+int efa_proto_ope_post_remote_write(struct efa_proto_ope *ope);
 
-int efa_rdm_ope_post_remote_read_or_queue(struct efa_rdm_ope *ope);
+int efa_proto_ope_post_remote_read_or_queue(struct efa_proto_ope *ope);
 
-int efa_rdm_rxe_post_local_read_or_queue(struct efa_rdm_ope *rxe,
+int efa_proto_rxe_post_local_read_or_queue(struct efa_proto_ope *rxe,
 					  size_t rx_data_offset,
-					  struct efa_rdm_pke *pkt_entry,
+					  struct efa_proto_pke *pkt_entry,
 					  char *pkt_data, size_t data_size);
 
-ssize_t efa_rdm_ope_post_send_or_queue(struct efa_rdm_ope *ope, int pkt_type);
+ssize_t efa_proto_ope_post_send_or_queue(struct efa_proto_ope *ope, int pkt_type);
 
-ssize_t efa_rdm_ope_repost_ope_queued_before_handshake(struct efa_rdm_ope *ope);
+ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *ope);
 
-ssize_t efa_rdm_txe_prepare_local_read_pkt_entry(struct efa_rdm_ope *txe);
+ssize_t efa_proto_txe_prepare_local_read_pkt_entry(struct efa_proto_ope *txe);
 
-int efa_rdm_ope_process_queued_ope(struct efa_rdm_ope *ope);
+int efa_proto_ope_process_queued_ope(struct efa_proto_ope *ope);
 
 #endif

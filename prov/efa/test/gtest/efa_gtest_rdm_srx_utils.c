@@ -13,17 +13,17 @@
 
 static int efa_test_srx_callback_invocations;
 
-static ssize_t efa_test_srx_callback(struct efa_rdm_pke *pke)
+static ssize_t efa_test_srx_callback(struct efa_proto_pke *pke)
 {
 	(void) pke;
 	efa_test_srx_callback_invocations++;
 	return 0;
 }
 
-static void efa_test_srx_construct_eager(struct efa_rdm_pke *pke)
+static void efa_test_srx_construct_eager(struct efa_proto_pke *pke)
 {
-	struct efa_rdm_eager_msgrtm_hdr hdr = {0};
-	struct efa_rdm_req_opt_connid_hdr connid = {0};
+	struct efa_proto_eager_msgrtm_hdr hdr = {0};
+	struct efa_proto_req_opt_connid_hdr connid = {0};
 
 	hdr.hdr.version = EFA_RDM_PROTOCOL_VERSION;
 	hdr.hdr.type = EFA_RDM_EAGER_MSGRTM_PKT;
@@ -38,12 +38,12 @@ int efa_test_srx_dispatches_receive_callback(
 	struct fid_ep *ep_fid, struct fid_av *av, int unexpected,
 	struct efa_test_srx_dispatch_result *out)
 {
-	struct efa_rdm_ep *ep = container_of(
-		ep_fid, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	struct util_srx_ctx *srx = efa_rdm_ep_get_peer_srx_ctx(ep);
-	struct efa_rdm_proto *proto = &efa_rdm_proto_eager;
-	efa_rdm_pke_callback saved_callback = proto->handle_unexp_pke_match;
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_ep *ep = container_of(
+		ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	struct util_srx_ctx *srx = efa_proto_ep_get_peer_srx_ctx(ep);
+	struct efa_proto_proto *proto = &efa_proto_proto_eager;
+	efa_proto_pke_callback saved_callback = proto->handle_unexp_pke_match;
+	struct efa_proto_ope *rxe;
 	struct iovec iov = {0};
 	void *desc = NULL;
 	fi_addr_t peer_addr;
@@ -53,8 +53,8 @@ int efa_test_srx_dispatches_receive_callback(
 	memset(out, 0, sizeof *out);
 	if (efa_test_av_insert_self(ep_fid, av, &peer_addr) != 1)
 		return -FI_EINVAL;
-	struct efa_rdm_peer *peer =
-		efa_rdm_ep_get_peer_explicit(ep, peer_addr);
+	struct efa_proto_peer *peer =
+		efa_proto_ep_get_peer_explicit(ep, peer_addr);
 
 	if (!peer)
 		return -FI_EINVAL;
@@ -66,8 +66,8 @@ int efa_test_srx_dispatches_receive_callback(
 			return ret;
 	}
 
-	struct efa_rdm_pke *pke =
-		efa_rdm_pke_alloc(ep, ep->efa_rx_pkt_pool,
+	struct efa_proto_pke *pke =
+		efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
 				  EFA_RDM_PKE_FROM_EFA_RX_POOL);
 
 	if (!pke)
@@ -81,14 +81,14 @@ int efa_test_srx_dispatches_receive_callback(
 	ofi_genlock_lock(srx->lock);
 	if (unexpected) {
 		efa_env.rx_copy_unexp = 0;
-		ret = efa_rdm_pke_proc_rtm_after_robuf(pke);
+		ret = efa_proto_pke_proc_rtm_after_robuf(pke);
 		rxe = pke->ope;
 		out->was_unexpected = rxe && rxe->state == EFA_RDM_RXE_UNEXP;
 		out->callback_set = pke->handle_pke != NULL;
 		pke->handle_pke = efa_test_srx_callback;
 	} else {
 		proto->handle_unexp_pke_match = efa_test_srx_callback;
-		ret = efa_rdm_pke_proc_rtm_after_robuf(pke);
+		ret = efa_proto_pke_proc_rtm_after_robuf(pke);
 		proto->handle_unexp_pke_match = saved_callback;
 		rxe = pke->ope;
 	}
@@ -109,8 +109,8 @@ int efa_test_srx_dispatches_receive_callback(
 	out->unexpected_packet_cleared = rxe->unexp_pkt == NULL;
 
 	ofi_genlock_lock(srx->lock);
-	efa_rdm_pke_release_rx(pke);
-	efa_rdm_rxe_release(rxe);
+	efa_proto_pke_release_rx(pke);
+	efa_proto_rxe_release(rxe);
 	ofi_genlock_unlock(srx->lock);
 	return 0;
 }
@@ -119,9 +119,9 @@ int efa_test_srx_directed_match_honors_post_order(
 	struct fid_ep *ep_fid, struct fid_av *av, int tagged,
 	struct efa_test_srx_directed_match_result *out)
 {
-	struct efa_rdm_ep *ep = container_of(
-		ep_fid, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	struct util_srx_ctx *srx = efa_rdm_ep_get_peer_srx_ctx(ep);
+	struct efa_proto_ep *ep = container_of(
+		ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	struct util_srx_ctx *srx = efa_proto_ep_get_peer_srx_ctx(ep);
 	struct fid_peer_srx *peer_srx = util_get_peer_srx(ep->peer_srx_ep);
 	struct fi_peer_match_attr attr = {0};
 	struct fi_peer_rx_entry *peer_rxe;

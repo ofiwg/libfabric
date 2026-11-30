@@ -86,7 +86,7 @@ struct efa_test_ctrl_result {
 
 /**
  * @brief Build the ope a case needs and drive
- * efa_rdm_ope_post_send_or_queue() on it. The caller must arm efa_qp_post_send
+ * efa_proto_ope_post_send_or_queue() on it. The caller must arm efa_qp_post_send
  * first; on the success cases it should return 0 so the packet entry survives
  * for efa_test_ctrl_decode_posted().
  *
@@ -120,7 +120,7 @@ uint16_t efa_test_ctrl_connid_hdr_flag(void);
 /** @brief The EFA_RDM_CTS_READ_REQ flag bit. */
 uint16_t efa_test_ctrl_cts_read_req_flag(void);
 
-/** @brief enum efa_rdm_ope_type values, for the emitter_ope_type assertions. */
+/** @brief enum efa_proto_ope_type values, for the emitter_ope_type assertions. */
 int efa_test_ctrl_ope_type_txe(void);
 int efa_test_ctrl_ope_type_rxe(void);
 

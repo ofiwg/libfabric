@@ -78,7 +78,7 @@ class EfaRdmCqRaceTest : public Test
 	/*
 	 * The packet must be attributed to the peer of the racing insert, and
 	 * that peer must be the explicit one: the handshake fields are stamped
-	 * by efa_rdm_pke_handle_handshake_recv on pkt_entry->peer only, and a
+	 * by efa_proto_pke_handle_handshake_recv on pkt_entry->peer only, and a
 	 * peer resolved through the implicit AV instead would carry an implicit
 	 * fi_addr and leave an entry behind in the implicit AV.
 	 */
@@ -118,10 +118,10 @@ TEST_F(EfaRdmCqRaceTest, reverse_lookup_under_locks_finds_racing_insert)
 
 	/* The lookup runs for real and really misses -- the insert has not
 	 * happened yet -- and its actual result is what is returned. */
-	EFA_EXPECT_CALL(mock_efa, efa_rdm_av_reverse_lookup)
+	EFA_EXPECT_CALL(mock_efa, efa_proto_av_reverse_lookup)
 		.WillOnce([&](struct efa_av *av, uint16_t ahn, uint16_t qpn,
-			      struct efa_rdm_pke *pkt_entry) {
-			fi_addr_t missed = __real_efa_rdm_av_reverse_lookup(
+			      struct efa_proto_pke *pkt_entry) {
+			fi_addr_t missed = __real_efa_proto_av_reverse_lookup(
 				av, ahn, qpn, pkt_entry);
 
 			EXPECT_EQ(missed, (fi_addr_t) FI_ADDR_NOTAVAIL);
@@ -172,7 +172,7 @@ TEST_F(EfaRdmCqRaceTest, raw_addr_lookup_under_locks_finds_racing_insert)
 		});
 	/* Pins that miss, so the raw address lookup is the only lookup under the
 	 * locks that can resolve the peer. */
-	EFA_EXPECT_CALL(mock_efa, efa_rdm_av_reverse_lookup_unsafe)
+	EFA_EXPECT_CALL(mock_efa, efa_proto_av_reverse_lookup_unsafe)
 		.WillOnce(Return(FI_ADDR_NOTAVAIL));
 
 	EXPECT_EQ(efa_test_rdm_cq_race_poll(&ctx), 0);
@@ -184,7 +184,7 @@ class EfaRdmCqWrIdDeathTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
-	struct efa_rdm_pke *pke = nullptr;
+	struct efa_proto_pke *pke = nullptr;
 	uint64_t wr_id = 0;
 
 	void SetUp() override

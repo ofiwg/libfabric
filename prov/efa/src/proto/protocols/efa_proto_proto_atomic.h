@@ -7,7 +7,7 @@
 
 #include "efa_proto_pke.h"
 
-struct efa_rdm_ope;
+struct efa_proto_ope;
 
 /**
  * @brief Atomic TX protocol interface.
@@ -19,21 +19,21 @@ struct efa_rdm_ope;
  * Keeping this interface separate from the message protocol avoids coupling
  * the 2 paths. A TXE uses either proto or atomic_proto, never both.
  */
-struct efa_rdm_atomic_proto {
+struct efa_proto_atomic_proto {
 	int req_pkt_type;
 	int req_pkt_type_dc;
-	int (*get_req_data_size)(struct efa_rdm_ope *txe, size_t *data_size);
-	ssize_t (*init_req_pke)(struct efa_rdm_pke *pkt_entry,
-				struct efa_rdm_ope *txe);
-	efa_rdm_pke_callback handle_send_completion;
+	int (*get_req_data_size)(struct efa_proto_ope *txe, size_t *data_size);
+	ssize_t (*init_req_pke)(struct efa_proto_pke *pkt_entry,
+				struct efa_proto_ope *txe);
+	efa_proto_pke_callback handle_send_completion;
 };
 
-extern const struct efa_rdm_atomic_proto efa_rdm_atomic_write_proto;
-extern const struct efa_rdm_atomic_proto efa_rdm_atomic_fetch_proto;
-extern const struct efa_rdm_atomic_proto efa_rdm_atomic_compare_proto;
+extern const struct efa_proto_atomic_proto efa_proto_atomic_write_proto;
+extern const struct efa_proto_atomic_proto efa_proto_atomic_fetch_proto;
+extern const struct efa_proto_atomic_proto efa_proto_atomic_compare_proto;
 
-const struct efa_rdm_atomic_proto *efa_rdm_proto_atomic_select(uint32_t op);
+const struct efa_proto_atomic_proto *efa_proto_proto_atomic_select(uint32_t op);
 
-ssize_t efa_rdm_proto_atomic_post(struct efa_rdm_ope *txe);
+ssize_t efa_proto_proto_atomic_post(struct efa_proto_ope *txe);
 
 #endif /* _EFA_RDM_PROTO_ATOMIC_H */
