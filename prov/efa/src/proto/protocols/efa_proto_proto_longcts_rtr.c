@@ -16,7 +16,7 @@
 /*
  * List of packet types used by this protocol
  *
- * EFA_RDM_LONGCTS_RTR_PKT
+ * EFA_PROTO_LONGCTS_RTR_PKT
  *
  * The response data arrives on the shared CTS/CTSDATA path, which is not owned
  * by this protocol.
@@ -71,7 +71,7 @@ ssize_t efa_proto_proto_longcts_rtr_handle_send_completion(struct efa_proto_pke 
 }
 
 /**
- * @brief initialize a EFA_RDM_LONGCTS_RTR_PKT
+ * @brief initialize a EFA_PROTO_LONGCTS_RTR_PKT
  *
  * @param[in]		pkt_entry	packet entry to be initialized
  * @param[in]		txe		TX entry that has RMA read information
@@ -80,7 +80,7 @@ static ssize_t efa_proto_pke_init_longcts_rtr(struct efa_proto_pke *pkt_entry,
 					    struct efa_proto_ope *txe)
 {
 	efa_proto_pke_init_rtr_common(pkt_entry,
-				    EFA_RDM_LONGCTS_RTR_PKT,
+				    EFA_PROTO_LONGCTS_RTR_PKT,
 				    txe,
 				    txe->window);
 	return 0;
@@ -114,7 +114,7 @@ int efa_proto_proto_longcts_rtr_construct_tx_pkes(struct efa_proto_ep *ep,
 			  efa_env.tx_min_credits * ep->max_data_payload_size);
 
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
@@ -141,7 +141,7 @@ struct efa_proto_proto efa_proto_proto_longcts_rtr = {
 	.can_use_protocol = &efa_proto_proto_longcts_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longcts_rtr_construct_tx_pkes,
 	.post_continuation = &efa_proto_proto_post_ctsdata,
-	.req_pkt_type = EFA_RDM_LONGCTS_RTR_PKT,
-	.req_pkt_type_dc = EFA_RDM_LONGCTS_RTR_PKT,
+	.req_pkt_type = EFA_PROTO_LONGCTS_RTR_PKT,
+	.req_pkt_type_dc = EFA_PROTO_LONGCTS_RTR_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 };

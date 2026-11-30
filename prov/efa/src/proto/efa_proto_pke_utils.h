@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_PKE_UTILS_H
-#define _EFA_RDM_PKE_UTILS_H
+#ifndef _EFA_PROTO_PKE_UTILS_H
+#define _EFA_PROTO_PKE_UTILS_H
 
 #include "efa_proto_ep.h"
 #include "efa_proto_pke.h"
@@ -14,7 +14,7 @@
 static inline
 bool efa_proto_pke_has_base_hdr(struct efa_proto_pke *pke)
 {
-	return !(pke->flags & EFA_RDM_PKE_HAS_NO_BASE_HDR);
+	return !(pke->flags & EFA_PROTO_PKE_HAS_NO_BASE_HDR);
 }
 
 /**
@@ -45,7 +45,7 @@ int efa_proto_pkt_type_of_pke(struct efa_proto_pke *pke)
 	if (efa_proto_pke_has_base_hdr(pke)) {
 		return efa_proto_pkt_type_of_base_hdr(efa_proto_pke_get_base_hdr(pke));
 	}
-	return EFA_RDM_HEADERLESS_PKT;
+	return EFA_PROTO_HEADERLESS_PKT;
 }
 
 /**
@@ -57,7 +57,7 @@ int efa_proto_pkt_type_of_pke(struct efa_proto_pke *pke)
  * returns the stored queued_ctrl_type.
  *
  * @param[in] ope Operation entry with queued packets
- * @return Packet type constant (e.g., EFA_RDM_RECEIPT_PKT, EFA_RDM_EOR_PKT),
+ * @return Packet type constant (e.g., EFA_PROTO_RECEIPT_PKT, EFA_PROTO_EOR_PKT),
  *         or 0 if no valid packet type is found
  */
 static inline
@@ -65,7 +65,7 @@ int efa_proto_pke_get_ctrl_pkt_type_from_queued_ope(struct efa_proto_ope *ope)
 {
 	struct efa_proto_pke *pke;
 
-	if (ope->internal_flags & EFA_RDM_OPE_QUEUED_RNR) {
+	if (ope->internal_flags & EFA_PROTO_OPE_QUEUED_RNR) {
 		assert(!dlist_empty(&ope->queued_pkts));
 		/**
 		 * It should be safe to check the first
@@ -77,7 +77,7 @@ int efa_proto_pke_get_ctrl_pkt_type_from_queued_ope(struct efa_proto_ope *ope)
 		pke = container_of(ope->queued_pkts.next, struct efa_proto_pke,
 				   entry);
 		return efa_proto_pkt_type_of_pke(pke);
-	} else if (ope->internal_flags & EFA_RDM_OPE_QUEUED_CTRL) {
+	} else if (ope->internal_flags & EFA_PROTO_OPE_QUEUED_CTRL) {
 		return ope->queued_ctrl_type;
 	} else { /* No valid ctrl pkt type */
 		return 0;
@@ -98,13 +98,13 @@ size_t efa_proto_pke_get_segment_offset(struct efa_proto_pke *pke)
 {
 	int pkt_type, hdr_offset;
 	static const int offset_of_seg_offset_in_header[] = {
-		[EFA_RDM_CTSDATA_PKT] = offsetof(struct efa_proto_ctsdata_hdr, seg_offset),
-		[EFA_RDM_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_proto_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_proto_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_DC_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_proto_dc_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_DC_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_proto_dc_medium_rtm_base_hdr, seg_offset),
-		[EFA_RDM_RUNTREAD_MSGRTM_PKT] = offsetof(struct efa_proto_runtread_rtm_base_hdr, seg_offset),
-		[EFA_RDM_RUNTREAD_TAGRTM_PKT] = offsetof(struct efa_proto_runtread_rtm_base_hdr, seg_offset),
+		[EFA_PROTO_CTSDATA_PKT] = offsetof(struct efa_proto_ctsdata_hdr, seg_offset),
+		[EFA_PROTO_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_proto_medium_rtm_base_hdr, seg_offset),
+		[EFA_PROTO_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_proto_medium_rtm_base_hdr, seg_offset),
+		[EFA_PROTO_DC_MEDIUM_MSGRTM_PKT] = offsetof(struct efa_proto_dc_medium_rtm_base_hdr, seg_offset),
+		[EFA_PROTO_DC_MEDIUM_TAGRTM_PKT] = offsetof(struct efa_proto_dc_medium_rtm_base_hdr, seg_offset),
+		[EFA_PROTO_RUNTREAD_MSGRTM_PKT] = offsetof(struct efa_proto_runtread_rtm_base_hdr, seg_offset),
+		[EFA_PROTO_RUNTREAD_TAGRTM_PKT] = offsetof(struct efa_proto_runtread_rtm_base_hdr, seg_offset),
 	};
 
 	pkt_type = efa_proto_pke_get_base_hdr(pke)->type;
@@ -297,7 +297,7 @@ efa_proto_pke_post_remote_read_or_nack(struct efa_proto_ep *ep,
 	return err;
 
 send_nack:
-	rxe->internal_flags |= EFA_RDM_OPE_READ_NACK;
+	rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
 	/* Only set the flag for runting read. The NACK
 	 * packet is sent after all runting read
 	 * RTM packets have been received */
@@ -309,7 +309,7 @@ send_nack:
 		efa_proto_rxe_map_insert(&pkt_entry->peer->rxe_map, efa_proto_pke_get_rtm_msg_id(pkt_entry), rxe);
 	}
 
-	return efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_READ_NACK_PKT);
+	return efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_READ_NACK_PKT);
 }
 
 size_t efa_proto_pke_get_payload_offset(struct efa_proto_pke *pkt_entry);

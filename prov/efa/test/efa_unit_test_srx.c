@@ -260,7 +260,7 @@ void test_efa_proto_peer_construct_robuf_failure(void **state)
 	/* Create a tiny pool with max_cnt=1 and exhaust it */
 	ret = ofi_bufpool_create(&tiny_pool,
 				 efa_proto_ep->peer_robuf_pool->entry_size,
-				 EFA_RDM_BUFPOOL_ALIGNMENT, 1 /* max_cnt */,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT, 1 /* max_cnt */,
 				 1, 0);
 	assert_int_equal(ret, 0);
 	ret = ofi_bufpool_grow(tiny_pool);

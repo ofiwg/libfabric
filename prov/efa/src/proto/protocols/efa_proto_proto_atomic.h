@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All
  * rights reserved. */
 
-#ifndef _EFA_RDM_PROTO_ATOMIC_H
-#define _EFA_RDM_PROTO_ATOMIC_H
+#ifndef _EFA_PROTO_PROTO_ATOMIC_H
+#define _EFA_PROTO_PROTO_ATOMIC_H
 
 #include "efa_proto_pke.h"
 
@@ -36,4 +36,4 @@ const struct efa_proto_atomic_proto *efa_proto_proto_atomic_select(uint32_t op);
 
 ssize_t efa_proto_proto_atomic_post(struct efa_proto_ope *txe);
 
-#endif /* _EFA_RDM_PROTO_ATOMIC_H */
+#endif /* _EFA_PROTO_PROTO_ATOMIC_H */

@@ -37,7 +37,7 @@ int efa_proto_peer_construct(struct efa_proto_peer *peer, struct efa_proto_ep *e
 	peer->num_runt_bytes_in_flight = 0;
 	/*
 	 * Default to true to stay consistent with legacy peers that do not
-	 * send EFA_RDM_HANDSHAKE_HMEM_P2P_HDR, and to always assume the
+	 * send EFA_PROTO_HANDSHAKE_HMEM_P2P_HDR, and to always assume the
 	 * performant RDMA path by default. This avoids accidentally
 	 * disabling the performant code path for future peers. Only
 	 * overridden to false when the peer explicitly advertises
@@ -91,7 +91,7 @@ void efa_proto_peer_release_pending_items_in_robuf(struct efa_proto_peer *peer)
 
 	for (i = 0; i < pending->size; i++) {
 		slot = &pending->buf[i];
-		if (*slot && (*slot)->alloc_type == EFA_RDM_PKE_FROM_OOO_POOL) {
+		if (*slot && (*slot)->alloc_type == EFA_PROTO_PKE_FROM_OOO_POOL) {
 			efa_proto_pke_release_rx_list(*slot);
 			*slot = NULL;
 		}
@@ -145,7 +145,7 @@ void efa_proto_peer_destruct(struct efa_proto_peer *peer, struct efa_proto_ep *e
 	dlist_foreach_container(&peer->outstanding_tx_pkts,
 				struct efa_proto_pke,
 				pkt_entry, entry) {
-		pkt_entry->flags &= ~EFA_RDM_PKE_RNR_RETRANSMIT;
+		pkt_entry->flags &= ~EFA_PROTO_PKE_RNR_RETRANSMIT;
 		pkt_entry->peer = NULL;
 		pkt_entry->ope = NULL;
 	}
@@ -181,17 +181,17 @@ void efa_proto_peer_destruct(struct efa_proto_peer *peer, struct efa_proto_ep *e
 		 * 2. efa_proto_ep_destroy_buffer_pools sweeps rx_pkt_list
 		 *    (debug only), then releases every rxe left on ope_list.
 		 * 3. Only then does it destroy the peers. */
-		if (rxe->state == EFA_RDM_RXE_UNEXP && rxe->unexp_pkt) {
+		if (rxe->state == EFA_PROTO_RXE_UNEXP && rxe->unexp_pkt) {
 			efa_proto_pke_release_rx_list(rxe->unexp_pkt);
 			rxe->unexp_pkt = NULL;
 		}
 		efa_proto_rxe_release(rxe);
 	}
 
-	if (peer->flags & EFA_RDM_PEER_HANDSHAKE_QUEUED)
+	if (peer->flags & EFA_PROTO_PEER_HANDSHAKE_QUEUED)
 		dlist_remove(&peer->handshake_queued_entry);
 
-	if (peer->flags & EFA_RDM_PEER_IN_BACKOFF)
+	if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF)
 		dlist_remove(&peer->rnr_backoff_entry);
 
 #ifdef ENABLE_EFA_POISONING
@@ -222,10 +222,10 @@ int efa_proto_peer_reorder_msg(struct efa_proto_peer *peer, struct efa_proto_ep 
 	uint32_t msg_id;
 	int ret;
 
-	assert(efa_proto_pke_get_base_hdr(pkt_entry)->type >= EFA_RDM_REQ_PKT_BEGIN);
+	assert(efa_proto_pke_get_base_hdr(pkt_entry)->type >= EFA_PROTO_REQ_PKT_BEGIN);
 
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *)pkt_entry->wiredata;
-	if (rtm_hdr->flags & EFA_RDM_REQ_READ_NACK) {
+	if (rtm_hdr->flags & EFA_PROTO_REQ_READ_NACK) {
 		/* This is the long CTS RTM packet sent after the long read
 		 * protocol failed. The message ID was reordered and processed
 		 * when the long read RTM packet was processed. So we don't need
@@ -388,7 +388,7 @@ void efa_proto_peer_move_overflow_pke_to_recvwin(struct efa_proto_peer *peer)
  *
  * Called from the inbound PEER_ERROR_PKT handler (MSG_ID miss) when the
  * receiver has no rxe yet but may have buffered the first segment. In BOTH
- * buffering locations the segment is marked EFA_RDM_PKE_ABORTED in place,
+ * buffering locations the segment is marked EFA_PROTO_PKE_ABORTED in place,
  * never removed: emptying a recvwin slot wedges the drain loop, and
  * removing an overflow entry leaves the msg_id represented by nothing at
  * all, so the window would park on it forever. The marked entry doubles as
@@ -410,7 +410,7 @@ bool efa_proto_peer_abort_ooo_msg(struct efa_proto_peer *peer, uint32_t msg_id)
 	if (ofi_recvwin_id_valid(&peer->robuf, msg_id)) {
 		pke = *ofi_recvwin_get_msg(&peer->robuf, msg_id);
 		if (pke && efa_proto_pke_get_rtm_msg_id(pke) == msg_id) {
-			pke->flags |= EFA_RDM_PKE_ABORTED;
+			pke->flags |= EFA_PROTO_PKE_ABORTED;
 			return true;
 		}
 	}
@@ -430,7 +430,7 @@ bool efa_proto_peer_abort_ooo_msg(struct efa_proto_peer *peer, uint32_t msg_id)
 				overflow_entry, entry) {
 		entry_msg_id = efa_proto_pke_get_rtm_msg_id(overflow_entry->pkt_entry);
 		if (entry_msg_id == msg_id) {
-			overflow_entry->pkt_entry->flags |= EFA_RDM_PKE_ABORTED;
+			overflow_entry->pkt_entry->flags |= EFA_PROTO_PKE_ABORTED;
 			aborted = true;
 		}
 	}
@@ -505,14 +505,14 @@ int efa_proto_peer_queue_aborted_msg_marker(struct efa_proto_peer *peer,
 		 * This PEER_ERROR non-req packet masquerades as an RTM so it can sit in
 		 * the msg_id-keyed reorder window: efa_proto_pke_get_rtm_msg_id() reads
 		 * rtm_hdr->msg_id and asserts REQ_MSG/REQ_ATOMIC, so set msg_id and
-		 * REQ_MSG. EFA_RDM_PKE_ABORTED makes the drain loop cleanly drop the
+		 * REQ_MSG. EFA_PROTO_PKE_ABORTED makes the drain loop cleanly drop the
 		 * packet when processed, unblocking the reorder window; set it last,
 		 * as the get_ooo_pke clone path resets pke->flags.
 		 */
 		rtm_hdr = efa_proto_pke_get_rtm_base_hdr(ooo_entry);
 		rtm_hdr->msg_id = msg_id;
-		rtm_hdr->flags |= EFA_RDM_REQ_MSG;
-		ooo_entry->flags |= EFA_RDM_PKE_ABORTED;
+		rtm_hdr->flags |= EFA_PROTO_REQ_MSG;
+		ooo_entry->flags |= EFA_PROTO_PKE_ABORTED;
 
 		if (ofi_recvwin_id_valid(robuf, msg_id)) {
 			efa_proto_peer_recvwin_queue_or_append_pke(ooo_entry, msg_id, robuf);
@@ -567,7 +567,7 @@ void efa_proto_peer_proc_pending_items_in_robuf(struct efa_proto_peer *peer, str
 		 * as a real message. Anything else is a real RTM/RTA. Either way
 		 * the slot is then cleared and the window advanced below.
 		 */
-		if (pending_pkt->flags & EFA_RDM_PKE_ABORTED) {
+		if (pending_pkt->flags & EFA_PROTO_PKE_ABORTED) {
 			efa_proto_pke_release_rx_list(pending_pkt);
 		} else {
 			msg_id = efa_proto_pke_get_rtm_msg_id(pending_pkt);

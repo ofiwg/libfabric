@@ -353,9 +353,9 @@ int efa_test_rdm_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	if (!peer)
 		return -FI_EINVAL;
 
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ |
-			       EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_READ |
+			       EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	peer->p2p_supported = true;
 	container_of(efa_av_addr_to_entry(peer->ep->base_ep.av, efa_proto_peer_av_index(peer)),
 		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
@@ -378,7 +378,7 @@ uint64_t efa_test_rdm_ep_swap_tx_op_flags(struct fid_ep *ep_fid, uint64_t flags)
 
 void *efa_test_rdm_pke_from_wr_id(uintptr_t wr_id)
 {
-	return (void *) (wr_id & ~((uintptr_t) EFA_RDM_GEN_MASK));
+	return (void *) (wr_id & ~((uintptr_t) EFA_PROTO_GEN_MASK));
 }
 
 void efa_test_rdm_record_tx_op_completed(void *pkt_entry)

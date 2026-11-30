@@ -307,14 +307,14 @@ void test_rdm_cq_handshake_bad_send_status_impl(void **state, int prov_errno, bo
 	assert_non_null(peer);
 	/* Peer host id is uninitialized before handshake */
 	assert_int_equal(peer->host_id, 0);
-	assert_int_not_equal(peer->flags & EFA_RDM_PEER_HANDSHAKE_SENT, EFA_RDM_PEER_HANDSHAKE_SENT);
+	assert_int_not_equal(peer->flags & EFA_PROTO_PEER_HANDSHAKE_SENT, EFA_PROTO_PEER_HANDSHAKE_SENT);
 
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	assert_non_null(pkt_entry);
 
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_msg);
 	assert_non_null(txe);
-	txe->internal_flags |= EFA_RDM_OPE_INTERNAL;
+	txe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 	txe->efa_outstanding_tx_ops = 1;
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = peer;
@@ -440,7 +440,7 @@ void test_ibv_cq_ex_read_bad_recv_status(void **state)
 	 * TODO: modify the rx pkt as part of the ibv cq poll mock so we don't have to
 	 * allocate pkt entry and hack the pkt counters.
 	 */
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -565,7 +565,7 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 		 * For solicited write recv, it will consume an internal rx pkt
 		 */
 		ibv_cq->unsolicited_write_recv_enabled = false;
-		struct efa_proto_pke *pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+		struct efa_proto_pke *pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 		assert_non_null(pkt_entry);
 		efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 		ibv_cq->ibv_cq_ex->wr_id = (uint64_t)pkt_entry | (uint64_t)pkt_entry->gen;
@@ -575,7 +575,7 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 	 * Always test with solicited recv
 	 */
 	ibv_cq->unsolicited_write_recv_enabled = false;
-	struct efa_proto_pke *pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	struct efa_proto_pke *pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 	ibv_cq->ibv_cq_ex->wr_id = (uint64_t)pkt_entry | (uint64_t)pkt_entry->gen;
@@ -885,7 +885,7 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 	/* Skip handshake */
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	assert_non_null(peer);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_SENT;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_SENT;
 
 	/*
 	 * The rx pkt entry should only be allocated and posted by the progress engine.
@@ -896,13 +896,13 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 	 * TODO: modify the rx pkt as part of the ibv cq poll mock so we don't have to
 	 * allocate pkt entry and hack the pkt counters.
 	 */
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
 	pkt_attr.msg_id = 0;
 	pkt_attr.connid = raw_addr.qkey;
-	/* Packet type must be in [EFA_RDM_REQ_PKT_BEGIN, EFA_RDM_EXTRA_REQ_PKT_END) */
+	/* Packet type must be in [EFA_PROTO_REQ_PKT_BEGIN, EFA_PROTO_EXTRA_REQ_PKT_END) */
 	efa_unit_test_eager_msgrtm_pkt_construct(pkt_entry, &pkt_attr);
 
 	/* Setup CQ */

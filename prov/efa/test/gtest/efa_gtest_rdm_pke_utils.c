@@ -36,7 +36,7 @@ int efa_test_rtm_read_nack_missing_rxe(struct fid_ep *ep, fi_addr_t peer_addr,
 		return 0;
 
 	pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	if (!pke)
 		return 0;
 	pke->peer = peer;
@@ -44,12 +44,12 @@ int efa_test_rtm_read_nack_missing_rxe(struct fid_ep *ep, fi_addr_t peer_addr,
 
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pke->wiredata;
 	memset(rtm_hdr, 0, sizeof(*rtm_hdr));
-	rtm_hdr->type = tagged ? EFA_RDM_LONGCTS_TAGRTM_PKT
-			       : EFA_RDM_LONGCTS_MSGRTM_PKT;
-	rtm_hdr->version = EFA_RDM_PROTOCOL_VERSION;
-	rtm_hdr->flags = EFA_RDM_REQ_MSG | EFA_RDM_REQ_READ_NACK;
+	rtm_hdr->type = tagged ? EFA_PROTO_LONGCTS_TAGRTM_PKT
+			       : EFA_PROTO_LONGCTS_MSGRTM_PKT;
+	rtm_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtm_hdr->flags = EFA_PROTO_REQ_MSG | EFA_PROTO_REQ_READ_NACK;
 	if (tagged)
-		rtm_hdr->flags |= EFA_RDM_REQ_TAGGED;
+		rtm_hdr->flags |= EFA_PROTO_REQ_TAGGED;
 	/* since peer has empty rxe_map, any msg_id can trigger lookup error */
 	rtm_hdr->msg_id = 0x77u;
 
@@ -68,7 +68,7 @@ struct efa_proto_pke *efa_test_pke_build_unexp_chain(struct fid_ep *ep, size_t n
 	for (i = 0; i < n; i++) {
 		pke = efa_proto_pke_alloc(efa_proto_ep,
 					efa_proto_ep->rx_unexp_pkt_pool,
-					EFA_RDM_PKE_FROM_UNEXP_POOL);
+					EFA_PROTO_PKE_FROM_UNEXP_POOL);
 		if (!pke)
 			return NULL;
 		if (prev)
@@ -118,7 +118,7 @@ int efa_test_failed_reorder_msg_releases_rx_pkt(struct fid_ep *ep,
 		return -FI_EINVAL;
 
 	pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	if (!pke)
 		return -FI_ENOMEM;
 	pke->peer = peer;
@@ -129,9 +129,9 @@ int efa_test_failed_reorder_msg_releases_rx_pkt(struct fid_ep *ep,
 
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pke->wiredata;
 	memset(rtm_hdr, 0, sizeof(*rtm_hdr));
-	rtm_hdr->type = EFA_RDM_LONGCTS_MSGRTM_PKT;
-	rtm_hdr->version = EFA_RDM_PROTOCOL_VERSION;
-	rtm_hdr->flags = EFA_RDM_REQ_MSG;
+	rtm_hdr->type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
+	rtm_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtm_hdr->flags = EFA_PROTO_REQ_MSG;
 	rtm_hdr->msg_id = msg_id;
 
 	/* efa_rx_pkts_to_post should be incremented by pke_release_rx */
@@ -174,7 +174,7 @@ int efa_test_failed_reorder_msg_overflow_releases_rx_pkt_and_entry(
 	ofi_buf_free(warmup);
 
 	pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	if (!pke)
 		return -FI_ENOMEM;
 	pke->peer = peer;
@@ -185,9 +185,9 @@ int efa_test_failed_reorder_msg_overflow_releases_rx_pkt_and_entry(
 
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pke->wiredata;
 	memset(rtm_hdr, 0, sizeof(*rtm_hdr));
-	rtm_hdr->type = EFA_RDM_LONGCTS_MSGRTM_PKT;
-	rtm_hdr->version = EFA_RDM_PROTOCOL_VERSION;
-	rtm_hdr->flags = EFA_RDM_REQ_MSG;
+	rtm_hdr->type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
+	rtm_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtm_hdr->flags = EFA_PROTO_REQ_MSG;
 	rtm_hdr->msg_id = msg_id;
 
 	*to_post_before = efa_proto_ep->efa_rx_pkts_to_post;
@@ -208,16 +208,16 @@ efa_test_reorder_pke(struct efa_proto_ep *ep, struct efa_proto_peer *peer,
 	struct efa_proto_req_opt_connid_hdr connid = {0};
 	struct efa_proto_pke *pke =
 		efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
-				  EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				  EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 
 	if (!pke)
 		return NULL;
 
 	ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&ep->base_ep);
 	pke->peer = peer;
-	hdr.hdr.version = EFA_RDM_PROTOCOL_VERSION;
-	hdr.hdr.type = EFA_RDM_EAGER_MSGRTM_PKT;
-	hdr.hdr.flags = EFA_RDM_PKT_CONNID_HDR | EFA_RDM_REQ_MSG;
+	hdr.hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr.hdr.type = EFA_PROTO_EAGER_MSGRTM_PKT;
+	hdr.hdr.flags = EFA_PROTO_PKT_CONNID_HDR | EFA_PROTO_REQ_MSG;
 	hdr.hdr.msg_id = msg_id;
 	connid.connid = 0x1234;
 	memcpy(pke->wiredata, &hdr, sizeof hdr);
@@ -270,10 +270,10 @@ int efa_test_reordered_rta_retains_callback(
 		int pkt_type;
 		efa_proto_pke_callback callback;
 	} cases[] = {
-		{EFA_RDM_WRITE_RTA_PKT, efa_proto_pke_proc_write_rta},
-		{EFA_RDM_DC_WRITE_RTA_PKT, efa_proto_pke_proc_dc_write_rta},
-		{EFA_RDM_FETCH_RTA_PKT, efa_proto_pke_proc_fetch_rta},
-		{EFA_RDM_COMPARE_RTA_PKT, efa_proto_pke_proc_compare_rta},
+		{EFA_PROTO_WRITE_RTA_PKT, efa_proto_pke_proc_write_rta},
+		{EFA_PROTO_DC_WRITE_RTA_PKT, efa_proto_pke_proc_dc_write_rta},
+		{EFA_PROTO_FETCH_RTA_PKT, efa_proto_pke_proc_fetch_rta},
+		{EFA_PROTO_COMPARE_RTA_PKT, efa_proto_pke_proc_compare_rta},
 	};
 	struct efa_proto_pke *pke;
 	struct efa_proto_rta_hdr hdr = {0};
@@ -286,8 +286,8 @@ int efa_test_reordered_rta_retains_callback(
 	if (!peer)
 		return -FI_EINVAL;
 
-	hdr.version = EFA_RDM_PROTOCOL_VERSION;
-	hdr.flags = EFA_RDM_REQ_ATOMIC;
+	hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr.flags = EFA_PROTO_REQ_ATOMIC;
 	saved_rx_copy_ooo = efa_env.rx_copy_ooo;
 	efa_env.rx_copy_ooo = 0;
 	out->callback_set = 1;
@@ -295,7 +295,7 @@ int efa_test_reordered_rta_retains_callback(
 
 	for (i = 0; i < ARRAY_SIZE(cases); i++) {
 		pke = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
-					EFA_RDM_PKE_FROM_EFA_RX_POOL);
+					EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 		if (!pke) {
 			efa_env.rx_copy_ooo = saved_rx_copy_ooo;
 			return -FI_ENOMEM;
@@ -356,7 +356,7 @@ static struct efa_proto_pke *efa_test_order_pke(struct efa_proto_ep *ep,
 					      struct efa_proto_peer *peer,
 					      uint32_t msg_id, int atomic){
 	struct efa_proto_pke *pke = efa_proto_pke_alloc(
-		ep, ep->rx_unexp_pkt_pool, EFA_RDM_PKE_FROM_UNEXP_POOL);
+		ep, ep->rx_unexp_pkt_pool, EFA_PROTO_PKE_FROM_UNEXP_POOL);
 	struct efa_proto_rtm_base_hdr *hdr;
 
 	if (!pke)
@@ -365,9 +365,9 @@ static struct efa_proto_pke *efa_test_order_pke(struct efa_proto_ep *ep,
 	pke->peer = peer;
 	hdr = (struct efa_proto_rtm_base_hdr *) pke->wiredata;
 	memset(hdr, 0, atomic ? sizeof(struct efa_proto_rta_hdr) : sizeof(*hdr));
-	hdr->version = EFA_RDM_PROTOCOL_VERSION;
-	hdr->type = atomic ? EFA_RDM_WRITE_RTA_PKT : EFA_RDM_EAGER_MSGRTM_PKT;
-	hdr->flags = atomic ? EFA_RDM_REQ_ATOMIC : EFA_RDM_REQ_MSG;
+	hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr->type = atomic ? EFA_PROTO_WRITE_RTA_PKT : EFA_PROTO_EAGER_MSGRTM_PKT;
+	hdr->flags = atomic ? EFA_PROTO_REQ_ATOMIC : EFA_PROTO_REQ_MSG;
 	hdr->msg_id = msg_id;
 	pke->pkt_size = atomic ? sizeof(struct efa_proto_rta_hdr) : sizeof(*hdr);
 
@@ -522,37 +522,37 @@ int efa_test_rtm_pkt_type(enum efa_test_rtm_variant variant)
 	case EFA_TEST_RTM_EAGER_MSG:
 		/* fallthrough */
 	case EFA_TEST_RTM_EAGER_MSG_ZERO_HDR:
-		return EFA_RDM_EAGER_MSGRTM_PKT;
+		return EFA_PROTO_EAGER_MSGRTM_PKT;
 	case EFA_TEST_RTM_EAGER_TAG:
-		return EFA_RDM_EAGER_TAGRTM_PKT;
+		return EFA_PROTO_EAGER_TAGRTM_PKT;
 	case EFA_TEST_RTM_DC_EAGER_MSG:
-		return EFA_RDM_DC_EAGER_MSGRTM_PKT;
+		return EFA_PROTO_DC_EAGER_MSGRTM_PKT;
 	case EFA_TEST_RTM_DC_EAGER_TAG:
-		return EFA_RDM_DC_EAGER_TAGRTM_PKT;
+		return EFA_PROTO_DC_EAGER_TAGRTM_PKT;
 	case EFA_TEST_RTM_MEDIUM_MSG:
-		return EFA_RDM_MEDIUM_MSGRTM_PKT;
+		return EFA_PROTO_MEDIUM_MSGRTM_PKT;
 	case EFA_TEST_RTM_MEDIUM_TAG:
-		return EFA_RDM_MEDIUM_TAGRTM_PKT;
+		return EFA_PROTO_MEDIUM_TAGRTM_PKT;
 	case EFA_TEST_RTM_DC_MEDIUM_MSG:
-		return EFA_RDM_DC_MEDIUM_MSGRTM_PKT;
+		return EFA_PROTO_DC_MEDIUM_MSGRTM_PKT;
 	case EFA_TEST_RTM_DC_MEDIUM_TAG:
-		return EFA_RDM_DC_MEDIUM_TAGRTM_PKT;
+		return EFA_PROTO_DC_MEDIUM_TAGRTM_PKT;
 	case EFA_TEST_RTM_LONGCTS_MSG:
-		return EFA_RDM_LONGCTS_MSGRTM_PKT;
+		return EFA_PROTO_LONGCTS_MSGRTM_PKT;
 	case EFA_TEST_RTM_LONGCTS_TAG:
-		return EFA_RDM_LONGCTS_TAGRTM_PKT;
+		return EFA_PROTO_LONGCTS_TAGRTM_PKT;
 	case EFA_TEST_RTM_DC_LONGCTS_MSG:
-		return EFA_RDM_DC_LONGCTS_MSGRTM_PKT;
+		return EFA_PROTO_DC_LONGCTS_MSGRTM_PKT;
 	case EFA_TEST_RTM_DC_LONGCTS_TAG:
-		return EFA_RDM_DC_LONGCTS_TAGRTM_PKT;
+		return EFA_PROTO_DC_LONGCTS_TAGRTM_PKT;
 	case EFA_TEST_RTM_LONGREAD_MSG:
-		return EFA_RDM_LONGREAD_MSGRTM_PKT;
+		return EFA_PROTO_LONGREAD_MSGRTM_PKT;
 	case EFA_TEST_RTM_LONGREAD_TAG:
-		return EFA_RDM_LONGREAD_TAGRTM_PKT;
+		return EFA_PROTO_LONGREAD_TAGRTM_PKT;
 	case EFA_TEST_RTM_RUNTREAD_MSG:
-		return EFA_RDM_RUNTREAD_MSGRTM_PKT;
+		return EFA_PROTO_RUNTREAD_MSGRTM_PKT;
 	case EFA_TEST_RTM_RUNTREAD_TAG:
-		return EFA_RDM_RUNTREAD_TAGRTM_PKT;
+		return EFA_PROTO_RUNTREAD_TAGRTM_PKT;
 	}
 	return -1;
 }
@@ -607,7 +607,7 @@ static ssize_t efa_test_rtm_init_eager(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_rtm_base_hdr *rtm_hdr;
 	ssize_t ret;
 
-	if (pkt_entry->flags & EFA_RDM_PKE_HAS_NO_BASE_HDR) {
+	if (pkt_entry->flags & EFA_PROTO_PKE_HAS_NO_BASE_HDR) {
 		/* Headerless: raw payload, no protocol header at all. */
 		efa_proto_pke_set_ope(pkt_entry, txe);
 		pkt_entry->peer = txe->peer;
@@ -616,12 +616,12 @@ static ssize_t efa_test_rtm_init_eager(struct efa_proto_pke *pkt_entry,
 	}
 
 	if (EFA_TEST_RTM_IS_DC(variant))
-		txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 
 	rtm_hdr = efa_proto_pke_get_rtm_base_hdr(pkt_entry);
-	rtm_hdr->flags |= EFA_RDM_REQ_MSG;
+	rtm_hdr->flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->msg_id = txe->msg_id;
 
 	ret = efa_proto_pke_init_payload_from_ope(
@@ -631,7 +631,7 @@ static ssize_t efa_test_rtm_init_eager(struct efa_proto_pke *pkt_entry,
 		return ret;
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
-		efa_proto_pke_get_base_hdr(pkt_entry)->flags |= EFA_RDM_REQ_TAGGED;
+		efa_proto_pke_get_base_hdr(pkt_entry)->flags |= EFA_PROTO_REQ_TAGGED;
 		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
 	}
 
@@ -660,17 +660,17 @@ static ssize_t efa_test_rtm_init_medium(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_rtm_base_hdr *rtm_hdr;
 
 	if (EFA_TEST_RTM_IS_DC(variant))
-		txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 
 	/* The DC and non-DC medium headers share this prefix. */
 	rtm_hdr = efa_proto_pke_get_rtm_base_hdr(pkt_entry);
-	rtm_hdr->flags |= EFA_RDM_REQ_MSG;
+	rtm_hdr->flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->msg_id = txe->msg_id;
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
-		rtm_hdr->flags |= EFA_RDM_REQ_TAGGED;
+		rtm_hdr->flags |= EFA_PROTO_REQ_TAGGED;
 		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
 	}
 
@@ -703,19 +703,19 @@ static ssize_t efa_test_rtm_init_longcts(struct efa_proto_pke *pkt_entry,
 	size_t hdr_size, memory_alignment, rtm_payload_size;
 
 	if (EFA_TEST_RTM_IS_DC(variant))
-		txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 
 	rtm_hdr = efa_proto_pke_get_longcts_rtm_base_hdr(pkt_entry);
-	rtm_hdr->hdr.flags |= EFA_RDM_REQ_MSG;
+	rtm_hdr->hdr.flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->hdr.msg_id = txe->msg_id;
 	rtm_hdr->msg_length = txe->total_len;
 	rtm_hdr->send_id = txe->tx_id;
 	rtm_hdr->credit_request = efa_env.tx_min_credits;
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
-		rtm_hdr->hdr.flags |= EFA_RDM_REQ_TAGGED;
+		rtm_hdr->hdr.flags |= EFA_PROTO_REQ_TAGGED;
 		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
 	}
 
@@ -741,14 +741,14 @@ static ssize_t efa_test_rtm_init_longread(struct efa_proto_pke *pkt_entry,
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 
 	rtm_hdr = efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
-	rtm_hdr->hdr.flags |= EFA_RDM_REQ_MSG;
+	rtm_hdr->hdr.flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->hdr.msg_id = txe->msg_id;
 	rtm_hdr->msg_length = txe->total_len;
 	rtm_hdr->send_id = txe->tx_id;
 	rtm_hdr->read_iov_count = txe->iov_count;
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
-		rtm_hdr->hdr.flags |= EFA_RDM_REQ_TAGGED;
+		rtm_hdr->hdr.flags |= EFA_PROTO_REQ_TAGGED;
 		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
 	}
 
@@ -787,7 +787,7 @@ static ssize_t efa_test_rtm_init_runtread(struct efa_proto_pke *pkt_entry,
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 
 	rtm_hdr = efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry);
-	rtm_hdr->hdr.flags |= EFA_RDM_REQ_MSG;
+	rtm_hdr->hdr.flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->hdr.msg_id = txe->msg_id;
 	rtm_hdr->msg_length = txe->total_len;
 	rtm_hdr->send_id = txe->tx_id;
@@ -796,7 +796,7 @@ static ssize_t efa_test_rtm_init_runtread(struct efa_proto_pke *pkt_entry,
 	rtm_hdr->read_iov_count = txe->iov_count;
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
-		rtm_hdr->hdr.flags |= EFA_RDM_REQ_TAGGED;
+		rtm_hdr->hdr.flags |= EFA_PROTO_REQ_TAGGED;
 		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
 	}
 
@@ -842,7 +842,7 @@ void efa_test_rtm_init_build(struct fid_ep *ep, struct fid_av *av,
 		txe->bytes_runt = EFA_TEST_RTM_RUNT_LEN;
 
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (!pkt_entry) {
 		efa_proto_txe_release(txe);
 		out->ret = -FI_ENOMEM;
@@ -851,7 +851,7 @@ void efa_test_rtm_init_build(struct fid_ep *ep, struct fid_av *av,
 
 	switch (variant) {
 	case EFA_TEST_RTM_EAGER_MSG_ZERO_HDR:
-		pkt_entry->flags |= EFA_RDM_PKE_HAS_NO_BASE_HDR;
+		pkt_entry->flags |= EFA_PROTO_PKE_HAS_NO_BASE_HDR;
 		/* fallthrough */
 	case EFA_TEST_RTM_EAGER_MSG:
 	case EFA_TEST_RTM_EAGER_TAG:
@@ -890,7 +890,7 @@ void efa_test_rtm_init_build(struct fid_ep *ep, struct fid_av *av,
 
 	out->payload_size = pkt_entry->payload_size;
 	out->dc_requested = !!(txe->internal_flags &
-			       EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED);
+			       EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED);
 
 	// The zero-hdr eager packet carries no header so stop before dereferencing wiredata
 	if (EFA_TEST_RTM_IS_ZERO_HDR(variant))
@@ -898,8 +898,8 @@ void efa_test_rtm_init_build(struct fid_ep *ep, struct fid_av *av,
 
 	base_hdr = (struct efa_proto_base_hdr *) pkt_entry->wiredata;
 	out->base_type = base_hdr->type;
-	out->has_msg_flag = !!(base_hdr->flags & EFA_RDM_REQ_MSG);
-	out->has_tagged_flag = !!(base_hdr->flags & EFA_RDM_REQ_TAGGED);
+	out->has_msg_flag = !!(base_hdr->flags & EFA_PROTO_REQ_MSG);
+	out->has_tagged_flag = !!(base_hdr->flags & EFA_PROTO_REQ_TAGGED);
 	out->msg_id = efa_proto_pke_get_rtm_base_hdr(pkt_entry)->msg_id;
 	if (EFA_TEST_RTM_IS_TAGGED(variant))
 		out->tag = efa_proto_pke_get_rtm_tag(pkt_entry);
@@ -1005,7 +1005,7 @@ void efa_test_rtm_sent_build(struct fid_ep *ep, struct fid_av *av,
 	txe->bytes_acked = bytes_already;
 
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (!pkt_entry) {
 		efa_proto_txe_release(txe);
 		return;
@@ -1163,7 +1163,7 @@ void efa_test_selects_copy_method(struct fid_ep *ep, struct fid_av *av,
 	txe->desc[0] = (src == EFA_TEST_COPY_SRC_HOST) ? NULL : &mr;
 
 	pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (!pke) {
 		txe->desc[0] = NULL;
 		efa_proto_txe_release(txe);
@@ -1246,7 +1246,7 @@ void efa_test_copy_two_iovs(struct fid_ep *ep, struct fid_av *av,
 	txe->desc[1] = (iovs == EFA_TEST_COPY_IOVS_ONE_GDRCOPY_MR) ? &mr0 : &mr1;
 
 	pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (!pke) {
 		txe->desc[0] = txe->desc[1] = NULL;
 		efa_proto_txe_release(txe);
@@ -1317,14 +1317,14 @@ int efa_test_flushes_when_queue_full(struct fid_ep *ep, size_t num_pkts,
 
 	for (i = 0; i < num_pkts; i++) {
 		pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-					EFA_RDM_PKE_FROM_EFA_RX_POOL);
+					EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 		if (!pke) {
 			rxe->desc[0] = NULL;
 			efa_proto_rxe_release(rxe);
 			return -FI_ENOMEM;
 		}
 		/* eager rtm carries data with no segment offset */
-		efa_proto_pke_get_base_hdr(pke)->type = EFA_RDM_EAGER_MSGRTM_PKT;
+		efa_proto_pke_get_base_hdr(pke)->type = EFA_PROTO_EAGER_MSGRTM_PKT;
 		pke->payload = pke->wiredata;
 		pke->payload_size = EFA_TEST_COPY_HMEM_DATA_SIZE;
 
@@ -1410,9 +1410,9 @@ int efa_test_av_remove_releases_unexp_pkt(
 	rxe = container_of(ep->base_ep.ope_list.prev, struct efa_proto_ope,
 			   ep_entry);
 	out->was_unexpected =
-		rxe->state == EFA_RDM_RXE_UNEXP && rxe->unexp_pkt &&
+		rxe->state == EFA_PROTO_RXE_UNEXP && rxe->unexp_pkt &&
 		(copy_unexp ? rxe->unexp_pkt->alloc_type ==
-				      EFA_RDM_PKE_FROM_UNEXP_POOL
+				      EFA_PROTO_PKE_FROM_UNEXP_POOL
 			    : rxe->unexp_pkt == pke);
 
 	out->unexp_pool_outstanding_queued =
@@ -1563,15 +1563,15 @@ static int efa_test_rta_responder(
 
 	switch (op) {
 	case FI_ATOMIC_WRITE:
-		pkt_type = EFA_RDM_WRITE_RTA_PKT;
+		pkt_type = EFA_PROTO_WRITE_RTA_PKT;
 		data_size = 1;
 		break;
 	case FI_SUM:
-		pkt_type = EFA_RDM_FETCH_RTA_PKT;
+		pkt_type = EFA_PROTO_FETCH_RTA_PKT;
 		data_size = 1;
 		break;
 	case FI_CSWAP:
-		pkt_type = EFA_RDM_COMPARE_RTA_PKT;
+		pkt_type = EFA_PROTO_COMPARE_RTA_PKT;
 		data_size = 2;
 		break;
 	default:
@@ -1593,7 +1593,7 @@ static int efa_test_rta_responder(
 	unexp_pool_used_before =
 		efa_test_bufpool_used_count(ep->rx_unexp_pkt_pool);
 	request = efa_proto_pke_alloc(
-		ep, ep->rx_unexp_pkt_pool, EFA_RDM_PKE_FROM_UNEXP_POOL);
+		ep, ep->rx_unexp_pkt_pool, EFA_PROTO_PKE_FROM_UNEXP_POOL);
 	if (!request) {
 		ret = -FI_ENOMEM;
 		goto out;
@@ -1604,8 +1604,8 @@ static int efa_test_rta_responder(
 	memset(rta_hdr, 0,
 	       sizeof(*rta_hdr) + sizeof(struct efa_rma_iov) + data_size);
 	rta_hdr->type = pkt_type;
-	rta_hdr->version = EFA_RDM_PROTOCOL_VERSION;
-	rta_hdr->flags = EFA_RDM_REQ_ATOMIC;
+	rta_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rta_hdr->flags = EFA_PROTO_REQ_ATOMIC;
 	rta_hdr->rma_iov_count = 1;
 	rta_hdr->atomic_datatype = FI_UINT8;
 	rta_hdr->atomic_op = op;
@@ -1636,7 +1636,7 @@ static int efa_test_rta_responder(
 		response = ep->send_pkt_entry_vec[0];
 		atomrsp = (struct efa_proto_atomrsp_pkt *) response->wiredata;
 		out->response_valid =
-			atomrsp->hdr.type == EFA_RDM_ATOMRSP_PKT &&
+			atomrsp->hdr.type == EFA_PROTO_ATOMRSP_PKT &&
 			atomrsp->hdr.seg_length == 1;
 		out->response = atomrsp->data[0];
 		out->response_recv_id = atomrsp->hdr.recv_id;

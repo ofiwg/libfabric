@@ -162,7 +162,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 		true, /* need memory registration */
 		efa_base_ep_get_tx_pool_size(&ep->base_ep),
 		efa_base_ep_get_tx_pool_size(&ep->base_ep), /* max count==chunk_cnt means pool is not allowed to grow */
-		EFA_RDM_BUFPOOL_ALIGNMENT,
+		EFA_PROTO_BUFPOOL_ALIGNMENT,
 		tx_pkt_pool_base_flags,
 		&ep->efa_tx_pkt_pool);
 	if (ret)
@@ -177,7 +177,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 		true, /* need memory registration */
 		efa_base_ep_get_rx_pool_size(&ep->base_ep),
 		efa_base_ep_get_rx_pool_size(&ep->base_ep), /* max count==chunk_cnt means pool is not allowed to grow */
-		EFA_RDM_BUFPOOL_ALIGNMENT,
+		EFA_PROTO_BUFPOOL_ALIGNMENT,
 		rx_pkt_pool_base_flags,
 		&ep->efa_rx_pkt_pool);
 	if (ret)
@@ -189,7 +189,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 			false, /* do not need memory registration */
 			efa_env.unexp_pool_chunk_size,
 			0, /* max count = 0, so pool is allowed to grow */
-			EFA_RDM_BUFPOOL_ALIGNMENT,
+			EFA_PROTO_BUFPOOL_ALIGNMENT,
 			rx_pkt_pool_base_flags,
 			&ep->rx_unexp_pkt_pool);
 		if (ret)
@@ -202,7 +202,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 			false, /* do not need memory registration */
 			efa_env.ooo_pool_chunk_size,
 			0, /* max count = 0, so pool is allowed to grow */
-			EFA_RDM_BUFPOOL_ALIGNMENT,
+			EFA_PROTO_BUFPOOL_ALIGNMENT,
 			0,
 			&ep->rx_ooo_pkt_pool);
 		if (ret)
@@ -215,10 +215,10 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 		ret = efa_proto_ep_create_pke_pool(
 			ep,
 			true, /* need memory registration */
-			MIN(EFA_RDM_READCOPY_POOL_CHUNK_SIZE,
+			MIN(EFA_PROTO_READCOPY_POOL_CHUNK_SIZE,
 			    efa_env.readcopy_pool_size),
 			efa_env.readcopy_pool_size, /* the pool grows a chunk at a time up to this cap */
-			EFA_RDM_EP_IN_ORDER_ALIGNMENT, /* support in-order aligned send/recv */
+			EFA_PROTO_EP_IN_ORDER_ALIGNMENT, /* support in-order aligned send/recv */
 			0,
 			&ep->rx_readcopy_pkt_pool);
 		if (ret)
@@ -230,7 +230,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 
 	ret = ofi_bufpool_create(&ep->map_entry_pool,
 				 sizeof(struct efa_proto_rxe_map_entry),
-				 EFA_RDM_BUFPOOL_ALIGNMENT,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 0, /* no limit for max_cnt */
 				 ep->base_ep.info->rx_attr->size, 0);
 
@@ -238,7 +238,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 		goto err_free;
 
 	ret = ofi_bufpool_create(&ep->rx_atomrsp_pool, ep->mtu_size,
-				 EFA_RDM_BUFPOOL_ALIGNMENT,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 0, /* no limit for max_cnt */
 				 efa_env.atomrsp_pool_size, 0);
 	if (ret)
@@ -248,13 +248,13 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 	 * Both pools link their entries on the shared base_ep.ope_list. The
 	 * txe pool is capped by FI_EFA_RDM_TXE_POOL_SIZE so that a txe id can
 	 * index it. The rxe pool absorbs unexpected messages, so it keeps the
-	 * much wider EFA_RDM_RXE_POOL_MAX_CNT bound, which is there only to
+	 * much wider EFA_PROTO_RXE_POOL_MAX_CNT bound, which is there only to
 	 * keep an rxe id a usable pool index.
 	 */
 	/* FI_EFA_RDM_TXE_POOL_SIZE is a request. The pool still has to back
 	 * the tx size the endpoint advertises, and still cannot outgrow what a
 	 * txe id can index, so adjust a request that does not fit and say so. */
-	max_pool_size = EFA_RDM_TXE_POOL_MAX_CNT;
+	max_pool_size = EFA_PROTO_TXE_POOL_MAX_CNT;
 	min_pool_size = MIN(roundup_power_of_two(ep->base_ep.info->tx_attr->size),
 			    max_pool_size);
 	txe_pool_size = efa_env.rdm_txe_pool_size;
@@ -272,12 +272,12 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 		txe_pool_size = max_pool_size;
 	}
 
-	chunk_size = MIN(MAX(EFA_RDM_TXE_POOL_CHUNK_SIZE, min_pool_size),
+	chunk_size = MIN(MAX(EFA_PROTO_TXE_POOL_CHUNK_SIZE, min_pool_size),
 			 txe_pool_size);
 
 	ret = ofi_bufpool_create(&ep->base_ep.txe_pool,
 				 sizeof(struct efa_proto_ope),
-				 EFA_RDM_BUFPOOL_ALIGNMENT,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 txe_pool_size, chunk_size, 0);
 	if (ret)
 		goto err_free;
@@ -288,8 +288,8 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 
 	ret = ofi_bufpool_create(&ep->base_ep.rxe_pool,
 				 sizeof(struct efa_proto_ope),
-				 EFA_RDM_BUFPOOL_ALIGNMENT,
-				 EFA_RDM_RXE_POOL_MAX_CNT,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT,
+				 EFA_PROTO_RXE_POOL_MAX_CNT,
 				 ep->base_ep.info->rx_attr->size, 0);
 	if (ret)
 		goto err_free;
@@ -300,7 +300,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 
 	ret = ofi_bufpool_create(&ep->overflow_pke_pool,
 				 sizeof(struct efa_proto_peer_overflow_pke_list_entry),
-				 EFA_RDM_BUFPOOL_ALIGNMENT,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 0, /* no limit for max_cnt */
 				 ep->base_ep.info->rx_attr->size, 0);
 	if (ret)
@@ -308,9 +308,9 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 
 	ret = ofi_bufpool_create(&ep->efa_proto_peer_pool,
 				 sizeof(struct efa_proto_peer),
-				 EFA_RDM_BUFPOOL_ALIGNMENT,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 0, /* no limit to max_cnt */
-				 EFA_RDM_EP_MIN_PEER_POOL_SIZE,
+				 EFA_PROTO_EP_MIN_PEER_POOL_SIZE,
 				 0);
 	if (ret)
 		goto err_free;
@@ -330,8 +330,8 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 	ret = ofi_bufpool_create(&ep->peer_robuf_pool,
 				(sizeof(struct efa_proto_pke*) * (roundup_power_of_two(efa_env.recvwin_size)) +
 				sizeof(struct recvwin_cirq)),
-				EFA_RDM_BUFPOOL_ALIGNMENT, 0, /* no limit to max_cnt */
-				EFA_RDM_EP_MIN_PEER_POOL_SIZE,
+				EFA_PROTO_BUFPOOL_ALIGNMENT, 0, /* no limit to max_cnt */
+				EFA_PROTO_EP_MIN_PEER_POOL_SIZE,
 				0);
 
 	if (ret)
@@ -345,7 +345,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 	/* Create debug info pool - one buffer per packet entry */
 	ret = ofi_bufpool_create(&ep->pke_debug_info_pool,
 				 sizeof(struct efa_proto_pke_debug_info_buffer),
-				 EFA_RDM_BUFPOOL_ALIGNMENT,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 0, /* no limit to max_cnt */
 				 efa_base_ep_get_tx_pool_size(&ep->base_ep) + efa_base_ep_get_rx_pool_size(&ep->base_ep),
 				 OFI_BUFPOOL_NO_TRACK);
@@ -600,7 +600,7 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 	 * base ep is configured as infinite retry, use a different default
 	 * for efa_proto_ep to allow libfabric level retry.
 	 */
-	efa_proto_ep->base_ep.rnr_retry = EFA_RDM_DEFAULT_RNR_RETRY;
+	efa_proto_ep->base_ep.rnr_retry = EFA_PROTO_DEFAULT_RNR_RETRY;
 
 	/* efa_proto_ep's own fields */
 	efa_proto_ep->max_tagged_size = info->ep_attr->max_msg_size;
@@ -926,7 +926,7 @@ static void efa_proto_ep_destroy_buffer_pools(struct efa_proto_ep *efa_proto_ep)
 	dlist_foreach_safe(&efa_proto_ep->base_ep.ope_list, entry, tmp) {
 		struct efa_proto_ope *ope = container_of(entry, struct efa_proto_ope,
 						       ep_entry);
-		if (ope->type == EFA_RDM_RXE) {
+		if (ope->type == EFA_PROTO_RXE) {
 			EFA_INFO(FI_LOG_EP_CTRL,
 				"Closing ep with unreleased rxe\n");
 			efa_proto_rxe_release(ope);
@@ -1018,7 +1018,7 @@ bool efa_proto_ep_close_should_wait_send(struct efa_proto_ep *efa_proto_ep)
 
 	dlist_foreach(&efa_proto_ep->ope_posted_ack_list, entry) {
 		ope = container_of(entry, struct efa_proto_ope, ack_list_entry);
-		if (ope->peer && !(ope->peer->flags & EFA_RDM_PEER_UNRESP))
+		if (ope->peer && !(ope->peer->flags & EFA_PROTO_PEER_UNRESP))
 			return true;
 	}
 
@@ -1034,15 +1034,15 @@ bool efa_proto_ep_close_should_wait_send(struct efa_proto_ep *efa_proto_ep)
 	dlist_foreach(&efa_proto_ep->ope_queued_list, entry) {
 		ope = container_of(entry, struct efa_proto_ope, queued_entry);
 		/* RECEIPT/EOR are only sent by rxe */
-		if (ope->type != EFA_RDM_RXE)
+		if (ope->type != EFA_PROTO_RXE)
 			continue;
-		if ((ope->internal_flags & EFA_RDM_OPE_QUEUED_RNR) &&
+		if ((ope->internal_flags & EFA_PROTO_OPE_QUEUED_RNR) &&
 		    dlist_empty(&ope->queued_pkts))
 			continue;
 		switch (efa_proto_pke_get_ctrl_pkt_type_from_queued_ope(ope)) {
-		case EFA_RDM_RECEIPT_PKT:
-		case EFA_RDM_EOR_PKT:
-			if (ope->peer && !(ope->peer->flags & EFA_RDM_PEER_UNRESP))
+		case EFA_PROTO_RECEIPT_PKT:
+		case EFA_PROTO_EOR_PKT:
+			if (ope->peer && !(ope->peer->flags & EFA_PROTO_PEER_UNRESP))
 				return true;
 			break;
 		default:
@@ -1066,7 +1066,7 @@ static inline void progress_queues_closing_ep(struct efa_proto_ep *ep)
 			struct efa_proto_peer, peer, rnr_backoff_entry, tmp) {
 		if (ofi_gettime_us() >= peer->rnr_backoff_begin_ts +
 					peer->rnr_backoff_wait_time) {
-			peer->flags &= ~EFA_RDM_PEER_IN_BACKOFF;
+			peer->flags &= ~EFA_PROTO_PEER_IN_BACKOFF;
 			dlist_remove(&peer->rnr_backoff_entry);
 		}
 	}
@@ -1074,13 +1074,13 @@ static inline void progress_queues_closing_ep(struct efa_proto_ep *ep)
 	dlist_foreach_container_safe(&ep->ope_queued_list,
 			struct efa_proto_ope, ope, queued_entry, tmp) {
 		switch (efa_proto_pke_get_ctrl_pkt_type_from_queued_ope(ope)) {
-		case EFA_RDM_RECEIPT_PKT:
-		case EFA_RDM_EOR_PKT:
+		case EFA_PROTO_RECEIPT_PKT:
+		case EFA_PROTO_EOR_PKT:
 			efa_proto_ope_process_queued_ope(ope);
 			break;
 		default:
 			/* Release all other queued OPEs */
-			if (ope->type == EFA_RDM_TXE)
+			if (ope->type == EFA_PROTO_TXE)
 				efa_proto_txe_release(ope);
 			else
 				efa_proto_rxe_release(ope);
@@ -1241,10 +1241,10 @@ static int efa_proto_ep_close(struct fid *fid)
 		*/
 		dlist_foreach_safe (&efa_proto_ep->base_ep.ope_list, entry, tmp) {
 			rxe = container_of(entry, struct efa_proto_ope, ep_entry);
-			if (rxe->type != EFA_RDM_RXE)
+			if (rxe->type != EFA_PROTO_RXE)
 				continue;
 			EFA_INFO(FI_LOG_EP_CTRL, "Closing ep with unreleased rxe\n");
-			if (rxe->state != EFA_RDM_RXE_UNEXP)
+			if (rxe->state != EFA_PROTO_RXE_UNEXP)
 				efa_proto_rxe_release(rxe);
 		}
 		/*
@@ -1334,29 +1334,29 @@ void efa_proto_ep_set_extra_info(struct efa_proto_ep *ep)
 
 	/* RDMA read is an extra feature defined in protocol version 4 (the base version) */
 	if (efa_proto_ep_support_rdma_read(ep))
-		ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ;
+		ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_READ;
 
 	/* RDMA write is defined in protocol v4, and introduced in libfabric 1.18.0 */
 	if (efa_proto_ep_support_rdma_write(ep))
-		ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+		ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 
-	ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_DELIVERY_COMPLETE;
+	ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_DELIVERY_COMPLETE;
 
 	if (ep->base_ep.qp->unsolicited_write_recv_enabled)
-		ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+		ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
-	ep->extra_info[0] |= EFA_RDM_EXTRA_REQUEST_CONNID_HEADER;
+	ep->extra_info[0] |= EFA_PROTO_EXTRA_REQUEST_CONNID_HEADER;
 
-	ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RUNT;
+	ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RUNT;
 
 	/* READ_NACK feature introduced in libfabric 1.20 */
-	ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_READ_NACK;
+	ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_READ_NACK;
 
 	/* PEER_ERROR feature introduced in libfabric 2.7.
 	 * Advertise unconditionally; the packet type is purely a
 	 * control message and has no other dependency.
 	 */
-	ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_PEER_ERROR;
+	ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_PEER_ERROR;
 
 	/*
 	 * For backwards compatibility with older peers that may have zero-copy
@@ -1371,7 +1371,7 @@ void efa_proto_ep_set_extra_info(struct efa_proto_ep *ep)
 	 * fallen into the zero-copy mode and to retrieve the old peer's user
 	 * recv QP information.
 	 *
-	 * Note: we do NOT set EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP in
+	 * Note: we do NOT set EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP in
 	 * extra_info because we don't have a user_recv_qp. Setting it would
 	 * cause old peers to send zero-copy packets to us, which we can't handle.
 	 */

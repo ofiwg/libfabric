@@ -17,19 +17,19 @@
  * List of packet types used by this protocol
  *
  * For send/recv operations
- * EFA_RDM_LONGCTS_MSGRTM_PKT
- * EFA_RDM_LONGCTS_TAGRTM_PKT
- * EFA_RDM_DC_LONGCTS_MSGRTM_PKT
- * EFA_RDM_DC_LONGCTS_TAGRTM_PKT
+ * EFA_PROTO_LONGCTS_MSGRTM_PKT
+ * EFA_PROTO_LONGCTS_TAGRTM_PKT
+ * EFA_PROTO_DC_LONGCTS_MSGRTM_PKT
+ * EFA_PROTO_DC_LONGCTS_TAGRTM_PKT
  *
  * Sent by the receiver to open a send window
- * EFA_RDM_CTS_PKT
+ * EFA_PROTO_CTS_PKT
  *
  * Carries the rest of the message, one window at a time
- * EFA_RDM_CTSDATA_PKT
+ * EFA_PROTO_CTSDATA_PKT
  *
  * For FI_DELIVERY_COMPLETE - shared with other protocols
- * EFA_RDM_RECEIPT_PKT
+ * EFA_PROTO_RECEIPT_PKT
  */
 
 /*
@@ -58,8 +58,8 @@ efa_proto_proto_longcts_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	dlist_insert_tail(&rxe->pending_recv_entry, &ep->ope_recv_list);
 	ep->pending_recv_counter++;
 #endif
-	rxe->state = EFA_RDM_RXE_RECV;
-	return efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_CTS_PKT);
+	rxe->state = EFA_PROTO_RXE_RECV;
+	return efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_CTS_PKT);
 }
 
 void efa_proto_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
@@ -74,7 +74,7 @@ void efa_proto_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
 	 * Drop a CTS whose id no longer names the operation that created it.
 	 */
 	if (OFI_UNLIKELY(!ope)) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_INFO(FI_LOG_CQ,
 			 "CTS names ope id %" PRIu32 ", which no longer holds "
 			 "the operation that requested it. recv_id %" PRIu32
@@ -90,8 +90,8 @@ void efa_proto_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
 
 	efa_proto_pke_release_rx(pkt_entry);
 
-	if (ope->state != EFA_RDM_OPE_SEND) {
-		ope->state = EFA_RDM_OPE_SEND;
+	if (ope->state != EFA_PROTO_OPE_SEND) {
+		ope->state = EFA_PROTO_OPE_SEND;
 		dlist_insert_tail(&ope->entry, &ep->ope_longcts_send_list);
 		efa_proto_ep_enqueue_progress_list(ep);
 	}
@@ -105,7 +105,7 @@ void efa_proto_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry
 		efa_proto_ep_get_ope_from_ope_id(pkt_entry->ep, data_hdr->recv_id);
 	size_t hdr_size = sizeof (struct efa_proto_ctsdata_hdr);
 
-	if (data_hdr->flags & EFA_RDM_PKT_CONNID_HDR)
+	if (data_hdr->flags & EFA_PROTO_PKT_CONNID_HDR)
 		hdr_size += sizeof (struct efa_proto_ctsdata_opt_connid_hdr);
 
 	efa_proto_pke_proc_ctsdata(pkt_entry, ope,
@@ -150,16 +150,16 @@ static bool efa_proto_proto_longcts_set_bounds(struct efa_proto_proto *proto,
 	return true;
 }
 
-EFA_RDM_PROTO_DEF(longcts,
+EFA_PROTO_PROTO_DEF(longcts,
 	.wants_mr = true,
 	.set_bounds = &efa_proto_proto_longcts_set_bounds,
 	.can_use_protocol = &efa_proto_proto_longcts_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_longcts_construct_req_pke,
 	.post_continuation = &efa_proto_proto_post_ctsdata,
-	.req_pkt_type = EFA_RDM_LONGCTS_MSGRTM_PKT,
-	.req_pkt_type_dc = EFA_RDM_DC_LONGCTS_MSGRTM_PKT,
-	.req_pkt_type_tagged = EFA_RDM_LONGCTS_TAGRTM_PKT,
-	.req_pkt_type_tagged_dc = EFA_RDM_DC_LONGCTS_TAGRTM_PKT,
+	.req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT,
+	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_MSGRTM_PKT,
+	.req_pkt_type_tagged = EFA_PROTO_LONGCTS_TAGRTM_PKT,
+	.req_pkt_type_tagged_dc = EFA_PROTO_DC_LONGCTS_TAGRTM_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_longcts_handle_req_posted,
 	.handle_unexp_pke_match = &efa_proto_proto_longcts_handle_matched_rtm,
 );
@@ -177,7 +177,7 @@ void efa_proto_proto_longcts_handle_req_posted(
 	assert(ep->send_pkt_entry_vec_size == 1);
 
 	/* A read NACK REQ carries no data, so bytes_sent stays as it is. */
-	if (txe->internal_flags & EFA_RDM_OPE_READ_NACK)
+	if (txe->internal_flags & EFA_PROTO_OPE_READ_NACK)
 		assert(ep->send_pkt_entry_vec[0]->payload_size == 0);
 	else
 		txe->bytes_sent = ep->send_pkt_entry_vec[0]->payload_size;
@@ -197,13 +197,13 @@ static void efa_proto_proto_longcts_account_send_completion(
 	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
 {
 	bool delivery_complete_requested =
-		txe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	/* Delivery complete tracks outstanding TX ops instead of bytes. */
 	if (!delivery_complete_requested)
 		txe->bytes_acked += pkt_entry->payload_size;
 
-	if (txe->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING)
+	if (txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING)
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if (delivery_complete_requested) {
 		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
@@ -252,7 +252,7 @@ int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 	assert(!(txe->fi_flags & FI_INJECT));
 
 	if (efa_proto_proto_get_dc(txe, &efa_proto_proto_longcts))
-		txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))
@@ -270,9 +270,9 @@ int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 	rtm_hdr->credit_request = efa_env.tx_min_credits;
 
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
-	if (txe->internal_flags & EFA_RDM_OPE_READ_NACK) {
+	if (txe->internal_flags & EFA_PROTO_OPE_READ_NACK) {
 		/* A read NACK REQ continues a transfer and carries no data. */
-		rtm_hdr->hdr.flags |= EFA_RDM_REQ_READ_NACK;
+		rtm_hdr->hdr.flags |= EFA_PROTO_REQ_READ_NACK;
 		rtm_payload_size = 0;
 	} else {
 		/* Fill the packet with as much aligned payload as fits. */
@@ -317,9 +317,9 @@ ssize_t efa_proto_proto_ctsdata_handle_send_completion(
 
 	assert(ope);
 
-	if (ope->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING) {
+	if (ope->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 		efa_proto_txe_progress_peer_abort_if_drained(ope);
-	} else if (pkt_entry->flags & EFA_RDM_PKE_DC_LONGCTS_DATA) {
+	} else if (pkt_entry->flags & EFA_PROTO_PKE_DC_LONGCTS_DATA) {
 		if (efa_proto_txe_with_remote_ack_ready_for_release(ope))
 			efa_proto_txe_release(ope);
 	} else {
@@ -362,7 +362,7 @@ ssize_t efa_proto_proto_post_ctsdata(struct efa_proto_ope *ope)
 	remaining = ope->window;
 	for (i = 0; i < pkt_entry_cnt; ++i) {
 		pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
-					      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+					      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 		if (OFI_UNLIKELY(!pkt_entry)) {
 			err = -FI_EAGAIN;
 			goto release;

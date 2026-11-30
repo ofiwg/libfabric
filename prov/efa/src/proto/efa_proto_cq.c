@@ -172,7 +172,7 @@ static struct fi_ops efa_proto_cq_fi_ops = {
 static inline void efa_proto_cq_increment_pkt_entry_gen(struct efa_proto_pke *pkt_entry)
 {
 	pkt_entry->gen++;
-	pkt_entry->gen &= EFA_RDM_GEN_MASK;
+	pkt_entry->gen &= EFA_PROTO_GEN_MASK;
 }
 
 /**
@@ -240,7 +240,7 @@ static void efa_proto_cq_proc_ibv_recv_rdma_with_imm_completion(
 		                               ep->base_ep.qp->qp_num,
 		                               ep->base_ep.qp->qkey,
 		                               pkt_entry->gen,
-		                               EFA_RDM_PKE_DEBUG_EVENT_RECV_RDMA_WITH_IMM);
+		                               EFA_PROTO_PKE_DEBUG_EVENT_RECV_RDMA_WITH_IMM);
 #endif
 		efa_proto_cq_increment_pkt_entry_gen(pkt_entry);
 		efa_proto_pke_release_rx(pkt_entry);
@@ -275,7 +275,7 @@ static inline int efa_proto_cq_populate_src_efa_ep_addr(
 	efa_ep_addr->qkey = *connid;
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
-	if (base_hdr->version < EFA_RDM_PROTOCOL_VERSION) {
+	if (base_hdr->version < EFA_PROTO_PROTOCOL_VERSION) {
 		char self_raw_addr_str[OFI_ADDRSTRLEN];
 		size_t buflen = OFI_ADDRSTRLEN;
 
@@ -287,7 +287,7 @@ static inline int efa_proto_cq_populate_src_efa_ep_addr(
 			 "This host can only support protocol version %d and "
 			 "above.\n",
 			 self_raw_addr_str, base_hdr->version,
-			 EFA_RDM_PROTOCOL_VERSION);
+			 EFA_PROTO_PROTOCOL_VERSION);
 		efa_base_ep_write_eq_error(&ep->base_ep, FI_EIO,
 					   FI_EFA_ERR_INVALID_PKT_TYPE);
 		fprintf(stderr,
@@ -296,12 +296,12 @@ static inline int efa_proto_cq_populate_src_efa_ep_addr(
 			"This host can only support protocol version %d and "
 			"above. %s:%d\n",
 			self_raw_addr_str, base_hdr->version,
-			EFA_RDM_PROTOCOL_VERSION, __FILE__, __LINE__);
+			EFA_PROTO_PROTOCOL_VERSION, __FILE__, __LINE__);
 		abort();
 	}
 
 	/* Attempt to read raw address from packet header */
-	if (base_hdr->type >= EFA_RDM_REQ_PKT_BEGIN &&
+	if (base_hdr->type >= EFA_PROTO_REQ_PKT_BEGIN &&
 	    efa_proto_pke_get_req_raw_addr(pkt_entry)) {
 		raw_addr_ptr = efa_proto_pke_get_req_raw_addr(pkt_entry);
 		assert(raw_addr_ptr);
@@ -620,7 +620,7 @@ static void efa_proto_cq_handle_recv_completion(struct efa_ibv_cq *ibv_cq, struc
 	                               ep->base_ep.qp->qp_num,
 	                               ep->base_ep.qp->qkey,
 	                               pkt_entry->gen,
-	                               EFA_RDM_PKE_DEBUG_EVENT_RECV_COMPLETION);
+	                               EFA_PROTO_PKE_DEBUG_EVENT_RECV_COMPLETION);
 #endif
 
 	EFA_DBG(FI_LOG_CQ, "Processing receive completion for packet %p\n", pkt_entry);
@@ -651,7 +651,7 @@ static void efa_proto_cq_handle_recv_completion(struct efa_ibv_cq *ibv_cq, struc
 #if ENABLE_DEBUG
 	dlist_remove(&pkt_entry->dbg_entry);
 	dlist_insert_tail(&pkt_entry->dbg_entry, &ep->rx_pkt_list);
-#ifdef ENABLE_EFA_RDM_PKE_DUMP
+#ifdef ENABLE_EFA_PROTO_PKE_DUMP
 	efa_proto_pke_print(pkt_entry, "Received");
 #endif
 #endif
@@ -670,7 +670,7 @@ static void efa_proto_cq_handle_recv_completion(struct efa_ibv_cq *ibv_cq, struc
 	/* Proc receives with pkt hdrs (posted to ctrl QPs)*/
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	pkt_type = base_hdr->type;
-	if (OFI_UNLIKELY(pkt_type >= EFA_RDM_EXTRA_REQ_PKT_END)) {
+	if (OFI_UNLIKELY(pkt_type >= EFA_PROTO_EXTRA_REQ_PKT_END)) {
 		EFA_WARN(FI_LOG_CQ,
 			 "Peer fi_addr: %ld implicit fi_addr %ld is requesting "
 			 "feature %d, which this EP does not support.\n",
@@ -694,7 +694,7 @@ static void efa_proto_cq_handle_recv_completion(struct efa_ibv_cq *ibv_cq, struc
  * This function is essentially a wrapper for `ibv_cq->read_vendor_err()`; making
  * a best-effort attempt to promote the error code to a proprietary EFA
  * provider error code. Additionally, it marks peers as unresponsive by setting
- * the EFA_RDM_PEER_UNRESP flag when unresponsive or unreachable errors occur.
+ * the EFA_PROTO_PEER_UNRESP flag when unresponsive or unreachable errors occur.
  *
  * @param[in]	ibv_cq_ex	IBV CQ
  * @param[in]	peer	efa_proto_peer struct of sender
@@ -718,14 +718,14 @@ static int efa_proto_cq_process_prov_errno(struct efa_ibv_cq *ibv_cq, struct efa
 
 	switch (vendor_err) {
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_UNRESP_REMOTE: {
-		vendor_err = (peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED) ?
+		vendor_err = (peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED) ?
 			     FI_EFA_ERR_ESTABLISHED_RECV_UNRESP :
 			     FI_EFA_ERR_UNESTABLISHED_RECV_UNRESP;
 	} /* fall through */
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_UNREACH_REMOTE:
-		if (!(peer->flags & EFA_RDM_PEER_UNRESP)) {
-			peer->flags |= EFA_RDM_PEER_UNRESP;
-			EFA_RDM_GET_PEER_ADDR_STR(peer->ep, peer, peer_addr_str);
+		if (!(peer->flags & EFA_PROTO_PEER_UNRESP)) {
+			peer->flags |= EFA_PROTO_PEER_UNRESP;
+			EFA_PROTO_GET_PEER_ADDR_STR(peer->ep, peer, peer_addr_str);
 			EFA_WARN(
 				FI_LOG_EP_CTRL,
 				"The peer of address %s becomes unresponsive\n",
@@ -802,8 +802,8 @@ enum ibv_wc_status efa_proto_cq_process_wc_closing_ep(struct efa_ibv_cq *cq, str
 			if (prov_errno == EFA_IO_COMP_STATUS_REMOTE_ERROR_RNR &&
 				ep->handle_resource_management == FI_RM_ENABLED) {
 				switch(efa_proto_pkt_type_of(pkt_entry)) {
-				case EFA_RDM_RECEIPT_PKT:
-				case EFA_RDM_EOR_PKT:
+				case EFA_PROTO_RECEIPT_PKT:
+				case EFA_PROTO_EOR_PKT:
 					efa_proto_ep_record_tx_op_completed(ep, pkt_entry);
 					efa_proto_ep_queue_rnr_pkt(ep, pkt_entry);
 					return status;

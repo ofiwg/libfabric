@@ -1,37 +1,37 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_RDM_PKE_H
-#define _EFA_RDM_PKE_H
+#ifndef _EFA_PROTO_PKE_H
+#define _EFA_PROTO_PKE_H
 
 #include <stdalign.h>
 #include <uthash.h>
 #include <ofi_mem.h>
 #include <ofi_list.h>
 
-#define EFA_RDM_PKE_IN_USE		BIT_ULL(0) /**< this packet entry is being used */
-#define EFA_RDM_PKE_RNR_RETRANSMIT	BIT_ULL(1) /**< this packet entry encountered RNR and is being retransmitted*/
-#define EFA_RDM_PKE_LOCAL_READ		BIT_ULL(2) /**< this packet entry is used as context of a local read operation */
-#define EFA_RDM_PKE_DC_LONGCTS_DATA	BIT_ULL(3) /**< this DATA packet entry is used by a delivery complete LONGCTS send/write protocol*/
-#define EFA_RDM_PKE_LOCAL_WRITE		BIT_ULL(4) /**< this packet entry is used as context of an RDMA Write to self */
-#define EFA_RDM_PKE_SEND_TO_USER_RECV_QP	BIT_ULL(5) /**< this packet entry is used for posting send to a dedicated QP that doesn't expect any pkt hdrs */
-#define EFA_RDM_PKE_HAS_NO_BASE_HDR	BIT_ULL(6)	/**< This packet entry's wiredata contains no base header */
-#define EFA_RDM_PKE_IN_PEER_OUTSTANDING_TX_PKTS	BIT_ULL(7) /**< this packet entry is in peer->outstanding_tx_pkts list */
-#define EFA_RDM_PKE_IN_OPE_QUEUED_PKTS	BIT_ULL(8) /**< this packet entry is in ope->queued_pkts list */
-#define EFA_RDM_PKE_HELD_BY_PROGRESS	BIT_ULL(9) /**< this rx-pool packet entry is being held by progress engine and counted in ep->efa_rx_pkts_held */
-#define EFA_RDM_PKE_ABORTED		BIT_ULL(10) /**< this OOO pke is an abort marker for a peer-aborted message */
+#define EFA_PROTO_PKE_IN_USE		BIT_ULL(0) /**< this packet entry is being used */
+#define EFA_PROTO_PKE_RNR_RETRANSMIT	BIT_ULL(1) /**< this packet entry encountered RNR and is being retransmitted*/
+#define EFA_PROTO_PKE_LOCAL_READ		BIT_ULL(2) /**< this packet entry is used as context of a local read operation */
+#define EFA_PROTO_PKE_DC_LONGCTS_DATA	BIT_ULL(3) /**< this DATA packet entry is used by a delivery complete LONGCTS send/write protocol*/
+#define EFA_PROTO_PKE_LOCAL_WRITE		BIT_ULL(4) /**< this packet entry is used as context of an RDMA Write to self */
+#define EFA_PROTO_PKE_SEND_TO_USER_RECV_QP	BIT_ULL(5) /**< this packet entry is used for posting send to a dedicated QP that doesn't expect any pkt hdrs */
+#define EFA_PROTO_PKE_HAS_NO_BASE_HDR	BIT_ULL(6)	/**< This packet entry's wiredata contains no base header */
+#define EFA_PROTO_PKE_IN_PEER_OUTSTANDING_TX_PKTS	BIT_ULL(7) /**< this packet entry is in peer->outstanding_tx_pkts list */
+#define EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS	BIT_ULL(8) /**< this packet entry is in ope->queued_pkts list */
+#define EFA_PROTO_PKE_HELD_BY_PROGRESS	BIT_ULL(9) /**< this rx-pool packet entry is being held by progress engine and counted in ep->efa_rx_pkts_held */
+#define EFA_PROTO_PKE_ABORTED		BIT_ULL(10) /**< this OOO pke is an abort marker for a peer-aborted message */
 
-#define EFA_RDM_PKE_ALIGNMENT		128
+#define EFA_PROTO_PKE_ALIGNMENT		128
 
 /**
  * @enum for packet entry allocation type
  */
 enum efa_proto_pke_alloc_type {
-	EFA_RDM_PKE_FROM_EFA_TX_POOL = 1, /**< packet is allocated from `ep->efa_tx_pkt_pool` */
-	EFA_RDM_PKE_FROM_EFA_RX_POOL,     /**< packet is allocated from `ep->efa_rx_pkt_pool` */
-	EFA_RDM_PKE_FROM_UNEXP_POOL,      /**< packet is allocated from `ep->rx_unexp_pkt_pool` */
-	EFA_RDM_PKE_FROM_OOO_POOL,	      /**< packet is allocated from `ep->rx_ooo_pkt_pool` */
-	EFA_RDM_PKE_FROM_READ_COPY_POOL,  /**< packet is allocated from `ep->rx_readcopy_pkt_pool` */
+	EFA_PROTO_PKE_FROM_EFA_TX_POOL = 1, /**< packet is allocated from `ep->efa_tx_pkt_pool` */
+	EFA_PROTO_PKE_FROM_EFA_RX_POOL,     /**< packet is allocated from `ep->efa_rx_pkt_pool` */
+	EFA_PROTO_PKE_FROM_UNEXP_POOL,      /**< packet is allocated from `ep->rx_unexp_pkt_pool` */
+	EFA_PROTO_PKE_FROM_OOO_POOL,	      /**< packet is allocated from `ep->rx_ooo_pkt_pool` */
+	EFA_PROTO_PKE_FROM_READ_COPY_POOL,  /**< packet is allocated from `ep->rx_readcopy_pkt_pool` */
 };
 
 struct efa_proto_pke;
@@ -93,19 +93,19 @@ typedef ssize_t (*efa_proto_pke_callback)(struct efa_proto_pke *pkt_entry);
  * 48 entries provide sufficient history for diagnosis while keeping
  * the debug buffer at a reasonable size (392 bytes total).
  */
-#define EFA_RDM_PKE_DEBUG_INFO_SIZE 48
+#define EFA_PROTO_PKE_DEBUG_INFO_SIZE 48
 
 /* Event type definitions (4 bits, 9 types) */
-#define EFA_RDM_PKE_DEBUG_EVENT_SEND_POST       0  /**< Send packet posted */
-#define EFA_RDM_PKE_DEBUG_EVENT_SEND_COMPLETION 1  /**< Send packet completed */
-#define EFA_RDM_PKE_DEBUG_EVENT_RECV_POST       2  /**< Receive buffer posted */
-#define EFA_RDM_PKE_DEBUG_EVENT_RECV_COMPLETION 3  /**< Receive completed */
-#define EFA_RDM_PKE_DEBUG_EVENT_READ_POST       4  /**< RDMA read posted */
-#define EFA_RDM_PKE_DEBUG_EVENT_READ_COMPLETION 5  /**< RDMA read completed */
-#define EFA_RDM_PKE_DEBUG_EVENT_WRITE_POST      6  /**< RDMA write posted */
-#define EFA_RDM_PKE_DEBUG_EVENT_WRITE_COMPLETION 7 /**< RDMA write completed */
-#define EFA_RDM_PKE_DEBUG_EVENT_RECV_RDMA_WITH_IMM 8 /**< Recv RDMA with immediate */
-#define EFA_RDM_PKE_DEBUG_EVENT_TYPE_COUNT      9  /**< Number of event types */
+#define EFA_PROTO_PKE_DEBUG_EVENT_SEND_POST       0  /**< Send packet posted */
+#define EFA_PROTO_PKE_DEBUG_EVENT_SEND_COMPLETION 1  /**< Send packet completed */
+#define EFA_PROTO_PKE_DEBUG_EVENT_RECV_POST       2  /**< Receive buffer posted */
+#define EFA_PROTO_PKE_DEBUG_EVENT_RECV_COMPLETION 3  /**< Receive completed */
+#define EFA_PROTO_PKE_DEBUG_EVENT_READ_POST       4  /**< RDMA read posted */
+#define EFA_PROTO_PKE_DEBUG_EVENT_READ_COMPLETION 5  /**< RDMA read completed */
+#define EFA_PROTO_PKE_DEBUG_EVENT_WRITE_POST      6  /**< RDMA write posted */
+#define EFA_PROTO_PKE_DEBUG_EVENT_WRITE_COMPLETION 7 /**< RDMA write completed */
+#define EFA_PROTO_PKE_DEBUG_EVENT_RECV_RDMA_WITH_IMM 8 /**< Recv RDMA with immediate */
+#define EFA_PROTO_PKE_DEBUG_EVENT_TYPE_COUNT      9  /**< Number of event types */
 
 struct efa_proto_pke_debug_info {
 	uint32_t qkey;        /**< Queue key */
@@ -123,24 +123,24 @@ _Static_assert(sizeof(struct efa_proto_pke_debug_info) == 8, "debug_info must be
 struct efa_proto_pke_debug_info_buffer {
 	uint8_t counter;      /**< Global counter (0-255) */
 	uint8_t padding[7];   /**< Padding for alignment */
-	struct efa_proto_pke_debug_info entries[EFA_RDM_PKE_DEBUG_INFO_SIZE]; /**< Circular buffer */
+	struct efa_proto_pke_debug_info entries[EFA_PROTO_PKE_DEBUG_INFO_SIZE]; /**< Circular buffer */
 };
 
 /* Bit field layout constants for qpn_gen field */
-#define EFA_RDM_PKE_DEBUG_GEN_BITS 6
-#define EFA_RDM_PKE_DEBUG_QPN_BITS 10
-#define EFA_RDM_PKE_DEBUG_QPN_SHIFT EFA_RDM_PKE_DEBUG_GEN_BITS
-#define EFA_RDM_PKE_DEBUG_GEN_MASK ((1 << EFA_RDM_PKE_DEBUG_GEN_BITS) - 1)
-#define EFA_RDM_PKE_DEBUG_QPN_MASK ((1 << EFA_RDM_PKE_DEBUG_QPN_BITS) - 1)
+#define EFA_PROTO_PKE_DEBUG_GEN_BITS 6
+#define EFA_PROTO_PKE_DEBUG_QPN_BITS 10
+#define EFA_PROTO_PKE_DEBUG_QPN_SHIFT EFA_PROTO_PKE_DEBUG_GEN_BITS
+#define EFA_PROTO_PKE_DEBUG_GEN_MASK ((1 << EFA_PROTO_PKE_DEBUG_GEN_BITS) - 1)
+#define EFA_PROTO_PKE_DEBUG_QPN_MASK ((1 << EFA_PROTO_PKE_DEBUG_QPN_BITS) - 1)
 
 /* Accessor macros for bit-packed qpn_gen field */
-#define EFA_RDM_PKE_DEBUG_INFO_GET_QPN(info)       (((info)->qpn_gen >> EFA_RDM_PKE_DEBUG_QPN_SHIFT) & EFA_RDM_PKE_DEBUG_QPN_MASK)
-#define EFA_RDM_PKE_DEBUG_INFO_GET_GEN(info)       ((info)->qpn_gen & EFA_RDM_PKE_DEBUG_GEN_MASK)
-#define EFA_RDM_PKE_DEBUG_INFO_GET_EVENT(info)     ((info)->event)
+#define EFA_PROTO_PKE_DEBUG_INFO_GET_QPN(info)       (((info)->qpn_gen >> EFA_PROTO_PKE_DEBUG_QPN_SHIFT) & EFA_PROTO_PKE_DEBUG_QPN_MASK)
+#define EFA_PROTO_PKE_DEBUG_INFO_GET_GEN(info)       ((info)->qpn_gen & EFA_PROTO_PKE_DEBUG_GEN_MASK)
+#define EFA_PROTO_PKE_DEBUG_INFO_GET_EVENT(info)     ((info)->event)
 
-#define EFA_RDM_PKE_DEBUG_INFO_SET_QPN_GEN(info, _qpn, _gen) \
+#define EFA_PROTO_PKE_DEBUG_INFO_SET_QPN_GEN(info, _qpn, _gen) \
 	do { \
-		(info)->qpn_gen = (((_qpn) & EFA_RDM_PKE_DEBUG_QPN_MASK) << EFA_RDM_PKE_DEBUG_QPN_SHIFT) | ((_gen) & EFA_RDM_PKE_DEBUG_GEN_MASK); \
+		(info)->qpn_gen = (((_qpn) & EFA_PROTO_PKE_DEBUG_QPN_MASK) << EFA_PROTO_PKE_DEBUG_QPN_SHIFT) | ((_gen) & EFA_PROTO_PKE_DEBUG_GEN_MASK); \
 	} while(0)
 #endif
 
@@ -203,15 +203,15 @@ struct efa_proto_pke {
 	/**
 	 * @brief flags indicating the status of the packet entry
 	 *
-	 * @see #EFA_RDM_PKE_IN_USE
-	 * @see #EFA_RDM_PKE_RNR_RETRANSMIT
-	 * @see #EFA_RDM_PKE_LOCAL_READ
-	 * @see #EFA_RDM_PKE_DC_LONGCTS_DATA
-	 * @see #EFA_RDM_PKE_LOCAL_WRITE
-	 * @see #EFA_RDM_PKE_SEND_TO_USER_RECV_QP
-	 * @see #EFA_RDM_PKE_HAS_NO_BASE_HDR
-	 * @see #EFA_RDM_PKE_IN_PEER_OUTSTANDING_TX_PKTS
-	 * @see #EFA_RDM_PKE_IN_OPE_QUEUED_PKTS
+	 * @see #EFA_PROTO_PKE_IN_USE
+	 * @see #EFA_PROTO_PKE_RNR_RETRANSMIT
+	 * @see #EFA_PROTO_PKE_LOCAL_READ
+	 * @see #EFA_PROTO_PKE_DC_LONGCTS_DATA
+	 * @see #EFA_PROTO_PKE_LOCAL_WRITE
+	 * @see #EFA_PROTO_PKE_SEND_TO_USER_RECV_QP
+	 * @see #EFA_PROTO_PKE_HAS_NO_BASE_HDR
+	 * @see #EFA_PROTO_PKE_IN_PEER_OUTSTANDING_TX_PKTS
+	 * @see #EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS
 	 */
 	uint32_t flags;
 
@@ -281,14 +281,14 @@ struct efa_proto_pke {
 	 *       (thus data has been copied to wiredata).
 	 *    b) packet is an incoming (RX) packet.
 	 */
-	_Alignas(EFA_RDM_PKE_ALIGNMENT) char wiredata[0];
+	_Alignas(EFA_PROTO_PKE_ALIGNMENT) char wiredata[0];
 };
 
 #if defined(static_assert)
-static_assert(sizeof (struct efa_proto_pke) % EFA_RDM_PKE_ALIGNMENT == 0, "efa_proto_pke alignment check");
+static_assert(sizeof (struct efa_proto_pke) % EFA_PROTO_PKE_ALIGNMENT == 0, "efa_proto_pke alignment check");
 #if !ENABLE_DEBUG
 /* In optimized builds, packet entry structure is designed to fit into two x86 cache lines */
-static_assert(sizeof (struct efa_proto_pke) == EFA_RDM_PKE_ALIGNMENT, "efa_proto_pke size check");
+static_assert(sizeof (struct efa_proto_pke) == EFA_PROTO_PKE_ALIGNMENT, "efa_proto_pke size check");
 #endif
 #endif
 
@@ -325,11 +325,11 @@ static inline void efa_proto_pke_record_debug_info(struct efa_proto_pke *pkt_ent
 	if (!pkt_entry->debug_info)
 		return;
 
-	uint8_t idx = pkt_entry->debug_info->counter % EFA_RDM_PKE_DEBUG_INFO_SIZE;
+	uint8_t idx = pkt_entry->debug_info->counter % EFA_PROTO_PKE_DEBUG_INFO_SIZE;
 	struct efa_proto_pke_debug_info *info = &pkt_entry->debug_info->entries[idx];
 
 	info->qkey = qkey;
-	EFA_RDM_PKE_DEBUG_INFO_SET_QPN_GEN(info, qpn, gen);
+	EFA_PROTO_PKE_DEBUG_INFO_SET_QPN_GEN(info, qpn, gen);
 	info->counter = pkt_entry->debug_info->counter;
 	info->event = event_type;
 	pkt_entry->debug_info->counter++;

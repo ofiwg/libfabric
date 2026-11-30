@@ -284,7 +284,7 @@ TEST_F(EfaRdmProtoMediumCompletionTest, completes_only_after_last_packet)
  * exactly once by the peer-abort drain helper, even though its remaining
  * packets complete successfully.
  *
- * This is why the EFA_RDM_OPE_PEER_ABORT_PENDING branch is not dead code the
+ * This is why the EFA_PROTO_OPE_PEER_ABORT_PENDING branch is not dead code the
  * way it is for the single-packet eager protocol: one medium message is several
  * packets sharing one txe, so an early failure can mark the txe peer-aborting
  * while the later packets are still in flight and go on to report success.

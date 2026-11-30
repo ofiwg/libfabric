@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef EFA_RDM_FABRIC_H
-#define EFA_RDM_FABRIC_H
+#ifndef EFA_PROTO_FABRIC_H
+#define EFA_PROTO_FABRIC_H
 
 #include <stddef.h>
 
@@ -43,4 +43,4 @@ static inline void efa_perfset_end(struct efa_proto_ep *ep, size_t index)
 #define efa_perfset_end(ep, index) do {} while (0)
 #endif
 
-#endif /* EFA_RDM_FABRIC_H */
+#endif /* EFA_PROTO_FABRIC_H */

@@ -19,7 +19,7 @@
 /*
  * List of packet types used by this protocol
  *
- * EFA_RDM_LONGREAD_RTW_PKT
+ * EFA_PROTO_LONGREAD_RTW_PKT
  *
  * The peer RDMA-reads the source buffer and signals completion with an EOR on
  * the shared read path, which is not owned by this protocol.
@@ -33,7 +33,7 @@
 /* TX path functions */
 
 /**
- * @brief initialize a EFA_RDM_LONGREAD_RTW packet
+ * @brief initialize a EFA_PROTO_LONGREAD_RTW packet
  *
  * @param[in,out]	pkt_entry	packet entry to be initialized
  * @param[in]		txe		TX entry that has RMA write information
@@ -57,7 +57,7 @@ static ssize_t efa_proto_proto_longread_write_init_rtw(struct efa_proto_pke *pkt
 	rtw_hdr->msg_length = txe->total_len;
 	rtw_hdr->send_id = txe->tx_id;
 	rtw_hdr->read_iov_count = txe->iov_count;
-	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_RDM_LONGREAD_RTW_PKT, txe);
+	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_LONGREAD_RTW_PKT, txe);
 
 	rma_iov = rtw_hdr->rma_iov;
 	for (i = 0; i < txe->rma_iov_count; ++i) {
@@ -90,9 +90,9 @@ ssize_t efa_proto_proto_longread_write_handle_rtw_send_completion(struct efa_pro
 	if (efa_proto_txe_with_remote_ack_ready_for_release(pkt_entry->ope))
 		efa_proto_txe_release(pkt_entry->ope);
 	/* Peer-abort race: see the long read RTM send completion. */
-	else if (pkt_entry->ope->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING)
+	else if (pkt_entry->ope->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING)
 		efa_proto_txe_progress_peer_abort_if_drained(pkt_entry->ope);
-	else if ((pkt_entry->ope->internal_flags & EFA_RDM_OPE_READ_NACK) &&
+	else if ((pkt_entry->ope->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_send_done(pkt_entry->ope))
 		efa_proto_ope_handle_send_completed(pkt_entry->ope);
 
@@ -123,7 +123,7 @@ int efa_proto_proto_longread_write_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(efa_proto_ep_get_available_tx_pkts(ep) > 0);
 
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
@@ -178,14 +178,14 @@ static bool efa_proto_proto_longread_write_set_bounds(struct efa_proto_proto *pr
 	}
 }
 
-EFA_RDM_PROTO_DEF(longread_write,
+EFA_PROTO_PROTO_DEF(longread_write,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_write_size",
 	.set_bounds = &efa_proto_proto_longread_write_set_bounds,
 	.can_use_protocol = &efa_proto_proto_longread_write_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longread_write_construct_tx_pkes,
-	.req_pkt_type = EFA_RDM_LONGREAD_RTW_PKT,
-	.req_pkt_type_dc = EFA_RDM_LONGREAD_RTW_PKT,
+	.req_pkt_type = EFA_PROTO_LONGREAD_RTW_PKT,
+	.req_pkt_type_dc = EFA_PROTO_LONGREAD_RTW_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 );
 
@@ -208,7 +208,7 @@ void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_en
 	ep = pkt_entry->ep;
 	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
 	if (!rxe) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RX entries exhausted while handling pkt type %d from peer %s.\n",
 			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str);
@@ -226,7 +226,7 @@ void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_en
 					    rtw_hdr->rma_iov_count,
 					    FI_REMOTE_WRITE, rxe->iov, rxe->desc);
 	if (OFI_UNLIKELY(err)) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RMA address verify failed for pkt type %d from peer %s: %s\n",
 			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str,

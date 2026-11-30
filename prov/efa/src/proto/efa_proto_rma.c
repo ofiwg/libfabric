@@ -136,7 +136,7 @@ static ssize_t efa_proto_rma_post_read_proto(struct efa_proto_ep *ep,
 		return err;
 	}
 
-	txe->peer->flags |= EFA_RDM_PEER_REQ_SENT;
+	txe->peer->flags |= EFA_PROTO_PEER_REQ_SENT;
 	proto->handle_tx_pkes_posted(ep, txe);
 	return FI_SUCCESS;
 }
@@ -159,7 +159,7 @@ ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *t
 	 * For local read (read from self ep), such handshake is not needed because we only
 	 * need to check the local ep's capabilities.
 	 */
-	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED))
+	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
 		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
 
 	/* Check p2p support. Cannot use device read when p2p is not available. */
@@ -236,7 +236,7 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 		goto out;
 	}
 
-	if (peer->flags & EFA_RDM_PEER_IN_BACKOFF) {
+	if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF) {
 		err = -FI_EAGAIN;
 		goto out;
 	}
@@ -264,8 +264,8 @@ out:
 			 * counter (NO_COUNTER) for this op.
 			 */
 			txe->bytes_read_total_len = txe->bytes_read_submitted;
-			txe->internal_flags |= EFA_RDM_TXE_NO_COMPLETION |
-					       EFA_RDM_TXE_NO_COUNTER;
+			txe->internal_flags |= EFA_PROTO_TXE_NO_COMPLETION |
+					       EFA_PROTO_TXE_NO_COUNTER;
 		}
 	}
 
@@ -280,7 +280,7 @@ ssize_t efa_proto_rma_readmsg(struct fid_ep *ep, const struct fi_msg_rma *msg, u
 	struct efa_proto_ep *efa_proto_ep;
 	fi_addr_t tmp_addr;
 	struct fi_msg_rma *msg_clone;
-	void *shm_desc[EFA_RDM_IOV_LIMIT];
+	void *shm_desc[EFA_PROTO_IOV_LIMIT];
 	void **tmp_desc;
 	fi_addr_t shm_addr;
 
@@ -328,7 +328,7 @@ ssize_t efa_proto_rma_readv(struct fid_ep *ep, const struct iovec *iov, void **d
 	struct fi_rma_iov rma_iov;
 	struct fi_msg_rma msg;
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int err;
 
@@ -368,7 +368,7 @@ ssize_t efa_proto_rma_read(struct fid_ep *ep, void *buf, size_t len, void *desc,
 	struct efa_proto_ep *efa_proto_ep;
 	struct fi_msg_rma msg;
 	struct fi_rma_iov rma_iov;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int err;
 
@@ -459,7 +459,7 @@ ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
 		return err;
 	}
 
-	txe->peer->flags |= EFA_RDM_PEER_REQ_SENT;
+	txe->peer->flags |= EFA_PROTO_PEER_REQ_SENT;
 	proto->handle_tx_pkes_posted(ep, txe);
 	return FI_SUCCESS;
 }
@@ -488,7 +488,7 @@ ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *
 	 * For local write (writing it self), this handshake is not required because we only need to
 	 * check one-side capability
 	 */
-	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED))
+	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
 		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
 
 	if (efa_proto_rma_should_write_using_rdma(ep, txe, txe->peer, use_p2p)) {
@@ -536,7 +536,7 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 		err = -FI_EINVAL;
 		goto out;
 	}
-	if (peer->flags & EFA_RDM_PEER_IN_BACKOFF) {
+	if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF) {
 		err = -FI_EAGAIN;
 		goto out;
 	}
@@ -562,8 +562,8 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 			 * counter (NO_COUNTER) for this op.
 			 */
 			txe->bytes_write_total_len = txe->bytes_write_submitted;
-			txe->internal_flags |= EFA_RDM_TXE_NO_COMPLETION |
-					       EFA_RDM_TXE_NO_COUNTER;
+			txe->internal_flags |= EFA_PROTO_TXE_NO_COMPLETION |
+					       EFA_PROTO_TXE_NO_COUNTER;
 		}
 	}
 out:
@@ -579,7 +579,7 @@ ssize_t efa_proto_rma_writemsg(struct fid_ep *ep,
 	struct efa_proto_ep *efa_proto_ep;
 	fi_addr_t tmp_addr;
 	struct fi_msg_rma *msg_clone;
-	void *shm_desc[EFA_RDM_IOV_LIMIT];
+	void *shm_desc[EFA_PROTO_IOV_LIMIT];
 	void **tmp_desc;
 	fi_addr_t shm_addr;
 	int err;
@@ -630,7 +630,7 @@ ssize_t efa_proto_rma_writev(struct fid_ep *ep, const struct iovec *iov, void **
 	struct fi_rma_iov rma_iov;
 	struct fi_msg_rma msg;
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int err;
 
@@ -669,7 +669,7 @@ ssize_t efa_proto_rma_write(struct fid_ep *ep, const void *buf, size_t len, void
 	struct fi_rma_iov rma_iov;
 	struct fi_msg_rma msg;
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int err;
 
@@ -711,7 +711,7 @@ ssize_t efa_proto_rma_writedata(struct fid_ep *ep, const void *buf, size_t len,
 	struct fi_rma_iov rma_iov;
 	struct fi_msg_rma msg;
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int err;
 
@@ -776,7 +776,7 @@ ssize_t efa_proto_rma_inject_write(struct fid_ep *ep, const void *buf, size_t le
 	memset(&msg, 0, sizeof(msg));
 	EFA_SETUP_MSG_RMA(msg, &iov, NULL, 1, dest_addr, &rma_iov, 1, NULL, 0);
 	
-	err = efa_proto_rma_generic_writemsg(efa_proto_ep, &msg, FI_INJECT, EFA_RDM_TXE_NO_COMPLETION);
+	err = efa_proto_rma_generic_writemsg(efa_proto_ep, &msg, FI_INJECT, EFA_PROTO_TXE_NO_COMPLETION);
 	return err;
 }
 
@@ -813,7 +813,7 @@ ssize_t efa_proto_rma_inject_writedata(struct fid_ep *ep, const void *buf, size_
 	EFA_SETUP_MSG_RMA(msg, &iov, NULL, 1, dest_addr, &rma_iov, 1, NULL, data);
 	
 	err = efa_proto_rma_generic_writemsg(efa_proto_ep, &msg, FI_INJECT | FI_REMOTE_CQ_DATA,
-					   EFA_RDM_TXE_NO_COMPLETION);
+					   EFA_PROTO_TXE_NO_COMPLETION);
 	return err;
 }
 

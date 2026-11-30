@@ -15,14 +15,14 @@
  * List of packet types used by this protocol
  *
  * For send/recv operations
- * EFA_RDM_RUNTREAD_MSGRTM_PKT
- * EFA_RDM_RUNTREAD_TAGRTM_PKT
+ * EFA_PROTO_RUNTREAD_MSGRTM_PKT
+ * EFA_PROTO_RUNTREAD_TAGRTM_PKT
  *
  * Sent by the receiver once it has read the rest of the message
- * EFA_RDM_EOR_PKT
+ * EFA_PROTO_EOR_PKT
  *
  * Sent by the receiver when it cannot register the receive buffer
- * EFA_RDM_READ_NACK_PKT
+ * EFA_PROTO_READ_NACK_PKT
  */
 
 /*
@@ -141,7 +141,7 @@ static bool efa_proto_proto_runtread_set_bounds(struct efa_proto_proto *proto, e
 	}
 }
 
-EFA_RDM_PROTO_DEF(runtread,
+EFA_PROTO_PROTO_DEF(runtread,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_runtread_set_bounds,
@@ -154,10 +154,10 @@ EFA_RDM_PROTO_DEF(runtread,
 	 * efa_proto_proto_req_pkt_type() asserts. can_use_protocol() rules a DC
 	 * send out before those entries can be selected.
 	 */
-	.req_pkt_type = EFA_RDM_RUNTREAD_MSGRTM_PKT,
-	.req_pkt_type_dc = EFA_RDM_RUNTREAD_MSGRTM_PKT,
-	.req_pkt_type_tagged = EFA_RDM_RUNTREAD_TAGRTM_PKT,
-	.req_pkt_type_tagged_dc = EFA_RDM_RUNTREAD_TAGRTM_PKT,
+	.req_pkt_type = EFA_PROTO_RUNTREAD_MSGRTM_PKT,
+	.req_pkt_type_dc = EFA_PROTO_RUNTREAD_MSGRTM_PKT,
+	.req_pkt_type_tagged = EFA_PROTO_RUNTREAD_TAGRTM_PKT,
+	.req_pkt_type_tagged_dc = EFA_PROTO_RUNTREAD_TAGRTM_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_runtread_handle_tx_pkes_posted,
 	.handle_unexp_pke_match = &efa_proto_proto_runtread_handle_matched_rtm,
 );
@@ -194,10 +194,10 @@ void efa_proto_proto_runtread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 	 * makes this idempotent should the hook ever run twice.
 	 */
 	if (txe->total_len > txe->bytes_runt &&
-	    !(txe->internal_flags & EFA_RDM_TXE_READ_MSG_COUNTED)) {
+	    !(txe->internal_flags & EFA_PROTO_TXE_READ_MSG_COUNTED)) {
 		ofi_atomic_inc64(
 			&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
-		txe->internal_flags |= EFA_RDM_TXE_READ_MSG_COUNTED;
+		txe->internal_flags |= EFA_PROTO_TXE_READ_MSG_COUNTED;
 	}
 }
 
@@ -241,7 +241,7 @@ ssize_t efa_proto_proto_runtread_handle_rtm_send_completion(
 	assert(peer->num_runt_bytes_in_flight >= pkt_data_size);
 	peer->num_runt_bytes_in_flight -= pkt_data_size;
 
-	if (txe->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING)
+	if (txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING)
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if (efa_proto_ope_send_done(txe))
 		efa_proto_ope_handle_send_completed(txe);
@@ -259,7 +259,7 @@ ssize_t efa_proto_proto_runtread_handle_rtm_send_completion(
 static void efa_proto_proto_runtread_set_runt_size(struct efa_proto_ep *ep,
 						 struct efa_proto_ope *txe)
 {
-	assert(txe->type == EFA_RDM_TXE);
+	assert(txe->type == EFA_PROTO_TXE);
 
 	if (txe->bytes_runt > 0)
 		return;

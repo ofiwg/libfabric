@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_RDM_PROTO_V4_H
-#define _EFA_RDM_PROTO_V4_H
+#ifndef _EFA_PROTO_PROTO_V4_H
+#define _EFA_PROTO_PROTO_V4_H
 
 /*
  * This header file contains constants, flags and data structures
@@ -14,30 +14,30 @@
  * in EFA RDM protocol version 4.
  */
 
-#define EFA_RDM_PROTOCOL_VERSION	(4)
+#define EFA_PROTO_PROTOCOL_VERSION	(4)
 
 /*
  * Extra Feature/Request Flags (section 2.1)
  */
-#define EFA_RDM_EXTRA_FEATURE_RDMA_READ			BIT_ULL(0)
-#define EFA_RDM_EXTRA_FEATURE_DELIVERY_COMPLETE 	BIT_ULL(1)
-#define EFA_RDM_EXTRA_REQUEST_CONSTANT_HEADER_LENGTH	BIT_ULL(2)
-#define EFA_RDM_EXTRA_REQUEST_CONNID_HEADER		BIT_ULL(3)
-#define EFA_RDM_EXTRA_FEATURE_RUNT			BIT_ULL(4)
-#define EFA_RDM_EXTRA_FEATURE_RDMA_WRITE		BIT_ULL(5)
-#define EFA_RDM_EXTRA_FEATURE_READ_NACK		BIT_ULL(6)
-#define EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP	BIT_ULL(7)
-#define EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV	BIT_ULL(8)
-#define EFA_RDM_EXTRA_FEATURE_PEER_ERROR		BIT_ULL(9)
-#define EFA_RDM_NUM_EXTRA_FEATURE_OR_REQUEST		10
+#define EFA_PROTO_EXTRA_FEATURE_RDMA_READ			BIT_ULL(0)
+#define EFA_PROTO_EXTRA_FEATURE_DELIVERY_COMPLETE 	BIT_ULL(1)
+#define EFA_PROTO_EXTRA_REQUEST_CONSTANT_HEADER_LENGTH	BIT_ULL(2)
+#define EFA_PROTO_EXTRA_REQUEST_CONNID_HEADER		BIT_ULL(3)
+#define EFA_PROTO_EXTRA_FEATURE_RUNT			BIT_ULL(4)
+#define EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE		BIT_ULL(5)
+#define EFA_PROTO_EXTRA_FEATURE_READ_NACK		BIT_ULL(6)
+#define EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP	BIT_ULL(7)
+#define EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV	BIT_ULL(8)
+#define EFA_PROTO_EXTRA_FEATURE_PEER_ERROR		BIT_ULL(9)
+#define EFA_PROTO_NUM_EXTRA_FEATURE_OR_REQUEST		10
 /*
  * The length of 64-bit extra_info array used in efa_proto_ep
  * and efa_proto_peer
  * 4 means 64*4=256 bits of extra features or requests
  */
-#define EFA_RDM_MAX_NUM_EXINFO				(4)
+#define EFA_PROTO_MAX_NUM_EXINFO				(4)
 
-#define EFA_RDM_HEADERLESS_PKT 0 /**< Sentinel value for headerless packets */
+#define EFA_PROTO_HEADERLESS_PKT 0 /**< Sentinel value for headerless packets */
 
 /*
  * Packet type ID of each packet type (section 1.3)
@@ -48,75 +48,75 @@
  * New packet types can be added with introduction of an extra feature
  * (section 2.1)
  */
-#define EFA_RDM_RETIRED_RTS_PKT		1
-#define EFA_RDM_RETIRED_CONNACK_PKT	2
-#define EFA_RDM_CTS_PKT			3
-#define EFA_RDM_CTSDATA_PKT		4
-#define EFA_RDM_READRSP_PKT		5
-#define EFA_RDM_RMA_CONTEXT_PKT		6
-#define EFA_RDM_EOR_PKT			7
-#define EFA_RDM_ATOMRSP_PKT 	        8
-#define EFA_RDM_HANDSHAKE_PKT		9
-#define EFA_RDM_RECEIPT_PKT 		10
-#define EFA_RDM_READ_NACK_PKT		11
-#define EFA_RDM_PEER_ERROR_PKT		12
+#define EFA_PROTO_RETIRED_RTS_PKT		1
+#define EFA_PROTO_RETIRED_CONNACK_PKT	2
+#define EFA_PROTO_CTS_PKT			3
+#define EFA_PROTO_CTSDATA_PKT		4
+#define EFA_PROTO_READRSP_PKT		5
+#define EFA_PROTO_RMA_CONTEXT_PKT		6
+#define EFA_PROTO_EOR_PKT			7
+#define EFA_PROTO_ATOMRSP_PKT 	        8
+#define EFA_PROTO_HANDSHAKE_PKT		9
+#define EFA_PROTO_RECEIPT_PKT 		10
+#define EFA_PROTO_READ_NACK_PKT		11
+#define EFA_PROTO_PEER_ERROR_PKT		12
 
-#define EFA_RDM_REQ_PKT_BEGIN		64
-#define EFA_RDM_BASELINE_REQ_PKT_BEGIN	64
-#define EFA_RDM_EAGER_MSGRTM_PKT	64
-#define EFA_RDM_EAGER_TAGRTM_PKT	65
-#define EFA_RDM_MEDIUM_MSGRTM_PKT	66
-#define EFA_RDM_MEDIUM_TAGRTM_PKT	67
-#define EFA_RDM_LONGCTS_MSGRTM_PKT	68
-#define EFA_RDM_LONGCTS_TAGRTM_PKT	69
-#define EFA_RDM_EAGER_RTW_PKT		70
-#define EFA_RDM_LONGCTS_RTW_PKT		71
-#define EFA_RDM_SHORT_RTR_PKT		72
-#define EFA_RDM_LONGCTS_RTR_PKT		73
-#define EFA_RDM_WRITE_RTA_PKT		74
-#define EFA_RDM_FETCH_RTA_PKT		75
-#define EFA_RDM_COMPARE_RTA_PKT		76
-#define EFA_RDM_BASELINE_REQ_PKT_END	77
+#define EFA_PROTO_REQ_PKT_BEGIN		64
+#define EFA_PROTO_BASELINE_REQ_PKT_BEGIN	64
+#define EFA_PROTO_EAGER_MSGRTM_PKT	64
+#define EFA_PROTO_EAGER_TAGRTM_PKT	65
+#define EFA_PROTO_MEDIUM_MSGRTM_PKT	66
+#define EFA_PROTO_MEDIUM_TAGRTM_PKT	67
+#define EFA_PROTO_LONGCTS_MSGRTM_PKT	68
+#define EFA_PROTO_LONGCTS_TAGRTM_PKT	69
+#define EFA_PROTO_EAGER_RTW_PKT		70
+#define EFA_PROTO_LONGCTS_RTW_PKT		71
+#define EFA_PROTO_SHORT_RTR_PKT		72
+#define EFA_PROTO_LONGCTS_RTR_PKT		73
+#define EFA_PROTO_WRITE_RTA_PKT		74
+#define EFA_PROTO_FETCH_RTA_PKT		75
+#define EFA_PROTO_COMPARE_RTA_PKT		76
+#define EFA_PROTO_BASELINE_REQ_PKT_END	77
 
-#define EFA_RDM_EXTRA_REQ_PKT_BEGIN	128
-#define EFA_RDM_LONGREAD_MSGRTM_PKT	128
-#define EFA_RDM_LONGREAD_TAGRTM_PKT	129
-#define EFA_RDM_LONGREAD_RTW_PKT	130
-#define EFA_RDM_READ_RTR_PKT		131
+#define EFA_PROTO_EXTRA_REQ_PKT_BEGIN	128
+#define EFA_PROTO_LONGREAD_MSGRTM_PKT	128
+#define EFA_PROTO_LONGREAD_TAGRTM_PKT	129
+#define EFA_PROTO_LONGREAD_RTW_PKT	130
+#define EFA_PROTO_READ_RTR_PKT		131
 
-#define EFA_RDM_DC_REQ_PKT_BEGIN	132
-#define EFA_RDM_DC_EAGER_MSGRTM_PKT 	133
-#define EFA_RDM_DC_EAGER_TAGRTM_PKT 	134
-#define EFA_RDM_DC_MEDIUM_MSGRTM_PKT 	135
-#define EFA_RDM_DC_MEDIUM_TAGRTM_PKT 	136
-#define EFA_RDM_DC_LONGCTS_MSGRTM_PKT  	137
-#define EFA_RDM_DC_LONGCTS_TAGRTM_PKT  	138
-#define EFA_RDM_DC_EAGER_RTW_PKT    	139
-#define EFA_RDM_DC_LONGCTS_RTW_PKT     	140
-#define EFA_RDM_DC_WRITE_RTA_PKT    	141
-#define EFA_RDM_DC_REQ_PKT_END		142
+#define EFA_PROTO_DC_REQ_PKT_BEGIN	132
+#define EFA_PROTO_DC_EAGER_MSGRTM_PKT 	133
+#define EFA_PROTO_DC_EAGER_TAGRTM_PKT 	134
+#define EFA_PROTO_DC_MEDIUM_MSGRTM_PKT 	135
+#define EFA_PROTO_DC_MEDIUM_TAGRTM_PKT 	136
+#define EFA_PROTO_DC_LONGCTS_MSGRTM_PKT  	137
+#define EFA_PROTO_DC_LONGCTS_TAGRTM_PKT  	138
+#define EFA_PROTO_DC_EAGER_RTW_PKT    	139
+#define EFA_PROTO_DC_LONGCTS_RTW_PKT     	140
+#define EFA_PROTO_DC_WRITE_RTA_PKT    	141
+#define EFA_PROTO_DC_REQ_PKT_END		142
 
-#define EFA_RDM_RUNT_PKT_BEGIN		142
-#define EFA_RDM_RUNTCTS_MSGRTM_PKT	142
-#define EFA_RDM_RUNTCTS_TAGRTM_PKT	143
-#define EFA_RDM_RUNTCTS_RTW_PKT		144
-#define EFA_RDM_RUNTREAD_MSGRTM_PKT	145
-#define EFA_RDM_RUNTREAD_TAGRTM_PKT	146
-#define EFA_RDM_RUNTREAD_RTW_PKT	147
-#define EFA_RDM_RUNT_PKT_END		148
-#define EFA_RDM_EXTRA_REQ_PKT_END   	148
+#define EFA_PROTO_RUNT_PKT_BEGIN		142
+#define EFA_PROTO_RUNTCTS_MSGRTM_PKT	142
+#define EFA_PROTO_RUNTCTS_TAGRTM_PKT	143
+#define EFA_PROTO_RUNTCTS_RTW_PKT		144
+#define EFA_PROTO_RUNTREAD_MSGRTM_PKT	145
+#define EFA_PROTO_RUNTREAD_TAGRTM_PKT	146
+#define EFA_PROTO_RUNTREAD_RTW_PKT	147
+#define EFA_PROTO_RUNT_PKT_END		148
+#define EFA_PROTO_EXTRA_REQ_PKT_END   	148
 
 #if defined(static_assert)
-#define EFA_RDM_ENSURE_HEADER_SIZE(hdr, size)	\
+#define EFA_PROTO_ENSURE_HEADER_SIZE(hdr, size)	\
 	static_assert(sizeof (struct hdr) == (size), #hdr " size check")
 #else
-#define EFA_RDM_ENSURE_HEADER_SIZE(hdr, size)
+#define EFA_PROTO_ENSURE_HEADER_SIZE(hdr, size)
 #endif
 
 /*
  * Fields common to all packets.
  */
-#define EFA_RDM_BASE_HEADER()			\
+#define EFA_PROTO_BASE_HEADER()			\
 	struct {				\
 		uint8_t		type;		\
 		uint8_t		version;	\
@@ -124,10 +124,10 @@
 	}
 
 struct efa_proto_base_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_base_hdr, 4);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_base_hdr, 4);
 
 /* Universal flags that can be applied on "efa_proto_base_hdr.flags".
  *
@@ -140,7 +140,7 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_base_hdr, 4);
  */
 
 /* indicate this packet has the sender connid */
-#define EFA_RDM_PKT_CONNID_HDR		BIT_ULL(15)
+#define EFA_PROTO_PKT_CONNID_HDR		BIT_ULL(15)
 
 struct efa_rma_iov {
 	uint64_t		addr;
@@ -164,9 +164,9 @@ struct efa_rma_iov {
  * In emulated read, requester is receiver, and responder is sender.
  */
 struct efa_proto_cts_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	union {
-		uint32_t connid; /* sender connection ID, set when EFA_RDM_PKT_CONNID_HDR is on */
+		uint32_t connid; /* sender connection ID, set when EFA_PROTO_PKT_CONNID_HDR is on */
 		uint32_t padding; /* otherwise, a padding space to 8 bytes */
 	};
 	uint32_t send_id; /* ID of the send opertaion on sender side */
@@ -174,10 +174,10 @@ struct efa_proto_cts_hdr {
 	uint64_t recv_length; /* number of bytes receiver is ready to receive */
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_cts_hdr, 24);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_cts_hdr, 24);
 
 /* this flag is to indicated the CTS is the response of a RTR packet */
-#define EFA_RDM_CTS_READ_REQ		BIT_ULL(7)
+#define EFA_PROTO_CTS_READ_REQ		BIT_ULL(7)
 
 
 /*
@@ -204,15 +204,15 @@ struct efa_proto_ctsdata_opt_connid_hdr {
  * In emulated read, requester is receiver, and responder is sender.
  */
 struct efa_proto_ctsdata_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t recv_id; /* ID of the receive operation on receiver */
 	uint64_t seg_length;
 	uint64_t seg_offset;
-	/* optional connid header, present when EFA_RDM_PKT_CONNID_HDR is on */
+	/* optional connid header, present when EFA_PROTO_PKT_CONNID_HDR is on */
 	struct efa_proto_ctsdata_opt_connid_hdr connid_hdr[0];
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_ctsdata_hdr, 24);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_ctsdata_hdr, 24);
 
 /*
  *  @brief READRSP packet header (Packet Type ID 5)
@@ -221,9 +221,9 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_ctsdata_hdr, 24);
  *  application data.
  */
 struct efa_proto_readrsp_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	union {
-		uint32_t connid; /* sender connection ID, set when EFA_RDM_PKT_CONNID_HDR is on */
+		uint32_t connid; /* sender connection ID, set when EFA_PROTO_PKT_CONNID_HDR is on */
 		uint32_t padding; /* otherwise, a padding space to 8 bytes boundary */
 	};
 	uint32_t recv_id; /* ID of the receive operation on the read requester, from rtr packet */
@@ -231,7 +231,7 @@ struct efa_proto_readrsp_hdr {
 	uint64_t seg_length;
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_readrsp_hdr, 24);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_readrsp_hdr, 24);
 
 struct efa_proto_readrsp_pkt {
 	struct efa_proto_readrsp_hdr hdr;
@@ -261,32 +261,32 @@ struct efa_proto_readrsp_pkt {
  * In emulated write, requester is sender, and responder is receiver.
  */
 struct efa_proto_eor_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t send_id; /* ID of the send operation on sender */
 	uint32_t recv_id; /* ID of the receive operation on receiver */
 	union {
-		uint32_t connid; /* sender connection ID, optional, set whne EFA_RDM_PKT_CONNID_HDR is on */
+		uint32_t connid; /* sender connection ID, optional, set whne EFA_PROTO_PKT_CONNID_HDR is on */
 		uint32_t padding; /* otherwise, a padding space to 8 bytes boundary */
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_eor_hdr, 16);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_eor_hdr, 16);
 
 /*
  * @brief format of the read NACK packet. (Packet Type ID 11)
  *
  */
 struct efa_proto_read_nack_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t send_id; /* ID of the send operation on sender */
 	uint32_t recv_id; /* ID of the receive operation on receiver */
 	union {
-		uint32_t connid; /* sender connection ID, optional, set whne EFA_RDM_PKT_CONNID_HDR is on */
+		uint32_t connid; /* sender connection ID, optional, set whne EFA_PROTO_PKT_CONNID_HDR is on */
 		uint32_t padding; /* otherwise, a padding space to 8 bytes boundary */
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_read_nack_hdr, 16);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_read_nack_hdr, 16);
 
 /*
  * @brief format of the peer error packet. (Packet Type ID 12)
@@ -298,22 +298,22 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_read_nack_hdr, 16);
  * receiving side's local state can decide the outcome. msg_id (with the
  * packet's source peer) always uniquely names the transfer. op_id is an
  * optional ope id owned by the packet's receiver that avoids a linear msg_id
- * search. It holds EFA_RDM_OPE_ID_INVALID when the emitter knows no id, and
+ * search. It holds EFA_PROTO_OPE_ID_INVALID when the emitter knows no id, and
  * is usable only when it still resolves to the ope that created it.
  */
 struct efa_proto_peer_error_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t msg_id;      /* per-peer msg_id of the aborted transfer (always valid) */
-	uint32_t op_id;       /* peer-owned ope id, or EFA_RDM_OPE_ID_INVALID */
-	uint32_t emitter_ope_type; /* enum efa_proto_ope_type of the emitting side: EFA_RDM_TXE (1) or EFA_RDM_RXE (2) */
+	uint32_t op_id;       /* peer-owned ope id, or EFA_PROTO_OPE_ID_INVALID */
+	uint32_t emitter_ope_type; /* enum efa_proto_ope_type of the emitting side: EFA_PROTO_TXE (1) or EFA_PROTO_RXE (2) */
 	uint32_t prov_errno;  /* the prov_errno that triggered the abort, for logging */
 	union {
-		uint32_t connid;  /* set when EFA_RDM_PKT_CONNID_HDR is on */
+		uint32_t connid;  /* set when EFA_PROTO_PKT_CONNID_HDR is on */
 		uint32_t padding;
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_peer_error_hdr, 24);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_peer_error_hdr, 24);
 
 /**
  * @brief header format of ATOMRSP packet. (Packet Type ID 8)
@@ -323,9 +323,9 @@ EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_peer_error_hdr, 24);
  * to a fetch/compare atomic request
  */
 struct efa_proto_atomrsp_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	union {
-		uint32_t connid; /* sender connid. set when EFA_RDM_PKT_CONNID_HDR is on in flags */
+		uint32_t connid; /* sender connid. set when EFA_PROTO_PKT_CONNID_HDR is on in flags */
 		uint32_t padding; /* otherwise, a padding space to 8 bytes boundary */
 	};
 	uint32_t reserved;
@@ -333,7 +333,7 @@ struct efa_proto_atomrsp_hdr {
 	uint64_t seg_length;
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_atomrsp_hdr, 24);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_atomrsp_hdr, 24);
 
 struct efa_proto_atomrsp_pkt {
 	struct efa_proto_atomrsp_hdr hdr;
@@ -349,7 +349,7 @@ struct efa_proto_atomrsp_pkt {
  * send a HANDSHAKE packet back, which contains its capablity bits
  */
 struct efa_proto_handshake_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	/* nextra_p3 is number of members in extra_info plus 3.
 	 * The "p3" part was introduced for backward compatibility.
 	 * See protocol v4 document section 2.1 for detail.
@@ -359,12 +359,12 @@ struct efa_proto_handshake_hdr {
 };
 
 /* indicate this package has the sender host id */
-#define EFA_RDM_HANDSHAKE_HOST_ID_HDR		BIT_ULL(0)
-#define EFA_RDM_HANDSHAKE_DEVICE_VERSION_HDR	BIT_ULL(1)
-#define EFA_RDM_HANDSHAKE_USER_RECV_QP_HDR	BIT_ULL(2)
-#define EFA_RDM_HANDSHAKE_HMEM_P2P_HDR		BIT_ULL(3)
+#define EFA_PROTO_HANDSHAKE_HOST_ID_HDR		BIT_ULL(0)
+#define EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR	BIT_ULL(1)
+#define EFA_PROTO_HANDSHAKE_USER_RECV_QP_HDR	BIT_ULL(2)
+#define EFA_PROTO_HANDSHAKE_HMEM_P2P_HDR		BIT_ULL(3)
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_hdr, 8);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_handshake_hdr, 8);
 
 struct efa_proto_handshake_opt_connid_hdr {
 	union {
@@ -408,19 +408,19 @@ struct efa_proto_handshake_opt_hmem_cap_hdr {
 	};
 };
 
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_connid_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_host_id_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_device_version_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_user_recv_qp_hdr, 8);
-EFA_RDM_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_hmem_cap_hdr, 8);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_connid_hdr, 8);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_host_id_hdr, 8);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_device_version_hdr, 8);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_user_recv_qp_hdr, 8);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_handshake_opt_hmem_cap_hdr, 8);
 
 /* @brief header format of RECEIPT packet */
 struct efa_proto_receipt_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t tx_id;
 	uint32_t msg_id;
 	union {
-		uint32_t connid; /* sender connection ID, set when EFA_RDM_PKT_CONNID_HDR is on */
+		uint32_t connid; /* sender connection ID, set when EFA_PROTO_PKT_CONNID_HDR is on */
 		uint32_t padding; /* otherwise, a padding space to 8 bytes */
 	};
 };
@@ -440,15 +440,15 @@ struct efa_proto_receipt_hdr {
 /*
  * REQ Packets common Header Flags (section 3.1)
  */
-#define EFA_RDM_REQ_OPT_RAW_ADDR_HDR	BIT_ULL(0)
-#define EFA_RDM_REQ_OPT_CQ_DATA_HDR	BIT_ULL(1)
-#define EFA_RDM_REQ_MSG			BIT_ULL(2)
-#define EFA_RDM_REQ_TAGGED		BIT_ULL(3)
-#define EFA_RDM_REQ_RMA			BIT_ULL(4)
-#define EFA_RDM_REQ_ATOMIC		BIT_ULL(5)
+#define EFA_PROTO_REQ_OPT_RAW_ADDR_HDR	BIT_ULL(0)
+#define EFA_PROTO_REQ_OPT_CQ_DATA_HDR	BIT_ULL(1)
+#define EFA_PROTO_REQ_MSG			BIT_ULL(2)
+#define EFA_PROTO_REQ_TAGGED		BIT_ULL(3)
+#define EFA_PROTO_REQ_RMA			BIT_ULL(4)
+#define EFA_PROTO_REQ_ATOMIC		BIT_ULL(5)
 
-/* Same as EFA_RDM_OPE_READ_NACK in efa_proto_ope.h */
-#define EFA_RDM_REQ_READ_NACK	BIT_ULL(13)
+/* Same as EFA_PROTO_OPE_READ_NACK in efa_proto_ope.h */
+#define EFA_PROTO_REQ_READ_NACK	BIT_ULL(13)
 
 /*
  * optional headers for REQ packets
@@ -466,14 +466,14 @@ struct efa_proto_req_opt_connid_hdr {
 	uint32_t connid; /* sender's connection ID */
 };
 
-#define EFA_RDM_REQ_OPT_HDR_ALIGNMENT 8
-#define EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE (((sizeof(struct efa_proto_req_opt_raw_addr_hdr) + EFA_EP_ADDR_LEN - 1)/EFA_RDM_REQ_OPT_HDR_ALIGNMENT + 1) * EFA_RDM_REQ_OPT_HDR_ALIGNMENT)
+#define EFA_PROTO_REQ_OPT_HDR_ALIGNMENT 8
+#define EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE (((sizeof(struct efa_proto_req_opt_raw_addr_hdr) + EFA_EP_ADDR_LEN - 1)/EFA_PROTO_REQ_OPT_HDR_ALIGNMENT + 1) * EFA_PROTO_REQ_OPT_HDR_ALIGNMENT)
 
 /*
  * Base header for all RTM packets
  */
 struct efa_proto_rtm_base_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t msg_id;
 };
 
@@ -537,7 +537,7 @@ struct efa_proto_longcts_tagrtm_hdr {
 };
 
 struct efa_proto_rtw_base_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 };
 
@@ -545,7 +545,7 @@ struct efa_proto_rtw_base_hdr {
  * @brief header format of EAGER_RTW packet (Packet Type ID 70)
  */
 struct efa_proto_eager_rtw_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	struct efa_rma_iov rma_iov[0];
 };
@@ -554,7 +554,7 @@ struct efa_proto_eager_rtw_hdr {
  * @brief header format of LONGCTS_RTW packet (Packet Type ID 71)
  */
 struct efa_proto_longcts_rtw_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
 	uint32_t send_id;
@@ -567,7 +567,7 @@ struct efa_proto_longcts_rtw_hdr {
  * and LONGCTS_RTR (Packet Type ID 73)
  */
 struct efa_proto_rtr_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
 	uint32_t recv_id; /* ID of the receive operation of the read requester, will be included in DATA/READRSP header */
@@ -582,7 +582,7 @@ struct efa_proto_rtr_hdr {
  *    DC_WRTIE_RTA (Packe Type ID 141)
  */
 struct efa_proto_rta_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t msg_id;
 	/* end of rtm_base_hdr, atomic packet need msg_id for reordering */
 	uint32_t rma_iov_count;
@@ -633,7 +633,7 @@ struct efa_proto_longread_tagrtm_hdr {
  * @brief header format of LONGREAD_MSGRTM (Packet Type ID 130)
  */
 struct efa_proto_longread_rtw_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
 	uint32_t send_id;
@@ -646,7 +646,7 @@ struct efa_proto_longread_rtw_hdr {
  */
 
 struct efa_proto_dc_eager_rtm_base_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t msg_id;
 	uint32_t send_id;
 	uint32_t padding;
@@ -709,7 +709,7 @@ struct efa_proto_dc_longcts_tagrtm_hdr {
  * @brief header format of a DC_EAGER_RTW packet
  */
 struct efa_proto_dc_eager_rtw_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	/* end of efa_proto_rtw_base_hdr */
 	uint32_t send_id;
@@ -721,7 +721,7 @@ struct efa_proto_dc_eager_rtw_hdr {
  * @brief header format of a DC_LONGCTS_RTW packet
  */
 struct efa_proto_dc_longcts_rtw_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
 	uint32_t send_id;
@@ -761,7 +761,7 @@ struct efa_proto_runtcts_tagrtm_hdr {
  * @brief header format of RUNTCTS_RTW (Packet Type ID 144)
  */
 struct efa_proto_runtcts_rtw_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
 	uint32_t send_id;
@@ -799,7 +799,7 @@ struct efa_proto_runtread_tagrtm_hdr {
  * @brief header format of RUNTREAD_RTW (Packet Type ID 147)
  */
 struct efa_proto_runtread_rtw_hdr {
-	EFA_RDM_BASE_HEADER();
+	EFA_PROTO_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint64_t msg_length;
 	uint32_t send_id;

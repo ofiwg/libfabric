@@ -114,17 +114,17 @@ size_t efa_test_ctrl_expected_hdr_size(int which);
 /** @brief The protocol version every EFA RDM packet carries. */
 int efa_test_ctrl_protocol_version(void);
 
-/** @brief The EFA_RDM_PKT_CONNID_HDR flag bit. */
+/** @brief The EFA_PROTO_PKT_CONNID_HDR flag bit. */
 uint16_t efa_test_ctrl_connid_hdr_flag(void);
 
-/** @brief The EFA_RDM_CTS_READ_REQ flag bit. */
+/** @brief The EFA_PROTO_CTS_READ_REQ flag bit. */
 uint16_t efa_test_ctrl_cts_read_req_flag(void);
 
 /** @brief enum efa_proto_ope_type values, for the emitter_ope_type assertions. */
 int efa_test_ctrl_ope_type_txe(void);
 int efa_test_ctrl_ope_type_rxe(void);
 
-/** @brief The EFA_RDM_OPE_ID_INVALID sentinel a txe PEER_ERROR carries. */
+/** @brief The EFA_PROTO_OPE_ID_INVALID sentinel a txe PEER_ERROR carries. */
 uint32_t efa_test_ctrl_ope_id_invalid(void);
 
 /** @brief recv_length a CTS for @p bytes_left must advertise. */

@@ -118,7 +118,7 @@ void test_efa_proto_msg_send_multi_pkt_sendv_fail_no_inflight(
 	assert_int_equal(ret, 1);
 
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	/*
 	 * Create a buffer larger than eager max. Use 16k to force a
@@ -163,7 +163,7 @@ void test_efa_proto_msg_send_multi_pkt_sendv_fail_no_inflight(
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->outstanding_tx_pkts),
 			 peer_outstanding_pkts_before);
 	/* txe was released by the caller (safe: no segments were committed). */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 
 	efa_unit_test_buff_destruct(&send_buff);
 }

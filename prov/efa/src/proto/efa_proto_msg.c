@@ -82,7 +82,7 @@ static inline ssize_t efa_proto_msg_send_constructed_pkes(struct efa_proto_ep *e
 		return err;
 	}
 
-	txe->peer->flags |= EFA_RDM_PEER_REQ_SENT;
+	txe->peer->flags |= EFA_PROTO_PEER_REQ_SENT;
 
 	proto->handle_tx_pkes_posted(ep, txe);
 	return FI_SUCCESS;
@@ -144,8 +144,8 @@ ssize_t efa_proto_msg_repost_rtm_proto(struct efa_proto_ep *ep,
 	ssize_t err;
 
 	assert(txe->proto);
-	assert(txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE);
-	assert(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert(txe->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE);
+	assert(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 
 	/*
 	 * Now that we have the handshake from the peer, we know for sure if we
@@ -192,7 +192,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 		err = -FI_EINVAL;
 		goto out;
 	}
-	if (peer->flags & EFA_RDM_PEER_IN_BACKOFF) {
+	if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF) {
 		err = -FI_EAGAIN;
 		goto out;
 	}
@@ -262,7 +262,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	 * handshake
 	 */
 	if (ep->peer_may_have_zcpy_rx &&
-	    !(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED)) {
+	    !(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED)) {
 		err = efa_proto_ep_enforce_handshake_for_txe(ep, txe);
 		if (err) {
 			efa_proto_txe_release(txe);
@@ -291,7 +291,7 @@ ssize_t efa_proto_msg_sendmsg(struct fid_ep *ep, const struct fi_msg *msg,
 			uint64_t flags)
 {
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	struct fi_msg *shm_msg;
 	void **efa_desc = NULL;
 	fi_addr_t efa_addr;
@@ -335,7 +335,7 @@ ssize_t efa_proto_msg_sendv(struct fid_ep *ep, const struct iovec *iov,
 {
 	struct efa_proto_ep *efa_proto_ep;
 	struct fi_msg msg = {0};
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int ret;
 
@@ -366,7 +366,7 @@ ssize_t efa_proto_msg_send(struct fid_ep *ep, const void *buf, size_t len,
 {
 	struct iovec iov;
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	struct fi_msg msg = {0};
 	fi_addr_t shm_addr;
 	int ret;
@@ -403,7 +403,7 @@ ssize_t efa_proto_msg_senddata(struct fid_ep *ep, const void *buf, size_t len,
 	struct fi_msg msg = {0};
 	struct iovec iov;
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int ret;
 
@@ -460,7 +460,7 @@ ssize_t efa_proto_msg_inject(struct fid_ep *ep, const void *buf, size_t len,
 	
 	ret = efa_proto_msg_generic_send(efa_proto_ep, &msg, 0, ofi_op_msg,
 				    efa_proto_tx_flags(efa_proto_ep) | FI_INJECT,
-				    EFA_RDM_TXE_NO_COMPLETION);
+				    EFA_PROTO_TXE_NO_COMPLETION);
 	return ret;
 }
 
@@ -493,7 +493,7 @@ ssize_t efa_proto_msg_injectdata(struct fid_ep *ep, const void *buf,
 	ret = efa_proto_msg_generic_send(efa_proto_ep, &msg, 0, ofi_op_msg,
 				    efa_proto_tx_flags(efa_proto_ep) |
 				    FI_REMOTE_CQ_DATA | FI_INJECT,
-				    EFA_RDM_TXE_NO_COMPLETION);
+				    EFA_PROTO_TXE_NO_COMPLETION);
 	return ret;
 }
 
@@ -506,7 +506,7 @@ ssize_t efa_proto_msg_tsendmsg(struct fid_ep *ep_fid, const struct fi_msg_tagged
 {
 	struct fi_msg msg = {0};
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	struct fi_msg_tagged *shm_tmsg;
 	void **efa_desc = NULL;
 	fi_addr_t efa_addr;
@@ -553,7 +553,7 @@ ssize_t efa_proto_msg_tsendv(struct fid_ep *ep_fid, const struct iovec *iov,
 {
 	struct efa_proto_ep *efa_proto_ep;
 	struct fi_msg msg = {0};
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int ret;
 
@@ -586,7 +586,7 @@ ssize_t efa_proto_msg_tsend(struct fid_ep *ep_fid, const void *buf, size_t len,
 	struct iovec msg_iov;
 	struct fi_msg msg = {0};
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int ret;
 
@@ -622,7 +622,7 @@ ssize_t efa_proto_msg_tsenddata(struct fid_ep *ep_fid, const void *buf, size_t l
 	struct fi_msg msg = {0};
 	struct iovec iov;
 	struct efa_proto_ep *efa_proto_ep;
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int ret;
 
@@ -678,7 +678,7 @@ ssize_t efa_proto_msg_tinject(struct fid_ep *ep_fid, const void *buf, size_t len
 	
 	ret = efa_proto_msg_generic_send(efa_proto_ep, &msg, tag, ofi_op_tagged,
 				    efa_proto_tx_flags(efa_proto_ep) | FI_INJECT,
-				    EFA_RDM_TXE_NO_COMPLETION);
+				    EFA_PROTO_TXE_NO_COMPLETION);
 	return ret;
 }
 
@@ -710,7 +710,7 @@ ssize_t efa_proto_msg_tinjectdata(struct fid_ep *ep_fid, const void *buf, size_t
 	ret = efa_proto_msg_generic_send(efa_proto_ep, &msg, tag, ofi_op_tagged,
 				    efa_proto_tx_flags(efa_proto_ep) |
 				    FI_REMOTE_CQ_DATA | FI_INJECT,
-				    EFA_RDM_TXE_NO_COMPLETION);
+				    EFA_PROTO_TXE_NO_COMPLETION);
 	return ret;
 }
 
@@ -752,7 +752,7 @@ struct efa_proto_ope *efa_proto_msg_alloc_unexp_rxe_for_rtm(struct efa_proto_ep 
 		return NULL;
 
 	rxe->internal_flags = 0;
-	rxe->state = EFA_RDM_RXE_UNEXP;
+	rxe->state = EFA_PROTO_RXE_UNEXP;
 	rxe->unexp_pkt = unexp_pkt_entry;
 	efa_proto_pke_rtm_update_rxe(unexp_pkt_entry, rxe);
 	return rxe;
@@ -781,7 +781,7 @@ struct efa_proto_ope *efa_proto_msg_alloc_matched_rxe_for_rtm(struct efa_proto_e
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
-	rxe->state = EFA_RDM_RXE_MATCHED;
+	rxe->state = EFA_PROTO_RXE_MATCHED;
 
 	efa_proto_srx_update_rxe(peer_rxe, rxe);
 	efa_proto_pke_rtm_update_rxe(pkt_entry, rxe);
@@ -956,7 +956,7 @@ efa_proto_msg_alloc_rxe_for_tagrtm(struct efa_proto_ep *ep,
 		efa_proto_pke_set_ope(*pkt_entry_ptr, rxe);
 
 		if (efa_proto_pke_get_base_hdr(*pkt_entry_ptr)->flags &
-		    EFA_RDM_REQ_OPT_CQ_DATA_HDR) {
+		    EFA_PROTO_REQ_OPT_CQ_DATA_HDR) {
 			peer_rxe->flags |= FI_REMOTE_CQ_DATA;
 			peer_rxe->cq_data = efa_proto_pke_get_req_cq_data(*pkt_entry_ptr);
 		}

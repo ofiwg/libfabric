@@ -21,7 +21,7 @@ enum efa_test_queued_op_kind {
 };
 
 /**
- * @brief Which EFA_RDM_OPE_QUEUED_* flag an ope is queued with, for the
+ * @brief Which EFA_PROTO_OPE_QUEUED_* flag an ope is queued with, for the
  * dispatch-arm tests. BEFORE_HANDSHAKE is covered separately because it is
  * the one flag a queued op reaches through the normal send path.
  */

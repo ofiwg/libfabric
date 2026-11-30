@@ -440,8 +440,8 @@ static void efa_proto_av_entry_deinit(struct efa_av *av, struct efa_proto_av_ent
 	 * so doing this makes sure that the state of the AV entry after it is
 	 * re-allocated is unpublished.
 	 */
-	EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
-					   EFA_RDM_AV_ENTRY_UNPUBLISHED);
+	EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
+					   EFA_PROTO_AV_ENTRY_UNPUBLISHED);
 }
 
 
@@ -489,8 +489,8 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_explicit(struct efa_av *av,
 	assert(efa_is_same_addr(raw_addr, efa_av_entry_ep_addr(entry)));
 	av_entry = container_of(entry, struct efa_proto_av_entry, efa_av_entry);
 
-	EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
-					   EFA_RDM_AV_ENTRY_UNPUBLISHED);
+	EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
+					   EFA_PROTO_AV_ENTRY_UNPUBLISHED);
 
 	ah = efa_proto_ah_alloc(av->domain, raw_addr->raw, false);
 	if (!ah)
@@ -588,7 +588,7 @@ struct efa_proto_av_entry *efa_proto_av_entry_alloc_implicit(struct efa_av *av,
 
 	av_entry = container_of(efa_av_entry, struct efa_proto_av_entry, efa_av_entry);
 
-	EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry, EFA_RDM_AV_ENTRY_IMPLICIT);
+	EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry, EFA_PROTO_AV_ENTRY_IMPLICIT);
 
 	av_entry->av = rdm_av;
 	av_entry->efa_av_entry.fi_addr = FI_ADDR_NOTAVAIL;
@@ -1285,8 +1285,8 @@ static int efa_proto_av_entry_publish(struct efa_av *av,
 	int err;
 
 	assert(EFA_GENLOCK_HELD(&av->util_av.lock, efa_util_av_lock_sym));
-	EFA_RDM_AV_ENTRY_ASSERT_PUBLISH_STATE(av_entry,
-					      EFA_RDM_AV_ENTRY_UNPUBLISHED);
+	EFA_PROTO_AV_ENTRY_ASSERT_PUBLISH_STATE(av_entry,
+					      EFA_PROTO_AV_ENTRY_UNPUBLISHED);
 
 	if (implicit_fi_addr != FI_ADDR_NOTAVAIL) {
 		err = efa_proto_av_reverse_av_reserve(av->cur_reverse_av,
@@ -1306,8 +1306,8 @@ static int efa_proto_av_entry_publish(struct efa_av *av,
 		 * entry visible to the lock-free CQ read lookup, which can then
 		 * resolve the peer right away, so mark the entry published
 		 * before adding it. */
-		EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
-						   EFA_RDM_AV_ENTRY_PUBLISHED);
+		EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
+						   EFA_PROTO_AV_ENTRY_PUBLISHED);
 
 		efa_proto_av_reverse_av_add_reserved(av->cur_reverse_av,
 						   &rdm_av->prv_reverse_av,
@@ -1316,8 +1316,8 @@ static int efa_proto_av_entry_publish(struct efa_av *av,
 	} else {
 		/* A new entry has no peers to move. See above: published
 		 * before the entry becomes visible. */
-		EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
-						   EFA_RDM_AV_ENTRY_PUBLISHED);
+		EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry,
+						   EFA_PROTO_AV_ENTRY_PUBLISHED);
 
 		err = efa_proto_av_reverse_av_add(av->cur_reverse_av,
 						&rdm_av->prv_reverse_av,
@@ -1328,8 +1328,8 @@ static int efa_proto_av_entry_publish(struct efa_av *av,
 				 " into reverse AV: %s\n",
 				 av_entry->efa_av_entry.fi_addr,
 				 fi_strerror(-err));
-			EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(
-				av_entry, EFA_RDM_AV_ENTRY_UNPUBLISHED);
+			EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(
+				av_entry, EFA_PROTO_AV_ENTRY_UNPUBLISHED);
 			return err;
 		}
 	}
@@ -1392,8 +1392,8 @@ static int efa_proto_av_entry_implicit_to_explicit(struct efa_av *av,
 	/* See the matching comment in efa_proto_av_entry_alloc_explicit.
 	 * Set the state to unpublished before releasing the entry.
 	 */
-	EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(explicit_av_entry,
-					   EFA_RDM_AV_ENTRY_UNPUBLISHED);
+	EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(explicit_av_entry,
+					   EFA_PROTO_AV_ENTRY_UNPUBLISHED);
 
 	explicit_base_entry->ah = implicit_av_entry->efa_av_entry.ah;
 	explicit_base_entry->fi_addr = *fi_addr;

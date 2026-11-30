@@ -31,11 +31,11 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtw_rxe(struct efa_proto_pke *pkt_entr
 		return NULL;
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR) {
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_CQ_DATA_HDR) {
 		rxe->cq_entry.flags |= FI_REMOTE_CQ_DATA;
 		rxe->cq_entry.data = efa_proto_pke_get_req_cq_data(pkt_entry);
 	}
 
-	rxe->internal_flags |= EFA_RDM_OPE_INTERNAL;
+	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 	return rxe;
 }

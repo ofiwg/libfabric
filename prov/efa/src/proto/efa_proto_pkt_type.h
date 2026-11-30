@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_PKT_TYPE_H
-#define _EFA_RDM_PKT_TYPE_H
+#ifndef _EFA_PROTO_PKT_TYPE_H
+#define _EFA_PROTO_PKT_TYPE_H
 
 #include <assert.h>
 #include <stdint.h>
@@ -15,7 +15,7 @@ struct efa_proto_pkt_type_req_info {
 	uint64_t base_hdr_size;
 };
 
-extern struct efa_proto_pkt_type_req_info EFA_RDM_PKT_TYPE_REQ_INFO_VEC[];
+extern struct efa_proto_pkt_type_req_info EFA_PROTO_PKT_TYPE_REQ_INFO_VEC[];
 
 /**
  * @brief determine whether a packet types header cotains the "rma_iov" field
@@ -25,17 +25,17 @@ static inline
 int efa_proto_pkt_type_contains_rma_iov(int pkt_type)
 {
 	switch (pkt_type) {
-		case EFA_RDM_EAGER_RTW_PKT:
-		case EFA_RDM_DC_EAGER_RTW_PKT:
-		case EFA_RDM_LONGCTS_RTW_PKT:
-		case EFA_RDM_DC_LONGCTS_RTW_PKT:
-		case EFA_RDM_LONGREAD_RTW_PKT:
-		case EFA_RDM_SHORT_RTR_PKT:
-		case EFA_RDM_LONGCTS_RTR_PKT:
-		case EFA_RDM_WRITE_RTA_PKT:
-		case EFA_RDM_DC_WRITE_RTA_PKT:
-		case EFA_RDM_FETCH_RTA_PKT:
-		case EFA_RDM_COMPARE_RTA_PKT:
+		case EFA_PROTO_EAGER_RTW_PKT:
+		case EFA_PROTO_DC_EAGER_RTW_PKT:
+		case EFA_PROTO_LONGCTS_RTW_PKT:
+		case EFA_PROTO_DC_LONGCTS_RTW_PKT:
+		case EFA_PROTO_LONGREAD_RTW_PKT:
+		case EFA_PROTO_SHORT_RTR_PKT:
+		case EFA_PROTO_LONGCTS_RTR_PKT:
+		case EFA_PROTO_WRITE_RTA_PKT:
+		case EFA_PROTO_DC_WRITE_RTA_PKT:
+		case EFA_PROTO_FETCH_RTA_PKT:
+		case EFA_PROTO_COMPARE_RTA_PKT:
 			return 1;
 			break;
 		default:
@@ -57,7 +57,7 @@ int efa_proto_pkt_type_contains_rma_iov(int pkt_type)
 static inline
 bool efa_proto_pkt_type_is_runt(int pkt_type)
 {
-	return (pkt_type >= EFA_RDM_RUNT_PKT_BEGIN && pkt_type < EFA_RDM_RUNT_PKT_END);
+	return (pkt_type >= EFA_PROTO_RUNT_PKT_BEGIN && pkt_type < EFA_PROTO_RUNT_PKT_END);
 }
 
 /**
@@ -70,12 +70,12 @@ static inline
 bool efa_proto_pkt_type_is_eager(int pkt_type)
 {
 	switch(pkt_type) {
-	case EFA_RDM_EAGER_MSGRTM_PKT:
-	case EFA_RDM_EAGER_TAGRTM_PKT:
-	case EFA_RDM_EAGER_RTW_PKT:
-	case EFA_RDM_DC_EAGER_MSGRTM_PKT:
-	case EFA_RDM_DC_EAGER_TAGRTM_PKT:
-	case EFA_RDM_DC_EAGER_RTW_PKT:
+	case EFA_PROTO_EAGER_MSGRTM_PKT:
+	case EFA_PROTO_EAGER_TAGRTM_PKT:
+	case EFA_PROTO_EAGER_RTW_PKT:
+	case EFA_PROTO_DC_EAGER_MSGRTM_PKT:
+	case EFA_PROTO_DC_EAGER_TAGRTM_PKT:
+	case EFA_PROTO_DC_EAGER_RTW_PKT:
 		return 1;
 	default:
 		return 0;
@@ -93,8 +93,8 @@ bool efa_proto_pkt_type_is_eager(int pkt_type)
 static inline
 bool efa_proto_pkt_type_is_medium(int pkt_type)
 {
-	return pkt_type == EFA_RDM_MEDIUM_TAGRTM_PKT || pkt_type == EFA_RDM_MEDIUM_MSGRTM_PKT ||
-	       pkt_type == EFA_RDM_DC_MEDIUM_MSGRTM_PKT ||pkt_type == EFA_RDM_DC_MEDIUM_TAGRTM_PKT;
+	return pkt_type == EFA_PROTO_MEDIUM_TAGRTM_PKT || pkt_type == EFA_PROTO_MEDIUM_MSGRTM_PKT ||
+	       pkt_type == EFA_PROTO_DC_MEDIUM_MSGRTM_PKT ||pkt_type == EFA_PROTO_DC_MEDIUM_TAGRTM_PKT;
 }
 
 /**
@@ -107,12 +107,12 @@ static inline
 bool efa_proto_pkt_type_is_longcts_req(int pkt_type)
 {
 	switch(pkt_type) {
-	case EFA_RDM_LONGCTS_MSGRTM_PKT:
-	case EFA_RDM_LONGCTS_TAGRTM_PKT:
-	case EFA_RDM_LONGCTS_RTW_PKT:
-	case EFA_RDM_DC_LONGCTS_MSGRTM_PKT:
-	case EFA_RDM_DC_LONGCTS_TAGRTM_PKT:
-	case EFA_RDM_DC_LONGCTS_RTW_PKT:
+	case EFA_PROTO_LONGCTS_MSGRTM_PKT:
+	case EFA_PROTO_LONGCTS_TAGRTM_PKT:
+	case EFA_PROTO_LONGCTS_RTW_PKT:
+	case EFA_PROTO_DC_LONGCTS_MSGRTM_PKT:
+	case EFA_PROTO_DC_LONGCTS_TAGRTM_PKT:
+	case EFA_PROTO_DC_LONGCTS_RTW_PKT:
 		return 1;
 	default:
 		return 0;
@@ -129,22 +129,22 @@ static inline
 bool efa_proto_pkt_type_is_rtm(int pkt_type)
 {
 	switch(pkt_type) {
-	case EFA_RDM_EAGER_MSGRTM_PKT:
-	case EFA_RDM_EAGER_TAGRTM_PKT:
-	case EFA_RDM_DC_EAGER_MSGRTM_PKT:
-	case EFA_RDM_DC_EAGER_TAGRTM_PKT:
-	case EFA_RDM_MEDIUM_MSGRTM_PKT:
-	case EFA_RDM_MEDIUM_TAGRTM_PKT:
-	case EFA_RDM_DC_MEDIUM_MSGRTM_PKT:
-	case EFA_RDM_DC_MEDIUM_TAGRTM_PKT:
-	case EFA_RDM_LONGCTS_MSGRTM_PKT:
-	case EFA_RDM_LONGCTS_TAGRTM_PKT:
-	case EFA_RDM_DC_LONGCTS_MSGRTM_PKT:
-	case EFA_RDM_DC_LONGCTS_TAGRTM_PKT:
-	case EFA_RDM_LONGREAD_MSGRTM_PKT:
-	case EFA_RDM_LONGREAD_TAGRTM_PKT:
-	case EFA_RDM_RUNTREAD_MSGRTM_PKT:
-	case EFA_RDM_RUNTREAD_TAGRTM_PKT:
+	case EFA_PROTO_EAGER_MSGRTM_PKT:
+	case EFA_PROTO_EAGER_TAGRTM_PKT:
+	case EFA_PROTO_DC_EAGER_MSGRTM_PKT:
+	case EFA_PROTO_DC_EAGER_TAGRTM_PKT:
+	case EFA_PROTO_MEDIUM_MSGRTM_PKT:
+	case EFA_PROTO_MEDIUM_TAGRTM_PKT:
+	case EFA_PROTO_DC_MEDIUM_MSGRTM_PKT:
+	case EFA_PROTO_DC_MEDIUM_TAGRTM_PKT:
+	case EFA_PROTO_LONGCTS_MSGRTM_PKT:
+	case EFA_PROTO_LONGCTS_TAGRTM_PKT:
+	case EFA_PROTO_DC_LONGCTS_MSGRTM_PKT:
+	case EFA_PROTO_DC_LONGCTS_TAGRTM_PKT:
+	case EFA_PROTO_LONGREAD_MSGRTM_PKT:
+	case EFA_PROTO_LONGREAD_TAGRTM_PKT:
+	case EFA_PROTO_RUNTREAD_MSGRTM_PKT:
+	case EFA_PROTO_RUNTREAD_TAGRTM_PKT:
 		return 1;
 	default:
 		return 0;
@@ -161,10 +161,10 @@ static inline
 bool efa_proto_pkt_type_is_rta(int pkt_type)
 {
 	switch(pkt_type) {
-	case EFA_RDM_WRITE_RTA_PKT:
-	case EFA_RDM_FETCH_RTA_PKT:
-	case EFA_RDM_COMPARE_RTA_PKT:
-	case EFA_RDM_DC_WRITE_RTA_PKT:
+	case EFA_PROTO_WRITE_RTA_PKT:
+	case EFA_PROTO_FETCH_RTA_PKT:
+	case EFA_PROTO_COMPARE_RTA_PKT:
+	case EFA_PROTO_DC_WRITE_RTA_PKT:
 		return 1;
 	default:
 		return 0;
@@ -180,7 +180,7 @@ bool efa_proto_pkt_type_is_rta(int pkt_type)
 static inline
 bool efa_proto_pkt_type_is_runtread(int pkt_type)
 {
-	return pkt_type == EFA_RDM_RUNTREAD_TAGRTM_PKT || pkt_type == EFA_RDM_RUNTREAD_MSGRTM_PKT;
+	return pkt_type == EFA_PROTO_RUNTREAD_TAGRTM_PKT || pkt_type == EFA_PROTO_RUNTREAD_MSGRTM_PKT;
 }
 
 /**
@@ -208,9 +208,9 @@ bool efa_proto_pkt_type_is_mulreq(int pkt_type)
 static inline
 bool efa_proto_pkt_type_contains_data(int pkt_type)
 {
-	return pkt_type == EFA_RDM_READRSP_PKT ||
-	       pkt_type == EFA_RDM_ATOMRSP_PKT ||
-	       pkt_type == EFA_RDM_CTSDATA_PKT ||
+	return pkt_type == EFA_PROTO_READRSP_PKT ||
+	       pkt_type == EFA_PROTO_ATOMRSP_PKT ||
+	       pkt_type == EFA_PROTO_CTSDATA_PKT ||
 	       efa_proto_pkt_type_is_runt(pkt_type) ||
 	       efa_proto_pkt_type_is_eager(pkt_type) ||
 	       efa_proto_pkt_type_is_medium(pkt_type) ||
@@ -226,10 +226,10 @@ bool efa_proto_pkt_type_contains_data(int pkt_type)
 static inline
 bool efa_proto_pkt_type_is_req(int pkt_type)
 {
-	if (pkt_type >= EFA_RDM_REQ_PKT_BEGIN) {
-		assert(pkt_type < EFA_RDM_BASELINE_REQ_PKT_END ||
-		       (pkt_type >= EFA_RDM_EXTRA_REQ_PKT_BEGIN &&
-		        pkt_type < EFA_RDM_EXTRA_REQ_PKT_END));
+	if (pkt_type >= EFA_PROTO_REQ_PKT_BEGIN) {
+		assert(pkt_type < EFA_PROTO_BASELINE_REQ_PKT_END ||
+		       (pkt_type >= EFA_PROTO_EXTRA_REQ_PKT_BEGIN &&
+		        pkt_type < EFA_PROTO_EXTRA_REQ_PKT_END));
 		return true;
 	}
 
@@ -243,7 +243,7 @@ bool efa_proto_pkt_type_is_req(int pkt_type)
 static inline
 bool efa_proto_pkt_type_contains_seg_offset(int pkt_type)
 {
-	return efa_proto_pkt_type_is_mulreq(pkt_type) || pkt_type == EFA_RDM_CTSDATA_PKT;
+	return efa_proto_pkt_type_is_mulreq(pkt_type) || pkt_type == EFA_PROTO_CTSDATA_PKT;
 }
 
 size_t efa_proto_pkt_type_get_req_hdr_size(int pkt_type, uint16_t flags, size_t rma_iov_count);

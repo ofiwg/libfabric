@@ -65,7 +65,7 @@ static int efa_test_ctrl_setup_peer(struct fid_ep *ep, struct fid_av *av)
 	if (!g_ctrl.peer)
 		return -FI_EINVAL;
 
-	g_ctrl.peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	g_ctrl.peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	container_of(efa_av_addr_to_entry(g_ctrl.peer->ep->base_ep.av, efa_proto_peer_av_index(g_ctrl.peer)),
 		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 	return 0;
@@ -190,7 +190,7 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		/* A protocol on the ope must not divert a non-REQ
 		 * packet into that protocol's construct_tx_pkes(). */
 		ope->proto = &efa_proto_proto_eager;
-		ope->req_pkt_type = EFA_RDM_EAGER_MSGRTM_PKT;
+		ope->req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT;
 		ope->peer_error_prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
 		out->ids.prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
 		break;
@@ -206,21 +206,21 @@ static int efa_test_ctrl_pkt_type_for(int which)
 	switch (which) {
 	case EFA_TEST_CTRL_CTS_RXE:
 	case EFA_TEST_CTRL_CTS_TXE:
-		return EFA_RDM_CTS_PKT;
+		return EFA_PROTO_CTS_PKT;
 	case EFA_TEST_CTRL_READRSP_FITS:
 	case EFA_TEST_CTRL_READRSP_REMAINDER:
-		return EFA_RDM_READRSP_PKT;
+		return EFA_PROTO_READRSP_PKT;
 	case EFA_TEST_CTRL_EOR:
-		return EFA_RDM_EOR_PKT;
+		return EFA_PROTO_EOR_PKT;
 	case EFA_TEST_CTRL_RECEIPT:
-		return EFA_RDM_RECEIPT_PKT;
+		return EFA_PROTO_RECEIPT_PKT;
 	case EFA_TEST_CTRL_READ_NACK:
-		return EFA_RDM_READ_NACK_PKT;
+		return EFA_PROTO_READ_NACK_PKT;
 	case EFA_TEST_CTRL_ATOMRSP:
-		return EFA_RDM_ATOMRSP_PKT;
+		return EFA_PROTO_ATOMRSP_PKT;
 	case EFA_TEST_CTRL_PEER_ERROR_RXE:
 	case EFA_TEST_CTRL_PEER_ERROR_TXE_PROTO:
-		return EFA_RDM_PEER_ERROR_PKT;
+		return EFA_PROTO_PEER_ERROR_PKT;
 	default:
 		return -1;
 	}
@@ -277,7 +277,7 @@ int efa_test_ctrl_post(struct fid_ep *ep, struct fid_av *av, int which,
 			g_ctrl.saved_outstanding_tx_ops;
 
 	out->queued_ctrl_flag_set =
-		!!(g_ctrl.ope->internal_flags & EFA_RDM_OPE_QUEUED_CTRL);
+		!!(g_ctrl.ope->internal_flags & EFA_PROTO_OPE_QUEUED_CTRL);
 	out->queued_ctrl_type = g_ctrl.ope->queued_ctrl_type;
 	out->queued_list_empty = dlist_empty(&efa_proto_ep->ope_queued_list);
 	out->on_posted_ack_list =
@@ -316,7 +316,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 	out->payload_size = pkt_entry->payload_size;
 
 	switch (base_hdr->type) {
-	case EFA_RDM_CTS_PKT: {
+	case EFA_PROTO_CTS_PKT: {
 		struct efa_proto_cts_hdr *hdr =
 			(struct efa_proto_cts_hdr *) pkt_entry->wiredata;
 
@@ -326,7 +326,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 		out->connid = hdr->connid;
 		break;
 	}
-	case EFA_RDM_READRSP_PKT: {
+	case EFA_PROTO_READRSP_PKT: {
 		struct efa_proto_readrsp_hdr *hdr =
 			efa_proto_pke_get_readrsp_hdr(pkt_entry);
 
@@ -336,7 +336,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 		out->connid = hdr->connid;
 		break;
 	}
-	case EFA_RDM_EOR_PKT: {
+	case EFA_PROTO_EOR_PKT: {
 		struct efa_proto_eor_hdr *hdr =
 			(struct efa_proto_eor_hdr *) pkt_entry->wiredata;
 
@@ -345,7 +345,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 		out->connid = hdr->connid;
 		break;
 	}
-	case EFA_RDM_READ_NACK_PKT: {
+	case EFA_PROTO_READ_NACK_PKT: {
 		struct efa_proto_read_nack_hdr *hdr =
 			(struct efa_proto_read_nack_hdr *) pkt_entry->wiredata;
 
@@ -354,7 +354,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 		out->connid = hdr->connid;
 		break;
 	}
-	case EFA_RDM_RECEIPT_PKT: {
+	case EFA_PROTO_RECEIPT_PKT: {
 		struct efa_proto_receipt_hdr *hdr =
 			efa_proto_pke_get_receipt_hdr(pkt_entry);
 
@@ -363,7 +363,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 		out->connid = hdr->connid;
 		break;
 	}
-	case EFA_RDM_ATOMRSP_PKT: {
+	case EFA_PROTO_ATOMRSP_PKT: {
 		struct efa_proto_atomrsp_pkt *pkt =
 			(struct efa_proto_atomrsp_pkt *) pkt_entry->wiredata;
 
@@ -375,7 +375,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 			       pkt->hdr.seg_length);
 		break;
 	}
-	case EFA_RDM_PEER_ERROR_PKT: {
+	case EFA_PROTO_PEER_ERROR_PKT: {
 		struct efa_proto_peer_error_hdr *hdr =
 			efa_proto_pke_get_peer_error_hdr(pkt_entry);
 
@@ -393,7 +393,7 @@ void efa_test_ctrl_decode_posted(struct fid_ep *ep,
 	/* A data carrying packet copies into wiredata after its header. */
 	if (pkt_entry->payload && pkt_entry->payload_size &&
 	    pkt_entry->payload_size <= EFA_TEST_CTRL_PAYLOAD_MAX &&
-	    base_hdr->type != EFA_RDM_ATOMRSP_PKT)
+	    base_hdr->type != EFA_PROTO_ATOMRSP_PKT)
 		memcpy(out->payload_bytes, pkt_entry->payload,
 		       pkt_entry->payload_size);
 }
@@ -416,8 +416,8 @@ void efa_test_ctrl_cleanup(void)
 		ep->send_pkt_entry_vec_size = 0;
 	}
 
-	if (ope->internal_flags & EFA_RDM_OPE_QUEUED_CTRL) {
-		ope->internal_flags &= ~EFA_RDM_OPE_QUEUED_CTRL;
+	if (ope->internal_flags & EFA_PROTO_OPE_QUEUED_CTRL) {
+		ope->internal_flags &= ~EFA_PROTO_OPE_QUEUED_CTRL;
 		dlist_remove(&ope->queued_entry);
 	}
 
@@ -426,7 +426,7 @@ void efa_test_ctrl_cleanup(void)
 		ope->atomrsp_data = NULL;
 	}
 
-	if (ope->type == EFA_RDM_TXE)
+	if (ope->type == EFA_PROTO_TXE)
 		efa_proto_txe_release(ope);
 	else
 		efa_proto_rxe_release(ope);
@@ -442,19 +442,19 @@ int efa_test_ctrl_expected_pkt_type(int which)
 size_t efa_test_ctrl_expected_hdr_size(int which)
 {
 	switch (efa_test_ctrl_pkt_type_for(which)) {
-	case EFA_RDM_CTS_PKT:
+	case EFA_PROTO_CTS_PKT:
 		return sizeof(struct efa_proto_cts_hdr);
-	case EFA_RDM_READRSP_PKT:
+	case EFA_PROTO_READRSP_PKT:
 		return sizeof(struct efa_proto_readrsp_hdr);
-	case EFA_RDM_EOR_PKT:
+	case EFA_PROTO_EOR_PKT:
 		return sizeof(struct efa_proto_eor_hdr);
-	case EFA_RDM_RECEIPT_PKT:
+	case EFA_PROTO_RECEIPT_PKT:
 		return sizeof(struct efa_proto_receipt_hdr);
-	case EFA_RDM_READ_NACK_PKT:
+	case EFA_PROTO_READ_NACK_PKT:
 		return sizeof(struct efa_proto_read_nack_hdr);
-	case EFA_RDM_ATOMRSP_PKT:
+	case EFA_PROTO_ATOMRSP_PKT:
 		return sizeof(struct efa_proto_atomrsp_hdr);
-	case EFA_RDM_PEER_ERROR_PKT:
+	case EFA_PROTO_PEER_ERROR_PKT:
 		return sizeof(struct efa_proto_peer_error_hdr);
 	default:
 		return 0;
@@ -463,32 +463,32 @@ size_t efa_test_ctrl_expected_hdr_size(int which)
 
 int efa_test_ctrl_protocol_version(void)
 {
-	return EFA_RDM_PROTOCOL_VERSION;
+	return EFA_PROTO_PROTOCOL_VERSION;
 }
 
 uint16_t efa_test_ctrl_connid_hdr_flag(void)
 {
-	return EFA_RDM_PKT_CONNID_HDR;
+	return EFA_PROTO_PKT_CONNID_HDR;
 }
 
 uint16_t efa_test_ctrl_cts_read_req_flag(void)
 {
-	return EFA_RDM_CTS_READ_REQ;
+	return EFA_PROTO_CTS_READ_REQ;
 }
 
 int efa_test_ctrl_ope_type_txe(void)
 {
-	return EFA_RDM_TXE;
+	return EFA_PROTO_TXE;
 }
 
 int efa_test_ctrl_ope_type_rxe(void)
 {
-	return EFA_RDM_RXE;
+	return EFA_PROTO_RXE;
 }
 
 uint32_t efa_test_ctrl_ope_id_invalid(void)
 {
-	return EFA_RDM_OPE_ID_INVALID;
+	return EFA_PROTO_OPE_ID_INVALID;
 }
 
 uint64_t efa_test_ctrl_expected_cts_recv_length(struct fid_ep *ep,
@@ -531,7 +531,7 @@ int efa_test_ctrl_setup_longcts_continuation(struct fid_ep *ep,
 
 	efa_test_ctrl_set_source(rxe, len);
 	rxe->proto = &efa_proto_proto_longcts_rtr;
-	rxe->internal_flags |= EFA_RDM_OPE_INTERNAL;
+	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 
 	/*
 	 * Mid-transfer: the first half was already sent, and the peer's CTS
@@ -541,7 +541,7 @@ int efa_test_ctrl_setup_longcts_continuation(struct fid_ep *ep,
 	rxe->bytes_sent = len / 2;
 	rxe->window = len - rxe->bytes_sent;
 	assert(rxe->window <= g_ctrl.ep->max_data_payload_size);
-	rxe->state = EFA_RDM_OPE_SEND;
+	rxe->state = EFA_PROTO_OPE_SEND;
 	dlist_insert_tail(&rxe->entry, &g_ctrl.ep->ope_longcts_send_list);
 
 	out->on_longcts_send_list = 1;
@@ -630,7 +630,7 @@ int efa_test_ctrl_setup_longcts_write_continuation(
 	txe->bytes_sent = len / 2;
 	txe->window = len - txe->bytes_sent;
 	assert(txe->window <= g_ctrl.ep->max_data_payload_size);
-	txe->state = EFA_RDM_OPE_SEND;
+	txe->state = EFA_PROTO_OPE_SEND;
 	dlist_insert_tail(&txe->entry, &g_ctrl.ep->ope_longcts_send_list);
 
 	out->on_longcts_send_list = 1;

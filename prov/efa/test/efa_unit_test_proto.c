@@ -88,7 +88,7 @@ void test_proto_select_eager_for_small_msg(void **state)
 
 	ep = setup_proto_select_test(resource, &peer_addr);
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	iov.iov_base = NULL;
 	iov.iov_len = 64; /* Small message, fits in eager */
@@ -121,7 +121,7 @@ void test_proto_select_eager_for_zero_len_msg(void **state)
 
 	ep = setup_proto_select_test(resource, &peer_addr);
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	iov.iov_base = NULL;
 	iov.iov_len = 0;
@@ -150,7 +150,7 @@ void test_proto_medium_rejects_zero_len_msg(void **state)
 	proto.max_size[FI_HMEM_SYSTEM] = SIZE_MAX;
 
 	assert_false(proto.can_use_protocol(
-		&proto, &txe, EFA_RDM_MEDIUM_MSGRTM_PKT, 0,
+		&proto, &txe, EFA_PROTO_MEDIUM_MSGRTM_PKT, 0,
 		FI_HMEM_SYSTEM, false));
 }
 
@@ -189,7 +189,7 @@ void test_proto_eager_construct_pkes_single_pke(void **state)
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	iov.iov_base = send_buff.buff;
 	iov.iov_len = send_buff.size;
@@ -295,7 +295,7 @@ void test_proto_eager_construct_pkes_host_then_device_iov(void **state)
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	iov[0].iov_base = head;
 	iov[0].iov_len = sizeof(head);
@@ -369,7 +369,7 @@ void test_proto_eager_send_completion_releases_txe(void **state)
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	/* Mock efa_qp_post_send to succeed */
 	g_efa_unit_test_mocks.efa_qp_post_send =
@@ -380,7 +380,7 @@ void test_proto_eager_send_completion_releases_txe(void **state)
 	err = fi_send(resource->ep, send_buff.buff, send_buff.size,
 		      fi_mr_desc(send_buff.mr), peer_addr, NULL);
 	assert_int_equal(err, 0);
-	assert_int_equal(efa_unit_test_get_ope_list_length(ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(ep, EFA_PROTO_TXE), 1);
 
 	/* Get the TXE and PKE */
 	pkt_entry = ep->send_pkt_entry_vec[0];
@@ -391,7 +391,7 @@ void test_proto_eager_send_completion_releases_txe(void **state)
 	pkt_entry->handle_pke(pkt_entry);
 
 	/* TXE should be released */
-	assert_int_equal(efa_unit_test_get_ope_list_length(ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(ep, EFA_PROTO_TXE), 0);
 
 	efa_unit_test_buff_destruct(&send_buff);
 }
@@ -426,7 +426,7 @@ void test_proto_eager_assigns_msg_id(void **state)
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	initial_msg_id = peer->next_msg_id;
 
 	g_efa_unit_test_mocks.efa_qp_post_send =
@@ -439,7 +439,7 @@ void test_proto_eager_assigns_msg_id(void **state)
 
 	/* msg_id should have been assigned and next_msg_id incremented */
 	struct efa_proto_ope *txe =
-		efa_unit_test_get_first_ope(ep, EFA_RDM_TXE);
+		efa_unit_test_get_first_ope(ep, EFA_PROTO_TXE);
 	assert_int_equal(txe->msg_id, initial_msg_id);
 	assert_int_equal(peer->next_msg_id, initial_msg_id + 1);
 
@@ -478,7 +478,7 @@ void test_proto_eager_queue_dequeue_handshake(void **state)
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags &= ~EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags &= ~EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	ep->peer_may_have_zcpy_rx = true;
 
 	/*
@@ -502,7 +502,7 @@ void test_proto_eager_queue_dequeue_handshake(void **state)
 					&ep->ope_queued_list));
 
 	/* Simulate handshake received */
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	/* Progress via fi_cq_read which calls efa_domain_progress */
 	ret = fi_cq_read(resource->cq, &cq_entry, 1);
@@ -558,7 +558,7 @@ void test_proto_eager_queued_before_handshake_survives_mr_gen_check(
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags &= ~EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags &= ~EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	ep->peer_may_have_zcpy_rx = true;
 
 	/* Let every post succeed; see test_proto_eager_queue_dequeue_handshake. */
@@ -587,7 +587,7 @@ void test_proto_eager_queued_before_handshake_survives_mr_gen_check(
 	assert_true(efa_proto_mr_gen_check_ope(txe));
 
 	/* Handshake arrives; the queued send is reposted, not canceled. */
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	ret = fi_cq_read(resource->cq, &cq_entry, 1);
 	assert_int_equal(ret, -FI_EAGAIN);
@@ -640,7 +640,7 @@ void test_proto_eager_construct_pkes_failure_rolls_back_msg_id(
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	initial_msg_id = peer->next_msg_id;
 
 	/* Fail the device post so the send path takes its error branch. */
@@ -654,14 +654,14 @@ void test_proto_eager_construct_pkes_failure_rolls_back_msg_id(
 
 	/* Rolled back exactly once, and the txe was released exactly once. */
 	assert_int_equal(peer->next_msg_id, initial_msg_id);
-	assert_int_equal(efa_unit_test_get_ope_list_length(ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(ep, EFA_PROTO_TXE), 0);
 
 	efa_unit_test_buff_destruct(&send_buff);
 }
 
 /**
  * @brief Test that the zero-copy protocol's construct_tx_pkes produces a
- * headerless PKE with the EFA_RDM_PKE_SEND_TO_USER_RECV_QP flag.
+ * headerless PKE with the EFA_PROTO_PKE_SEND_TO_USER_RECV_QP flag.
  */
 void test_proto_zero_copy_construct_pkes(void **state)
 {
@@ -693,9 +693,9 @@ void test_proto_zero_copy_construct_pkes(void **state)
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	/* Mark peer as expecting zero-copy transfer */
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP;
 	peer->user_recv_qp.qpn = 99;
 	peer->user_recv_qp.qkey = 0xABCD;
 
@@ -720,8 +720,8 @@ void test_proto_zero_copy_construct_pkes(void **state)
 
 	/* Verify headerless packet properties */
 	struct efa_proto_pke *pke = ep->send_pkt_entry_vec[0];
-	assert_true(pke->flags & EFA_RDM_PKE_SEND_TO_USER_RECV_QP);
-	assert_true(pke->flags & EFA_RDM_PKE_HAS_NO_BASE_HDR);
+	assert_true(pke->flags & EFA_PROTO_PKE_SEND_TO_USER_RECV_QP);
+	assert_true(pke->flags & EFA_PROTO_PKE_HAS_NO_BASE_HDR);
 	assert_int_equal(pke->pkt_size, 64);
 	assert_int_equal(pke->payload_size, 64);
 
@@ -768,7 +768,7 @@ void test_proto_zero_copy_reselected_after_handshake(void **state)
 		1);
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags &= ~EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags &= ~EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	ep->peer_may_have_zcpy_rx = true;
 
 	/* Let every post succeed; see test_proto_eager_queue_dequeue_handshake. */
@@ -787,8 +787,8 @@ void test_proto_zero_copy_reselected_after_handshake(void **state)
 	assert_ptr_equal(txe->proto, &efa_proto_proto_eager);
 
 	/* The handshake arrives and reports the peer is in zero-copy mode. */
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP;
 	peer->user_recv_qp.qpn = 99;
 	peer->user_recv_qp.qkey = 0xABCD;
 
@@ -802,8 +802,8 @@ void test_proto_zero_copy_reselected_after_handshake(void **state)
 	assert_ptr_equal(txe->proto, &efa_proto_proto_zero_copy);
 	pkt_entry = ep->send_pkt_entry_vec[0];
 	assert_ptr_equal(pkt_entry->ope, txe);
-	assert_true(pkt_entry->flags & EFA_RDM_PKE_SEND_TO_USER_RECV_QP);
-	assert_true(pkt_entry->flags & EFA_RDM_PKE_HAS_NO_BASE_HDR);
+	assert_true(pkt_entry->flags & EFA_PROTO_PKE_SEND_TO_USER_RECV_QP);
+	assert_true(pkt_entry->flags & EFA_PROTO_PKE_HAS_NO_BASE_HDR);
 
 	efa_unit_test_buff_destruct(&send_buff);
 }
@@ -860,7 +860,7 @@ static void test_proto_atomic_setup_with_mr_access(
 	ctx->resource = resource;
 	ctx->ep = setup_proto_select_test(resource, &ctx->peer_addr);
 	ctx->peer = efa_proto_ep_get_peer_explicit(ctx->ep, ctx->peer_addr);
-	ctx->peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	ctx->peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	efa_unit_test_buff_construct(&ctx->send_buff, resource,
 				     3 * ctx->ep->mtu_size);
@@ -886,7 +886,7 @@ static void test_proto_atomic_setup_with_mr_access(
 
 	/* Warm lazy pools so free-count checks detect leaked entries. */
 	pke = efa_proto_pke_alloc(ctx->ep, ctx->ep->efa_tx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	assert_non_null(pke);
 	efa_proto_pke_release_tx(pke);
 	txe = ofi_buf_alloc(ctx->ep->base_ep.txe_pool);
@@ -941,7 +941,7 @@ static struct efa_proto_pke* test_proto_atomic_post_success(struct efa_unit_test
 
 static struct efa_proto_pke* test_proto_atomic_alloc_unexp(struct efa_unit_test_atomic_ctx *ctx){
 	struct efa_proto_pke *pke =
-		efa_proto_pke_alloc(ctx->ep, ctx->ep->rx_unexp_pkt_pool, EFA_RDM_PKE_FROM_UNEXP_POOL);
+		efa_proto_pke_alloc(ctx->ep, ctx->ep->rx_unexp_pkt_pool, EFA_PROTO_PKE_FROM_UNEXP_POOL);
 
 	assert_non_null(pke);
 	pke->ep = ctx->ep;
@@ -1085,8 +1085,8 @@ test_proto_atomic_receipt(struct efa_unit_test_atomic_ctx *ctx,
 	pke = test_proto_atomic_alloc_unexp(ctx);
 	hdr = efa_proto_pke_get_receipt_hdr(pke);
 	memset(hdr, 0, sizeof(*hdr));
-	hdr->type = EFA_RDM_RECEIPT_PKT;
-	hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	hdr->type = EFA_PROTO_RECEIPT_PKT;
+	hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	hdr->tx_id = tx_id;
 	return pke;
 }
@@ -1100,8 +1100,8 @@ static struct efa_proto_pke *test_proto_atomic_atomrsp(
 	pke = test_proto_atomic_alloc_unexp(ctx);
 	pkt = (struct efa_proto_atomrsp_pkt *) pke->wiredata;
 	memset(pkt, 0, sizeof(pkt->hdr));
-	pkt->hdr.type = EFA_RDM_ATOMRSP_PKT;
-	pkt->hdr.version = EFA_RDM_PROTOCOL_VERSION;
+	pkt->hdr.type = EFA_PROTO_ATOMRSP_PKT;
+	pkt->hdr.version = EFA_PROTO_PROTOCOL_VERSION;
 	pkt->hdr.recv_id = tx_id;
 	pkt->hdr.seg_length = len;
 	memcpy(pkt->data, data, len);
@@ -1156,9 +1156,9 @@ static void test_proto_atomic_assert_clean(
 	struct efa_unit_test_atomic_ctx *ctx, uint32_t next_msg_id)
 {
 	assert_int_equal(
-		efa_unit_test_get_ope_list_length(ctx->ep, EFA_RDM_TXE), 0);
+		efa_unit_test_get_ope_list_length(ctx->ep, EFA_PROTO_TXE), 0);
 	assert_int_equal(
-		efa_unit_test_get_ope_list_length(ctx->ep, EFA_RDM_RXE), 0);
+		efa_unit_test_get_ope_list_length(ctx->ep, EFA_PROTO_RXE), 0);
 	assert_int_equal(ctx->ep->efa_outstanding_tx_ops, 0);
 	assert_int_equal(ctx->peer->next_msg_id, next_msg_id);
 	assert_int_equal(
@@ -1250,7 +1250,7 @@ static void test_proto_atomic_assert_response_rxe(struct efa_proto_ope *rxe,
 						  uint32_t op, size_t outstanding,
 						  bool has_atomrsp_data){
 	assert_non_null(rxe);
-	assert_true(rxe->internal_flags & EFA_RDM_OPE_INTERNAL);
+	assert_true(rxe->internal_flags & EFA_PROTO_OPE_INTERNAL);
 	assert_int_equal(rxe->op, op);
 	assert_int_equal(rxe->efa_outstanding_tx_ops, outstanding);
 	if (has_atomrsp_data) {
@@ -1266,14 +1266,14 @@ static void test_proto_atomic_assert_atomrsp(struct efa_unit_test_atomic_ctx *ct
 	struct efa_proto_atomrsp_pkt *atomrsp =
 		(struct efa_proto_atomrsp_pkt *) response->wiredata;
 
-	assert_int_equal(efa_proto_pkt_type_of(response), EFA_RDM_ATOMRSP_PKT);
+	assert_int_equal(efa_proto_pkt_type_of(response), EFA_PROTO_ATOMRSP_PKT);
 	assert_int_equal(atomrsp->hdr.recv_id,
 			 efa_proto_pke_get_rta_hdr(request)->recv_id);
 	assert_int_equal(atomrsp->hdr.seg_length, len);
 	assert_memory_equal(atomrsp->data, expected, len);
 	test_proto_atomic_assert_response_rxe(response->ope, op, 1, true);
 	assert_int_equal(
-		efa_unit_test_get_ope_list_length(ctx->ep, EFA_RDM_RXE), 1);
+		efa_unit_test_get_ope_list_length(ctx->ep, EFA_PROTO_RXE), 1);
 }
 
 void test_efa_proto_ope_internal_atomic_response_predicate(void **state){
@@ -1284,23 +1284,23 @@ void test_efa_proto_ope_internal_atomic_response_predicate(void **state){
 		int pkt_type;
 		bool expected;
 	} cases[] = {
-		{EFA_RDM_RXE, true, ofi_op_atomic, EFA_RDM_RECEIPT_PKT, true},
-		{EFA_RDM_RXE, true, ofi_op_atomic_fetch, EFA_RDM_ATOMRSP_PKT,
+		{EFA_PROTO_RXE, true, ofi_op_atomic, EFA_PROTO_RECEIPT_PKT, true},
+		{EFA_PROTO_RXE, true, ofi_op_atomic_fetch, EFA_PROTO_ATOMRSP_PKT,
 		 true},
-		{EFA_RDM_RXE, true, ofi_op_atomic_compare, EFA_RDM_ATOMRSP_PKT,
+		{EFA_PROTO_RXE, true, ofi_op_atomic_compare, EFA_PROTO_ATOMRSP_PKT,
 		 true},
-		{EFA_RDM_RXE, true, ofi_op_msg, EFA_RDM_RECEIPT_PKT, false},
-		{EFA_RDM_RXE, false, ofi_op_atomic, EFA_RDM_RECEIPT_PKT, false},
-		{EFA_RDM_RXE, true, ofi_op_atomic_fetch, EFA_RDM_RECEIPT_PKT,
+		{EFA_PROTO_RXE, true, ofi_op_msg, EFA_PROTO_RECEIPT_PKT, false},
+		{EFA_PROTO_RXE, false, ofi_op_atomic, EFA_PROTO_RECEIPT_PKT, false},
+		{EFA_PROTO_RXE, true, ofi_op_atomic_fetch, EFA_PROTO_RECEIPT_PKT,
 		 false},
-		{EFA_RDM_RXE, true, ofi_op_atomic, EFA_RDM_ATOMRSP_PKT, false},
-		{EFA_RDM_TXE, true, ofi_op_atomic, EFA_RDM_RECEIPT_PKT, false},
-		{EFA_RDM_TXE, true, ofi_op_atomic_fetch, EFA_RDM_ATOMRSP_PKT,
+		{EFA_PROTO_RXE, true, ofi_op_atomic, EFA_PROTO_ATOMRSP_PKT, false},
+		{EFA_PROTO_TXE, true, ofi_op_atomic, EFA_PROTO_RECEIPT_PKT, false},
+		{EFA_PROTO_TXE, true, ofi_op_atomic_fetch, EFA_PROTO_ATOMRSP_PKT,
 		 false},
-		{EFA_RDM_RXE, true, ofi_op_atomic_compare,
-		 EFA_RDM_EAGER_MSGRTM_PKT, false},
-		{EFA_RDM_RXE, true, ofi_op_write, EFA_RDM_RECEIPT_PKT, false},
-		{EFA_RDM_RXE, false, ofi_op_tagged, EFA_RDM_RECEIPT_PKT, false},
+		{EFA_PROTO_RXE, true, ofi_op_atomic_compare,
+		 EFA_PROTO_EAGER_MSGRTM_PKT, false},
+		{EFA_PROTO_RXE, true, ofi_op_write, EFA_PROTO_RECEIPT_PKT, false},
+		{EFA_PROTO_RXE, false, ofi_op_tagged, EFA_PROTO_RECEIPT_PKT, false},
 	};
 	struct efa_proto_ope ope = {0};
 	size_t i;
@@ -1309,7 +1309,7 @@ void test_efa_proto_ope_internal_atomic_response_predicate(void **state){
 	for (i = 0; i < ARRAY_SIZE(cases); i++) {
 		ope.type = cases[i].type;
 		ope.internal_flags =
-			cases[i].internal ? EFA_RDM_OPE_INTERNAL : 0;
+			cases[i].internal ? EFA_PROTO_OPE_INTERNAL : 0;
 		ope.op = cases[i].op;
 		if (efa_proto_ope_is_internal_atomic_response(
 			    &ope, cases[i].pkt_type) != cases[i].expected)
@@ -1365,7 +1365,7 @@ static void test_proto_atomic_ordered_success_case(void **state,
 	assert_int_equal(target[0], is_fetch ? 3 : 2);
 	if (kind == TEST_PROTO_ATOMIC_WRITE_SUCCESS) {
 		assert_int_equal(
-			efa_unit_test_get_ope_list_length(ctx.ep, EFA_RDM_RXE),
+			efa_unit_test_get_ope_list_length(ctx.ep, EFA_PROTO_RXE),
 			0);
 		assert_int_equal(ctx.ep->efa_outstanding_tx_ops,
 				 outstanding_before);
@@ -1380,7 +1380,7 @@ static void test_proto_atomic_ordered_success_case(void **state,
 		rxe = response->ope;
 		if (is_receipt) {
 			assert_int_equal(efa_proto_pkt_type_of(response),
-					 EFA_RDM_RECEIPT_PKT);
+					 EFA_PROTO_RECEIPT_PKT);
 			assert_int_equal(
 				efa_proto_pke_get_receipt_hdr(response)->tx_id,
 				request_hdr->send_id);
@@ -1394,7 +1394,7 @@ static void test_proto_atomic_ordered_success_case(void **state,
 							 ofi_op_atomic_fetch);
 		}
 		assert_int_equal(
-			efa_unit_test_get_ope_list_length(ctx.ep, EFA_RDM_RXE),
+			efa_unit_test_get_ope_list_length(ctx.ep, EFA_PROTO_RXE),
 			1);
 		response_rx = test_proto_atomic_request_rx(&ctx, response);
 		efa_proto_pke_handle_send_completion(request);
@@ -1487,17 +1487,17 @@ void test_proto_atomic_ordered_fetch_reordered_lifecycle(void **state){
 		assert_int_equal(ctx.ep->efa_outstanding_tx_ops,
 				 outstanding_before);
 		assert_int_equal(
-			efa_unit_test_get_ope_list_length(ctx.ep, EFA_RDM_RXE),
+			efa_unit_test_get_ope_list_length(ctx.ep, EFA_PROTO_RXE),
 			0);
 		assert_int_equal(stored->alloc_type,
-				 copy_ooo ? EFA_RDM_PKE_FROM_OOO_POOL :
-					    EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				 copy_ooo ? EFA_PROTO_PKE_FROM_OOO_POOL :
+					    EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 		assert_int_equal(test_proto_atomic_bufpool_free_count(
 					 ctx.ep->rx_ooo_pkt_pool),
 				 ooo_free_before - copy_ooo);
 		if (!copy_ooo)
 			assert_true(stored->flags &
-				    EFA_RDM_PKE_HELD_BY_PROGRESS);
+				    EFA_PROTO_PKE_HELD_BY_PROGRESS);
 		test_proto_atomic_assert_real_rx_state(&ctx, 1, copy_ooo,
 						       !copy_ooo);
 		assert_int_equal(test_proto_atomic_bufpool_used_count(
@@ -1560,7 +1560,7 @@ void test_proto_atomic_write_post_and_complete(void **state)
 	probe.rma_iov_count = 1;
 	exact = efa_proto_proto_max_req_data_capacity(
 		ctx.ep, efa_proto_pkt_type_get_req_hdr_size(
-				EFA_RDM_WRITE_RTA_PKT,
+				EFA_PROTO_WRITE_RTA_PKT,
 				efa_proto_proto_req_header_flags(probe.peer,
 							       probe.fi_flags),
 				probe.rma_iov_count));
@@ -1578,7 +1578,7 @@ void test_proto_atomic_write_post_and_complete(void **state)
 	txe = pke->ope;
 	hdr = efa_proto_pke_get_rta_hdr(pke);
 	hdr_size = efa_proto_pke_get_req_hdr_size(pke);
-	assert_int_equal(efa_proto_pkt_type_of(pke), EFA_RDM_WRITE_RTA_PKT);
+	assert_int_equal(efa_proto_pkt_type_of(pke), EFA_PROTO_WRITE_RTA_PKT);
 	assert_ptr_equal(txe->atomic_proto, &efa_proto_atomic_write_proto);
 	assert_null(txe->proto);
 	assert_ptr_equal(pke->handle_pke,
@@ -1612,7 +1612,7 @@ void test_proto_atomic_write_post_and_complete(void **state)
 	pke = test_proto_atomic_posted_pke(&ctx);
 	txe = pke->ope;
 	hdr_size = efa_proto_pke_get_req_hdr_size(pke);
-	assert_true(txe->internal_flags & EFA_RDM_TXE_NO_COMPLETION);
+	assert_true(txe->internal_flags & EFA_PROTO_TXE_NO_COMPLETION);
 	assert_ptr_equal(txe->atomic_proto, &efa_proto_atomic_write_proto);
 	assert_ptr_equal(pke->handle_pke,
 			 txe->atomic_proto->handle_send_completion);
@@ -1650,7 +1650,7 @@ void test_proto_atomic_dc_write_completion_orders(void **state)
 		req_pke = test_proto_atomic_posted_pke(&ctx);
 		txe = req_pke->ope;
 		assert_int_equal(efa_proto_pkt_type_of(req_pke),
-				 EFA_RDM_DC_WRITE_RTA_PKT);
+				 EFA_PROTO_DC_WRITE_RTA_PKT);
 		assert_int_equal(efa_proto_pke_get_rta_hdr(req_pke)->send_id,
 				 txe->tx_id);
 		assert_ptr_equal(req_pke->handle_pke,
@@ -1660,7 +1660,7 @@ void test_proto_atomic_dc_write_completion_orders(void **state)
 		if (send_first) {
 			efa_proto_pke_handle_send_completion(req_pke);
 			assert_int_equal(efa_unit_test_get_ope_list_length(
-						 ctx.ep, EFA_RDM_TXE), 1);
+						 ctx.ep, EFA_PROTO_TXE), 1);
 			test_proto_atomic_assert_cq_empty(&ctx);
 			efa_proto_proto_handle_receipt_recv(receipt_pke);
 			test_proto_atomic_read_success(&ctx,
@@ -1669,9 +1669,9 @@ void test_proto_atomic_dc_write_completion_orders(void **state)
 		} else {
 			efa_proto_proto_handle_receipt_recv(receipt_pke);
 			assert_true(txe->internal_flags &
-				    EFA_RDM_TXE_REMOTE_ACK_RECEIVED);
+				    EFA_PROTO_TXE_REMOTE_ACK_RECEIVED);
 			assert_int_equal(efa_unit_test_get_ope_list_length(
-						 ctx.ep, EFA_RDM_TXE), 1);
+						 ctx.ep, EFA_PROTO_TXE), 1);
 			test_proto_atomic_read_success(&ctx,
 						       EFA_UNIT_TEST_ATOMIC_LEN,
 						       FI_ATOMIC | FI_WRITE);
@@ -1762,9 +1762,9 @@ void test_proto_atomic_write_async_release_paths(void **state)
 	txe = pke->ope;
 	efa_proto_pke_handle_tx_error(
 		pke, EFA_IO_COMP_STATUS_REMOTE_ERROR_RNR);
-	assert_true(txe->internal_flags & EFA_RDM_OPE_QUEUED_RNR);
+	assert_true(txe->internal_flags & EFA_PROTO_OPE_QUEUED_RNR);
 	assert_int_equal(
-		efa_unit_test_get_ope_list_length(ctx.ep, EFA_RDM_TXE), 1);
+		efa_unit_test_get_ope_list_length(ctx.ep, EFA_PROTO_TXE), 1);
 
 	will_return_int(efa_mock_efa_qp_post_send_return_mock, EIO);
 	assert_int_equal(efa_proto_ope_process_queued_ope(txe), -FI_EIO);
@@ -1933,7 +1933,7 @@ void test_proto_atomic_inject_delivery_complete(void **state)
 		0);
 	memset(ctx.send_buff.buff, 0, sizeof(expected));
 	pke = test_proto_atomic_posted_pke(&ctx);
-	assert_int_equal(efa_proto_pkt_type_of(pke), EFA_RDM_DC_WRITE_RTA_PKT);
+	assert_int_equal(efa_proto_pkt_type_of(pke), EFA_PROTO_DC_WRITE_RTA_PKT);
 	assert_int_equal(efa_proto_pke_get_rta_hdr(pke)->send_id,
 			 pke->ope->tx_id);
 	assert_memory_equal(pke->wiredata + efa_proto_pke_get_req_hdr_size(pke),
@@ -1952,7 +1952,7 @@ void test_proto_atomic_fetch_compare_request(void **state) {
 		&efa_proto_atomic_compare_proto,
 	};
 	enum fi_op ops[] = {FI_SUM, FI_CSWAP};
-	int pkt_types[] = {EFA_RDM_FETCH_RTA_PKT, EFA_RDM_COMPARE_RTA_PKT};
+	int pkt_types[] = {EFA_PROTO_FETCH_RTA_PKT, EFA_PROTO_COMPARE_RTA_PKT};
 	struct efa_unit_test_atomic_ctx ctx;
 	struct efa_proto_ope probe = {0};
 	struct efa_proto_pke *pke;
@@ -2061,7 +2061,7 @@ void test_proto_atomic_fetch_compare_completion(void **state) {
 	test_proto_atomic_read_success(&ctx, sizeof(old),
 				       FI_ATOMIC | FI_READ);
 	assert_int_equal(
-		efa_unit_test_get_ope_list_length(ctx.ep, EFA_RDM_TXE), 1);
+		efa_unit_test_get_ope_list_length(ctx.ep, EFA_PROTO_TXE), 1);
 	efa_proto_pke_handle_send_completion(req_pke);
 	test_proto_atomic_assert_clean(&ctx, ++next_msg_id);
 	test_proto_atomic_assert_cq_empty(&ctx);
@@ -2075,7 +2075,7 @@ void test_proto_atomic_fetch_compare_completion(void **state) {
 	txe = req_pke->ope;
 	efa_proto_pke_handle_atomrsp_recv(test_proto_atomic_atomrsp(
 		&ctx, txe->tx_id, old, sizeof(old) - 1));
-	assert_true(txe->internal_flags & EFA_RDM_TXE_REMOTE_ACK_RECEIVED);
+	assert_true(txe->internal_flags & EFA_PROTO_TXE_REMOTE_ACK_RECEIVED);
 	assert_memory_equal(result, (uint8_t[sizeof(old)]) {0}, sizeof(old));
 	test_proto_atomic_read_error(
 		&ctx, FI_ETRUNC, EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH,
@@ -2174,8 +2174,8 @@ static void test_proto_atomic_inject_response_failure(
 		rxe = container_of(ctx->ep->ope_queued_list.next,
 				   struct efa_proto_ope, queued_entry);
 		test_proto_atomic_assert_response_rxe(
-			rxe, op, 0, pkt_type == EFA_RDM_ATOMRSP_PKT);
-		assert_true(rxe->internal_flags & EFA_RDM_OPE_QUEUED_CTRL);
+			rxe, op, 0, pkt_type == EFA_PROTO_ATOMRSP_PKT);
+		assert_true(rxe->internal_flags & EFA_PROTO_OPE_QUEUED_CTRL);
 		assert_int_equal(rxe->queued_ctrl_type, pkt_type);
 		test_proto_atomic_assert_eq_empty(ctx);
 		assert_int_equal(efa_proto_ope_process_queued_ope(rxe), -FI_EIO);
@@ -2184,7 +2184,7 @@ static void test_proto_atomic_inject_response_failure(
 		assert_int_equal(efa_proto_pkt_type_of(response), pkt_type);
 		rxe = response->ope;
 		test_proto_atomic_assert_response_rxe(
-			rxe, op, 1, pkt_type == EFA_RDM_ATOMRSP_PKT);
+			rxe, op, 1, pkt_type == EFA_PROTO_ATOMRSP_PKT);
 		assert_int_equal(ctx->ep->efa_outstanding_tx_ops,
 				 request_outstanding + 1);
 		assert_int_equal(ctx->peer->efa_outstanding_tx_ops,
@@ -2197,7 +2197,7 @@ static void test_proto_atomic_inject_response_failure(
 			efa_proto_pke_handle_tx_error(
 				response, EFA_IO_COMP_STATUS_REMOTE_ERROR_RNR);
 			assert_true(rxe->internal_flags &
-				    EFA_RDM_OPE_QUEUED_RNR);
+				    EFA_PROTO_OPE_QUEUED_RNR);
 			assert_ptr_equal(rxe->queued_pkts.next,
 					 &response->entry);
 			assert_int_equal(rxe->efa_outstanding_tx_ops, 0);
@@ -2221,7 +2221,7 @@ static void test_proto_atomic_inject_response_failure(
 			   FI_EFA_ERR_PKT_POST);
 	test_proto_atomic_assert_eq_empty(ctx);
 	assert_int_equal(
-		efa_unit_test_get_ope_list_length(ctx->ep, EFA_RDM_RXE), 0);
+		efa_unit_test_get_ope_list_length(ctx->ep, EFA_PROTO_RXE), 0);
 	assert_int_equal(
 		test_proto_atomic_bufpool_free_count(ctx->ep->base_ep.rxe_pool),
 		ctx->rxe_free);
@@ -2251,7 +2251,7 @@ static void test_proto_atomic_response_failure_case(
 	uint64_t cq_flags;
 	uint8_t expected_target;
 	size_t request_outstanding, request_peer_outstanding;
-	bool is_receipt = pkt_type == EFA_RDM_RECEIPT_PKT;
+	bool is_receipt = pkt_type == EFA_PROTO_RECEIPT_PKT;
 
 	target[0] = compare[0] = 1;
 	source[0] = 2;
@@ -2304,7 +2304,7 @@ void test_proto_atomic_responder_post_error(void **state){
 	for (failure = TEST_PROTO_ATOMIC_DIRECT_FAILURE;
 	     failure <= TEST_PROTO_ATOMIC_RNR_RETRY_FAILURE; failure++)
 		test_proto_atomic_response_failure_case(
-			&ctx, EFA_RDM_ATOMRSP_PKT, ops[failure], failure);
+			&ctx, EFA_PROTO_ATOMRSP_PKT, ops[failure], failure);
 	efa_unit_test_buff_destruct(&ctx.send_buff);
 }
 
@@ -2315,7 +2315,7 @@ static void test_proto_atomic_dc_write_receipt_failure_cleanup_case(
 	uint8_t *target, *source;
 
 	test_proto_atomic_setup_dispatch(resource, &ctx, &target, &source);
-	test_proto_atomic_response_failure_case(&ctx, EFA_RDM_RECEIPT_PKT,
+	test_proto_atomic_response_failure_case(&ctx, EFA_PROTO_RECEIPT_PKT,
 						FI_ATOMIC_WRITE, failure);
 	efa_unit_test_buff_destruct(&ctx.send_buff);
 }
@@ -2701,7 +2701,7 @@ void test_proto_atomic_read_responder_accepts_read_only_mr(void **state)
 
 	resp_pke = test_proto_atomic_posted_pke(&ctx);
 	assert_int_equal(efa_proto_pkt_type_of(resp_pke),
-			 EFA_RDM_ATOMRSP_PKT);
+			 EFA_PROTO_ATOMRSP_PKT);
 	atomrsp = (struct efa_proto_atomrsp_pkt *) resp_pke->wiredata;
 	assert_int_equal(atomrsp->data[0], target[0]);
 	assert_int_equal(target[0], 0x5a);
@@ -2756,8 +2756,8 @@ setup_proto_runtread_test(struct efa_resource *resource,
 				     EFA_UNIT_TEST_PROTO_RUNTREAD_LEN);
 
 	*peer = efa_proto_ep_get_peer_explicit(ep, *peer_addr);
-	(*peer)->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	(*peer)->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ;
+	(*peer)->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	(*peer)->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_READ;
 
 	/*
 	 * efa_proto_interop_rdma_read() also compares the two sides' device
@@ -2888,7 +2888,7 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 	 * The peer-abort protocol reads txe->req_pkt_type to tell a two-sided RTM
 	 * from an operation it does not handle.
 	 */
-	assert_int_equal(txe->req_pkt_type, EFA_RDM_RUNTREAD_MSGRTM_PKT);
+	assert_int_equal(txe->req_pkt_type, EFA_PROTO_RUNTREAD_MSGRTM_PKT);
 
 	for (i = 0; i < ep->send_pkt_entry_vec_size; ++i) {
 		struct efa_proto_pke *pke = ep->send_pkt_entry_vec[i];

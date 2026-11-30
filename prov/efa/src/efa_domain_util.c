@@ -27,7 +27,7 @@ int efa_mr_pool_create(struct efa_domain *efa_domain, size_t entry_size)
 
 	ret = ofi_bufpool_create(&efa_domain->mr_pool,
 				 entry_size,
-				 EFA_RDM_BUFPOOL_ALIGNMENT, 0, 0, 0);
+				 EFA_PROTO_BUFPOOL_ALIGNMENT, 0, 0, 0);
 	if (ret) {
 		EFA_WARN(FI_LOG_DOMAIN, "mr_pool init failed! err: %d\n", ret);
 		return ret;

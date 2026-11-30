@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_TRACEPOINT_H
-#define _EFA_RDM_TRACEPOINT_H
+#ifndef _EFA_PROTO_TRACEPOINT_H
+#define _EFA_PROTO_TRACEPOINT_H
 
 #include <config.h>
 
@@ -14,7 +14,7 @@
 #include <lttng/tracelog.h>
 
 #define efa_proto_tracepoint(...) \
-	lttng_ust_tracepoint(EFA_RDM_TP_PROV, __VA_ARGS__)
+	lttng_ust_tracepoint(EFA_PROTO_TP_PROV, __VA_ARGS__)
 
 /*
  * Simple printf()-style tracepoints
@@ -33,4 +33,4 @@
 
 #endif /* HAVE_LTTNG */
 
-#endif /* _EFA_RDM_TRACEPOINT_H */
+#endif /* _EFA_PROTO_TRACEPOINT_H */

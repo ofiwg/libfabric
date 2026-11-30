@@ -35,7 +35,7 @@ int efa_test_rdm_cq_race_setup(struct fid_ep *ep, struct fid_av *av,
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	struct efa_proto_pke *pke;
-	int nex = (EFA_RDM_NUM_EXTRA_FEATURE_OR_REQUEST - 1) / 64 + 1;
+	int nex = (EFA_PROTO_NUM_EXTRA_FEATURE_OR_REQUEST - 1) / 64 + 1;
 	size_t offset;
 	int ret;
 
@@ -55,18 +55,18 @@ int efa_test_rdm_cq_race_setup(struct fid_ep *ep, struct fid_av *av,
 	ctx->ahn = efa_proto_ep->self_ah->ahn;
 
 	pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	if (!pke)
 		return -FI_ENOMEM;
 
 	handshake_hdr = (struct efa_proto_handshake_hdr *) pke->wiredata;
 	memset(handshake_hdr, 0, sizeof(*handshake_hdr));
-	handshake_hdr->type = EFA_RDM_HANDSHAKE_PKT;
-	handshake_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	handshake_hdr->type = EFA_PROTO_HANDSHAKE_PKT;
+	handshake_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	/* The handshake handler reads the device version unconditionally */
-	handshake_hdr->flags = EFA_RDM_HANDSHAKE_DEVICE_VERSION_HDR;
+	handshake_hdr->flags = EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR;
 	if (with_connid)
-		handshake_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+		handshake_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	handshake_hdr->nextra_p3 = nex + 3;
 	handshake_hdr->extra_info[0] = EFA_TEST_RDM_CQ_EXTRA_INFO_SENTINEL;
 	ctx->nextra_p3 = handshake_hdr->nextra_p3;
@@ -123,7 +123,7 @@ fi_addr_t efa_test_rdm_cq_race_insert(struct efa_test_rdm_cq_race_ctx *ctx)
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, fi_addr);
 	if (!peer)
 		return FI_ADDR_NOTAVAIL;
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_SENT;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_SENT;
 
 	ctx->racing_addr = fi_addr;
 	return fi_addr;
@@ -167,7 +167,7 @@ void efa_test_rdm_cq_peer_state(struct fid_ep *ep, fi_addr_t addr,
 
 	out->peer_exists = 1;
 	out->handshake_received =
-		!!(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+		!!(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 	out->nextra_p3 = peer->nextra_p3;
 	out->extra_info0 = peer->extra_info[0];
 	out->device_version = peer->device_version;
@@ -191,7 +191,7 @@ struct efa_proto_pke *efa_test_rdm_cq_alloc_rx_pke(struct fid_ep *ep_fid,
 	struct efa_proto_pke *pke;
 
 	pke = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
-				EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	if (pke)
 		*wr_id = (uint64_t) pke | (uint64_t) pke->gen;
 	return pke;
@@ -199,7 +199,7 @@ struct efa_proto_pke *efa_test_rdm_cq_alloc_rx_pke(struct fid_ep *ep_fid,
 
 void efa_test_rdm_cq_bump_pke_gen(struct efa_proto_pke *pke)
 {
-	pke->gen = (pke->gen + 1) & EFA_RDM_GEN_MASK;
+	pke->gen = (pke->gen + 1) & EFA_PROTO_GEN_MASK;
 }
 
 struct efa_proto_pke *efa_test_rdm_cq_lookup_wr_id(uint64_t wr_id)

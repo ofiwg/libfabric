@@ -21,7 +21,7 @@ struct efa_ibv_cq;
 struct efa_proto_pke;
 
 /* extra_info[0] of the fabricated handshake packet. Uses a bit above every
- * EFA_RDM_EXTRA_FEATURE_* so the handler's feature checks are unaffected. */
+ * EFA_PROTO_EXTRA_FEATURE_* so the handler's feature checks are unaffected. */
 #define EFA_TEST_RDM_CQ_EXTRA_INFO_SENTINEL (1ULL << 40)
 #define EFA_TEST_RDM_CQ_DEVICE_VERSION	    0xEFA9
 

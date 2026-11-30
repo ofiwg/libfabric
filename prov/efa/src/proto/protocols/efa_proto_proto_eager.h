@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_RDM_PROTO_EAGER_H
-#define _EFA_RDM_PROTO_EAGER_H
+#ifndef _EFA_PROTO_PROTO_EAGER_H
+#define _EFA_PROTO_PROTO_EAGER_H
 
 #include "efa_proto_proto.h"
 
@@ -18,4 +18,4 @@ ssize_t efa_proto_proto_eager_handle_rtm_send_completion(
 ssize_t efa_proto_pke_proc_matched_eager_rtm(
 	struct efa_proto_pke *pkt_entry);
 
-#endif /* _EFA_RDM_PROTO_EAGER_H */
+#endif /* _EFA_PROTO_PROTO_EAGER_H */

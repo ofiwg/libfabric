@@ -14,11 +14,11 @@
 /*
  * List of packet types used by this protocol
  *
- * EFA_RDM_EAGER_RTW_PKT
- * EFA_RDM_DC_EAGER_RTW_PKT
+ * EFA_PROTO_EAGER_RTW_PKT
+ * EFA_PROTO_DC_EAGER_RTW_PKT
  *
  * For FI_DELIVERY_COMPLETE - shared with other protocols
- * EFA_RDM_RECEIPT_PKT
+ * EFA_PROTO_RECEIPT_PKT
  */
 
 /*
@@ -29,7 +29,7 @@
 /* TX path functions */
 
 /**
- * @brief initialize a EFA_RDM_EAGER_RTW packet
+ * @brief initialize a EFA_PROTO_EAGER_RTW packet
  *
  * The packet completes through the eager write send completion handler.
  *
@@ -49,7 +49,7 @@ ssize_t efa_proto_proto_eager_write_init_rtw(struct efa_proto_pke *pkt_entry,
 
 	rtw_hdr = (struct efa_proto_eager_rtw_hdr *)pkt_entry->wiredata;
 	rtw_hdr->rma_iov_count = txe->rma_iov_count;
-	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_RDM_EAGER_RTW_PKT, txe);
+	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_EAGER_RTW_PKT, txe);
 	pkt_entry->handle_pke =
 		&efa_proto_proto_eager_write_handle_rtw_send_completion;
 	return efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe,
@@ -57,7 +57,7 @@ ssize_t efa_proto_proto_eager_write_init_rtw(struct efa_proto_pke *pkt_entry,
 }
 
 /**
- * @brief initialize a EFA_RDM_DC_EAGER_RTW_PKT packet
+ * @brief initialize a EFA_PROTO_DC_EAGER_RTW_PKT packet
  *
  * DC means delivery complete. The packet completes through the eager write
  * send completion handler.
@@ -76,10 +76,10 @@ static ssize_t efa_proto_proto_eager_write_init_dc_rtw(struct efa_proto_pke *pkt
 
 	assert(txe->op == ofi_op_write);
 
-	txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+	txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 	dc_eager_rtw_hdr = (struct efa_proto_dc_eager_rtw_hdr *)pkt_entry->wiredata;
 	dc_eager_rtw_hdr->rma_iov_count = txe->rma_iov_count;
-	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_RDM_DC_EAGER_RTW_PKT, txe);
+	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_DC_EAGER_RTW_PKT, txe);
 	pkt_entry->handle_pke =
 		&efa_proto_proto_eager_write_handle_rtw_send_completion;
 	ret = efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe,
@@ -93,8 +93,8 @@ static ssize_t efa_proto_proto_eager_write_init_dc_rtw(struct efa_proto_pke *pkt
 /**
  * @brief process an received EAGER RTW packet
  *
- * This function apply to both EFA_RDM_EAGER_RTW_PKT and
- * EFA_RDM_DC_EAGER_RTW_PKT
+ * This function apply to both EFA_PROTO_EAGER_RTW_PKT and
+ * EFA_PROTO_DC_EAGER_RTW_PKT
  *
  * @param[in]		pkt_entry	received EAGER RTW packet entry
  * @param[in,out]	rxe		RX entry
@@ -115,7 +115,7 @@ static void efa_proto_proto_eager_write_proc_rtw(struct efa_proto_pke *pkt_entry
 					FI_REMOTE_WRITE, rxe->iov, rxe->desc);
 
 	if (OFI_UNLIKELY(err)) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RMA address verify failed for pkt type %d from peer %s: %s\n",
 			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str,
@@ -151,11 +151,11 @@ static void efa_proto_proto_eager_write_proc_rtw(struct efa_proto_pke *pkt_entry
 }
 
 /**
- * @brief handle the event that an EFA_RDM_EAGER_RTW packet has been received
+ * @brief handle the event that an EFA_PROTO_EAGER_RTW packet has been received
  *
  * Calls #efa_proto_proto_eager_write_proc_rtw()
  *
- * @param[in,out]	pkt_entry	received EFA_RDM_EAGER_RTW packet
+ * @param[in,out]	pkt_entry	received EFA_PROTO_EAGER_RTW packet
  *
  */
 void efa_proto_proto_eager_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
@@ -168,7 +168,7 @@ void efa_proto_proto_eager_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry
 	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
 
 	if (!rxe) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RX entries exhausted while handling pkt type %d from peer %s.\n",
 			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str);
@@ -186,12 +186,12 @@ void efa_proto_proto_eager_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry
 }
 
 /**
- * @brief handle the event that an EFA_RDM_DC_EAGER_RTW packet has been received
+ * @brief handle the event that an EFA_PROTO_DC_EAGER_RTW packet has been received
  *
  * DC means delivery complete
  * Calls #efa_proto_proto_eager_write_proc_rtw()
  *
- * @param[in,out]	pkt_entry	received EFA_RDM_DC_EAGER_RTW packet
+ * @param[in,out]	pkt_entry	received EFA_PROTO_DC_EAGER_RTW packet
  *
  */
 void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_entry)
@@ -201,7 +201,7 @@ void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_en
 
 	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
 	if (!rxe) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RX entries exhausted while handling pkt type %d from peer %s.\n",
 			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str);
@@ -211,7 +211,7 @@ void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_en
 		return;
 	}
 
-	rxe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+	rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 	rtw_hdr = (struct efa_proto_dc_eager_rtw_hdr *)pkt_entry->wiredata;
 	rxe->tx_id = rtw_hdr->send_id;
 	rxe->iov_count = rtw_hdr->rma_iov_count;
@@ -251,13 +251,13 @@ static bool efa_proto_proto_eager_write_can_use(struct efa_proto_proto *proto,
 	return txe->total_len <= max_rtw_data_capacity;
 }
 
-EFA_RDM_PROTO_DEF(eager_write,
+EFA_PROTO_PROTO_DEF(eager_write,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_write_size",
 	.can_use_protocol = &efa_proto_proto_eager_write_can_use,
 	.construct_tx_pkes = &efa_proto_proto_eager_write_construct_tx_pkes,
-	.req_pkt_type = EFA_RDM_EAGER_RTW_PKT,
-	.req_pkt_type_dc = EFA_RDM_DC_EAGER_RTW_PKT,
+	.req_pkt_type = EFA_PROTO_EAGER_RTW_PKT,
+	.req_pkt_type_dc = EFA_PROTO_DC_EAGER_RTW_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 );
 
@@ -280,7 +280,7 @@ ssize_t efa_proto_proto_eager_write_handle_rtw_send_completion(
 	assert(txe);
 	assert(txe->total_len == pkt_entry->payload_size);
 
-	if (txe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED) {
+	if (txe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED) {
 		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 			efa_proto_txe_release(txe);
 	} else {
@@ -318,7 +318,7 @@ int efa_proto_proto_eager_write_construct_tx_pkes(struct efa_proto_ep *ep,
 	       0);
 
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 

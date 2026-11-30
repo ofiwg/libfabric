@@ -12,13 +12,13 @@
  * List of packet types used by this protocol
  *
  * For send/recv operations
- * EFA_RDM_EAGER_MSGRTM_PKT
- * EFA_RDM_EAGER_TAGRTM_PKT
- * EFA_RDM_DC_EAGER_MSGRTM_PKT
- * EFA_RDM_DC_EAGER_TAGRTM_PKT
+ * EFA_PROTO_EAGER_MSGRTM_PKT
+ * EFA_PROTO_EAGER_TAGRTM_PKT
+ * EFA_PROTO_DC_EAGER_MSGRTM_PKT
+ * EFA_PROTO_DC_EAGER_TAGRTM_PKT
  *
  * For FI_DELIVERY_COMPLETE - shared with other protocols
- * EFA_RDM_RECEIPT_PKT
+ * EFA_PROTO_RECEIPT_PKT
  */
 
 /*
@@ -32,7 +32,7 @@ efa_proto_proto_eager_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	struct efa_proto_ope *rxe = pkt_entry->ope;
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
-	if (rxe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED)
+	if (rxe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
 		rxe->tx_id =
 			efa_proto_pke_get_dc_eager_rtm_base_hdr(pkt_entry)->send_id;
 
@@ -73,15 +73,15 @@ static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto
 	return txe->total_len <= max_rtm_data_capacity;
 }
 
-EFA_RDM_PROTO_DEF(eager,
+EFA_PROTO_PROTO_DEF(eager,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_message_size",
 	.can_use_protocol = &efa_proto_proto_eager_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_eager_construct_tx_pkes,
-	.req_pkt_type = EFA_RDM_EAGER_MSGRTM_PKT,
-	.req_pkt_type_dc = EFA_RDM_DC_EAGER_MSGRTM_PKT,
-	.req_pkt_type_tagged = EFA_RDM_EAGER_TAGRTM_PKT,
-	.req_pkt_type_tagged_dc = EFA_RDM_DC_EAGER_TAGRTM_PKT,
+	.req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT,
+	.req_pkt_type_dc = EFA_PROTO_DC_EAGER_MSGRTM_PKT,
+	.req_pkt_type_tagged = EFA_PROTO_EAGER_TAGRTM_PKT,
+	.req_pkt_type_tagged_dc = EFA_PROTO_DC_EAGER_TAGRTM_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 	.handle_unexp_pke_match = &efa_proto_proto_eager_handle_matched_rtm,
 );
@@ -107,7 +107,7 @@ ssize_t efa_proto_proto_eager_handle_rtm_send_completion(
 	assert(txe);
 	assert(txe->total_len == pkt_entry->payload_size);
 
-	if (txe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED) {
+	if (txe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED) {
 		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 			efa_proto_txe_release(txe);
 	} else {
@@ -174,7 +174,7 @@ int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 		txe->req_pkt_type);
 
 	if (delivery_complete_requested) {
-		txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 		dc_base_hdr = (struct efa_proto_dc_eager_rtm_base_hdr *)
 				      pkt_entry->wiredata;
 		dc_base_hdr->send_id = txe->tx_id;

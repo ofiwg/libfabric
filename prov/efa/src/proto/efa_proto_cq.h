@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef EFA_RDM_CQ_H
-#define EFA_RDM_CQ_H
+#ifndef EFA_PROTO_CQ_H
+#define EFA_PROTO_CQ_H
 
 #include "efa_cq.h"
 #include "efa_data_path_ops.h"
@@ -36,9 +36,9 @@ int efa_proto_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq);
 static inline struct efa_proto_pke *efa_proto_cq_get_pke_from_wr_id_solicited(uint64_t wr_id)
 {
 	struct efa_proto_pke *pkt_entry;
-	uint8_t gen = wr_id & EFA_RDM_GEN_MASK;
+	uint8_t gen = wr_id & EFA_PROTO_GEN_MASK;
 
-	wr_id &= ~((uint64_t)EFA_RDM_GEN_MASK);
+	wr_id &= ~((uint64_t)EFA_PROTO_GEN_MASK);
 	pkt_entry = (struct efa_proto_pke *) wr_id;
 	/*
 	 * The generation is bumped every time a packet entry completes, so a

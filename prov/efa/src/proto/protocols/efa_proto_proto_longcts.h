@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_RDM_PROTO_LONGCTS_H
-#define _EFA_RDM_PROTO_LONGCTS_H
+#ifndef _EFA_PROTO_PROTO_LONGCTS_H
+#define _EFA_PROTO_PROTO_LONGCTS_H
 
 #include "efa_proto_proto.h"
 
@@ -26,4 +26,4 @@ ssize_t efa_proto_proto_ctsdata_handle_send_completion(
 
 ssize_t efa_proto_proto_post_ctsdata(struct efa_proto_ope *ope);
 
-#endif /* _EFA_RDM_PROTO_LONGCTS_H */
+#endif /* _EFA_PROTO_PROTO_LONGCTS_H */

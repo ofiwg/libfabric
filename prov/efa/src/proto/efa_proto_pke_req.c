@@ -32,7 +32,7 @@ void efa_proto_pke_init_req_hdr_common(struct efa_proto_pke *pkt_entry,
 	/* init the base header */
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	base_hdr->type = pkt_type;
-	base_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	base_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	/*
 	 * A REQ carries either the raw address header (first contact with the
 	 * peer, so it can insert this endpoint into its address vector) or the
@@ -44,17 +44,17 @@ void efa_proto_pke_init_req_hdr_common(struct efa_proto_pke *pkt_entry,
 
 	/* init the opt header */
 	opt_hdr = (char *)base_hdr + efa_proto_pke_get_req_base_hdr_size(pkt_entry);
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_RAW_ADDR_HDR) {
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_RAW_ADDR_HDR) {
 		struct efa_proto_req_opt_raw_addr_hdr *raw_addr_hdr;
 
 		raw_addr_hdr = (struct efa_proto_req_opt_raw_addr_hdr *)opt_hdr;
-		raw_addr_hdr->addr_len = EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE - sizeof(struct efa_proto_req_opt_raw_addr_hdr);
+		raw_addr_hdr->addr_len = EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE - sizeof(struct efa_proto_req_opt_raw_addr_hdr);
 		assert(raw_addr_hdr->addr_len >= sizeof(ep->base_ep.src_addr));
 		memcpy(raw_addr_hdr->raw_addr, &ep->base_ep.src_addr, sizeof(ep->base_ep.src_addr));
-		opt_hdr += EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE;
+		opt_hdr += EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE;
 	}
 
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR) {
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_CQ_DATA_HDR) {
 		struct efa_proto_req_opt_cq_data_hdr *cq_data_hdr;
 
 		cq_data_hdr = (struct efa_proto_req_opt_cq_data_hdr *)opt_hdr;
@@ -62,7 +62,7 @@ void efa_proto_pke_init_req_hdr_common(struct efa_proto_pke *pkt_entry,
 		opt_hdr += sizeof(*cq_data_hdr);
 	}
 
-	if (base_hdr->flags & EFA_RDM_PKT_CONNID_HDR) {
+	if (base_hdr->flags & EFA_PROTO_PKT_CONNID_HDR) {
 		struct efa_proto_req_opt_connid_hdr *connid_hdr;
 
 		connid_hdr = (struct efa_proto_req_opt_connid_hdr *)opt_hdr;
@@ -89,11 +89,11 @@ void *efa_proto_pke_get_req_raw_addr(struct efa_proto_pke *pkt_entry)
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	opt_hdr = pkt_entry->wiredata + efa_proto_pke_get_req_base_hdr_size(pkt_entry);
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_RAW_ADDR_HDR) {
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_RAW_ADDR_HDR) {
 		/* For req packet, the optional connid header and the optional
 		 * raw address header are mutually exclusive.
 		 */
-		assert(!(base_hdr->flags & EFA_RDM_PKT_CONNID_HDR));
+		assert(!(base_hdr->flags & EFA_PROTO_PKT_CONNID_HDR));
 		raw_addr_hdr = (struct efa_proto_req_opt_raw_addr_hdr *)opt_hdr;
 		return raw_addr_hdr->raw_addr;
 	}
@@ -117,7 +117,7 @@ uint32_t *efa_proto_pke_get_req_connid_ptr(struct efa_proto_pke *pkt_entry)
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	opt_hdr = pkt_entry->wiredata + efa_proto_pke_get_req_base_hdr_size(pkt_entry);
 
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_RAW_ADDR_HDR) {
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_RAW_ADDR_HDR) {
 		struct efa_proto_req_opt_raw_addr_hdr *raw_addr_hdr;
 		struct efa_ep_addr *raw_addr;
 
@@ -126,10 +126,10 @@ uint32_t *efa_proto_pke_get_req_connid_ptr(struct efa_proto_pke *pkt_entry)
 		return &raw_addr->qkey;
 	}
 
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR)
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_CQ_DATA_HDR)
 		opt_hdr += sizeof(struct efa_proto_req_opt_cq_data_hdr);
 
-	if (base_hdr->flags & EFA_RDM_PKT_CONNID_HDR) {
+	if (base_hdr->flags & EFA_PROTO_PKT_CONNID_HDR) {
 		connid_hdr = (struct efa_proto_req_opt_connid_hdr *)opt_hdr;
 		return &connid_hdr->connid;
 	}
@@ -157,12 +157,12 @@ uint64_t efa_proto_pke_get_req_cq_data(struct efa_proto_pke *pkt_entry)
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	opt_hdr = pkt_entry->wiredata + efa_proto_pke_get_req_base_hdr_size(pkt_entry);
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_RAW_ADDR_HDR) {
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_RAW_ADDR_HDR) {
 		raw_addr_hdr = (struct efa_proto_req_opt_raw_addr_hdr *)opt_hdr;
 		opt_hdr += sizeof(struct efa_proto_req_opt_raw_addr_hdr) + raw_addr_hdr->addr_len;
 	}
 
-	assert(base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR);
+	assert(base_hdr->flags & EFA_PROTO_REQ_OPT_CQ_DATA_HDR);
 	cq_data_hdr = (struct efa_proto_req_opt_cq_data_hdr *)opt_hdr;
 	return cq_data_hdr->cq_data;
 }
@@ -180,21 +180,21 @@ uint32_t efa_proto_pke_get_req_rma_iov_count(struct efa_proto_pke *pkt_entry)
 {
 	int pkt_type = efa_proto_pke_get_base_hdr(pkt_entry)->type;
 
-	if (pkt_type == EFA_RDM_EAGER_RTW_PKT ||
-	    pkt_type == EFA_RDM_DC_EAGER_RTW_PKT ||
-	    pkt_type == EFA_RDM_LONGCTS_RTW_PKT ||
-	    pkt_type == EFA_RDM_DC_LONGCTS_RTW_PKT ||
-	    pkt_type == EFA_RDM_LONGREAD_RTW_PKT)
+	if (pkt_type == EFA_PROTO_EAGER_RTW_PKT ||
+	    pkt_type == EFA_PROTO_DC_EAGER_RTW_PKT ||
+	    pkt_type == EFA_PROTO_LONGCTS_RTW_PKT ||
+	    pkt_type == EFA_PROTO_DC_LONGCTS_RTW_PKT ||
+	    pkt_type == EFA_PROTO_LONGREAD_RTW_PKT)
 		return efa_proto_pke_get_rtw_base_hdr(pkt_entry)->rma_iov_count;
 
-	if (pkt_type == EFA_RDM_SHORT_RTR_PKT ||
-		 pkt_type == EFA_RDM_LONGCTS_RTR_PKT)
+	if (pkt_type == EFA_PROTO_SHORT_RTR_PKT ||
+		 pkt_type == EFA_PROTO_LONGCTS_RTR_PKT)
 		return efa_proto_pke_get_rtr_hdr(pkt_entry)->rma_iov_count;
 
-	if (pkt_type == EFA_RDM_WRITE_RTA_PKT ||
-		 pkt_type == EFA_RDM_DC_WRITE_RTA_PKT ||
-		 pkt_type == EFA_RDM_FETCH_RTA_PKT ||
-		 pkt_type == EFA_RDM_COMPARE_RTA_PKT)
+	if (pkt_type == EFA_PROTO_WRITE_RTA_PKT ||
+		 pkt_type == EFA_PROTO_DC_WRITE_RTA_PKT ||
+		 pkt_type == EFA_PROTO_FETCH_RTA_PKT ||
+		 pkt_type == EFA_PROTO_COMPARE_RTA_PKT)
 		return efa_proto_pke_get_rta_hdr(pkt_entry)->rma_iov_count;
 
 	return 0;
@@ -212,10 +212,10 @@ size_t efa_proto_pke_get_req_base_hdr_size(struct efa_proto_pke *pkt_entry)
 	uint32_t rma_iov_count;
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
-	assert(base_hdr->type >= EFA_RDM_REQ_PKT_BEGIN);
+	assert(base_hdr->type >= EFA_PROTO_REQ_PKT_BEGIN);
 
 	rma_iov_count = efa_proto_pke_get_req_rma_iov_count(pkt_entry);
-	return EFA_RDM_PKT_TYPE_REQ_INFO_VEC[base_hdr->type].base_hdr_size +
+	return EFA_PROTO_PKT_TYPE_REQ_INFO_VEC[base_hdr->type].base_hdr_size +
 	       rma_iov_count * sizeof(struct fi_rma_iov);
 }
 
@@ -225,7 +225,7 @@ size_t efa_proto_pke_get_req_base_hdr_size(struct efa_proto_pke *pkt_entry)
  * The difference between this function and efa_proto_pkt_type_req_hdr_size() is
  * the handling of the size of req opt raw address header.
  *
- * efa_proto_pke_get_req_hdr_size() always use EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE, while
+ * efa_proto_pke_get_req_hdr_size() always use EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE, while
  * this function pull raw address from pkt_entry's size.
  *
  * The difference is because older version of libfabric EFA provider has
@@ -247,17 +247,17 @@ size_t efa_proto_pke_get_req_hdr_size(struct efa_proto_pke *pkt_entry)
 	 * It is not possible to have both optional raw addr header and optional
 	 * connid header in a packet header.
 	 */
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_RAW_ADDR_HDR) {
-		assert(!(base_hdr->flags & EFA_RDM_PKT_CONNID_HDR));
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_RAW_ADDR_HDR) {
+		assert(!(base_hdr->flags & EFA_PROTO_PKT_CONNID_HDR));
 		raw_addr_hdr = (struct efa_proto_req_opt_raw_addr_hdr *)opt_hdr;
 		opt_hdr += sizeof(struct efa_proto_req_opt_raw_addr_hdr) + raw_addr_hdr->addr_len;
 	}
 
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR)
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_CQ_DATA_HDR)
 		opt_hdr += sizeof(struct efa_proto_req_opt_cq_data_hdr);
 
-	if (base_hdr->flags & EFA_RDM_PKT_CONNID_HDR) {
-		assert(!(base_hdr->flags & EFA_RDM_REQ_OPT_RAW_ADDR_HDR));
+	if (base_hdr->flags & EFA_PROTO_PKT_CONNID_HDR) {
+		assert(!(base_hdr->flags & EFA_PROTO_REQ_OPT_RAW_ADDR_HDR));
 		opt_hdr += sizeof(struct efa_proto_req_opt_connid_hdr);
 	}
 

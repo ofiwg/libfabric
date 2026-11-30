@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef EFA_RDM_AV_H
-#define EFA_RDM_AV_H
+#ifndef EFA_PROTO_AV_H
+#define EFA_PROTO_AV_H
 
 #include "ofi_util.h"
 #include "../efa_av.h"
@@ -83,9 +83,9 @@ _Static_assert(offsetof(struct efa_proto_av, efa_av) == 0,
  * paths set the state to UNPUBLISHED to avoid any reuse.
  */
 enum efa_proto_av_entry_publish_state {
-	EFA_RDM_AV_ENTRY_UNPUBLISHED = 0,
-	EFA_RDM_AV_ENTRY_PUBLISHED,
-	EFA_RDM_AV_ENTRY_IMPLICIT,
+	EFA_PROTO_AV_ENTRY_UNPUBLISHED = 0,
+	EFA_PROTO_AV_ENTRY_PUBLISHED,
+	EFA_PROTO_AV_ENTRY_IMPLICIT,
 };
 
 /**
@@ -112,14 +112,14 @@ struct efa_proto_av_entry {
  * on another thread, so both use atomics.
  */
 #if ENABLE_DEBUG
-#define EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry, state)                    \
+#define EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry, state)                    \
 	__atomic_store_n(&(av_entry)->publish_state, (state), __ATOMIC_RELAXED)
-#define EFA_RDM_AV_ENTRY_ASSERT_PUBLISH_STATE(av_entry, state)                 \
+#define EFA_PROTO_AV_ENTRY_ASSERT_PUBLISH_STATE(av_entry, state)                 \
 	assert(__atomic_load_n(&(av_entry)->publish_state, __ATOMIC_RELAXED) == \
 	       (state))
 #else
-#define EFA_RDM_AV_ENTRY_SET_PUBLISH_STATE(av_entry, state)	do {} while (0)
-#define EFA_RDM_AV_ENTRY_ASSERT_PUBLISH_STATE(av_entry, state)	do {} while (0)
+#define EFA_PROTO_AV_ENTRY_SET_PUBLISH_STATE(av_entry, state)	do {} while (0)
+#define EFA_PROTO_AV_ENTRY_ASSERT_PUBLISH_STATE(av_entry, state)	do {} while (0)
 #endif
 
 _Static_assert(offsetof(struct efa_proto_av_entry, efa_av_entry) == 0,

@@ -69,9 +69,9 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
 	rxe->tx_id = rtr_hdr->recv_id;
 	rxe->window = rtr_hdr->recv_length;
 	rxe->iov_count = rtr_hdr->rma_iov_count;
-	rxe->internal_flags |= EFA_RDM_OPE_INTERNAL;
+	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 
-	rxe->proto = (rtr_hdr->type == EFA_RDM_SHORT_RTR_PKT) ?
+	rxe->proto = (rtr_hdr->type == EFA_PROTO_SHORT_RTR_PKT) ?
 			     &efa_proto_proto_short_rtr :
 			     &efa_proto_proto_longcts_rtr;
 
@@ -81,7 +81,7 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
 /**
  * @brief process an incoming RTR packet
  *
- * This functions works for both EFA_RDM_SHORT_RTR_PKT and EFA_RDM_LONGCTS_RTR_PKT
+ * This functions works for both EFA_PROTO_SHORT_RTR_PKT and EFA_PROTO_LONGCTS_RTR_PKT
  * @param[in]		pkt_entry	packet entry
  */
 void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry)
@@ -95,7 +95,7 @@ void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry)
 
 	rxe = efa_proto_pke_alloc_rtr_rxe(pkt_entry);
 	if (OFI_UNLIKELY(!rxe)) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RX entries exhausted while handling pkt type %d from peer %s.\n",
 			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str);
@@ -108,7 +108,7 @@ void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry)
 	err = efa_proto_rma_verified_copy_iov(ep, rtr_hdr->rma_iov, rtr_hdr->rma_iov_count,
 					FI_REMOTE_READ, rxe->iov, rxe->desc);
 	if (OFI_UNLIKELY(err)) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RMA address verification failed for pkt type %d, recv_id %u, msg_length %" PRIu64 ", rma_iov_count %u from peer %s: %s\n",
 			 rtr_hdr->type, rtr_hdr->recv_id, rtr_hdr->msg_length,
@@ -125,9 +125,9 @@ void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry)
 	rxe->cq_entry.buf = rxe->iov[0].iov_base;
 	rxe->total_len = rxe->cq_entry.len;
 
-	err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_READRSP_PKT);
+	err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_READRSP_PKT);
 	if (OFI_UNLIKELY(err)) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "Posting of readrsp packet failed! err=%ld, pkt type %d, recv_id %u, msg_length %" PRIu64 ", peer %s\n",
 			 err, rtr_hdr->type, rtr_hdr->recv_id,

@@ -39,27 +39,27 @@ size_t efa_proto_pke_get_rtm_msg_length(struct efa_proto_pke *pkt_entry)
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	switch (base_hdr->type) {
-	case EFA_RDM_EAGER_MSGRTM_PKT:
-	case EFA_RDM_EAGER_TAGRTM_PKT:
-	case EFA_RDM_DC_EAGER_MSGRTM_PKT:
-	case EFA_RDM_DC_EAGER_TAGRTM_PKT:
+	case EFA_PROTO_EAGER_MSGRTM_PKT:
+	case EFA_PROTO_EAGER_TAGRTM_PKT:
+	case EFA_PROTO_DC_EAGER_MSGRTM_PKT:
+	case EFA_PROTO_DC_EAGER_TAGRTM_PKT:
 		return pkt_entry->payload_size;
-	case EFA_RDM_MEDIUM_MSGRTM_PKT:
-	case EFA_RDM_MEDIUM_TAGRTM_PKT:
+	case EFA_PROTO_MEDIUM_MSGRTM_PKT:
+	case EFA_PROTO_MEDIUM_TAGRTM_PKT:
 		return efa_proto_pke_get_medium_rtm_base_hdr(pkt_entry)->msg_length;
-	case EFA_RDM_DC_MEDIUM_MSGRTM_PKT:
-	case EFA_RDM_DC_MEDIUM_TAGRTM_PKT:
+	case EFA_PROTO_DC_MEDIUM_MSGRTM_PKT:
+	case EFA_PROTO_DC_MEDIUM_TAGRTM_PKT:
 		return efa_proto_pke_get_dc_medium_rtm_base_hdr(pkt_entry)->msg_length;
-	case EFA_RDM_LONGCTS_MSGRTM_PKT:
-	case EFA_RDM_LONGCTS_TAGRTM_PKT:
-	case EFA_RDM_DC_LONGCTS_MSGRTM_PKT:
-	case EFA_RDM_DC_LONGCTS_TAGRTM_PKT:
+	case EFA_PROTO_LONGCTS_MSGRTM_PKT:
+	case EFA_PROTO_LONGCTS_TAGRTM_PKT:
+	case EFA_PROTO_DC_LONGCTS_MSGRTM_PKT:
+	case EFA_PROTO_DC_LONGCTS_TAGRTM_PKT:
 		return efa_proto_pke_get_longcts_rtm_base_hdr(pkt_entry)->msg_length;
-	case EFA_RDM_LONGREAD_MSGRTM_PKT:
-	case EFA_RDM_LONGREAD_TAGRTM_PKT:
+	case EFA_PROTO_LONGREAD_MSGRTM_PKT:
+	case EFA_PROTO_LONGREAD_TAGRTM_PKT:
 		return efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry)->msg_length;
-	case EFA_RDM_RUNTREAD_MSGRTM_PKT:
-	case EFA_RDM_RUNTREAD_TAGRTM_PKT:
+	case EFA_PROTO_RUNTREAD_MSGRTM_PKT:
+	case EFA_PROTO_RUNTREAD_TAGRTM_PKT:
 		return efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry)->msg_length;
 	default:
 		assert(0 && "Unknown REQ packet type\n");
@@ -93,7 +93,7 @@ void efa_proto_pke_rtm_update_rxe(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_base_hdr *base_hdr;
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
-	if (base_hdr->flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR) {
+	if (base_hdr->flags & EFA_PROTO_REQ_OPT_CQ_DATA_HDR) {
 		rxe->cq_entry.flags |= FI_REMOTE_CQ_DATA;
 		rxe->cq_entry.data = efa_proto_pke_get_req_cq_data(pkt_entry);
 	}
@@ -112,7 +112,7 @@ void efa_proto_pke_prepare_matched_rtm(struct efa_proto_pke *pkt_entry)
 	int pkt_type;
 
 	rxe = pkt_entry->ope;
-	assert(rxe && rxe->state == EFA_RDM_RXE_MATCHED);
+	assert(rxe && rxe->state == EFA_PROTO_RXE_MATCHED);
 
 	efa_proto_tracepoint(rx_pke_proc_matched_msg_begin, (size_t) pkt_entry, pkt_entry->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
 	if (!rxe->peer) {
@@ -133,9 +133,9 @@ void efa_proto_pke_prepare_matched_rtm(struct efa_proto_pke *pkt_entry)
 
 	pkt_type = efa_proto_pke_get_base_hdr(pkt_entry)->type;
 
-	if (pkt_type > EFA_RDM_DC_REQ_PKT_BEGIN &&
-	    pkt_type < EFA_RDM_DC_REQ_PKT_END)
-		rxe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+	if (pkt_type > EFA_PROTO_DC_REQ_PKT_BEGIN &&
+	    pkt_type < EFA_PROTO_DC_REQ_PKT_END)
+		rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	rxe->msg_id = efa_proto_pke_get_rtm_base_hdr(pkt_entry)->msg_id;
 }
@@ -159,10 +159,10 @@ efa_proto_pke_proc_msgrtm_with_callback(
 	ep = pkt_entry->ep;
 
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *)pkt_entry->wiredata;
-	if (rtm_hdr->flags & EFA_RDM_REQ_READ_NACK) {
+	if (rtm_hdr->flags & EFA_PROTO_REQ_READ_NACK) {
 		rxe = efa_proto_rxe_map_lookup(&pkt_entry->peer->rxe_map, efa_proto_pke_get_rtm_msg_id(pkt_entry));
 		if (OFI_UNLIKELY(!rxe)) {
-			EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+			EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 			EFA_WARN(FI_LOG_CQ,
 				 "READ_NACK msgrtm msg_id %u from peer %s names no rxe\n",
 				 efa_proto_pke_get_rtm_msg_id(pkt_entry), peer_addr_str);
@@ -172,11 +172,11 @@ efa_proto_pke_proc_msgrtm_with_callback(
 			efa_proto_pke_release_rx(pkt_entry);
 			return -FI_EINVAL;
 		}
-		rxe->internal_flags |= EFA_RDM_OPE_READ_NACK;
+		rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
 	} else {
 		rxe = efa_proto_msg_alloc_rxe_for_msgrtm(ep, &pkt_entry);
 		if (OFI_UNLIKELY(!rxe)) {
-			EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+			EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 			EFA_WARN(FI_LOG_CQ,
 				 "Cannot allocate an rxe for pkt type %d, msg_id %u from peer %s\n",
 				 efa_proto_pkt_type_of(pkt_entry),
@@ -191,14 +191,14 @@ efa_proto_pke_proc_msgrtm_with_callback(
 
 	efa_proto_pke_set_ope(pkt_entry, rxe);
 
-	if (rxe->state == EFA_RDM_RXE_MATCHED) {
+	if (rxe->state == EFA_PROTO_RXE_MATCHED) {
 		err = handle_unexp_pke_match(pkt_entry);
 		if (OFI_UNLIKELY(err)) {
 			efa_proto_rxe_handle_error(rxe, -err, FI_EFA_ERR_PKT_PROC_MSGRTM);
 			efa_proto_rxe_release(rxe);
 			return err;
 		}
-	} else if (rxe->state == EFA_RDM_RXE_UNEXP) {
+	} else if (rxe->state == EFA_PROTO_RXE_UNEXP) {
 		pkt_entry->handle_pke = handle_unexp_pke_match;
 		peer_srx = util_get_peer_srx(ep->peer_srx_ep);
 		return peer_srx->owner_ops->queue_msg(rxe->peer_rxe);
@@ -226,10 +226,10 @@ efa_proto_pke_proc_tagrtm_with_callback(
 	ep = pkt_entry->ep;
 
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pkt_entry->wiredata;
-	if (rtm_hdr->flags & EFA_RDM_REQ_READ_NACK) {
+	if (rtm_hdr->flags & EFA_PROTO_REQ_READ_NACK) {
 		rxe = efa_proto_rxe_map_lookup(&pkt_entry->peer->rxe_map, efa_proto_pke_get_rtm_msg_id(pkt_entry));
 		if (OFI_UNLIKELY(!rxe)) {
-			EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+			EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 			EFA_WARN(FI_LOG_CQ,
 				 "READ_NACK tagrtm msg_id %u from peer %s names no rxe\n",
 				 efa_proto_pke_get_rtm_msg_id(pkt_entry), peer_addr_str);
@@ -239,11 +239,11 @@ efa_proto_pke_proc_tagrtm_with_callback(
 			efa_proto_pke_release_rx(pkt_entry);
 			return -FI_EINVAL;
 		}
-		rxe->internal_flags |= EFA_RDM_OPE_READ_NACK;
+		rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
 	} else {
 		rxe = efa_proto_msg_alloc_rxe_for_tagrtm(ep, &pkt_entry);
 		if (OFI_UNLIKELY(!rxe)) {
-			EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+			EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 			EFA_WARN(FI_LOG_CQ,
 				 "Cannot allocate an rxe for pkt type %d, msg_id %u from peer %s\n",
 				 efa_proto_pkt_type_of(pkt_entry),
@@ -258,7 +258,7 @@ efa_proto_pke_proc_tagrtm_with_callback(
 
 	efa_proto_pke_set_ope(pkt_entry, rxe);
 
-	if (rxe->state == EFA_RDM_RXE_MATCHED) {
+	if (rxe->state == EFA_PROTO_RXE_MATCHED) {
 		err = handle_unexp_pke_match(pkt_entry);
 		if (OFI_UNLIKELY(err)) {
 			if (err == -FI_ENOMR)
@@ -267,7 +267,7 @@ efa_proto_pke_proc_tagrtm_with_callback(
 			efa_proto_rxe_release(rxe);
 			return err;
 		}
-	} else if (rxe->state == EFA_RDM_RXE_UNEXP) {
+	} else if (rxe->state == EFA_PROTO_RXE_UNEXP) {
 		pkt_entry->handle_pke = handle_unexp_pke_match;
 		peer_srx = util_get_peer_srx(ep->peer_srx_ep);
 		return peer_srx->owner_ops->queue_tag(rxe->peer_rxe);
@@ -284,7 +284,7 @@ ssize_t efa_proto_pke_proc_rtm_after_robuf(struct efa_proto_pke *pkt_entry)
 	assert(proto->handle_unexp_pke_match);
 
 	if (efa_proto_pke_get_rtm_base_hdr(pkt_entry)->flags &
-	    EFA_RDM_REQ_TAGGED)
+	    EFA_PROTO_REQ_TAGGED)
 		return efa_proto_pke_proc_tagrtm_with_callback(
 			pkt_entry, proto->handle_unexp_pke_match);
 
@@ -321,7 +321,7 @@ efa_proto_pke_handle_ordered_req_recv(struct efa_proto_pke *pkt_entry)
 	 * receive window again.
 	 */
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *)pkt_entry->wiredata;
-	slide_recvwin = !(rtm_hdr->flags & EFA_RDM_REQ_READ_NACK);
+	slide_recvwin = !(rtm_hdr->flags & EFA_PROTO_REQ_READ_NACK);
 
 	/*
 	 * The callback writes an error CQ entry if needed. Even if processing
@@ -352,7 +352,7 @@ efa_proto_pke_handle_existing_mulreq_rxe(struct efa_proto_pke *pkt_entry)
 	if (!rxe)
 		return false;
 
-	if (rxe->state == EFA_RDM_RXE_MATCHED) {
+	if (rxe->state == EFA_PROTO_RXE_MATCHED) {
 		efa_proto_pke_set_ope(pkt_entry, rxe);
 		proto->handle_unexp_pke_match(pkt_entry);
 	} else {
@@ -441,13 +441,13 @@ ssize_t efa_proto_pke_proc_matched_mulreq_rtm(struct efa_proto_pke *pkt_entry)
 		rxe->bytes_received_via_mulreq += cur->payload_size;
 		if (efa_proto_ope_mulreq_total_data_size(rxe, pkt_type) ==
 		    rxe->bytes_received_via_mulreq) {
-			if (rxe->internal_flags & EFA_RDM_OPE_READ_NACK) {
+			if (rxe->internal_flags & EFA_PROTO_OPE_READ_NACK) {
 				EFA_INFO(FI_LOG_EP_CTRL,
 					 "Receiver sending long read NACK "
 					 "packet because memory registration "
 					 "limit was reached on the receiver\n");
 				err = efa_proto_ope_post_send_or_queue(
-					rxe, EFA_RDM_READ_NACK_PKT);
+					rxe, EFA_PROTO_READ_NACK_PKT);
 				if (err) {
 					efa_proto_pke_release_rx_list(cur);
 					return err;

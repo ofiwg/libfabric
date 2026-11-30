@@ -154,7 +154,7 @@ int efa_test_proto_medium_peer_abort(
 /** @brief prov_errno a peer/MR abort reports. */
 int efa_test_proto_peer_abort_prov_errno(void);
 
-/** @brief EFA_RDM_MEDIUM_MSGRTM_PKT, whose enum is not includable from C++. */
+/** @brief EFA_PROTO_MEDIUM_MSGRTM_PKT, whose enum is not includable from C++. */
 int efa_test_proto_medium_msgrtm_pkt_type(void);
 
 #define EFA_TEST_PROTO_LARGE_LEN 131072

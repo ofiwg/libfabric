@@ -126,7 +126,7 @@ ssize_t efa_proto_pke_init_payload_from_ope(struct efa_proto_pke *pke,
 int efa_proto_ep_flush_queued_blocking_copy_to_hmem(struct efa_proto_ep *ep)
 {
 	size_t i, j;
-	size_t bytes_copied[EFA_RDM_MAX_QUEUED_COPY] = {0};
+	size_t bytes_copied[EFA_PROTO_MAX_QUEUED_COPY] = {0};
 	struct efa_proto_mr *desc;
 	struct efa_proto_ope *rxe;
 	struct efa_proto_pke *pkt_entry;
@@ -245,10 +245,10 @@ void efa_proto_ep_purge_queued_blocking_copy_for_rxe(struct efa_proto_ope *rxe)
 	 * gated on the purge above. A normally-completed rxe already reset
 	 * cuda_copy_method, making this a no-op on that path.
 	 */
-	if (rxe->cuda_copy_method == EFA_RDM_CUDA_COPY_BLOCKING) {
+	if (rxe->cuda_copy_method == EFA_PROTO_CUDA_COPY_BLOCKING) {
 		assert(ep->blocking_copy_rxe_num > 0);
 		ep->blocking_copy_rxe_num -= 1;
-		rxe->cuda_copy_method = EFA_RDM_CUDA_COPY_UNSPEC;
+		rxe->cuda_copy_method = EFA_PROTO_CUDA_COPY_UNSPEC;
 	}
 }
 
@@ -419,7 +419,7 @@ int efa_proto_pke_copy_payload_to_cuda(struct efa_proto_pke *pke,
 
 	/* when both local read and gdrcopy are available, we use a mixed approach */
 
-	if (rxe->cuda_copy_method != EFA_RDM_CUDA_COPY_LOCALREAD) {
+	if (rxe->cuda_copy_method != EFA_PROTO_CUDA_COPY_LOCALREAD) {
 		assert(rxe->bytes_copied + pke->payload_size <= rxe->total_len);
 
 		/* If this packet is the last uncopied piece (or the only piece), copy it right away
@@ -438,19 +438,19 @@ int efa_proto_pke_copy_payload_to_cuda(struct efa_proto_pke *pke,
 		}
 
 		/* If this rxe is already been chosen to use gdrcopy/cudaMemcpy, keep using on it */
-		if (rxe->cuda_copy_method == EFA_RDM_CUDA_COPY_BLOCKING)
+		if (rxe->cuda_copy_method == EFA_PROTO_CUDA_COPY_BLOCKING)
 			return efa_proto_pke_queued_copy_payload_to_hmem(pke, rxe);
 
 		/* If there are still empty slot for using gdrcopy, use gdrcopy on this rxe */
-		if (rxe->cuda_copy_method == EFA_RDM_CUDA_COPY_UNSPEC && ep->blocking_copy_rxe_num < max_blocking_copy_rxe_num) {
-			rxe->cuda_copy_method = EFA_RDM_CUDA_COPY_BLOCKING;
+		if (rxe->cuda_copy_method == EFA_PROTO_CUDA_COPY_UNSPEC && ep->blocking_copy_rxe_num < max_blocking_copy_rxe_num) {
+			rxe->cuda_copy_method = EFA_PROTO_CUDA_COPY_BLOCKING;
 			ep->blocking_copy_rxe_num += 1;
 			return efa_proto_pke_queued_copy_payload_to_hmem(pke, rxe);
 		}
 	}
 
-	if (rxe->cuda_copy_method == EFA_RDM_CUDA_COPY_UNSPEC)
-		rxe->cuda_copy_method = EFA_RDM_CUDA_COPY_LOCALREAD;
+	if (rxe->cuda_copy_method == EFA_PROTO_CUDA_COPY_UNSPEC)
+		rxe->cuda_copy_method = EFA_PROTO_CUDA_COPY_LOCALREAD;
 
 	err = efa_proto_rxe_post_local_read_or_queue(rxe, segment_offset,
 						   pke, pke->payload, pke->payload_size);
@@ -524,7 +524,7 @@ ssize_t efa_proto_pke_copy_payload_to_ope(struct efa_proto_pke *pke,
 	 *
 	 * 3. message size is 0, thus no data to copy.
 	 */
-	if (OFI_UNLIKELY((ope->internal_flags & EFA_RDM_RXE_RECV_CANCEL) ||
+	if (OFI_UNLIKELY((ope->internal_flags & EFA_PROTO_RXE_RECV_CANCEL) ||
 	    (segment_offset >= ope->cq_entry.len) ||
 	    (pke->payload_size == 0))) {
 		efa_proto_pke_handle_data_copied(pke);
@@ -597,13 +597,13 @@ size_t efa_proto_pke_get_payload_offset(struct efa_proto_pke *pkt_entry)
 	int pkt_type, read_iov_count;
 	size_t payload_offset;
 
-	assert(pkt_entry->alloc_type != EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	assert(pkt_entry->alloc_type != EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 
 	/* packet entry from read copy pool contains only payload
 	 * in its wire data (no header, no optional user buffer
 	 * information)
 	 */
-	if (pkt_entry->alloc_type == EFA_RDM_PKE_FROM_READ_COPY_POOL)
+	if (pkt_entry->alloc_type == EFA_PROTO_PKE_FROM_READ_COPY_POOL)
 		return 0;
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
@@ -613,8 +613,8 @@ size_t efa_proto_pke_get_payload_offset(struct efa_proto_pke *pkt_entry)
 		payload_offset = efa_proto_pke_get_req_hdr_size(pkt_entry);
 		assert(payload_offset > 0);
 
-		if (pkt_type == EFA_RDM_RUNTREAD_MSGRTM_PKT ||
-		    pkt_type == EFA_RDM_RUNTREAD_TAGRTM_PKT) {
+		if (pkt_type == EFA_PROTO_RUNTREAD_MSGRTM_PKT ||
+		    pkt_type == EFA_PROTO_RUNTREAD_TAGRTM_PKT) {
 			read_iov_count = efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry)->read_iov_count;
 			payload_offset +=  read_iov_count * sizeof(struct fi_rma_iov);
 		}
@@ -622,17 +622,17 @@ size_t efa_proto_pke_get_payload_offset(struct efa_proto_pke *pkt_entry)
 		return payload_offset;
 	}
 
-	if (pkt_type == EFA_RDM_CTSDATA_PKT) {
+	if (pkt_type == EFA_PROTO_CTSDATA_PKT) {
 		payload_offset = sizeof(struct efa_proto_ctsdata_hdr);
-		if (base_hdr->flags & EFA_RDM_PKT_CONNID_HDR)
+		if (base_hdr->flags & EFA_PROTO_PKT_CONNID_HDR)
 			payload_offset += sizeof(struct efa_proto_ctsdata_opt_connid_hdr);
 		return payload_offset;
 	}
 
-	if (pkt_type == EFA_RDM_READRSP_PKT)
+	if (pkt_type == EFA_PROTO_READRSP_PKT)
 		return sizeof(struct efa_proto_readrsp_hdr);
 
-	if (pkt_type == EFA_RDM_ATOMRSP_PKT)
+	if (pkt_type == EFA_PROTO_ATOMRSP_PKT)
 		return sizeof(struct efa_proto_atomrsp_hdr);
 
 	/* all packet types that can contain data has been processed.
@@ -655,38 +655,38 @@ uint32_t *efa_proto_pke_connid_ptr(struct efa_proto_pke *pkt_entry)
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 
-	if (base_hdr->type >= EFA_RDM_REQ_PKT_BEGIN)
+	if (base_hdr->type >= EFA_PROTO_REQ_PKT_BEGIN)
 		return efa_proto_pke_get_req_connid_ptr(pkt_entry);
 
-	if (!(base_hdr->flags & EFA_RDM_PKT_CONNID_HDR))
+	if (!(base_hdr->flags & EFA_PROTO_PKT_CONNID_HDR))
 		return NULL;
 
 	switch (base_hdr->type) {
-	case EFA_RDM_CTS_PKT:
+	case EFA_PROTO_CTS_PKT:
 		return &(efa_proto_pke_get_cts_hdr(pkt_entry)->connid);
 
-	case EFA_RDM_RECEIPT_PKT:
+	case EFA_PROTO_RECEIPT_PKT:
 		return &(efa_proto_pke_get_receipt_hdr(pkt_entry)->connid);
 
-	case EFA_RDM_CTSDATA_PKT:
+	case EFA_PROTO_CTSDATA_PKT:
 		return &(efa_proto_pke_get_ctsdata_hdr(pkt_entry)->connid_hdr->connid);
 
-	case EFA_RDM_READRSP_PKT:
+	case EFA_PROTO_READRSP_PKT:
 		return &(efa_proto_pke_get_readrsp_hdr(pkt_entry)->connid);
 
-	case EFA_RDM_ATOMRSP_PKT:
+	case EFA_PROTO_ATOMRSP_PKT:
 		return &(efa_proto_pke_get_atomrsp_hdr(pkt_entry)->connid);
 
-	case EFA_RDM_EOR_PKT:
+	case EFA_PROTO_EOR_PKT:
 		return &efa_proto_pke_get_eor_hdr(pkt_entry)->connid;
 
-	case EFA_RDM_READ_NACK_PKT:
+	case EFA_PROTO_READ_NACK_PKT:
 		return &efa_proto_pke_get_read_nack_hdr(pkt_entry)->connid;
 
-	case EFA_RDM_PEER_ERROR_PKT:
+	case EFA_PROTO_PEER_ERROR_PKT:
 		return &efa_proto_pke_get_peer_error_hdr(pkt_entry)->connid;
 
-	case EFA_RDM_HANDSHAKE_PKT:
+	case EFA_PROTO_HANDSHAKE_PKT:
 		return &(efa_proto_pke_get_handshake_opt_connid_hdr(pkt_entry)->connid);
 
 	default:
@@ -706,9 +706,9 @@ struct efa_proto_pke *efa_proto_pke_get_ooo_pke(struct efa_proto_pke *pkt_entry)
 		return pkt_entry;
 	}
 
-	assert(pkt_entry->alloc_type == EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	assert(pkt_entry->alloc_type == EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	ooo_entry = efa_proto_pke_clone(pkt_entry, pkt_entry->ep->rx_ooo_pkt_pool,
-				      EFA_RDM_PKE_FROM_OOO_POOL);
+				      EFA_PROTO_PKE_FROM_OOO_POOL);
 
 	if (OFI_UNLIKELY(!ooo_entry)) {
 		EFA_WARN(FI_LOG_EP_CTRL,

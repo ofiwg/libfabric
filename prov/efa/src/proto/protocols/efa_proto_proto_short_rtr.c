@@ -13,7 +13,7 @@
 /*
  * List of packet types used by this protocol
  *
- * EFA_RDM_SHORT_RTR_PKT
+ * EFA_PROTO_SHORT_RTR_PKT
  *
  * The response data arrives on the shared receive path (READRSP), which is
  * not owned by this protocol.
@@ -43,11 +43,11 @@ static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_proto *proto,
 	       txe->ep->mtu_size - sizeof(struct efa_proto_readrsp_hdr);
 }
 
-EFA_RDM_PROTO_DEF(short_rtr,
+EFA_PROTO_PROTO_DEF(short_rtr,
 	.can_use_protocol = &efa_proto_proto_short_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_short_rtr_construct_tx_pkes,
-	.req_pkt_type = EFA_RDM_SHORT_RTR_PKT,
-	.req_pkt_type_dc = EFA_RDM_SHORT_RTR_PKT,
+	.req_pkt_type = EFA_PROTO_SHORT_RTR_PKT,
+	.req_pkt_type_dc = EFA_PROTO_SHORT_RTR_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 );
 
@@ -76,7 +76,7 @@ ssize_t efa_proto_proto_short_rtr_handle_send_completion(
 }
 
 /**
- * @brief initialize a EFA_RDM_SHORT_RTR_PKT
+ * @brief initialize a EFA_PROTO_SHORT_RTR_PKT
  *
  * @param[in]		pkt_entry	packet entry to be initialized
  *
@@ -85,7 +85,7 @@ static ssize_t efa_proto_pke_init_short_rtr(struct efa_proto_pke *pkt_entry,
 					  struct efa_proto_ope *txe)
 {
 	efa_proto_pke_init_rtr_common(pkt_entry,
-				    EFA_RDM_SHORT_RTR_PKT,
+				    EFA_PROTO_SHORT_RTR_PKT,
 				    txe,
 				    txe->total_len);
 	return 0;
@@ -115,7 +115,7 @@ int efa_proto_proto_short_rtr_construct_tx_pkes(struct efa_proto_ep *ep,
 	       0);
 
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 

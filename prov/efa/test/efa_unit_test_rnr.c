@@ -37,17 +37,17 @@ void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 	/* Add mock for efa_qp_post_send */
 	g_efa_unit_test_mocks.efa_qp_post_send = &efa_mock_efa_qp_post_send_return_mock;
 	will_return_int_maybe(efa_mock_efa_qp_post_send_return_mock, 0);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 
 	if (op == ofi_op_msg)
 		ret = fi_send(resource->ep, send_buff.buff, send_buff.size, fi_mr_desc(send_buff.mr), peer_addr, NULL /* context */);
 	else
 		ret = fi_tsend(resource->ep, send_buff.buff, send_buff.size, fi_mr_desc(send_buff.mr), peer_addr, 1234, NULL /* context */);
 	assert_int_equal(ret, 0);
-	assert_true(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE) > 0);
+	assert_true(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE) > 0);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
 
-	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_RDM_TXE);
+	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
 
 	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
 	ibv_cq = &efa_proto_cq->efa_cq.ibv_cq;
@@ -61,23 +61,23 @@ void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 	efa_proto_ep_record_tx_op_completed(efa_proto_ep, pkt_entry);
 
 	efa_proto_ep_queue_rnr_pkt(efa_proto_ep, pkt_entry);
-	assert_int_equal(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT, EFA_RDM_PKE_RNR_RETRANSMIT);
+	assert_int_equal(pkt_entry->flags & EFA_PROTO_PKE_RNR_RETRANSMIT, EFA_PROTO_PKE_RNR_RETRANSMIT);
 	assert_int_equal(efa_proto_ep->efa_rnr_queued_pkt_cnt, 1);
 	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->rnr_queued_pkt_cnt, 1);
 	assert_true(efa_proto_ep->needs_progress);
 	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));
 	/* First RNR must NOT put the peer in backoff. */
-	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags & EFA_RDM_PEER_IN_BACKOFF, 0);
+	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags & EFA_PROTO_PEER_IN_BACKOFF, 0);
 
 	ret = efa_proto_ep_post_queued_pkts(efa_proto_ep, &txe->queued_pkts);
 	assert_int_equal(ret, 0);
-	assert_int_equal(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT, EFA_RDM_PKE_RNR_RETRANSMIT);
+	assert_int_equal(pkt_entry->flags & EFA_PROTO_PKE_RNR_RETRANSMIT, EFA_PROTO_PKE_RNR_RETRANSMIT);
 	assert_int_equal(efa_proto_ep->efa_rnr_queued_pkt_cnt, 0);
 	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->rnr_queued_pkt_cnt, 0);
 
 	/*
 	 * Simulate the reposted packet receiving RNR a second time. Because the
-	 * EFA_RDM_PKE_RNR_RETRANSMIT flag survived the repost, this second RNR
+	 * EFA_PROTO_PKE_RNR_RETRANSMIT flag survived the repost, this second RNR
 	 * must now put the peer into backoff mode (exponential backoff). This
 	 * is the behavior documented in efa_proto_ep_queue_rnr_pkt() ("The second
 	 * time RNR is encountered, the endpoint will put the peer in backoff
@@ -85,11 +85,11 @@ void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 	 */
 	efa_proto_ep_record_tx_op_completed(efa_proto_ep, pkt_entry);
 	efa_proto_ep_queue_rnr_pkt(efa_proto_ep, pkt_entry);
-	assert_int_equal(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT, EFA_RDM_PKE_RNR_RETRANSMIT);
+	assert_int_equal(pkt_entry->flags & EFA_PROTO_PKE_RNR_RETRANSMIT, EFA_PROTO_PKE_RNR_RETRANSMIT);
 	assert_int_equal(efa_proto_ep->efa_rnr_queued_pkt_cnt, 1);
 	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->rnr_queued_pkt_cnt, 1);
-	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags & EFA_RDM_PEER_IN_BACKOFF,
-			 EFA_RDM_PEER_IN_BACKOFF);
+	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags & EFA_PROTO_PEER_IN_BACKOFF,
+			 EFA_PROTO_PEER_IN_BACKOFF);
 	assert_int_not_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->rnr_backoff_wait_time, 0);
 
 	/*
@@ -98,12 +98,12 @@ void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 	 */
 	ret = efa_proto_ep_post_queued_pkts(efa_proto_ep, &txe->queued_pkts);
 	assert_int_equal(ret, -FI_EAGAIN);
-	assert_true(pkt_entry->flags & EFA_RDM_PKE_IN_OPE_QUEUED_PKTS);
+	assert_true(pkt_entry->flags & EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS);
 	assert_int_equal(efa_proto_ep->efa_rnr_queued_pkt_cnt, 1);
 	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->rnr_queued_pkt_cnt, 1);
 
 	/* Simulate the backoff period expiring. */
-	efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags &= ~EFA_RDM_PEER_IN_BACKOFF;
+	efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags &= ~EFA_PROTO_PEER_IN_BACKOFF;
 
 	/* Repost again and drive a successful send completion to clean up. */
 	ret = efa_proto_ep_post_queued_pkts(efa_proto_ep, &txe->queued_pkts);
@@ -114,7 +114,7 @@ void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 
 	efa_proto_pke_handle_send_completion(pkt_entry);
 	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->rnr_backoff_wait_time, 0);
-	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags & EFA_RDM_PEER_IN_BACKOFF, 0);
+	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags & EFA_PROTO_PEER_IN_BACKOFF, 0);
 
 	efa_unit_test_buff_destruct(&send_buff);
 }
@@ -122,7 +122,7 @@ void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 /**
  * @brief this test validate that during RNR queuing and resending,
  * the "rnr_queued_pkt_cnt" in endpoint and peer were properly updated,
- * so is the EFA_RDM_PKE_RNR_RETRANSMIT flag.
+ * so is the EFA_PROTO_PKE_RNR_RETRANSMIT flag.
  */
 void test_efa_rnr_queue_and_resend_msg(void **state)
 {
@@ -132,7 +132,7 @@ void test_efa_rnr_queue_and_resend_msg(void **state)
 /**
  * @brief this test validate that during RNR queuing and resending,
  * the "rnr_queued_pkt_cnt" in endpoint and peer were properly updated,
- * so is the EFA_RDM_PKE_RNR_RETRANSMIT flag for tagged messages
+ * so is the EFA_PROTO_PKE_RNR_RETRANSMIT flag for tagged messages
  */
 void test_efa_rnr_queue_and_resend_tagged(void **state)
 {
@@ -180,7 +180,7 @@ void test_efa_proto_ep_post_queued_pkts_releases_pkt_on_error(void **state)
 		      fi_mr_desc(send_buff.mr), peer_addr, NULL);
 	assert_int_equal(ret, 0);
 
-	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_RDM_TXE);
+	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
 
 	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq,
 				  efa_cq.util_cq.cq_fid.fid);

@@ -1855,7 +1855,7 @@ void test_efa_proto_mr_gen_bumps_on_close(void **state)
 
 /**
  * Verify that efa_proto_mr_gen_check_ope skips the gen check for an RXE
- * queued with EFA_RDM_OPE_QUEUED_CTRL (CTS packet). On the receiver side
+ * queued with EFA_PROTO_OPE_QUEUED_CTRL (CTS packet). On the receiver side
  * of a long CTS operation, if posting the CTS fails with -FI_EAGAIN the
  * RXE is added to ope_queued_list. When efa_proto_ep_progress_peers_and_queues
  * processes this entry it calls efa_proto_mr_gen_check_ope, which must
@@ -1884,11 +1884,11 @@ void test_efa_proto_mr_gen_check_ope_skips_rxe_queued_ctrl_cts(void **state)
 	 */
 	rxe->iov_count = 1;
 	rxe->desc[0] = NULL;
-	rxe->desc_gen[0] = EFA_RDM_MR_INVALID_GEN_VALUE;
+	rxe->desc_gen[0] = EFA_PROTO_MR_INVALID_GEN_VALUE;
 
 	/* Simulate EAGAIN on CTS post: set QUEUED_CTRL and add to queue */
-	rxe->internal_flags |= EFA_RDM_OPE_QUEUED_CTRL;
-	rxe->queued_ctrl_type = EFA_RDM_CTS_PKT;
+	rxe->internal_flags |= EFA_PROTO_OPE_QUEUED_CTRL;
+	rxe->queued_ctrl_type = EFA_PROTO_CTS_PKT;
 	dlist_insert_tail(&rxe->queued_entry, &efa_proto_ep->ope_queued_list);
 
 	assert_int_equal(
@@ -1905,7 +1905,7 @@ void test_efa_proto_mr_gen_check_ope_skips_rxe_queued_ctrl_cts(void **state)
 
 	/* Clean up: remove from queued list and release */
 	dlist_remove(&rxe->queued_entry);
-	rxe->internal_flags &= ~EFA_RDM_OPE_QUEUED_CTRL;
+	rxe->internal_flags &= ~EFA_PROTO_OPE_QUEUED_CTRL;
 	efa_proto_rxe_release(rxe);
 }
 
@@ -2103,7 +2103,7 @@ void test_efa_proto_mr_gen_check_cancels_rnr_queued_ope(void **state)
 
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	/* Mock a successful send, the packet is tracked as submitted */
 	g_efa_unit_test_mocks.efa_qp_post_send = &efa_mock_efa_qp_post_send_return_mock;
@@ -2188,7 +2188,7 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
 	/* Mock a successful send, the initial RTM goes out */
 	g_efa_unit_test_mocks.efa_qp_post_send = &efa_mock_efa_qp_post_send_return_mock;
@@ -2213,11 +2213,11 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	 * Simulate receiving a CTS: craft a CTS pke and call the handler.
 	 * This sets ope->window and inserts the ope onto ope_longcts_send_list.
 	 */
-	cts_pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	cts_pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(cts_pke);
 	cts_pke->ep = efa_proto_ep;
 	cts_hdr = (struct efa_proto_cts_hdr *)cts_pke->wiredata;
-	cts_hdr->type = EFA_RDM_CTS_PKT;
+	cts_hdr->type = EFA_PROTO_CTS_PKT;
 	cts_hdr->send_id = txe->tx_id;
 	cts_hdr->recv_id = 0;
 	cts_hdr->recv_length = 4096;
@@ -2230,7 +2230,7 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	efa_proto_ep->efa_rx_pkts_held = 0;
 
 	/* Verify ope is on the longcts list */
-	assert_int_equal(txe->state, EFA_RDM_OPE_SEND);
+	assert_int_equal(txe->state, EFA_PROTO_OPE_SEND);
 	assert_true(txe->window > 0);
 	assert_false(dlist_empty(&efa_proto_ep->ope_longcts_send_list));
 	assert_true(efa_proto_ep->needs_progress);

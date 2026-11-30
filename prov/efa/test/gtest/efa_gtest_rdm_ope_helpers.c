@@ -42,7 +42,7 @@ int efa_test_drive_rxe_unexp_handle_error(struct fid_ep *ep, void *op_context,
 	if (!rxe)
 		return -FI_ENOMEM;
 
-	rxe->state = EFA_RDM_RXE_UNEXP;
+	rxe->state = EFA_PROTO_RXE_UNEXP;
 	rxe->cq_entry.op_context = op_context;
 
 	efa_proto_rxe_handle_error(rxe, err, prov_errno);
@@ -85,7 +85,7 @@ int efa_test_queue_op_with_fi_more(struct fid_ep *ep_fid, struct fid_av *av_fid,
 		return -FI_EINVAL;
 	/* REQ already sent, so enforce_handshake queues instead of posting a
 	 * handshake REQ; no handshake received yet. */
-	qop->peer->flags = EFA_RDM_PEER_REQ_SENT;
+	qop->peer->flags = EFA_PROTO_PEER_REQ_SENT;
 	container_of(efa_av_addr_to_entry(qop->peer->ep->base_ep.av, efa_proto_peer_av_index(qop->peer)),
 		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 
@@ -140,7 +140,7 @@ int efa_test_queue_op_with_fi_more(struct fid_ep *ep_fid, struct fid_av *av_fid,
 		return -FI_EINVAL;
 	qop->txe = container_of(ep->ope_queued_list.next,
 				struct efa_proto_ope, queued_entry);
-	if (!(qop->txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE))
+	if (!(qop->txe->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE))
 		return -FI_EINVAL;
 
 	qop->fi_more_was_set = !!(qop->txe->fi_flags & FI_MORE);
@@ -154,9 +154,9 @@ int efa_test_process_queued_ope_after_handshake(struct efa_test_queued_op *qop)
 
 	/* Simulate the handshake landing: peer advertises device RDMA
 	 * read/write and p2p, so the repost takes the device data path. */
-	qop->peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	qop->peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ |
-				    EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	qop->peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	qop->peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_READ |
+				    EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	qop->peer->p2p_supported = true;
 	/* use_device_rdma defaults off on some platforms, which would route
 	 * the repost through the emulated (send-based) protocols instead of
@@ -193,9 +193,9 @@ static void efa_test_fill_process_queued_result(
 	struct efa_test_process_queued_result *res)
 {
 	res->before_handshake_flag_set =
-		!!(txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE);
+		!!(txe->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE);
 	res->any_queued_flag_set =
-		!!(txe->internal_flags & EFA_RDM_OPE_QUEUED_FLAGS);
+		!!(txe->internal_flags & EFA_PROTO_OPE_QUEUED_FLAGS);
 	res->queued_list_empty = dlist_empty(&ep->ope_queued_list);
 	res->fi_more_still_set = !!(txe->fi_flags & FI_MORE);
 	res->before_handshake_cnt = ep->ope_queued_before_handshake_cnt;
@@ -210,9 +210,9 @@ int efa_test_process_queued_ope_derives_before_handshake_flag(
 
 	if (!qop->txe || !qop->peer)
 		return -FI_EINVAL;
-	if (qop->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED)
+	if (qop->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED)
 		return -FI_EINVAL;
-	if (!(qop->txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE))
+	if (!(qop->txe->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE))
 		return -FI_EINVAL;
 
 	res->ret = efa_proto_ope_process_queued_ope(qop->txe);
@@ -279,7 +279,7 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	switch (flag_kind) {
 	case EFA_TEST_QUEUED_FLAG_RNR:
 		pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
-					      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+					      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 		if (!pkt_entry)
 			return -FI_ENOMEM;
 		efa_proto_pke_set_ope(pkt_entry, qop->txe);
@@ -287,9 +287,9 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 		efa_proto_ep_queue_rnr_pkt(ep, pkt_entry);
 		break;
 	case EFA_TEST_QUEUED_FLAG_CTRL:
-		qop->queued_ctrl_type = EFA_RDM_CTS_PKT;
+		qop->queued_ctrl_type = EFA_PROTO_CTS_PKT;
 		qop->txe->queued_ctrl_type = qop->queued_ctrl_type;
-		qop->txe->internal_flags |= EFA_RDM_OPE_QUEUED_CTRL;
+		qop->txe->internal_flags |= EFA_PROTO_OPE_QUEUED_CTRL;
 		dlist_insert_tail(&qop->txe->queued_entry, &ep->ope_queued_list);
 		break;
 	case EFA_TEST_QUEUED_FLAG_READ:
@@ -301,7 +301,7 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 		qop->txe->rma_iov[0].addr = (uint64_t) qop->buf;
 		qop->txe->rma_iov[0].len = sizeof(qop->buf);
 		qop->txe->rma_iov[0].key = 0x1234;
-		qop->txe->internal_flags |= EFA_RDM_OPE_QUEUED_READ;
+		qop->txe->internal_flags |= EFA_PROTO_OPE_QUEUED_READ;
 		dlist_insert_tail(&qop->txe->queued_entry, &ep->ope_queued_list);
 		break;
 	default:
@@ -410,7 +410,7 @@ static int efa_test_alloc_matched_rxe(struct efa_proto_ep *ep, struct fid_av *av
 		return -FI_ENOMEM;
 	}
 
-	rxe->state = EFA_RDM_RXE_MATCHED;
+	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->peer_rxe = peer_rxe;
 	rxe->cq_entry.op_context = peer_rxe->context;
 	rxe->cq_entry.flags = FI_RECV | FI_MSG;
@@ -444,7 +444,7 @@ static struct efa_proto_ope *efa_test_find_local_read_txe(struct efa_proto_ep *e
 
 	dlist_foreach(&ep->base_ep.ope_list, item) {
 		ope = container_of(item, struct efa_proto_ope, ep_entry);
-		if (ope->type == EFA_RDM_TXE &&
+		if (ope->type == EFA_PROTO_TXE &&
 		    ope->local_read_pkt_entry == pke)
 			return ope;
 	}
@@ -462,7 +462,7 @@ int efa_test_ope_list_rxe_count(struct fid_ep *ep)
 
 	dlist_foreach(&efa_proto_ep->base_ep.ope_list, item) {
 		ope = container_of(item, struct efa_proto_ope, ep_entry);
-		if (ope->type == EFA_RDM_RXE)
+		if (ope->type == EFA_PROTO_RXE)
 			count++;
 	}
 
@@ -489,7 +489,7 @@ int efa_test_abort_waits_for_local_read_copy_setup(
 	 * clone (which would require an FI_HMEM domain). */
 	state->data_pkt_entry = efa_proto_pke_alloc(efa_proto_ep,
 						  efa_proto_ep->efa_rx_pkt_pool,
-						  EFA_RDM_PKE_FROM_EFA_RX_POOL);
+						  EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	if (!state->data_pkt_entry)
 		return -FI_ENOMEM;
 
@@ -526,7 +526,7 @@ void efa_test_abort_waits_for_local_read_copy_retire(
 	struct util_srx_ctx *srx_ctx = efa_proto_ep_get_peer_srx_ctx(ep);
 
 	/* efa_proto_pke_read() would have set this when it posted the WR. */
-	ctx_pkt_entry->flags |= EFA_RDM_PKE_LOCAL_READ;
+	ctx_pkt_entry->flags |= EFA_PROTO_PKE_LOCAL_READ;
 
 	ofi_genlock_lock(srx_ctx->lock);
 	efa_proto_pke_handle_rma_completion(ctx_pkt_entry);

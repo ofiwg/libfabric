@@ -206,7 +206,7 @@ static struct fi_ops efa_proto_mr_cache_ops = {
 	.ops_open = fi_no_ops_open,
 };
 
-#define EFA_RDM_MR_NON_P2P_KEYGEN_MAX_RETRY (8)
+#define EFA_PROTO_MR_NON_P2P_KEYGEN_MAX_RETRY (8)
 
 /*
  * Since ibv_reg_mr() will fail for accelerator buffers when p2p is unavailable
@@ -233,7 +233,7 @@ static int efa_proto_mr_map_insert(struct efa_mr *efa_mr, struct fi_mr_attr *mr_
 	struct efa_domain *domain = efa_mr->domain;
 	int i, max_tries, err;
 
-	max_tries = gen_key ? EFA_RDM_MR_NON_P2P_KEYGEN_MAX_RETRY : 1;
+	max_tries = gen_key ? EFA_PROTO_MR_NON_P2P_KEYGEN_MAX_RETRY : 1;
 	for (i = 0; i < max_tries; i++) {
 		if (gen_key) {
 			err = efa_proto_mr_non_p2p_keygen(domain,
@@ -348,7 +348,7 @@ int efa_proto_mr_update_domain_mr_map(struct efa_proto_mr *efa_proto_mr, struct 
 	if (gen_key) {
 		EFA_WARN(FI_LOG_MR,
 			"Failed to find an unused MR key in %d retries\n",
-			EFA_RDM_MR_NON_P2P_KEYGEN_MAX_RETRY);
+			EFA_PROTO_MR_NON_P2P_KEYGEN_MAX_RETRY);
 		return err;
 	}
 

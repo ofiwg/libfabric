@@ -22,9 +22,9 @@ static bool test_efa_proto_rma_should_write_using_rdma_helper(
 	ep->use_device_rdma = use_device_rdma;
 	ep->homogeneous_peers = homogeneous_peers;
 	if (use_device_rdma)
-		ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+		ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	if (use_unsolicited_write_recv)
-		ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+		ep->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
 	result = efa_proto_rma_should_write_using_rdma(ep, txe, peer, use_p2p);
 
@@ -51,8 +51,8 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_ret
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	txe.fi_flags = FI_REMOTE_CQ_DATA;
 	txe.iov_count = 2;
 	txe.rma_iov_count = 1;
@@ -81,8 +81,8 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	txe.fi_flags = FI_REMOTE_CQ_DATA;
 	txe.iov_count = 1;
 	txe.rma_iov_count = 2;
@@ -111,8 +111,8 @@ void test_efa_proto_rma_should_write_using_rdma_use_device_rdma_false_returns_fa
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	txe.fi_flags = 0;
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
@@ -141,7 +141,7 @@ void test_efa_proto_rma_should_write_using_rdma_peer_no_rdma_write_support_retur
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	peer.extra_info[0] = 0; // No RDMA write support
 	txe.fi_flags = 0;
 	txe.iov_count = 1;
@@ -171,8 +171,8 @@ void test_efa_proto_rma_should_write_using_rdma_no_p2p_support_returns_false(
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	txe.fi_flags = 0;
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
@@ -201,8 +201,8 @@ void test_efa_proto_rma_should_write_using_rdma_p2p_and_rdma_write_support_retur
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	txe.fi_flags = 0;
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
@@ -231,8 +231,8 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_WRITE | EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE | EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 	txe.fi_flags = FI_REMOTE_CQ_DATA;
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
@@ -278,9 +278,9 @@ void test_efa_proto_rma_should_write_using_rdma_unsolicited_write_recv_not_match
 	 * does not support unsolicited write recv
 	 */
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
-	peer->extra_info[0] &= ~EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
+	peer->extra_info[0] &= ~EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 	/* make sure shm is not used */
 	peer->is_local = false;
 
@@ -498,10 +498,10 @@ void test_efa_proto_rma_post_remote_write_partial_fail_no_txe_release(
 	assert_int_equal(ret, 1);
 
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE |
-				EFA_RDM_EXTRA_FEATURE_RDMA_READ |
-				EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE |
+				EFA_PROTO_EXTRA_FEATURE_RDMA_READ |
+				EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
 	/* Enable RDMA write and set device caps */
 	efa_proto_ep->use_device_rdma = true;
@@ -541,7 +541,7 @@ void test_efa_proto_rma_post_remote_write_partial_fail_no_txe_release(
 	 * With the fix, the txe must still be live because the first
 	 * segment is in-flight (efa_outstanding_tx_ops > 0).
 	 */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 1);
 	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
 			 efa_proto_ep->efa_max_outstanding_tx_ops);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
@@ -559,7 +559,7 @@ void test_efa_proto_rma_post_remote_write_partial_fail_no_txe_release(
 	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* The txe was released by the completion path. No leak. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
 			 efa_proto_ep->efa_max_outstanding_tx_ops - 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
@@ -621,10 +621,10 @@ void test_efa_proto_rma_partial_post_retry_no_double_free(
 	assert_int_equal(ret, 1);
 
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE |
-				EFA_RDM_EXTRA_FEATURE_RDMA_READ |
-				EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE |
+				EFA_PROTO_EXTRA_FEATURE_RDMA_READ |
+				EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
 	efa_proto_ep->use_device_rdma = true;
 
@@ -670,7 +670,7 @@ void test_efa_proto_rma_partial_post_retry_no_double_free(
 	assert_int_equal(ret, -FI_EAGAIN);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
 	/* txe1 must still be live; retry's txe2 was released inline. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
 
 	/*
@@ -684,7 +684,7 @@ void test_efa_proto_rma_partial_post_retry_no_double_free(
 	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* Post-fix: both txes have been released; peer/ep state is clean. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 	assert_true(dlist_empty(&peer->outstanding_tx_pkts));
 
@@ -740,8 +740,8 @@ void test_efa_proto_rma_post_remote_read_partial_fail_no_txe_release(
 	assert_int_equal(ret, 1);
 
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_READ;
 	/* Match device versions so efa_proto_interop_rdma_read returns true */
 	vendor_part_id_orig = g_efa_selected_device_list[0].ibv_attr.vendor_part_id;
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = 0xEFA1;
@@ -794,7 +794,7 @@ void test_efa_proto_rma_post_remote_read_partial_fail_no_txe_release(
 	 * With the fix, the txe must still be live because the first
 	 * segment is in-flight.
 	 */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 1);
 	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
 			 efa_proto_ep->efa_max_outstanding_tx_ops);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
@@ -812,7 +812,7 @@ void test_efa_proto_rma_post_remote_read_partial_fail_no_txe_release(
 	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* The txe was released by the completion path. No leak. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
 			 efa_proto_ep->efa_max_outstanding_tx_ops - 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
@@ -867,8 +867,8 @@ void test_efa_proto_rma_partial_post_retry_no_double_free_read(
 	assert_int_equal(ret, 1);
 
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_READ;
 	vendor_part_id_orig = g_efa_selected_device_list[0].ibv_attr.vendor_part_id;
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = 0xEFA1;
 	peer->device_version = 0xEFA1;
@@ -913,7 +913,7 @@ void test_efa_proto_rma_partial_post_retry_no_double_free_read(
 	ret = fi_readmsg(resource->ep, &msg, 0);
 	assert_int_equal(ret, -FI_EAGAIN);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
 
 	/*
@@ -935,7 +935,7 @@ void test_efa_proto_rma_partial_post_retry_no_double_free_read(
 	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* Clean drain: both txes released, peer/ep state clean. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 	assert_true(dlist_empty(&peer->outstanding_tx_pkts));
 
@@ -967,8 +967,8 @@ void test_efa_proto_rma_should_read_using_rdma_peer_p2p_false(void **state)
 
 	ep->use_device_rdma = true;
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_READ;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_READ;
 	peer.device_version = 0xEFA1;
 	peer.p2p_supported = false;
 
@@ -1003,8 +1003,8 @@ void test_efa_proto_rma_should_read_using_rdma_peer_p2p_true(void **state)
 
 	ep->use_device_rdma = true;
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_READ;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_READ;
 	peer.device_version = 0xEFA1;
 	peer.p2p_supported = true;
 
@@ -1038,8 +1038,8 @@ void test_efa_proto_rma_should_write_using_rdma_peer_p2p_false_returns_false(voi
 	ep->use_device_rdma = true;
 	ep->homogeneous_peers = false;
 
-	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer.extra_info[0] = EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	peer.p2p_supported = false;
 	txe.fi_flags = 0;
 	txe.iov_count = 1;
@@ -1226,9 +1226,9 @@ void test_efa_proto_rma_inject_write_bumps_tx_counter(void **state)
 	assert_int_equal(ret, 1);
 
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE |
-				EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE |
+				EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
 	efa_proto_ep->use_device_rdma = true;
 
@@ -1258,7 +1258,7 @@ void test_efa_proto_rma_inject_write_bumps_tx_counter(void **state)
 	assert_int_equal(fi_cq_read(resource->cq, &cq_entry, 1), -FI_EAGAIN);
 
 	/* ...and the txe must be released (no leak) */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 
 	/* ep must be closed before the counter */
