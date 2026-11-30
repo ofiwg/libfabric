@@ -907,6 +907,10 @@ int cxip_cmdq_emit_idc_msg(struct cxip_cmdq *cmdq,
 struct cxip_fabric {
 	struct util_fabric util_fabric;
 	ofi_atomic32_t ref;
+	/* Open EQs, under util_fabric.lock. An EQ close drops the EQ's util
+	 * fabric reference and this count under the same lock.
+	 */
+	int eq_cnt;
 };
 
 /*
@@ -3438,6 +3442,7 @@ int cxip_domain(struct fid_fabric *fabric, struct fi_info *info,
 int cxip_fabric(struct fi_fabric_attr *attr, struct fid_fabric **fabric,
 		void *context);
 
+void cxip_fabric_put(struct cxip_fabric *fab);
 int cxip_endpoint(struct fid_domain *domain, struct fi_info *info,
 		  struct fid_ep **ep, void *context);
 

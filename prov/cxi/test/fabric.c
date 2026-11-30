@@ -688,6 +688,144 @@ Test(fabric, util_close_busy)
 	cxit_destroy_fabric();
 }
 
+/* Fabric close succeeds when only an EQ is open.
+ * The fabric is removed from the cache but remains allocated
+ * until the EQ is closed.
+ */
+Test(fabric, close_with_open_eq)
+{
+	struct fi_eq_attr attr = {
+		.size = 32,
+		.flags = FI_WRITE,
+		.wait_obj = FI_WAIT_NONE,
+	};
+	struct cxip_fabric *fab;
+	struct fi_info *info;
+	struct fid_eq *eq;
+	int ret;
+
+	cxit_create_fabric();
+	cr_assert(cxit_fabric != NULL);
+	fab = container_of(cxit_fabric, struct cxip_fabric,
+			   util_fabric.fabric_fid);
+
+	/* Open EQ on fabric */
+	ret = fi_eq_open(cxit_fabric, &attr, &eq, NULL);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cr_assert_neq(eq, NULL);
+
+	/* Verify fabric is in the open fabrics list */
+	ret = fi_getinfo(FI_VERSION(FI_MAJOR_VERSION, FI_MINOR_VERSION),
+			 cxit_node, cxit_service, cxit_flags, cxit_fi_hints,
+			 &info);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cr_assert_eq(info->fabric_attr->fabric, cxit_fabric);
+	fi_freeinfo(info);
+
+	/* Close fabric while EQ is still open - should succeed */
+	ret = fi_close(&cxit_fabric->fid);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cxit_fabric = NULL;
+
+	/* Verify EQ still holds a reference to fabric */
+	cr_assert_eq(ofi_atomic_get32(&fab->util_fabric.ref), 1);
+	cr_assert_eq(fab->eq_cnt, 1);
+
+	/* Verify fabric is NO LONGER in the open fabrics list */
+	ret = fi_getinfo(FI_VERSION(FI_MAJOR_VERSION, FI_MINOR_VERSION),
+			 cxit_node, cxit_service, cxit_flags, cxit_fi_hints,
+			 &info);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cr_assert_null(info->fabric_attr->fabric);
+	fi_freeinfo(info);
+
+	/* Close EQ - this should free the fabric */
+	ret = fi_close(&eq->fid);
+	cr_assert_eq(ret, FI_SUCCESS);
+}
+
+/* When both a domain and EQ are open on a fabric,
+ * fabric close should return -FI_EBUSY.
+ */
+Test(fabric, close_with_open_domain_and_eq)
+{
+	struct fi_eq_attr attr = {
+		.size = 32,
+		.flags = FI_WRITE,
+		.wait_obj = FI_WAIT_NONE,
+	};
+	struct cxip_fabric *fab;
+	struct fid_domain *domain;
+	struct fid_eq *eq;
+	int ret;
+
+	cxit_create_fabric();
+	cr_assert(cxit_fabric != NULL);
+	fab = container_of(cxit_fabric, struct cxip_fabric,
+			   util_fabric.fabric_fid);
+
+	/* Open EQ */
+	ret = fi_eq_open(cxit_fabric, &attr, &eq, NULL);
+	cr_assert_eq(ret, FI_SUCCESS);
+
+	/* Open domain */
+	ret = fi_domain(cxit_fabric, cxit_fi, &domain, NULL);
+	cr_assert_eq(ret, FI_SUCCESS);
+
+	/* Try to close fabric - should fail because domain is open */
+	ret = fi_close(&cxit_fabric->fid);
+	cr_assert_eq(ret, -FI_EBUSY);
+
+	/* Close domain */
+	ret = fi_close(&domain->fid);
+	cr_assert_eq(ret, FI_SUCCESS);
+
+	/* Now fabric close should succeed (only EQ open) */
+	ret = fi_close(&cxit_fabric->fid);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cxit_fabric = NULL;
+
+	/* Close EQ */
+	ret = fi_close(&eq->fid);
+	cr_assert_eq(ret, FI_SUCCESS);
+}
+
+/* When EQ is opened and closed before fabric closes,
+ * normal lifecycle works correctly.
+ */
+Test(fabric, eq_close_before_fabric)
+{
+	struct fi_eq_attr attr = {
+		.size = 32,
+		.flags = FI_WRITE,
+		.wait_obj = FI_WAIT_NONE,
+	};
+	struct cxip_fabric *fab;
+	struct fid_eq *eq;
+	int ret;
+
+	cxit_create_fabric();
+	cr_assert(cxit_fabric != NULL);
+	fab = container_of(cxit_fabric, struct cxip_fabric,
+			   util_fabric.fabric_fid);
+
+	/* Open EQ */
+	ret = fi_eq_open(cxit_fabric, &attr, &eq, NULL);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cr_assert_eq(fab->eq_cnt, 1);
+
+	/* Close EQ first (compliant behavior) */
+	ret = fi_close(&eq->fid);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cr_assert_eq(fab->eq_cnt, 0);
+
+	/* Fabric close should succeed */
+	cxit_destroy_fabric();
+}
+
+/* When domain open fails due to auth key generation failure,
+ * the domain is properly cleaned up and the fabric is removed from cache.
+ */
 Test(fabric, domain_auth_key_failure_cleanup)
 {
 	struct cxip_nic_attr *nic_attr = cxit_fi->nic->prov_attr;
@@ -699,20 +837,33 @@ Test(fabric, domain_auth_key_failure_cleanup)
 	};
 	struct cxip_fabric *fab;
 	struct fid_domain *domain;
+	struct fi_info *info;
 	int ret;
 
 	cxit_create_fabric();
 	cr_assert(cxit_fabric != NULL);
 	fab = container_of(cxit_fabric, struct cxip_fabric,
 			   util_fabric.fabric_fid);
-	cxit_fi->nic->prov_attr = &no_default_rgroup;
 
+	/* Trigger domain open failure */
+	cxit_fi->nic->prov_attr = &no_default_rgroup;
 	ret = fi_domain(cxit_fabric, cxit_fi, &domain, NULL);
 	cxit_fi->nic->prov_attr = nic_attr;
+
+	/* Domain open should fail */
 	cr_assert_eq(ret, -FI_ENOSYS);
 	cr_assert_eq(ofi_atomic_get32(&fab->util_fabric.ref), 0);
 
+	/* Destroy fabric */
 	cxit_destroy_fabric();
+
+	/* Verify fabric is gone from fi_getinfo() cache */
+	ret = fi_getinfo(FI_VERSION(FI_MAJOR_VERSION, FI_MINOR_VERSION),
+			 cxit_node, cxit_service, cxit_flags, cxit_fi_hints,
+			 &info);
+	cr_assert_eq(ret, FI_SUCCESS);
+	cr_assert_null(info->fabric_attr->fabric);
+	fi_freeinfo(info);
 }
 
 Test(fabric, close_with_open_domain)
