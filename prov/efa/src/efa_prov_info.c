@@ -6,8 +6,8 @@
 
 #include "efa.h"
 #include "efa_wr.h"
-#include "rdm/efa_rdm_cq.h"
-#include "rdm/efa_rdm_pkt_type.h"
+#include "proto/efa_proto_cq.h"
+#include "proto/efa_proto_pkt_type.h"
 
 #define EFA_FABRIC_PREFIX "EFA-"
 #define EFA_DOMAIN_CAPS (FI_LOCAL_COMM | FI_REMOTE_COMM)

@@ -48,11 +48,11 @@
 #include "efa_errno.h"
 #include "efa_user_info.h"
 #include "efa_fork_support.h"
-#include "rdm/efa_rdm_ep.h"
-#include "rdm/efa_rdm_ope.h"
-#include "rdm/efa_rdm_pke.h"
-#include "rdm/efa_rdm_peer.h"
-#include "rdm/efa_rdm_util.h"
+#include "proto/efa_proto_ep.h"
+#include "proto/efa_proto_ope.h"
+#include "proto/efa_proto_pke.h"
+#include "proto/efa_proto_peer.h"
+#include "proto/efa_proto_util.h"
 #include "fi_ext_efa.h"
 
 #define EFA_ABI_VER_MAX_LEN 8

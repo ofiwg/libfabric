@@ -2,9 +2,9 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_unit_tests.h"
-#include "rdm/efa_rdm_cq.h"
-#include "efa_rdm_pke_utils.h"
-#include "efa_rdm_pke_nonreq.h"
+#include "proto/efa_proto_cq.h"
+#include "efa_proto_pke_utils.h"
+#include "efa_proto_pke_nonreq.h"
 #include "efa_data_path_direct_entry.h"
 
 /**

@@ -4,8 +4,8 @@
 #include "efa_unit_tests.h"
 #include "efa_cq.h"
 #include "efa_cntr.h"
-#include "rdm/efa_rdm_cntr.h"
-#include "rdm/efa_rdm_atomic.h"
+#include "proto/efa_proto_cntr.h"
+#include "proto/efa_proto_atomic.h"
 
 
 /**

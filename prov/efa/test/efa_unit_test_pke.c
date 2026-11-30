@@ -1,13 +1,13 @@
 #include "efa_unit_tests.h"
-#include "rdm/efa_rdm_pke_rtm.h"
-#include "rdm/efa_rdm_pke_rta.h"
-#include "rdm/efa_rdm_pke_rtw.h"
-#include "rdm/efa_rdm_pke_utils.h"
-#include "rdm/efa_rdm_pke_cmd.h"
-#include "rdm/efa_rdm_pke_nonreq.h"
-#include "rdm/protocols/efa_rdm_proto_eager.h"
-#include "rdm/protocols/efa_rdm_proto_longcts.h"
-#include "rdm/protocols/efa_rdm_proto_runtread.h"
+#include "proto/efa_proto_pke_rtm.h"
+#include "proto/efa_proto_pke_rta.h"
+#include "proto/efa_proto_pke_rtw.h"
+#include "proto/efa_proto_pke_utils.h"
+#include "proto/efa_proto_pke_cmd.h"
+#include "proto/efa_proto_pke_nonreq.h"
+#include "proto/protocols/efa_proto_proto_eager.h"
+#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_proto_runtread.h"
 
 /**
  * @brief Build an eager RTM TX packet the way the send path does.

@@ -6,9 +6,9 @@
 #include "efa_cq.h"
 #include "efa_mr.h"
 #include "efa_device.h"
-#include "rdm/efa_rdm_ep.h"
-#include "rdm/efa_rdm_mr.h"
-#include "rdm/efa_rdm_rma.h"
+#include "proto/efa_proto_ep.h"
+#include "proto/efa_proto_mr.h"
+#include "proto/efa_proto_rma.h"
 #include "ofi_mr.h"
 #include "efa_gtest_common_helpers.h"
 

@@ -2,10 +2,10 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_unit_tests.h"
-#include "efa_rdm_pke_utils.h"
-#include "efa_rdm_pke_cmd.h"
-#include "efa_rdm_pke_nonreq.h"
-#include "rdm/efa_rdm_peer.h"
+#include "efa_proto_pke_utils.h"
+#include "efa_proto_pke_cmd.h"
+#include "efa_proto_pke_nonreq.h"
+#include "proto/efa_proto_peer.h"
 
 /**
  * @brief Test efa_rdm_peer_reorder_msg

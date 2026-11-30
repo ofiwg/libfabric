@@ -6,8 +6,8 @@
 #include "efa.h"
 #include "efa_xpu.h"
 #include "efa_direct_ope.h"
-#include "rdm/efa_rdm_ep.h"
-#include "rdm/efa_rdm_ope.h"
+#include "proto/efa_proto_ep.h"
+#include "proto/efa_proto_ope.h"
 #include <rdma/fi_xpu.h>
 #include <rdma/fi_xpu_device_efa.h>
 #if HAVE_CUDA

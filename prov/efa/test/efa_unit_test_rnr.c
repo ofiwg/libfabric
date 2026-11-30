@@ -2,9 +2,9 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_unit_tests.h"
-#include "rdm/efa_rdm_cq.h"
-#include "efa_rdm_pke_cmd.h"
-#include "efa_rdm_pke_utils.h"
+#include "proto/efa_proto_cq.h"
+#include "efa_proto_pke_cmd.h"
+#include "efa_proto_pke_utils.h"
 
 void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 {

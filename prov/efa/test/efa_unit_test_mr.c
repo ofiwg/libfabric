@@ -2,9 +2,9 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_unit_tests.h"
-#include "rdm/efa_rdm_pke_nonreq.h"
-#include "rdm/protocols/efa_rdm_proto_longcts.h"
-#include "rdm/efa_rdm_cq.h"
+#include "proto/efa_proto_pke_nonreq.h"
+#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/efa_proto_cq.h"
 
 static void test_efa_mr_impl(struct efa_domain *efa_domain, struct fid_mr *mr,
 			int mr_reg_count, int mr_reg_size)

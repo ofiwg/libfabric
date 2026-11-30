@@ -16,7 +16,7 @@ Amazon EC2.  EFA provides reliable and unreliable datagram send/receive
 with direct hardware access from userspace (OS bypass). For reliable
 datagram (RDM) EP type, it supports two fabric names: `efa` and `efa-direct`.
 The `efa` fabric implements a set of
-[wire protocols](https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_rdm_protocol_v4.md)
+[wire protocols](https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md)
 to support more capabilities and features beyond the EFA device capabilities.
 The `efa-direct` fabric, on the contrary, offloads all libfabric data plane calls to
 the device directly without wire protocols. Compared to the `efa` fabric, the `efa-direct`
@@ -587,7 +587,7 @@ fi_writemsg(ep, (struct fi_msg_rma *)&emsg, FI_EFA_EXTENDED_MSG);
   `FI_HMEM` with CUDA and sets `FI_OPT_CUDA_API_PERMITTED` to `false`, which
   also disables shared memory.
 
-## (Deprecated) [Zero-copy receive mode](https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_rdm_protocol_v4.md#48-user-receive-qp-feature--request-and-zero-copy-receive)
+## (Deprecated) [Zero-copy receive mode](https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#48-user-receive-qp-feature--request-and-zero-copy-receive)
  - Support for the zero-copy mode was deprecated in Libfabric v2.6
 
 When using FI_HMEM for AWS Neuron or Habana SynapseAI buffers, the provider
@@ -1344,7 +1344,7 @@ will use huge page unless FI_EFA_FORK_SAFE is set to 1/on/true.
 (Default: 1). Setting this environment variable to 0 can disable this feature.
 Explicitly setting this variable to 1 does not guarantee this feature
 due to other requirements. See
-https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_rdm_protocol_v4.md
+https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md
 for details.
 
 *FI_EFA_USE_UNSOLICITED_WRITE_RECV*

@@ -7,7 +7,7 @@
 #include "efa_prov.h"
 #include "efa_prov_info.h"
 #include "efa_env.h"
-#include "rdm/efa_rdm_proto.h"
+#include "proto/efa_proto_proto.h"
 
 #ifndef _WIN32
 

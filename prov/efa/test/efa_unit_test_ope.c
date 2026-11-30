@@ -2,13 +2,13 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_unit_tests.h"
-#include "rdm/efa_rdm_pke_cmd.h"
-#include "rdm/efa_rdm_pke_nonreq.h"
-#include "rdm/efa_rdm_mr.h"
-#include "rdm/efa_rdm_srx.h"
-#include "rdm/protocols/efa_rdm_proto_atomic.h"
-#include "rdm/protocols/efa_rdm_proto_eager.h"
-#include "rdm/protocols/efa_rdm_proto_longread.h"
+#include "proto/efa_proto_pke_cmd.h"
+#include "proto/efa_proto_pke_nonreq.h"
+#include "proto/efa_proto_mr.h"
+#include "proto/efa_proto_srx.h"
+#include "proto/protocols/efa_proto_proto_atomic.h"
+#include "proto/protocols/efa_proto_proto_eager.h"
+#include "proto/protocols/efa_proto_proto_longread.h"
 #include "ofi_util.h"
 
 typedef void (*efa_rdm_ope_handle_error_func_t)(struct efa_rdm_ope *ope, int err, int prov_errno);
@@ -6536,7 +6536,7 @@ static void efa_unit_test_shrink_ope_pool(struct ofi_bufpool **pool)
 /**
  * @brief Hand the endpoint an eager MSGRTM as if the device had received it
  *
- * Mirrors what efa_rdm_cq.c does once it has resolved the packet's peer, which
+ * Mirrors what efa_proto_cq.c does once it has resolved the packet's peer, which
  * is the point where the receive path needs an rxe.
  */
 static void efa_unit_test_deliver_eager_rtm(struct efa_resource *resource,

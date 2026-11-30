@@ -3,7 +3,7 @@
 #include "efa_unit_tests.h"
 #include "efa_cntr.h"
 #include "efa_hw_cntr.h"
-#include "rdm/efa_rdm_cntr.h"
+#include "proto/efa_proto_cntr.h"
 
 /**
  * @brief get the length of the ibv_cq_poll_list for a given efa_cntr (efa-direct)

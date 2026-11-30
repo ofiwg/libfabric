@@ -2,9 +2,9 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_unit_tests.h"
-#include "rdm/efa_rdm_cq.h"
-#include "rdm/efa_rdm_cntr.h"
-#include "rdm/efa_rdm_atomic.h"
+#include "proto/efa_proto_cq.h"
+#include "proto/efa_proto_cntr.h"
+#include "proto/efa_proto_atomic.h"
 
 /**
  * @brief Verify the info type in struct efa_domain for efa RDM path

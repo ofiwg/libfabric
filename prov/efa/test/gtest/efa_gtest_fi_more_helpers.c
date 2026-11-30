@@ -10,11 +10,11 @@
 #include "efa_cq.h"
 #include "efa_data_path_ops.h"
 #include "efa_io_defs.h"
-#include "rdm/efa_rdm_ep.h"
-#include "rdm/efa_rdm_peer.h"
-#include "rdm/efa_rdm_protocol.h"
-#include "rdm/efa_rdm_ope.h"
-#include "rdm/efa_rdm_srx.h"
+#include "proto/efa_proto_ep.h"
+#include "proto/efa_proto_peer.h"
+#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_ope.h"
+#include "proto/efa_proto_srx.h"
 
 /* Seeded into the redirected doorbell, so "not rung" is distinguishable. */
 #define EFA_TEST_SQ_DB_SENTINEL 0xDEADBEEFu
