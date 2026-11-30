@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_RDM_PROTO_H
-#define _EFA_RDM_PROTO_H
+#ifndef _EFA_PROTO_PROTO_H
+#define _EFA_PROTO_PROTO_H
 
 #include "efa.h"
 #include "efa_proto_pke_rtm.h"
@@ -126,7 +126,7 @@ struct efa_proto_proto {
 	int req_pkt_type_tagged_dc;
 };
 
-#define EFA_RDM_PROTO_DEF(_name, ...) \
+#define EFA_PROTO_PROTO_DEF(_name, ...) \
 	struct efa_proto_proto efa_proto_proto_##_name = { \
 		.name = #_name, \
 		__VA_ARGS__ \
@@ -245,12 +245,12 @@ efa_proto_proto_req_header_flags(struct efa_proto_peer *peer, uint64_t flags)
 	uint16_t header_flags = 0;
 
 	if (efa_proto_peer_need_raw_addr_hdr(peer))
-		header_flags |= EFA_RDM_REQ_OPT_RAW_ADDR_HDR;
+		header_flags |= EFA_PROTO_REQ_OPT_RAW_ADDR_HDR;
 	else if (efa_proto_peer_need_connid(peer))
-		header_flags |= EFA_RDM_PKT_CONNID_HDR;
+		header_flags |= EFA_PROTO_PKT_CONNID_HDR;
 
 	if (flags & FI_REMOTE_CQ_DATA)
-		header_flags |= EFA_RDM_REQ_OPT_CQ_DATA_HDR;
+		header_flags |= EFA_PROTO_REQ_OPT_CQ_DATA_HDR;
 
 	return header_flags;
 }
@@ -330,7 +330,7 @@ static inline struct efa_proto_pke* efa_proto_proto_tx_pke_init_common(struct ef
 	tagged = efa_proto_proto_get_tagged(txe);
 
 	pkt_entry = efa_proto_pke_alloc(txe->ep, txe->ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 
 	if (OFI_UNLIKELY(!pkt_entry))
 		return NULL;
@@ -341,11 +341,11 @@ static inline struct efa_proto_pke* efa_proto_proto_tx_pke_init_common(struct ef
 	efa_proto_pke_init_req_hdr_common(pkt_entry, txe->req_pkt_type, txe);
 
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pkt_entry->wiredata;
-	rtm_hdr->flags |= EFA_RDM_REQ_MSG;
+	rtm_hdr->flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->msg_id = txe->msg_id;
 
 	if (tagged) {
-		rtm_hdr->flags |= EFA_RDM_REQ_TAGGED;
+		rtm_hdr->flags |= EFA_PROTO_REQ_TAGGED;
 		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
 	}
 
@@ -371,4 +371,4 @@ void efa_proto_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep
 			    uint32_t op, uint64_t tag, uint64_t flags,
 			    uint32_t internal_flags, struct efa_proto_proto *proto);
 
-#endif /* _EFA_RDM_PROTO_H */
+#endif /* _EFA_PROTO_PROTO_H */

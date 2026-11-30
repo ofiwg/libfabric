@@ -615,8 +615,8 @@ void test_efa_proto_msg_send_dc_eager_pkt_type(void **state)
 
 	/* Mark peer as handshake received so DC send doesn't queue */
 	peer = efa_proto_ep_get_peer_explicit(ep, addr);
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
-	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_DELIVERY_COMPLETE;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_DELIVERY_COMPLETE;
 
 	g_efa_unit_test_mocks.efa_qp_post_send = &efa_mock_efa_qp_post_send_return_mock;
 	will_return(efa_mock_efa_qp_post_send_return_mock, 0);
@@ -629,7 +629,7 @@ void test_efa_proto_msg_send_dc_eager_pkt_type(void **state)
 	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(
 		(uint64_t)g_ibv_submitted_wr_id_vec[0]);
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
-	assert_int_equal(base_hdr->type, EFA_RDM_DC_EAGER_MSGRTM_PKT);
+	assert_int_equal(base_hdr->type, EFA_PROTO_DC_EAGER_MSGRTM_PKT);
 	assert_true(pkt_entry->ope->fi_flags & FI_DELIVERY_COMPLETE);
 
 	efa_proto_txe_release(pkt_entry->ope);

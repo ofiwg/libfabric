@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_EP_H
-#define _EFA_RDM_EP_H
+#ifndef _EFA_PROTO_EP_H
+#define _EFA_PROTO_EP_H
 
 #include <ctype.h>
 #include "efa.h"
@@ -35,35 +35,35 @@ struct efa_proto_ep_queued_copy {
 /*
  * Upper bound of FI_EFA_MAX_QUEUED_COPY, and the capacity of queued_copy_vec.
  */
-#define EFA_RDM_MAX_QUEUED_COPY (8)
+#define EFA_PROTO_MAX_QUEUED_COPY (8)
 
 /*
  * Entries the readcopy packet pool starts at and grows by.
  */
-#define EFA_RDM_READCOPY_POOL_CHUNK_SIZE (256)
+#define EFA_PROTO_READCOPY_POOL_CHUNK_SIZE (256)
 
 /*
  * The default memory alignment
  */
-#define EFA_RDM_EP_DEFAULT_MEMORY_ALIGNMENT (8)
+#define EFA_PROTO_EP_DEFAULT_MEMORY_ALIGNMENT (8)
 
 /*
  * The CUDA memory alignment
  */
-#define EFA_RDM_EP_CUDA_MEMORY_ALIGNMENT (64)
+#define EFA_PROTO_EP_CUDA_MEMORY_ALIGNMENT (64)
 
 /*
  * The alignment to support in-order aligned ops.
  */
-#define EFA_RDM_EP_IN_ORDER_ALIGNMENT (128)
+#define EFA_PROTO_EP_IN_ORDER_ALIGNMENT (128)
 
 /**
  * Max number of opes queued before handshake is made
  * with their peers. This cnt is per EP.
  */
-#define EFA_RDM_MAX_QUEUED_OPE_BEFORE_HANDSHAKE (16)
+#define EFA_PROTO_MAX_QUEUED_OPE_BEFORE_HANDSHAKE (16)
 
-#define EFA_RDM_EP_MIN_PEER_POOL_SIZE (1024)
+#define EFA_PROTO_EP_MIN_PEER_POOL_SIZE (1024)
 
 struct efa_proto_ep {
 	struct efa_base_ep base_ep;
@@ -80,7 +80,7 @@ struct efa_proto_ep {
 	uint64_t host_id;
 
 	/* per-version extra feature/request flag */
-	uint64_t extra_info[EFA_RDM_MAX_NUM_EXINFO];
+	uint64_t extra_info[EFA_PROTO_MAX_NUM_EXINFO];
 
 	/* shm provider fid */
 	struct fid_ep *shm_ep;
@@ -211,7 +211,7 @@ struct efa_proto_ep {
 	/* number of outstanding tx ops on efa device */
 	size_t efa_outstanding_tx_ops;
 
-	struct efa_proto_ep_queued_copy queued_copy_vec[EFA_RDM_MAX_QUEUED_COPY];
+	struct efa_proto_ep_queued_copy queued_copy_vec[EFA_PROTO_MAX_QUEUED_COPY];
 	int queued_copy_num;
 	int blocking_copy_rxe_num; /* number of RX entries that are using gdrcopy/cudaMemcpy */
 
@@ -305,7 +305,7 @@ efa_proto_ep_live_txe_from_id(struct efa_proto_ep *ep, uint32_t txe_id)
 	struct efa_proto_ope *txe;
 	size_t index;
 
-	if (txe_id == EFA_RDM_OPE_ID_INVALID || efa_proto_ope_id_is_rxe(txe_id)) {
+	if (txe_id == EFA_PROTO_OPE_ID_INVALID || efa_proto_ope_id_is_rxe(txe_id)) {
 		EFA_DBG(FI_LOG_EP_DATA,
 			"ep %p: txe id %u does not name a txe\n", ep, txe_id);
 		return NULL;
@@ -320,7 +320,7 @@ efa_proto_ep_live_txe_from_id(struct efa_proto_ep *ep, uint32_t txe_id)
 	}
 
 	txe = ofi_bufpool_get_ibuf(ep->base_ep.txe_pool, index);
-	assert(txe->type == EFA_RDM_TXE);
+	assert(txe->type == EFA_PROTO_TXE);
 
 	if (txe->gen != efa_proto_txe_id_gen(txe_id)) {
 		EFA_DBG(FI_LOG_EP_DATA,
@@ -388,7 +388,7 @@ efa_proto_ep_live_ope_from_id(struct efa_proto_ep *ep, uint32_t ope_id)
 	}
 
 	ope = ofi_bufpool_get_ibuf(ep->base_ep.rxe_pool, index);
-	assert(ope->type == EFA_RDM_RXE);
+	assert(ope->type == EFA_PROTO_RXE);
 
 	return ope;
 }
@@ -423,12 +423,12 @@ ssize_t efa_proto_ep_post_queued_pkts(struct efa_proto_ep *ep,
 static inline size_t efa_proto_ep_get_memory_alignment(struct efa_proto_ep *ep,
 						     enum fi_hmem_iface iface)
 {
-	size_t memory_alignment = EFA_RDM_EP_DEFAULT_MEMORY_ALIGNMENT;
+	size_t memory_alignment = EFA_PROTO_EP_DEFAULT_MEMORY_ALIGNMENT;
 
 	if (ep->sendrecv_in_order_aligned_128_bytes) {
-		memory_alignment = EFA_RDM_EP_IN_ORDER_ALIGNMENT;
+		memory_alignment = EFA_PROTO_EP_IN_ORDER_ALIGNMENT;
 	} else if (iface == FI_HMEM_CUDA) {
-		memory_alignment = EFA_RDM_EP_CUDA_MEMORY_ALIGNMENT;
+		memory_alignment = EFA_PROTO_EP_CUDA_MEMORY_ALIGNMENT;
 	}
 
 	return memory_alignment;
@@ -534,7 +534,7 @@ bool efa_both_support_p2p(struct efa_proto_ep *ep, struct efa_proto_peer *peer,
 	if (ep->homogeneous_peers || peer->is_self)
 		return efa_proto_ep_use_p2p(ep);
 
-	assert(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 	return peer->p2p_supported;
 }
 
@@ -557,7 +557,7 @@ bool efa_proto_ep_support_rdma_read(struct efa_proto_ep *ep)
  * @brief determine if both peers support RDMA read
  *
  * This function can only return true if a handshake packet has already
- * been exchanged and the peer set the EFA_RDM_EXTRA_FEATURE_RDMA_READ flag.
+ * been exchanged and the peer set the EFA_PROTO_EXTRA_FEATURE_RDMA_READ flag.
  * @params[in]		ep		Endpoint for communication with peer
  * @params[in]		peer		An EFA peer
  * @return		boolean		both self and peer support RDMA read
@@ -633,7 +633,7 @@ bool efa_proto_ep_support_rdma_write(struct efa_proto_ep *ep)
  *
  * This function can only return true if peers are homogeneous, or
  * a handshake packet has already been exchanged and the peer set
- * the EFA_RDM_EXTRA_FEATURE_RDMA_WRITE flag.
+ * the EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE flag.
  * @params[in]		ep		Endpoint for communication with peer
  * @params[in]		peer		An EFA peer
  * @return		boolean		both self and peer support RDMA write
@@ -658,7 +658,7 @@ bool efa_both_support_rdma_write(struct efa_proto_ep *ep, struct efa_proto_peer 
 static inline
 bool efa_proto_peer_expects_zero_hdr_data_transfer(struct efa_proto_peer *peer)
 {
-	return (peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
+	return (peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
 }
 
 /**
@@ -769,7 +769,7 @@ static inline int efa_proto_attempt_to_sync_memops_ioc(struct efa_proto_ep *ep, 
 static inline
 bool efa_proto_ep_support_unsolicited_write_recv(struct efa_proto_ep *ep)
 {
-	return ep->extra_info[0] & EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	return ep->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 }
 
 bool efa_proto_ep_has_unfinished_send(struct efa_proto_ep *efa_proto_ep);
@@ -777,7 +777,7 @@ bool efa_proto_ep_has_unfinished_send(struct efa_proto_ep *efa_proto_ep);
 void efa_proto_ep_wait_send(struct efa_proto_ep *efa_proto_ep);
 
 /* Macro for getting local endpoint address string */
-#define EFA_RDM_GET_EP_ADDR_STR(ep, ep_addr_str) \
+#define EFA_PROTO_GET_EP_ADDR_STR(ep, ep_addr_str) \
 	char ep_addr_str[OFI_ADDRSTRLEN] = {0}; \
 	efa_base_ep_raw_addr_str(&ep->base_ep, ep_addr_str, &(size_t){sizeof ep_addr_str});
 

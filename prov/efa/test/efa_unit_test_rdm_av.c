@@ -391,7 +391,7 @@ void test_av_implicit_to_explicit(void **state)
 
 	/* Modify the peer and verify that the peer is moved as-is */
 	peer->next_msg_id = 355;
-	peer->flags |= EFA_RDM_PEER_IN_BACKOFF;
+	peer->flags |= EFA_PROTO_PEER_IN_BACKOFF;
 
 	/* Insert explicitly */
 	raw_addr.qpn = peer->qpn;
@@ -419,10 +419,10 @@ void test_av_implicit_to_explicit(void **state)
 
 	/* Verify the manually set peer properties above */
 	assert_int_equal(peer->next_msg_id, 355);
-	assert_true(peer->flags & EFA_RDM_PEER_IN_BACKOFF);
+	assert_true(peer->flags & EFA_PROTO_PEER_IN_BACKOFF);
 
 	/* Unset the flag to make fi_av_remove easier */
-	peer->flags &= ~EFA_RDM_PEER_IN_BACKOFF;
+	peer->flags &= ~EFA_PROTO_PEER_IN_BACKOFF;
 
 	err = fi_av_remove(resource->av, &explicit_fi_addr, 1, 0);
 	assert_int_equal(err, 0);

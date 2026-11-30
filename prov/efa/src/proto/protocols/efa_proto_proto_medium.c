@@ -13,13 +13,13 @@
  * List of packet types used by this protocol
  *
  * For send/recv operations
- * EFA_RDM_MEDIUM_MSGRTM_PKT
- * EFA_RDM_MEDIUM_TAGRTM_PKT
- * EFA_RDM_DC_MEDIUM_MSGRTM_PKT
- * EFA_RDM_DC_MEDIUM_TAGRTM_PKT
+ * EFA_PROTO_MEDIUM_MSGRTM_PKT
+ * EFA_PROTO_MEDIUM_TAGRTM_PKT
+ * EFA_PROTO_DC_MEDIUM_MSGRTM_PKT
+ * EFA_PROTO_DC_MEDIUM_TAGRTM_PKT
  *
  * For FI_DELIVERY_COMPLETE - shared with other protocols
- * EFA_RDM_RECEIPT_PKT
+ * EFA_PROTO_RECEIPT_PKT
  */
 
 /*
@@ -33,7 +33,7 @@ efa_proto_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	struct efa_proto_ope *rxe = pkt_entry->ope;
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
-	if (rxe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED)
+	if (rxe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
 		rxe->tx_id =
 			efa_proto_pke_get_dc_medium_rtm_base_hdr(pkt_entry)->send_id;
 
@@ -71,16 +71,16 @@ static bool efa_proto_proto_medium_set_bounds(struct efa_proto_proto *proto, enu
 	}
 }
 
-EFA_RDM_PROTO_DEF(medium,
+EFA_PROTO_PROTO_DEF(medium,
 	.wants_mr = true,
 	.max_param_name = "inter_max_medium_message_size",
 	.set_bounds = &efa_proto_proto_medium_set_bounds,
 	.can_use_protocol = &efa_proto_proto_medium_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_medium_construct_tx_pkes,
-	.req_pkt_type = EFA_RDM_MEDIUM_MSGRTM_PKT,
-	.req_pkt_type_dc = EFA_RDM_DC_MEDIUM_MSGRTM_PKT,
-	.req_pkt_type_tagged = EFA_RDM_MEDIUM_TAGRTM_PKT,
-	.req_pkt_type_tagged_dc = EFA_RDM_DC_MEDIUM_TAGRTM_PKT,
+	.req_pkt_type = EFA_PROTO_MEDIUM_MSGRTM_PKT,
+	.req_pkt_type_dc = EFA_PROTO_DC_MEDIUM_MSGRTM_PKT,
+	.req_pkt_type_tagged = EFA_PROTO_MEDIUM_TAGRTM_PKT,
+	.req_pkt_type_tagged_dc = EFA_PROTO_DC_MEDIUM_TAGRTM_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_medium_handle_tx_pkes_posted,
 	.handle_unexp_pke_match = &efa_proto_proto_medium_handle_matched_rtm,
 );
@@ -118,11 +118,11 @@ ssize_t efa_proto_proto_medium_handle_rtm_send_completion(
 	assert(txe);
 
 	delivery_complete_requested =
-		txe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	txe->bytes_acked += pkt_entry->payload_size;
 
-	if (txe->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING)
+	if (txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING)
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if (delivery_complete_requested) {
 		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
@@ -206,7 +206,7 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 	req_pkt_type = txe->req_pkt_type;
 
 	if (delivery_complete_requested)
-		txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	ret = efa_proto_proto_medium_plan_tx_pkes(ep, txe, req_pkt_type,
 						&pkt_entry_cnt,

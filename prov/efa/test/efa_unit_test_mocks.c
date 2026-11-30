@@ -362,14 +362,14 @@ int efa_mock_efa_qp_post_send_verify_handshake_pkt_local_host_id_and_save_wr(str
 	pke = efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
 	efa_proto_base_hdr = efa_proto_pke_get_base_hdr(pke);
 
-	assert_int_equal(efa_proto_base_hdr->type, EFA_RDM_HANDSHAKE_PKT);
+	assert_int_equal(efa_proto_base_hdr->type, EFA_PROTO_HANDSHAKE_PKT);
 
 	if (g_efa_unit_test_mocks.local_host_id) {
-		assert_true(efa_proto_base_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR);
+		assert_true(efa_proto_base_hdr->flags & EFA_PROTO_HANDSHAKE_HOST_ID_HDR);
 		host_id_ptr = efa_proto_pke_get_handshake_opt_host_id_ptr(pke);
 		assert_true(*host_id_ptr == g_efa_unit_test_mocks.local_host_id);
 	} else {
-		assert_false(efa_proto_base_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR);
+		assert_false(efa_proto_base_hdr->flags & EFA_PROTO_HANDSHAKE_HOST_ID_HDR);
 	}
 
 	function_called();

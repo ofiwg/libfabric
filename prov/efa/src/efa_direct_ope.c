@@ -18,7 +18,7 @@ static int efa_direct_ope_pool_create_one(struct ofi_bufpool **pool,
 	int ret;
 
 	ret = ofi_bufpool_create(pool, sizeof(struct efa_direct_ope),
-				 EFA_RDM_BUFPOOL_ALIGNMENT, size, size,
+				 EFA_PROTO_BUFPOOL_ALIGNMENT, size, size,
 				 OFI_BUFPOOL_NO_TRACK);
 	if (ret) {
 		EFA_WARN(FI_LOG_EP_CTRL,

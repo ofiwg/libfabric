@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef EFA_RDM_MR_H
-#define EFA_RDM_MR_H
+#ifndef EFA_PROTO_MR_H
+#define EFA_PROTO_MR_H
 
 #include "efa_mr.h"
 #include <stddef.h>
 
  /* UINT32_MAX is reserved as a sentinel indicating "not yet set." A valid gen is any other value. */
-#define EFA_RDM_MR_INVALID_GEN_VALUE UINT32_MAX
+#define EFA_PROTO_MR_INVALID_GEN_VALUE UINT32_MAX
 
 struct efa_proto_mr {
 	struct efa_mr		efa_mr;
@@ -67,15 +67,15 @@ int efa_proto_mr_cache_regv(struct fid_domain *domain_fid, const struct iovec *i
 uint64_t efa_proto_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface);
 
 /**
- * @brief Advance the MR generation counter, skipping EFA_RDM_MR_INVALID_GEN_VALUE.
+ * @brief Advance the MR generation counter, skipping EFA_PROTO_MR_INVALID_GEN_VALUE.
  *
- * EFA_RDM_MR_INVALID_GEN_VALUE is reserved as a sentinel in ope->desc_gen[]
+ * EFA_PROTO_MR_INVALID_GEN_VALUE is reserved as a sentinel in ope->desc_gen[]
  * to indicate "not yet captured." A live MR must never hold that value.
  */
 static inline void efa_proto_mr_gen_bump(struct efa_proto_mr *mr)
 {
 	mr->gen++;
-	if (OFI_UNLIKELY(mr->gen == EFA_RDM_MR_INVALID_GEN_VALUE))
+	if (OFI_UNLIKELY(mr->gen == EFA_PROTO_MR_INVALID_GEN_VALUE))
 		mr->gen = 0;
 }
 
@@ -84,7 +84,7 @@ static inline void efa_proto_mr_gen_bump(struct efa_proto_mr *mr)
  */
 static inline bool efa_proto_mr_gen_value_is_valid(uint32_t gen)
 {
-	return (gen != EFA_RDM_MR_INVALID_GEN_VALUE);
+	return (gen != EFA_PROTO_MR_INVALID_GEN_VALUE);
 }
 
 /**
@@ -101,7 +101,7 @@ static inline void efa_proto_mr_gen_init_ope_desc(struct efa_proto_ope *ope)
 	unsigned int i;
 
 	for (i = 0; i < ope->iov_count; i++)
-		ope->desc_gen[i] = EFA_RDM_MR_INVALID_GEN_VALUE;
+		ope->desc_gen[i] = EFA_PROTO_MR_INVALID_GEN_VALUE;
 }
 
 /**
@@ -146,7 +146,7 @@ static inline bool efa_proto_mr_gen_check_ope(struct efa_proto_ope *ope)
 
 	/* MR gen check is only for TXEs. We do not support aborting receive
 	 * operations by deregistering the MRs*/
-	if (ope->type != EFA_RDM_TXE) {
+	if (ope->type != EFA_PROTO_TXE) {
 		return true;
 	}
 
@@ -166,4 +166,4 @@ static inline bool efa_proto_mr_gen_check_ope(struct efa_proto_ope *ope)
 	return true;
 }
 
-#endif /* EFA_RDM_MR_H */
+#endif /* EFA_PROTO_MR_H */

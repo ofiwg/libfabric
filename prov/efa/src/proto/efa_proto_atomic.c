@@ -82,7 +82,7 @@ efa_proto_atomic_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 {
 	struct efa_proto_ope *txe;
 	struct fi_msg msg;
-	struct iovec iov[EFA_RDM_IOV_LIMIT];
+	struct iovec iov[EFA_PROTO_IOV_LIMIT];
 	size_t datatype_size;
 
 	assert(msg_atomic->iov_count <= efa_proto_ep->base_ep.info->tx_attr->iov_limit);
@@ -154,7 +154,7 @@ ssize_t efa_proto_atomic_generic_efa(struct efa_proto_ep *efa_proto_ep,
 		goto out;
 	}
 
-	if (peer->flags & EFA_RDM_PEER_IN_BACKOFF) {
+	if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF) {
 		err = -FI_EAGAIN;
 		goto out;
 	}
@@ -229,7 +229,7 @@ efa_proto_atomic_inject(struct fid_ep *ep,
 	msg.data = 0;
 
 	err = efa_proto_atomic_generic_efa(efa_proto_ep, &msg, NULL, ofi_op_atomic,
-				      FI_INJECT, EFA_RDM_TXE_NO_COMPLETION);
+				      FI_INJECT, EFA_PROTO_TXE_NO_COMPLETION);
 	return err;
 }
 
@@ -240,8 +240,8 @@ efa_proto_atomic_writemsg(struct fid_ep *ep,
 {
 	struct fi_msg_atomic shm_msg;
 	struct efa_proto_ep *efa_proto_ep;
-	struct fi_rma_ioc rma_iov[EFA_RDM_IOV_LIMIT];
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	struct fi_rma_ioc rma_iov[EFA_PROTO_IOV_LIMIT];
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	fi_addr_t shm_addr;
 	int err;
 
@@ -328,9 +328,9 @@ efa_proto_atomic_readwritemsg(struct fid_ep *ep,
 	struct efa_proto_ep *efa_proto_ep;
 	struct fi_msg_atomic efa_msg = *msg;
 	struct fi_msg_atomic shm_msg;
-	struct fi_rma_ioc shm_rma_iov[EFA_RDM_IOV_LIMIT];
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
-	void *shm_res_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	struct fi_rma_ioc shm_rma_iov[EFA_PROTO_IOV_LIMIT];
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
+	void *shm_res_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	struct efa_proto_atomic_ex atomic_ex = {
 		.resp_iov_count = result_count,
 	};
@@ -455,10 +455,10 @@ efa_proto_atomic_compwritemsg(struct fid_ep *ep,
 {
 	struct efa_proto_ep *efa_proto_ep;
 	struct fi_msg_atomic shm_msg;
-	struct fi_rma_ioc shm_rma_iov[EFA_RDM_IOV_LIMIT];
-	void *shm_desc[EFA_RDM_IOV_LIMIT] = {NULL};
-	void *shm_res_desc[EFA_RDM_IOV_LIMIT] = {NULL};
-	void *shm_comp_desc[EFA_RDM_IOV_LIMIT] = {NULL};
+	struct fi_rma_ioc shm_rma_iov[EFA_PROTO_IOV_LIMIT];
+	void *shm_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
+	void *shm_res_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
+	void *shm_comp_desc[EFA_PROTO_IOV_LIMIT] = {NULL};
 	struct efa_proto_atomic_ex atomic_ex = {
 		.resp_iov_count = result_count,
 		.comp_iov_count = compare_count,
@@ -611,7 +611,7 @@ int efa_proto_atomic_query(struct fid_domain *domain,
 
 	max_atomic_size = rdm_domain->mtu_size - sizeof(struct efa_proto_rta_hdr)
 			  - rdm_domain->addrlen
-			  - EFA_RDM_IOV_LIMIT * sizeof(struct fi_rma_iov);
+			  - EFA_PROTO_IOV_LIMIT * sizeof(struct fi_rma_iov);
 
 	if (flags & FI_COMPARE_ATOMIC)
 		max_atomic_size /= 2;

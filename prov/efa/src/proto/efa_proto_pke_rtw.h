@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef EFA_RDM_PKE_RTW_H
-#define EFA_RDM_PKE_RTW_H
+#ifndef EFA_PROTO_PKE_RTW_H
+#define EFA_PROTO_PKE_RTW_H
 
 #include "efa_proto_pke.h"
 #include "efa_proto_protocol.h"

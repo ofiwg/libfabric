@@ -1,28 +1,28 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef EFA_RDM_PEER_H
-#define EFA_RDM_PEER_H
+#ifndef EFA_PROTO_PEER_H
+#define EFA_PROTO_PEER_H
 
 #include "ofi_recvwin.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_protocol.h"
 #include "efa_proto_rxe_map.h"
 
-#define EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE	(16)
+#define EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE	(16)
 
-#define EFA_RDM_PEER_REQ_SENT BIT_ULL(0) /**< A REQ packet has been sent to the peer (peer should send a handshake back) */
-#define EFA_RDM_PEER_HANDSHAKE_SENT BIT_ULL(1) /**< a handshake packet has been sent to the peer */
-#define EFA_RDM_PEER_HANDSHAKE_RECEIVED BIT_ULL(2) /**< a handshaked packet has been received from this peer */
-#define EFA_RDM_PEER_IN_BACKOFF BIT_ULL(3) /**< peer is in backoff mode due to RNR (Endpoint should not send packet to this peer) */
+#define EFA_PROTO_PEER_REQ_SENT BIT_ULL(0) /**< A REQ packet has been sent to the peer (peer should send a handshake back) */
+#define EFA_PROTO_PEER_HANDSHAKE_SENT BIT_ULL(1) /**< a handshake packet has been sent to the peer */
+#define EFA_PROTO_PEER_HANDSHAKE_RECEIVED BIT_ULL(2) /**< a handshaked packet has been received from this peer */
+#define EFA_PROTO_PEER_IN_BACKOFF BIT_ULL(3) /**< peer is in backoff mode due to RNR (Endpoint should not send packet to this peer) */
 /**
  * @details
  * FI_EAGAIN error was encountered when sending handshake to this peer,
  * the peer was put in efa_proto_ep->handshake_queued_peer_list.
  * Progress engine will retry sending handshake.
  */
-#define EFA_RDM_PEER_HANDSHAKE_QUEUED      BIT_ULL(5)
-#define EFA_RDM_PEER_UNRESP                BIT_ULL(6) /**< peer is unresponsive and we should not wait for completions */
+#define EFA_PROTO_PEER_HANDSHAKE_QUEUED      BIT_ULL(5)
+#define EFA_PROTO_PEER_UNRESP                BIT_ULL(6) /**< peer is unresponsive and we should not wait for completions */
 
 
 OFI_DECL_RECVWIN_BUF(struct efa_proto_pke*, efa_proto_robuf, uint32_t);
@@ -121,9 +121,9 @@ struct efa_proto_peer {
 	 */
 	struct efa_proto_robuf robuf;
 	uint32_t next_msg_id;		/**< msg_id to be assigned to the next packet sent to the peer. */
-	uint32_t flags;			/**< flags such as #EFA_RDM_PEER_REQ_SENT #EFA_RDM_PEER_HANDSHAKE_SENT #EFA_RDM_PEER_HANDSHAKE_RECEIVED and #EFA_RDM_PEER_IN_BACKOFF */
+	uint32_t flags;			/**< flags such as #EFA_PROTO_PEER_REQ_SENT #EFA_PROTO_PEER_HANDSHAKE_SENT #EFA_PROTO_PEER_HANDSHAKE_RECEIVED and #EFA_PROTO_PEER_IN_BACKOFF */
 	uint32_t nextra_p3;		/**< number of members in extra_info plus 3 (See protocol v4 document section 2.1) */
-	uint64_t extra_info[EFA_RDM_MAX_NUM_EXINFO]; /**< the feature/request flag for each version (See protocol v4 document section 2.1)*/
+	uint64_t extra_info[EFA_PROTO_MAX_NUM_EXINFO]; /**< the feature/request flag for each version (See protocol v4 document section 2.1)*/
 	size_t efa_outstanding_tx_ops;	/**< tracks outstanding tx ops (send/read) to this peer on EFA device */
 	struct dlist_entry outstanding_tx_pkts; /**< a list of outstanding pkts sent to the peer */
 	uint64_t rnr_backoff_begin_ts;	/**< timestamp for RNR backoff period begin */
@@ -140,7 +140,7 @@ struct efa_proto_peer {
 	 */
 	int64_t num_runt_bytes_in_flight;
 	/**
-	 * only valid when (extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP) is non-zero
+	 * only valid when (extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP) is non-zero
 	 */
 	struct efa_proto_peer_user_recv_qp user_recv_qp;
 
@@ -180,8 +180,8 @@ bool efa_proto_peer_support_rdma_read(struct efa_proto_peer *peer)
 	 * Because it is an extra feature, an EP will assume the peer does not support
 	 * it before a handshake packet was received.
 	 */
-	return (peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED) &&
-	       (peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_RDMA_READ);
+	return (peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED) &&
+	       (peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_RDMA_READ);
 }
 
 /**
@@ -197,8 +197,8 @@ bool efa_proto_peer_support_rdma_write(struct efa_proto_peer *peer)
 	 * Because it is an extra feature, an EP will assume the peer does not support
 	 * it before a handshake packet was received.
 	 */
-	return (peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED) &&
-	       (peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_RDMA_WRITE);
+	return (peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED) &&
+	       (peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE);
 }
 
 /**
@@ -214,12 +214,12 @@ bool efa_proto_peer_support_unsolicited_write_recv(struct efa_proto_peer *peer)
 	 * Because it is an extra feature, an EP will assume the peer does not support
 	 * it before a handshake packet was received.
 	 */
-	return (peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED) &&
-	       (peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV);
+	return (peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED) &&
+	       (peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV);
 }
 
 /**
- * @brief whether the peer advertises EFA_RDM_PEER_ERROR_PKT support
+ * @brief whether the peer advertises EFA_PROTO_PEER_ERROR_PKT support
  *
  * Negotiated via the handshake. A peer without this bit cannot decode a
  * PEER_ERROR_PKT, so we must not emit one to it (the caller then falls
@@ -230,8 +230,8 @@ bool efa_proto_peer_support_unsolicited_write_recv(struct efa_proto_peer *peer)
 static inline
 bool efa_proto_peer_support_peer_error(struct efa_proto_peer *peer)
 {
-	return (peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED) &&
-	       (peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_PEER_ERROR);
+	return (peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED) &&
+	       (peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_PEER_ERROR);
 }
 
 /**
@@ -259,10 +259,10 @@ bool efa_proto_peer_support_peer_error(struct efa_proto_peer *peer)
 static inline
 bool efa_proto_peer_need_raw_addr_hdr(struct efa_proto_peer *peer)
 {
-	if (OFI_UNLIKELY(!(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED)))
+	if (OFI_UNLIKELY(!(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED)))
 		return true;
 
-	return peer->extra_info[0] & EFA_RDM_EXTRA_REQUEST_CONSTANT_HEADER_LENGTH;
+	return peer->extra_info[0] & EFA_PROTO_EXTRA_REQUEST_CONSTANT_HEADER_LENGTH;
 }
 
 /**
@@ -287,7 +287,7 @@ bool efa_proto_peer_need_raw_addr_hdr(struct efa_proto_peer *peer)
 static inline
 bool efa_proto_peer_need_connid(struct efa_proto_peer *peer)
 {
-	return (peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	return (peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 }
 
 struct efa_proto_av_entry;
@@ -360,14 +360,14 @@ static inline void efa_proto_peer_move_to_explicit(struct efa_proto_peer *peer,
 }
 
 /* Macro for getting peer address string */
-#define EFA_RDM_GET_PEER_ADDR_STR(ep, peer, peer_addr_str) \
+#define EFA_PROTO_GET_PEER_ADDR_STR(ep, peer, peer_addr_str) \
 	char peer_addr_str[OFI_ADDRSTRLEN] = {0}; \
 	efa_base_ep_get_peer_raw_addr_str(&ep->base_ep, efa_proto_peer_av_index(peer), peer_addr_str, &(size_t){sizeof peer_addr_str});
 
 /* Address string of a packet entry's peer; empty if the packet has no peer. */
-#define EFA_RDM_GET_PKE_PEER_ADDR_STR(pke, peer_addr_str) \
+#define EFA_PROTO_GET_PKE_PEER_ADDR_STR(pke, peer_addr_str) \
 	char peer_addr_str[OFI_ADDRSTRLEN] = {0}; \
 	if ((pke)->peer) \
 		efa_base_ep_get_peer_raw_addr_str(&(pke)->ep->base_ep, efa_proto_peer_av_index((pke)->peer), peer_addr_str, &(size_t){sizeof peer_addr_str});
 
-#endif /* EFA_RDM_PEER_H */
+#endif /* EFA_PROTO_PEER_H */

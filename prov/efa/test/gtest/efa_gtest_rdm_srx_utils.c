@@ -25,9 +25,9 @@ static void efa_test_srx_construct_eager(struct efa_proto_pke *pke)
 	struct efa_proto_eager_msgrtm_hdr hdr = {0};
 	struct efa_proto_req_opt_connid_hdr connid = {0};
 
-	hdr.hdr.version = EFA_RDM_PROTOCOL_VERSION;
-	hdr.hdr.type = EFA_RDM_EAGER_MSGRTM_PKT;
-	hdr.hdr.flags = EFA_RDM_PKT_CONNID_HDR | EFA_RDM_REQ_MSG;
+	hdr.hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr.hdr.type = EFA_PROTO_EAGER_MSGRTM_PKT;
+	hdr.hdr.flags = EFA_PROTO_PKT_CONNID_HDR | EFA_PROTO_REQ_MSG;
 	connid.connid = 0x1234;
 	memcpy(pke->wiredata, &hdr, sizeof hdr);
 	memcpy(pke->wiredata + sizeof hdr, &connid, sizeof connid);
@@ -68,7 +68,7 @@ int efa_test_srx_dispatches_receive_callback(
 
 	struct efa_proto_pke *pke =
 		efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
-				  EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				  EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 
 	if (!pke)
 		return -FI_ENOMEM;
@@ -83,7 +83,7 @@ int efa_test_srx_dispatches_receive_callback(
 		efa_env.rx_copy_unexp = 0;
 		ret = efa_proto_pke_proc_rtm_after_robuf(pke);
 		rxe = pke->ope;
-		out->was_unexpected = rxe && rxe->state == EFA_RDM_RXE_UNEXP;
+		out->was_unexpected = rxe && rxe->state == EFA_PROTO_RXE_UNEXP;
 		out->callback_set = pke->handle_pke != NULL;
 		pke->handle_pke = efa_test_srx_callback;
 	} else {
@@ -105,7 +105,7 @@ int efa_test_srx_dispatches_receive_callback(
 	}
 
 	out->callback_invocations = efa_test_srx_callback_invocations;
-	out->matched = rxe->state == EFA_RDM_RXE_MATCHED;
+	out->matched = rxe->state == EFA_PROTO_RXE_MATCHED;
 	out->unexpected_packet_cleared = rxe->unexp_pkt == NULL;
 
 	ofi_genlock_lock(srx->lock);

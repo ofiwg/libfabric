@@ -34,7 +34,7 @@
  * to
  *      EFA_RNR_INFINITY_RETRY (retry infinitely)
  */
-#define EFA_RDM_DEFAULT_RNR_RETRY	(3)
+#define EFA_PROTO_DEFAULT_RNR_RETRY	(3)
 /**
  * Infinite retry.
  * NOTICE: this is the default rnr_retry

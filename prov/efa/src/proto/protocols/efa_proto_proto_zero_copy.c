@@ -15,7 +15,7 @@
  * it is not checked for all other message operations.
  */
 
-EFA_RDM_PROTO_DEF(zero_copy,
+EFA_PROTO_PROTO_DEF(zero_copy,
 	.wants_mr = false,
 	.construct_tx_pkes = &efa_proto_proto_zero_copy_construct_tx_pkes,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
@@ -24,7 +24,7 @@ EFA_RDM_PROTO_DEF(zero_copy,
 void efa_proto_proto_zero_copy_reselect_queued_before_handshake(
 	struct efa_proto_ope *txe)
 {
-	assert(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 
 	if (efa_proto_peer_expects_zero_hdr_data_transfer(txe->peer))
 		txe->proto = &efa_proto_proto_zero_copy;
@@ -44,7 +44,7 @@ ssize_t efa_proto_proto_zero_copy_handle_send_completion(
 	assert(txe);
 	assert(txe->total_len == pkt_entry->payload_size);
 	assert(!(txe->internal_flags &
-		 EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED));
+		 EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED));
 
 	efa_proto_ope_handle_send_completed(txe);
 
@@ -75,22 +75,22 @@ int efa_proto_proto_zero_copy_construct_tx_pkes(struct efa_proto_ep *ep,
 		       ep->efa_rnr_queued_pkt_cnt >
 	       0);
 
-	assert(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 	assert(txe->total_len <= ep->mtu_size);
 	assert(txe->op == ofi_op_msg);
 
-	txe->req_pkt_type = EFA_RDM_EAGER_MSGRTM_PKT;
+	txe->req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT;
 
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 	pkt_entry->handle_pke = &efa_proto_proto_zero_copy_handle_send_completion;
-	pkt_entry->flags |= EFA_RDM_PKE_SEND_TO_USER_RECV_QP |
-			    EFA_RDM_PKE_HAS_NO_BASE_HDR;
+	pkt_entry->flags |= EFA_PROTO_PKE_SEND_TO_USER_RECV_QP |
+			    EFA_PROTO_PKE_HAS_NO_BASE_HDR;
 
 	ret = efa_proto_pke_init_payload_from_ope(pkt_entry, txe, 0, 0,
 						txe->total_len);

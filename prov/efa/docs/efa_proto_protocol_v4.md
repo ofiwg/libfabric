@@ -1335,7 +1335,7 @@ not necessary for the responder to keep the progress engine running.
 
 **Since libfabric 2.6, delivery complete is treated as a baseline feature. All supported
 peers (v2.0+) support it, so a handshake is no longer required before sending DC packets.
-The `EFA_RDM_EXTRA_FEATURE_DELIVERY_COMPLETE` flag is still advertised in `extra_info`
+The `EFA_PROTO_EXTRA_FEATURE_DELIVERY_COMPLETE` flag is still advertised in `extra_info`
 for backwards compatibility with v2.0 peers that check for it.**
 
 The extra feature "delivery complete" was introduced with libfabric 1.12.0 and was assigned ID 1.
@@ -1470,7 +1470,7 @@ This re-interpretation does not change the implementation, and thus, it does not
 
 **Since libfabric 2.6, the connid header request is treated as a baseline request. All supported
 peers (v2.0+) request it, so the local endpoint always includes connid in packet headers after
-handshake without checking the peer's `extra_info`. The `EFA_RDM_EXTRA_REQUEST_CONNID_HEADER`
+handshake without checking the peer's `extra_info`. The `EFA_PROTO_EXTRA_REQUEST_CONNID_HEADER`
 flag is still advertised in `extra_info` for backwards compatibility with v2.0 peers that
 check for it.**
 
@@ -1512,7 +1512,7 @@ each packet type.
 
 **Since libfabric 2.6, the runt protocol is treated as a baseline feature. All supported
 peers (v2.0+) support it, so a handshake is no longer required before sending runt packets.
-The `EFA_RDM_EXTRA_FEATURE_RUNT` flag is still advertised in `extra_info` for backwards
+The `EFA_PROTO_EXTRA_FEATURE_RUNT` flag is still advertised in `extra_info` for backwards
 compatibility with v2.0 peers that check for it. Note that RUNTREAD packets still require
 a handshake to verify RDMA read hardware support.**
 
@@ -1578,7 +1578,7 @@ in order to support CQ entry generation in case the sender uses
 
 **Since libfabric 2.6, the read nack protocol is treated as a baseline feature. All supported
 peers (v2.0+) support it, so a READ_NACK packet can always be sent without checking the
-peer's handshake status or `extra_info`. The `EFA_RDM_EXTRA_FEATURE_READ_NACK` flag is still
+peer's handshake status or `extra_info`. The `EFA_PROTO_EXTRA_FEATURE_READ_NACK` flag is still
 advertised in `extra_info` for backwards compatibility with v2.0 peers that check for it.**
 
 Long read and runting read protocols in Libfabric 1.20 and above use a nack protocol
@@ -1632,7 +1632,7 @@ since libfabric 2.6. New endpoints do not create a user receive QP or enable zer
 receive locally. However, the send-side support is retained for backwards compatibility:
 new endpoints will still send headerless packets to an old peer's user receive QP if the
 peer advertises this feature in its handshake. The `HANDSHAKE_USER_RECV_QP_HDR` optional
-header and `EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP` extra feature flag remain part
+header and `EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP` extra feature flag remain part
 of the protocol and must still be parsed by all implementations.**
 
 The extra feature/request "user recv(receive) qp" was introduced in the libfabric 1.22.0
@@ -1719,7 +1719,7 @@ traffic from that sender, and a withdrawing receiver left the sender
 waiting forever for an acknowledgment, leaking its send-side state and
 never producing a TX CQE.
 
-The feature is gated by the `EFA_RDM_EXTRA_FEATURE_PEER_ERROR`
+The feature is gated by the `EFA_PROTO_EXTRA_FEATURE_PEER_ERROR`
 extra-feature bit and uses a new control packet, PEER_ERROR (type ID
 12). The same packet type serves both directions: it means "I am
 abandoning this transfer; clean up your half."
@@ -1788,7 +1788,7 @@ for it finishes.
 #### Backward compatibility
 
 The feature is negotiated via the handshake: an endpoint advertises
-`EFA_RDM_EXTRA_FEATURE_PEER_ERROR` in `extra_info[0]` and reads the
+`EFA_PROTO_EXTRA_FEATURE_PEER_ERROR` in `extra_info[0]` and reads the
 peer's bitmask after handshake. Mixed-version behavior:
 
 | Sender | Receiver | Behavior |

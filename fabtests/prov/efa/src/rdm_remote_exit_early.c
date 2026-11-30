@@ -57,7 +57,7 @@ static int run()
 		return ret;
 	}
 
-	/* Bind eq to ep so it can write eq error for EFA_RDM_OPE_INTERNAL */
+	/* Bind eq to ep so it can write eq error for EFA_PROTO_OPE_INTERNAL */
 	FT_EP_BIND(ep, eq, 0);
 
 	ret = fi_setopt(&ep->fid, FI_OPT_ENDPOINT,

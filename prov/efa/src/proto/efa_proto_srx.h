@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_SRX_H
-#define _EFA_RDM_SRX_H
+#ifndef _EFA_PROTO_SRX_H
+#define _EFA_PROTO_SRX_H
 
 #include "efa.h"
 
@@ -16,4 +16,4 @@ static inline struct util_srx_ctx *efa_proto_srx_get_srx_ctx(struct fi_peer_rx_e
 	return (struct util_srx_ctx *) peer_rxe->srx->ep_fid.fid.context;
 }
 
-#endif /* _EFA_RDM_SRX_H */
+#endif /* _EFA_PROTO_SRX_H */

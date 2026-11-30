@@ -138,7 +138,7 @@ void test_efa_proto_ep_handshake_exchange_host_id(void **state, uint64_t local_h
 	assert_non_null(peer);
 	/* Peer host id is uninitialized before handshake */
 	assert_int_equal(peer->host_id, 0);
-	assert_int_not_equal(peer->flags & EFA_RDM_PEER_HANDSHAKE_SENT, EFA_RDM_PEER_HANDSHAKE_SENT);
+	assert_int_not_equal(peer->flags & EFA_PROTO_PEER_HANDSHAKE_SENT, EFA_PROTO_PEER_HANDSHAKE_SENT);
 
 	/*
 	 * The rx pkt entry should only be allocated and posted by the progress engine.
@@ -149,7 +149,7 @@ void test_efa_proto_ep_handshake_exchange_host_id(void **state, uint64_t local_h
 	 * TODO: modify the rx pkt as part of the ibv cq poll mock so we don't have to
 	 * allocate pkt entry and hack the pkt counters.
 	 */
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -322,7 +322,7 @@ void test_efa_proto_ep_pkt_pool_page_alignment(void **state)
 	efa_proto_ep = container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	assert_int_equal(efa_proto_ep->efa_rx_pkt_pool->attr.flags, flags);
 
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	assert_true(((uintptr_t)ofi_buf_region(pkt_entry)->alloc_region % ofi_get_page_size()) == 0);
 	efa_proto_pke_release_rx(pkt_entry);
@@ -359,11 +359,11 @@ void test_efa_proto_read_copy_pkt_pool_128_alignment(void **state)
 
 	pkt_entry =
 		efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->rx_readcopy_pkt_pool,
-				  EFA_RDM_PKE_FROM_READ_COPY_POOL);
+				  EFA_PROTO_PKE_FROM_READ_COPY_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->rx_readcopy_pkt_pool_used++;
 	assert(ofi_is_addr_aligned((void *) pkt_entry->wiredata,
-				   EFA_RDM_EP_IN_ORDER_ALIGNMENT));
+				   EFA_PROTO_EP_IN_ORDER_ALIGNMENT));
 	efa_proto_pke_release_rx(pkt_entry);
 
 	fi_close(&ep->fid);
@@ -474,39 +474,39 @@ void test_efa_proto_ep_rma_queue_before_handshake(void **state, int op)
 	rma_key = 0x1234;
 	rma_addr = (uint64_t) &buf;
 
-	/* set peer->flag to EFA_RDM_PEER_REQ_SENT will make efa_proto_atomic() think
+	/* set peer->flag to EFA_PROTO_PEER_REQ_SENT will make efa_proto_atomic() think
 	 * a REQ packet has been sent to the peer (so no need to send again)
 	 * handshake has not been received, so we do not know whether the peer support DC
 	 */
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
-	peer->flags = EFA_RDM_PEER_REQ_SENT;
+	peer->flags = EFA_PROTO_PEER_REQ_SENT;
 	/* Do not use shm in this unit test because we are testing efa rma path */
 	container_of(efa_av_addr_to_entry(peer->ep->base_ep.av, efa_proto_peer_av_index(peer)),
 		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 	assert_false(efa_proto_ep->homogeneous_peers);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 
 	err = test_efa_proto_ep_rma_issue_op(resource->ep, op, buf, buf_len,
 				      peer_addr, rma_addr, rma_key);
 	assert_int_equal(err, 0);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE),  1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE),  1);
 	assert_int_equal(efa_unit_test_get_dlist_length(&(efa_proto_ep->ope_queued_list)), 1);
 	txe = container_of(efa_proto_ep->ope_queued_list.next, struct efa_proto_ope, queued_entry);
 	assert_true((txe->op == op));
-	assert_true(txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE);
+	assert_true(txe->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE);
 
 	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
 	assert_true(efa_proto_ep->needs_progress);
 	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));
 
 	/* Fill remaining slots up to the limit (1 already queued) */
-	for (i = 1; i < EFA_RDM_MAX_QUEUED_OPE_BEFORE_HANDSHAKE; i++) {
+	for (i = 1; i < EFA_PROTO_MAX_QUEUED_OPE_BEFORE_HANDSHAKE; i++) {
 		err = test_efa_proto_ep_rma_issue_op(resource->ep, op, buf, buf_len,
 					      peer_addr, rma_addr, rma_key);
 		assert_int_equal(err, 0);
 	}
 	assert_int_equal(efa_proto_ep->ope_queued_before_handshake_cnt,
-	                 EFA_RDM_MAX_QUEUED_OPE_BEFORE_HANDSHAKE);
+	                 EFA_PROTO_MAX_QUEUED_OPE_BEFORE_HANDSHAKE);
 
 	/* Exceeding the limit should return -FI_EAGAIN */
 	err = test_efa_proto_ep_rma_issue_op(resource->ep, op, buf, buf_len,
@@ -557,28 +557,28 @@ void test_efa_proto_ep_trigger_handshake(void **state)
 	assert_non_null(peer);
 
 	/* No txe should have been allocated yet */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 
 	/*
 	 * When the peer already has made , the function should be a no-op
 	 * and no txe is allocated
 	 */
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED | EFA_RDM_PEER_REQ_SENT;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED | EFA_PROTO_PEER_REQ_SENT;
 	assert_int_equal(efa_proto_ep_trigger_handshake(efa_proto_ep, peer), FI_SUCCESS);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 
 	/*
 	 * Reset the peer flags to 0, now we should expect a txe allocated
 	 */
 	peer->flags = 0;
 	assert_int_equal(efa_proto_ep_trigger_handshake(efa_proto_ep, peer), FI_SUCCESS);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE),  1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE),  1);
 
-	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_RDM_TXE);
+	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
 
-	assert_true(txe->internal_flags & EFA_RDM_TXE_NO_COMPLETION);
-	assert_true(txe->internal_flags & EFA_RDM_TXE_NO_COUNTER);
-	assert_true(txe->internal_flags & EFA_RDM_OPE_INTERNAL);
+	assert_true(txe->internal_flags & EFA_PROTO_TXE_NO_COMPLETION);
+	assert_true(txe->internal_flags & EFA_PROTO_TXE_NO_COUNTER);
+	assert_true(txe->internal_flags & EFA_PROTO_OPE_INTERNAL);
 
 	efa_proto_txe_release(txe);
 	efa_proto_ep->efa_outstanding_tx_ops = 0;
@@ -587,10 +587,10 @@ void test_efa_proto_ep_trigger_handshake(void **state)
 /**
  * @brief Verify that efa_proto_txe_construct() routes the caller-provided
  *        libfabric flags to txe->fi_flags and EFA-internal flags
- *        (EFA_RDM_TXE_NO_COMPLETION, EFA_RDM_TXE_NO_COUNTER,
- *        EFA_RDM_OPE_INTERNAL, ...) to txe->internal_flags. The two
+ *        (EFA_PROTO_TXE_NO_COMPLETION, EFA_PROTO_TXE_NO_COUNTER,
+ *        EFA_PROTO_OPE_INTERNAL, ...) to txe->internal_flags. The two
  *        fields are independent storage, so bit-position coincidences
- *        between FI_* and EFA_RDM_* flags are fine; we only assert that
+ *        between FI_* and EFA_PROTO_* flags are fine; we only assert that
  *        each requested bit lands in its own field and that a zero
  *        internal_flags argument does not implicitly set any EFA-internal
  *        bit.
@@ -606,9 +606,9 @@ void test_efa_proto_txe_construct_splits_internal_flags(void **state)
 	struct iovec iov = {0};
 	struct fi_msg msg = {0};
 	fi_addr_t addr;
-	uint32_t internal_flags_in = EFA_RDM_TXE_NO_COMPLETION |
-				     EFA_RDM_TXE_NO_COUNTER |
-				     EFA_RDM_OPE_INTERNAL;
+	uint32_t internal_flags_in = EFA_PROTO_TXE_NO_COMPLETION |
+				     EFA_PROTO_TXE_NO_COUNTER |
+				     EFA_PROTO_OPE_INTERNAL;
 	uint64_t fi_flags_in = FI_INJECT | FI_REMOTE_CQ_DATA;
 	int ret;
 
@@ -630,7 +630,7 @@ void test_efa_proto_txe_construct_splits_internal_flags(void **state)
 	 * Case 1: caller passes a mix of libfabric and EFA-internal flags.
 	 * fi_flags and internal_flags are independent storage (uint64_t vs
 	 * uint32_t) so bit-position coincidences between FI_* and
-	 * EFA_RDM_* flags are fine: we only assert that every requested
+	 * EFA_PROTO_* flags are fine: we only assert that every requested
 	 * bit is set in its own field.
 	 */
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
@@ -1145,7 +1145,7 @@ void test_efa_proto_ep_zcpy_recv_not_created_but_peer_flag_set(void **state)
 	assert_int_equal(fi_enable(resource->ep), 0);
 
 	/* New code must NOT set USER_RECV_QP in extra_info (old peers would send zcpy to us) */
-	assert_false(ep->extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
+	assert_false(ep->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
 
 	/* But must know that old peers could have zcpy enabled */
 	assert_true(ep->peer_may_have_zcpy_rx);
@@ -1222,19 +1222,19 @@ void test_efa_proto_ep_handshake_receive_peer_user_recv_qp(void **state)
 	assert_non_null(peer);
 
 	/* Construct a handshake packet that mimics an old peer with zcpy enabled */
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
-	nex = (EFA_RDM_NUM_EXTRA_FEATURE_OR_REQUEST - 1) / 64 + 1;
+	nex = (EFA_PROTO_NUM_EXTRA_FEATURE_OR_REQUEST - 1) / 64 + 1;
 	handshake_hdr = (struct efa_proto_handshake_hdr *)pkt_entry->wiredata;
-	handshake_hdr->type = EFA_RDM_HANDSHAKE_PKT;
-	handshake_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	handshake_hdr->type = EFA_PROTO_HANDSHAKE_PKT;
+	handshake_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	handshake_hdr->nextra_p3 = nex + 3;
 	handshake_hdr->flags = 0;
 	memset(handshake_hdr->extra_info, 0, nex * sizeof(uint64_t));
 	/* Old peer advertises USER_RECV_QP */
-	handshake_hdr->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP;
+	handshake_hdr->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP;
 	pkt_entry->pkt_size = sizeof(struct efa_proto_handshake_hdr) + nex * sizeof(uint64_t);
 
 	/* Append connid header (always present) */
@@ -1242,7 +1242,7 @@ void test_efa_proto_ep_handshake_receive_peer_user_recv_qp(void **state)
 		struct efa_proto_handshake_opt_connid_hdr *connid_hdr =
 			(struct efa_proto_handshake_opt_connid_hdr *)(pkt_entry->wiredata + pkt_entry->pkt_size);
 		connid_hdr->connid = 0x1234;
-		handshake_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+		handshake_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 		pkt_entry->pkt_size += sizeof(*connid_hdr);
 	}
 
@@ -1251,7 +1251,7 @@ void test_efa_proto_ep_handshake_receive_peer_user_recv_qp(void **state)
 		struct efa_proto_handshake_opt_device_version_hdr *dv_hdr =
 			(struct efa_proto_handshake_opt_device_version_hdr *)(pkt_entry->wiredata + pkt_entry->pkt_size);
 		dv_hdr->device_version = 0xefa1;
-		handshake_hdr->flags |= EFA_RDM_HANDSHAKE_DEVICE_VERSION_HDR;
+		handshake_hdr->flags |= EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR;
 		pkt_entry->pkt_size += sizeof(*dv_hdr);
 	}
 
@@ -1259,7 +1259,7 @@ void test_efa_proto_ep_handshake_receive_peer_user_recv_qp(void **state)
 	user_recv_qp_hdr = (struct efa_proto_handshake_opt_user_recv_qp_hdr *)(pkt_entry->wiredata + pkt_entry->pkt_size);
 	user_recv_qp_hdr->qpn = expected_qpn;
 	user_recv_qp_hdr->qkey = expected_qkey;
-	handshake_hdr->flags |= EFA_RDM_HANDSHAKE_USER_RECV_QP_HDR;
+	handshake_hdr->flags |= EFA_PROTO_HANDSHAKE_USER_RECV_QP_HDR;
 	pkt_entry->pkt_size += sizeof(*user_recv_qp_hdr);
 
 	pkt_entry->peer = peer;
@@ -1268,10 +1268,10 @@ void test_efa_proto_ep_handshake_receive_peer_user_recv_qp(void **state)
 	efa_proto_pke_handle_handshake_recv(pkt_entry);
 
 	/* Verify peer's user_recv_qp was parsed correctly */
-	assert_true(peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
+	assert_true(peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
 	assert_int_equal(peer->user_recv_qp.qpn, expected_qpn);
 	assert_int_equal(peer->user_recv_qp.qkey, expected_qkey);
-	assert_true(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert_true(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 }
 
 /**
@@ -1302,7 +1302,7 @@ void test_efa_proto_ep_handshake_receive_peer_no_user_recv_qp(void **state)
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	assert_non_null(peer);
 
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -1314,7 +1314,7 @@ void test_efa_proto_ep_handshake_receive_peer_no_user_recv_qp(void **state)
 	efa_proto_pke_handle_handshake_recv(pkt_entry);
 
 	/* New peer should NOT have USER_RECV_QP */
-	assert_false(peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
+	assert_false(peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP);
 	assert_false(efa_proto_peer_expects_zero_hdr_data_transfer(peer));
 	assert_int_equal(peer->user_recv_qp.qpn, 0);
 	assert_int_equal(peer->user_recv_qp.qkey, 0);
@@ -1347,7 +1347,7 @@ void test_efa_proto_ep_handshake_receive_hmem_p2p_supported(void **state)
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	assert_non_null(peer);
 
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -1360,7 +1360,7 @@ void test_efa_proto_ep_handshake_receive_hmem_p2p_supported(void **state)
 	pkt_entry->peer = peer;
 	efa_proto_pke_handle_handshake_recv(pkt_entry);
 
-	assert_true(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert_true(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 	assert_true(peer->p2p_supported);
 }
 
@@ -1391,7 +1391,7 @@ void test_efa_proto_ep_handshake_receive_hmem_p2p_not_supported(void **state)
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	assert_non_null(peer);
 
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -1404,7 +1404,7 @@ void test_efa_proto_ep_handshake_receive_hmem_p2p_not_supported(void **state)
 	pkt_entry->peer = peer;
 	efa_proto_pke_handle_handshake_recv(pkt_entry);
 
-	assert_true(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert_true(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 	assert_false(peer->p2p_supported);
 }
 
@@ -1435,7 +1435,7 @@ void test_efa_proto_ep_handshake_receive_hmem_legacy_peer(void **state)
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	assert_non_null(peer);
 
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -1447,7 +1447,7 @@ void test_efa_proto_ep_handshake_receive_hmem_legacy_peer(void **state)
 	pkt_entry->peer = peer;
 	efa_proto_pke_handle_handshake_recv(pkt_entry);
 
-	assert_true(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED);
+	assert_true(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
 	/* Legacy peers default to p2p_supported=true */
 	assert_true(peer->p2p_supported);
 }
@@ -1552,12 +1552,12 @@ void test_efa_proto_ep_post_handshake_error_handling_pke_exhaustion(void **state
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	tx_size = efa_proto_ep->base_ep.info->tx_attr->size;
 
-	/* set peer->flag to EFA_RDM_PEER_REQ_SENT will make efa_proto_atomic() think
+	/* set peer->flag to EFA_PROTO_PEER_REQ_SENT will make efa_proto_atomic() think
 	 * a REQ packet has been sent to the peer (so no need to send again)
 	 * handshake has not been received, so we do not know whether the peer support DC
 	 */
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
-	peer->flags = EFA_RDM_PEER_REQ_SENT;
+	peer->flags = EFA_PROTO_PEER_REQ_SENT;
 	peer->is_local = false;
 
 	pkt_entry_vec = calloc(tx_size, sizeof(struct efa_proto_pke *));
@@ -1565,14 +1565,14 @@ void test_efa_proto_ep_post_handshake_error_handling_pke_exhaustion(void **state
 
 	/* Exhaust the tx pkt pool */
 	for (i = 0; i < tx_size; i++) {
-		pkt_entry_vec[i] = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
+		pkt_entry_vec[i] = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 		assert_non_null(pkt_entry_vec[i]);
 	}
 
 	/* txe list should be empty before and after the failed handshake post call */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 	assert_int_equal(efa_proto_ep_post_handshake(efa_proto_ep, peer), -FI_EAGAIN);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 
 	for (i = 0; i < tx_size; i++)
 		efa_proto_pke_release_tx(pkt_entry_vec[i]);
@@ -1715,7 +1715,7 @@ void test_efa_proto_ep_default_sizes(void **state)
 	assert_int_equal(efa_proto_ep->base_ep.max_rma_size, resource->info->ep_attr->max_msg_size);
 	assert_int_equal(efa_proto_ep->base_ep.inject_msg_size, resource->info->tx_attr->inject_size);
 	assert_int_equal(efa_proto_ep->base_ep.inject_rma_size, resource->info->tx_attr->inject_size);
-	assert_int_equal(efa_proto_ep->base_ep.rnr_retry, EFA_RDM_DEFAULT_RNR_RETRY);
+	assert_int_equal(efa_proto_ep->base_ep.rnr_retry, EFA_PROTO_DEFAULT_RNR_RETRY);
 
 	/* efa_proto_ep's own fields */
 	assert_int_equal(efa_proto_ep->max_tagged_size, resource->info->ep_attr->max_msg_size);
@@ -2300,13 +2300,13 @@ void test_efa_proto_ep_outstanding_tx_ops_decremented_with_error_completion(void
 	assert_non_null(peer);
 
 	/* Allocate a packet entry for the test */
-	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	assert_non_null(pkt_entry);
 
 	/* Allocate a TX operation entry */
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_msg);
 	assert_non_null(txe);
-	txe->internal_flags |= EFA_RDM_OPE_INTERNAL;
+	txe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 	txe->efa_outstanding_tx_ops = 1;
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = peer;
@@ -2708,13 +2708,13 @@ void test_efa_proto_ep_peer_list_cleared(void **state)
 
 	// Manually add peers to endpoint lists to simulate the conditions
 	dlist_insert_tail(&peer1->handshake_queued_entry, &efa_proto_ep1->handshake_queued_peer_list);
-	peer1->flags |= EFA_RDM_PEER_HANDSHAKE_QUEUED;
+	peer1->flags |= EFA_PROTO_PEER_HANDSHAKE_QUEUED;
 	dlist_insert_tail(&peer2->rnr_backoff_entry, &efa_proto_ep1->peer_backoff_list);
-	peer2->flags |= EFA_RDM_PEER_IN_BACKOFF;
+	peer2->flags |= EFA_PROTO_PEER_IN_BACKOFF;
 	dlist_insert_tail(&peer3->handshake_queued_entry, &efa_proto_ep2->handshake_queued_peer_list);
-	peer3->flags |= EFA_RDM_PEER_HANDSHAKE_QUEUED;
+	peer3->flags |= EFA_PROTO_PEER_HANDSHAKE_QUEUED;
 	dlist_insert_tail(&peer4->rnr_backoff_entry, &efa_proto_ep2->peer_backoff_list);
-	peer4->flags |= EFA_RDM_PEER_IN_BACKOFF;
+	peer4->flags |= EFA_PROTO_PEER_IN_BACKOFF;
 
 	efa_proto_ep_enqueue_progress_list(efa_proto_ep1);
 	efa_proto_ep_enqueue_progress_list(efa_proto_ep2);

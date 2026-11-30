@@ -70,7 +70,7 @@ static int efa_proto_srx_start(struct fi_peer_rx_entry *peer_rxe)
 			   pkt_entry->payload_size, rxe->msg_id,
 			   (size_t) rxe->cq_entry.op_context, rxe->total_len);
 
-	rxe->state = EFA_RDM_RXE_MATCHED;
+	rxe->state = EFA_PROTO_RXE_MATCHED;
 
 	/**
 	 * Since the rxe is now matched, we need to clean the unexp_pkt
@@ -166,7 +166,7 @@ int efa_proto_peer_srx_construct(struct efa_proto_ep *ep)
 {
 	int ret;
 	ret = util_ep_srx_context(&efa_proto_ep_domain(ep)->util_domain,
-				ep->base_ep.info->rx_attr->size, EFA_RDM_IOV_LIMIT,
+				ep->base_ep.info->rx_attr->size, EFA_PROTO_IOV_LIMIT,
 				ep->min_multi_recv_size,
 				&efa_proto_srx_update_mr,
 				&ep->srx_lock,

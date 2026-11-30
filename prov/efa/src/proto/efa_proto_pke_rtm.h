@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef EFA_RDM_PKE_RTM_H
-#define EFA_RDM_PKE_RTM_H
+#ifndef EFA_PROTO_PKE_RTM_H
+#define EFA_PROTO_PKE_RTM_H
 
 #include "efa_proto_pke.h"
 #include "efa_proto_protocol.h"
@@ -41,7 +41,7 @@ uint32_t efa_proto_pke_get_rtm_msg_id(struct efa_proto_pke *pkt_entry)
 
 	rtm_hdr = efa_proto_pke_get_rtm_base_hdr(pkt_entry);
 	/* only msg and atomic request has msg_id */
-	assert(rtm_hdr->flags & (EFA_RDM_REQ_MSG | EFA_RDM_REQ_ATOMIC));
+	assert(rtm_hdr->flags & (EFA_PROTO_REQ_MSG | EFA_PROTO_REQ_ATOMIC));
 	return rtm_hdr->msg_id;
 }
 

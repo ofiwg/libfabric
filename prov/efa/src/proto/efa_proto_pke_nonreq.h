@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_RDM_PKE_NONREQ_H
-#define _EFA_RDM_PKE_NONREQ_H
+#ifndef _EFA_PROTO_PKE_NONREQ_H
+#define _EFA_PROTO_PKE_NONREQ_H
 
 #include "efa_proto_ope.h"
 #include "efa_proto_protocol.h"
@@ -26,8 +26,8 @@ struct efa_proto_handshake_opt_connid_hdr *efa_proto_pke_get_handshake_opt_conni
 	size_t base_hdr_size;
 
 	handshake_hdr = (struct efa_proto_handshake_hdr *)pke->wiredata;
-	assert(handshake_hdr->type == EFA_RDM_HANDSHAKE_PKT);
-	assert(handshake_hdr->flags & EFA_RDM_PKT_CONNID_HDR);
+	assert(handshake_hdr->type == EFA_PROTO_HANDSHAKE_PKT);
+	assert(handshake_hdr->flags & EFA_PROTO_PKT_CONNID_HDR);
 	base_hdr_size = sizeof(struct efa_proto_handshake_hdr) +
 			(handshake_hdr->nextra_p3 - 3) * sizeof(uint64_t);
 	return (struct efa_proto_handshake_opt_connid_hdr *)((char *)pke->wiredata + base_hdr_size);
@@ -48,18 +48,18 @@ uint64_t *efa_proto_pke_get_handshake_opt_host_id_ptr(struct efa_proto_pke *pke)
 	struct efa_proto_handshake_opt_host_id_hdr *handshake_opt_host_id_hdr;
 	size_t offset = 0;
 
-	if (base_hdr->type != EFA_RDM_HANDSHAKE_PKT || !(base_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR))
+	if (base_hdr->type != EFA_PROTO_HANDSHAKE_PKT || !(base_hdr->flags & EFA_PROTO_HANDSHAKE_HOST_ID_HDR))
 		return NULL;
 
 	handshake_hdr = (struct efa_proto_handshake_hdr *)pke->wiredata;
-	assert(handshake_hdr->type == EFA_RDM_HANDSHAKE_PKT);
+	assert(handshake_hdr->type == EFA_PROTO_HANDSHAKE_PKT);
 
 	offset += sizeof(struct efa_proto_handshake_hdr) +
 		  (handshake_hdr->nextra_p3 - 3) * sizeof(uint64_t);
 
-	assert(handshake_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR);
+	assert(handshake_hdr->flags & EFA_PROTO_HANDSHAKE_HOST_ID_HDR);
 
-	if (handshake_hdr->flags & EFA_RDM_PKT_CONNID_HDR) {
+	if (handshake_hdr->flags & EFA_PROTO_PKT_CONNID_HDR) {
 		/* HOST_ID_HDR is always immediately after CONNID_HDR(if present) */
 		offset += sizeof(struct efa_proto_handshake_opt_connid_hdr);
 	}
@@ -76,15 +76,15 @@ uint32_t efa_proto_pke_get_handshake_opt_device_version(struct efa_proto_pke *pk
 	size_t offset;
 
 	handshake_hdr = efa_proto_pke_get_handshake_hdr(pke);
-	assert(handshake_hdr->type == EFA_RDM_HANDSHAKE_PKT);
-	assert(handshake_hdr->flags & EFA_RDM_HANDSHAKE_DEVICE_VERSION_HDR);
+	assert(handshake_hdr->type == EFA_PROTO_HANDSHAKE_PKT);
+	assert(handshake_hdr->flags & EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR);
 
 	offset = sizeof (struct efa_proto_handshake_hdr)
 		+ ((handshake_hdr->nextra_p3 - 3) * sizeof handshake_hdr->extra_info[0]);
 
-	if (handshake_hdr->flags & EFA_RDM_PKT_CONNID_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_PKT_CONNID_HDR)
 		offset += sizeof (struct efa_proto_handshake_opt_connid_hdr);
-	if (handshake_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_HANDSHAKE_HOST_ID_HDR)
 		offset += sizeof (struct efa_proto_handshake_opt_host_id_hdr);
 
 	device_version_hdr = (struct efa_proto_handshake_opt_device_version_hdr *) (pke->wiredata + offset);
@@ -99,17 +99,17 @@ struct efa_proto_handshake_opt_user_recv_qp_hdr *efa_proto_pke_get_handshake_opt
 	size_t offset;
 
 	handshake_hdr = efa_proto_pke_get_handshake_hdr(pke);
-	assert(handshake_hdr->type == EFA_RDM_HANDSHAKE_PKT);
-	assert(handshake_hdr->flags & EFA_RDM_HANDSHAKE_USER_RECV_QP_HDR);
+	assert(handshake_hdr->type == EFA_PROTO_HANDSHAKE_PKT);
+	assert(handshake_hdr->flags & EFA_PROTO_HANDSHAKE_USER_RECV_QP_HDR);
 
 	offset = sizeof (struct efa_proto_handshake_hdr)
 		+ ((handshake_hdr->nextra_p3 - 3) * sizeof handshake_hdr->extra_info[0]);
 
-	if (handshake_hdr->flags & EFA_RDM_PKT_CONNID_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_PKT_CONNID_HDR)
 		offset += sizeof (struct efa_proto_handshake_opt_connid_hdr);
-	if (handshake_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_HANDSHAKE_HOST_ID_HDR)
 		offset += sizeof (struct efa_proto_handshake_opt_host_id_hdr);
-	if (handshake_hdr->flags & EFA_RDM_HANDSHAKE_DEVICE_VERSION_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR)
 		offset += sizeof (struct efa_proto_handshake_opt_device_version_hdr);
 
 	return (struct efa_proto_handshake_opt_user_recv_qp_hdr *) (pke->wiredata + offset);
@@ -128,19 +128,19 @@ struct efa_proto_handshake_opt_hmem_cap_hdr *efa_proto_pke_get_handshake_opt_hme
 	size_t offset;
 
 	handshake_hdr = efa_proto_pke_get_handshake_hdr(pke);
-	assert(handshake_hdr->type == EFA_RDM_HANDSHAKE_PKT);
-	assert(handshake_hdr->flags & EFA_RDM_HANDSHAKE_HMEM_P2P_HDR);
+	assert(handshake_hdr->type == EFA_PROTO_HANDSHAKE_PKT);
+	assert(handshake_hdr->flags & EFA_PROTO_HANDSHAKE_HMEM_P2P_HDR);
 
 	offset = sizeof(struct efa_proto_handshake_hdr)
 		+ ((handshake_hdr->nextra_p3 - 3) * sizeof(handshake_hdr->extra_info[0]));
 
-	if (handshake_hdr->flags & EFA_RDM_PKT_CONNID_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_PKT_CONNID_HDR)
 		offset += sizeof(struct efa_proto_handshake_opt_connid_hdr);
-	if (handshake_hdr->flags & EFA_RDM_HANDSHAKE_HOST_ID_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_HANDSHAKE_HOST_ID_HDR)
 		offset += sizeof(struct efa_proto_handshake_opt_host_id_hdr);
-	if (handshake_hdr->flags & EFA_RDM_HANDSHAKE_DEVICE_VERSION_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR)
 		offset += sizeof(struct efa_proto_handshake_opt_device_version_hdr);
-	if (handshake_hdr->flags & EFA_RDM_HANDSHAKE_USER_RECV_QP_HDR)
+	if (handshake_hdr->flags & EFA_PROTO_HANDSHAKE_USER_RECV_QP_HDR)
 		offset += sizeof(struct efa_proto_handshake_opt_user_recv_qp_hdr);
 
 	return (struct efa_proto_handshake_opt_hmem_cap_hdr *)(pke->wiredata + offset);
@@ -229,8 +229,8 @@ struct efa_proto_rma_context_pkt {
 };
 
 enum efa_proto_rma_context_pkt_type {
-	EFA_RDM_RDMA_READ_CONTEXT = 1,
-	EFA_RDM_RDMA_WRITE_CONTEXT,
+	EFA_PROTO_RDMA_READ_CONTEXT = 1,
+	EFA_PROTO_RDMA_WRITE_CONTEXT,
 };
 
 void efa_proto_pke_init_write_context(struct efa_proto_pke *pkt_entry,
@@ -310,14 +310,14 @@ static inline bool efa_proto_pkt_is_rxe_remote_read(struct efa_proto_pke *pkt_en
 {
 	struct efa_proto_rma_context_pkt *ctx_pkt;
 
-	if (!pkt_entry->ope || pkt_entry->ope->type != EFA_RDM_RXE)
+	if (!pkt_entry->ope || pkt_entry->ope->type != EFA_PROTO_RXE)
 		return false;
 
-	if (efa_proto_pkt_type_of(pkt_entry) != EFA_RDM_RMA_CONTEXT_PKT)
+	if (efa_proto_pkt_type_of(pkt_entry) != EFA_PROTO_RMA_CONTEXT_PKT)
 		return false;
 
 	ctx_pkt = (struct efa_proto_rma_context_pkt *)pkt_entry->wiredata;
-	return ctx_pkt->context_type == EFA_RDM_RDMA_READ_CONTEXT;
+	return ctx_pkt->context_type == EFA_PROTO_RDMA_READ_CONTEXT;
 }
 
 /**

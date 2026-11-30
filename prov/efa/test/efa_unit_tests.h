@@ -106,7 +106,7 @@ struct efa_unit_test_handshake_pkt_attr {
 	uint32_t connid;
 	uint64_t host_id;
 	uint32_t device_version;
-	bool include_hmem_p2p;	/* whether to include EFA_RDM_HANDSHAKE_HMEM_P2P_HDR */
+	bool include_hmem_p2p;	/* whether to include EFA_PROTO_HANDSHAKE_HMEM_P2P_HDR */
 	bool p2p_supported;	/* value of p2p_supported in the header (only used when include_hmem_p2p=true) */
 };
 
@@ -845,7 +845,7 @@ int efa_unit_test_get_dlist_length(struct dlist_entry *head)
 /*
  * efa-rdm tx and rx entries are tracked on the shared base_ep.ope_list,
  * differentiated by efa_proto_ope::type. These helpers count / fetch entries
- * of a given type (EFA_RDM_TXE or EFA_RDM_RXE) so tests can reason about
+ * of a given type (EFA_PROTO_TXE or EFA_PROTO_RXE) so tests can reason about
  * tx and rx entries independently.
  */
 static inline

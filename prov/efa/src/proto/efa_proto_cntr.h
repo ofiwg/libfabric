@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_CNTR_H_
-#define _EFA_RDM_CNTR_H_
+#ifndef _EFA_PROTO_CNTR_H_
+#define _EFA_PROTO_CNTR_H_
 
 #include "efa_cntr.h"
 

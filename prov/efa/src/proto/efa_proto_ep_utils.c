@@ -118,9 +118,9 @@ struct efa_proto_peer *efa_proto_ep_get_peer_explicit(struct efa_proto_ep *ep, f
 	 * here would leave two peers for a single AV entry. If this fires, a
 	 * publish path made the entry visible to this lookup too early --
 	 * see efa_proto_av_entry_publish. */
-	EFA_RDM_AV_ENTRY_ASSERT_PUBLISH_STATE(
+	EFA_PROTO_AV_ENTRY_ASSERT_PUBLISH_STATE(
 		container_of(entry, struct efa_proto_av_entry, efa_av_entry),
-		EFA_RDM_AV_ENTRY_PUBLISHED);
+		EFA_PROTO_AV_ENTRY_PUBLISHED);
 
 	EFA_INFO(FI_LOG_EP_DATA, "Creating peer for addr %lu\n", addr);
 	peer = ofi_buf_alloc(ep->efa_proto_peer_pool);
@@ -249,20 +249,20 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa
 	efa_proto_domain_ope_list_lock(efa_proto_ep_rdm_domain(ep));
 	dlist_insert_tail(&rxe->ep_entry, &ep->base_ep.ope_list);
 	efa_proto_domain_ope_list_unlock(efa_proto_ep_rdm_domain(ep));
-	rxe->type = EFA_RDM_RXE;
+	rxe->type = EFA_PROTO_RXE;
 	rxe->internal_flags = 0;
 	rxe->req_pkt_type = 0;
 	rxe->proto = NULL;
 	rxe->fi_flags = 0;
 	rxe->rx_id = efa_proto_ope_get_ope_id(rxe);
 	/* the sender's id is only learned from its REQ packet */
-	rxe->tx_id = EFA_RDM_OPE_ID_INVALID;
+	rxe->tx_id = EFA_PROTO_OPE_ID_INVALID;
 	rxe->iov_count = 0;
-	memset(rxe->mr, 0, sizeof(*rxe->mr) * EFA_RDM_IOV_LIMIT);
+	memset(rxe->mr, 0, sizeof(*rxe->mr) * EFA_PROTO_IOV_LIMIT);
 
 	dlist_init(&rxe->queued_pkts);
 
-	rxe->state = EFA_RDM_RXE_INIT;
+	rxe->state = EFA_PROTO_RXE_INIT;
 	if (peer) {
 		rxe->peer = peer;
 		dlist_insert_tail(&rxe->peer_entry, &rxe->peer->rxe_list);
@@ -282,7 +282,7 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa
 	rxe->bytes_acked = 0;
 	rxe->bytes_sent = 0;
 	rxe->bytes_runt = 0;
-	rxe->cuda_copy_method = EFA_RDM_CUDA_COPY_UNSPEC;
+	rxe->cuda_copy_method = EFA_PROTO_CUDA_COPY_UNSPEC;
 	rxe->efa_outstanding_tx_ops = 0;
 	rxe->window = 0;
 	rxe->op = op;
@@ -361,19 +361,19 @@ void efa_proto_ep_record_tx_op_submitted(struct efa_proto_ep *ep, struct efa_pro
 	if (peer) {
 		dlist_insert_tail(&pkt_entry->entry,
 				  &peer->outstanding_tx_pkts);
-		pkt_entry->flags |= EFA_RDM_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
+		pkt_entry->flags |= EFA_PROTO_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
 	}
 
-	assert(pkt_entry->alloc_type == EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	assert(pkt_entry->alloc_type == EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	ep->efa_outstanding_tx_ops++;
 	if (peer)
 		peer->efa_outstanding_tx_ops++;
 
 	ope->efa_outstanding_tx_ops++;
 	switch (efa_proto_pkt_type_of(pkt_entry)) {
-	case EFA_RDM_RECEIPT_PKT:
-	case EFA_RDM_EOR_PKT:
-		assert(ope->type == EFA_RDM_RXE);
+	case EFA_PROTO_RECEIPT_PKT:
+	case EFA_PROTO_EOR_PKT:
+		assert(ope->type == EFA_PROTO_RXE);
 		dlist_insert_tail(&ope->ack_list_entry, &ope->ep->ope_posted_ack_list);
 	default:
 		break;
@@ -384,13 +384,13 @@ void efa_proto_ep_record_tx_op_submitted(struct efa_proto_ep *ep, struct efa_pro
 	int event_type;
 	switch (ope->op) {
 	case ofi_op_read_req:
-		event_type = EFA_RDM_PKE_DEBUG_EVENT_READ_POST;
+		event_type = EFA_PROTO_PKE_DEBUG_EVENT_READ_POST;
 		break;
 	case ofi_op_write:
-		event_type = EFA_RDM_PKE_DEBUG_EVENT_WRITE_POST;
+		event_type = EFA_PROTO_PKE_DEBUG_EVENT_WRITE_POST;
 		break;
 	default:
-		event_type = EFA_RDM_PKE_DEBUG_EVENT_SEND_POST;
+		event_type = EFA_PROTO_PKE_DEBUG_EVENT_SEND_POST;
 		break;
 	}
 	efa_proto_pke_record_debug_info(pkt_entry,
@@ -446,14 +446,14 @@ void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_pro
 	 * Record completion event based on operation type.
 	 * Note: qp_num is truncated to 10 bits, gen to 6 bits.
 	 */
-	int event_type = EFA_RDM_PKE_DEBUG_EVENT_SEND_COMPLETION;
+	int event_type = EFA_PROTO_PKE_DEBUG_EVENT_SEND_COMPLETION;
 	if (pkt_entry->ope) {
 		switch (pkt_entry->ope->op) {
 		case ofi_op_read_req:
-			event_type = EFA_RDM_PKE_DEBUG_EVENT_READ_COMPLETION;
+			event_type = EFA_PROTO_PKE_DEBUG_EVENT_READ_COMPLETION;
 			break;
 		case ofi_op_write:
-			event_type = EFA_RDM_PKE_DEBUG_EVENT_WRITE_COMPLETION;
+			event_type = EFA_PROTO_PKE_DEBUG_EVENT_WRITE_COMPLETION;
 			break;
 		default:
 			break;
@@ -478,10 +478,10 @@ void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_pro
 	 */
 	if (pkt_entry->peer) {
 		dlist_remove(&pkt_entry->entry);
-		pkt_entry->flags &= ~EFA_RDM_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
+		pkt_entry->flags &= ~EFA_PROTO_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
 	}
 
-	assert(pkt_entry->alloc_type == EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	assert(pkt_entry->alloc_type == EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	ep->efa_outstanding_tx_ops--;
 	if (pkt_entry->peer)
 		pkt_entry->peer->efa_outstanding_tx_ops--;
@@ -497,9 +497,9 @@ void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_pro
 		assert(ope->efa_outstanding_tx_ops > 0);
 		ope->efa_outstanding_tx_ops--;
 		switch(efa_proto_pkt_type_of(pkt_entry)) {
-		case EFA_RDM_RECEIPT_PKT:
-		case EFA_RDM_EOR_PKT:
-			assert(ope->type == EFA_RDM_RXE);
+		case EFA_PROTO_RECEIPT_PKT:
+		case EFA_PROTO_EOR_PKT:
+			assert(ope->type == EFA_PROTO_RXE);
 			dlist_remove(&ope->ack_list_entry);
 		default:
 			break;
@@ -567,20 +567,20 @@ void efa_proto_ep_queue_rnr_pkt(struct efa_proto_ep *ep, struct efa_proto_pke *p
 
 	assert(ope);
 	dlist_insert_tail(&pkt_entry->entry, &ope->queued_pkts);
-	pkt_entry->flags |= EFA_RDM_PKE_IN_OPE_QUEUED_PKTS;
+	pkt_entry->flags |= EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS;
 	ep->efa_rnr_queued_pkt_cnt += 1;
 	assert(peer);
 	peer->rnr_queued_pkt_cnt++;
-	if (!(ope->internal_flags & EFA_RDM_OPE_QUEUED_RNR)) {
-		ope->internal_flags |= EFA_RDM_OPE_QUEUED_RNR;
+	if (!(ope->internal_flags & EFA_PROTO_OPE_QUEUED_RNR)) {
+		ope->internal_flags |= EFA_PROTO_OPE_QUEUED_RNR;
 		dlist_insert_tail(&ope->queued_entry, &ep->ope_queued_list);
 		efa_proto_ep_enqueue_progress_list(ep);
 	}
-	if (!(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT)) {
+	if (!(pkt_entry->flags & EFA_PROTO_PKE_RNR_RETRANSMIT)) {
 		/* This is the first time this packet encountered RNR,
 		 * we are NOT going to put the peer in backoff mode just yet.
 		 */
-		pkt_entry->flags |= EFA_RDM_PKE_RNR_RETRANSMIT;
+		pkt_entry->flags |= EFA_PROTO_PKE_RNR_RETRANSMIT;
 		return;
 	}
 
@@ -593,12 +593,12 @@ void efa_proto_ep_queue_rnr_pkt(struct efa_proto_ep *ep, struct efa_proto_pke *p
 	 * Otherwise, we need to put the peer in backoff mode and set up backoff
 	 * begin time and wait time.
 	 */
-	if (peer->flags & EFA_RDM_PEER_IN_BACKOFF) {
+	if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF) {
 		peer->rnr_backoff_begin_ts = ofi_gettime_us();
 		return;
 	}
 
-	peer->flags |= EFA_RDM_PEER_IN_BACKOFF;
+	peer->flags |= EFA_PROTO_PEER_IN_BACKOFF;
 	dlist_insert_tail(&peer->rnr_backoff_entry,
 			  &ep->peer_backoff_list);
 	efa_proto_ep_enqueue_progress_list(ep);
@@ -655,8 +655,8 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 
 	assert(peer);
 
-	if (trigger_mode && ((peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED) ||
-			     (peer->flags & EFA_RDM_PEER_REQ_SENT)))
+	if (trigger_mode && ((peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED) ||
+			     (peer->flags & EFA_PROTO_PEER_REQ_SENT)))
 		return 0;
 
 	msg.addr = efa_proto_peer_av_index(peer);
@@ -668,7 +668,7 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 	}
 
 	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_write, 0,
-			      EFA_RDM_OPE_INTERNAL | EFA_RDM_TXE_NO_COMPLETION | EFA_RDM_TXE_NO_COUNTER);
+			      EFA_PROTO_OPE_INTERNAL | EFA_PROTO_TXE_NO_COMPLETION | EFA_PROTO_TXE_NO_COUNTER);
 
 	/* efa_proto_txe_construct() joins ep->base_ep.util_ep.tx_op_flags with the
 	 * passed-in flags into fi_flags; reset fi_flags to 0 so handshake txe
@@ -676,7 +676,7 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 	 */
 	txe->fi_flags = 0;
 
-	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry)) {
 		EFA_DBG(FI_LOG_EP_CTRL, "PKE entries exhausted.\n");
 		efa_proto_txe_release(txe);
@@ -706,7 +706,7 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 		goto handle_err;
 
 	if (trigger_mode)
-		peer->flags |= EFA_RDM_PEER_REQ_SENT;
+		peer->flags |= EFA_PROTO_PEER_REQ_SENT;
 
 	return 0;
 
@@ -761,7 +761,7 @@ ssize_t efa_proto_ep_post_handshake(struct efa_proto_ep *ep, struct efa_proto_pe
  * For a peer that the endpoint has not attempted to send handshake,
  * it will send a handshake packet.
  *
- * If the send succeeded, EFA_RDM_PEER_HANDSHAKE_SENT flag will be set to peer->flags.
+ * If the send succeeded, EFA_PROTO_PEER_HANDSHAKE_SENT flag will be set to peer->flags.
  *
  * If the send encountered FI_EAGAIN failure, the peer will be added to
  * efa_proto_ep->handshake_queued_peer_list. The handshake will be resend later
@@ -770,8 +770,8 @@ ssize_t efa_proto_ep_post_handshake(struct efa_proto_ep *ep, struct efa_proto_pe
  * If the send encountered other failure, an EQ entry will be written.
  *
  * To ensure only one handshake is send to a peer, the function will not send
- * packet to a peer whose peer->flags has either EFA_RDM_PEER_HANDSHAKE_SENT or
- * EFA_RDM_PEER_HANDSHAKE_QUEUED.
+ * packet to a peer whose peer->flags has either EFA_PROTO_PEER_HANDSHAKE_SENT or
+ * EFA_PROTO_PEER_HANDSHAKE_QUEUED.
  *
  * @param[in]	ep	The endpoint on which the handshake packet is sent out.
  * @param[in]	peer	The peer to which the handshake packet is posted.
@@ -781,13 +781,13 @@ void efa_proto_ep_post_handshake_or_queue(struct efa_proto_ep *ep, struct efa_pr
 {
 	ssize_t err;
 
-	if (peer->flags & (EFA_RDM_PEER_HANDSHAKE_SENT | EFA_RDM_PEER_HANDSHAKE_QUEUED))
+	if (peer->flags & (EFA_PROTO_PEER_HANDSHAKE_SENT | EFA_PROTO_PEER_HANDSHAKE_QUEUED))
 		return;
 
 	err = efa_proto_ep_post_handshake(ep, peer);
 	if (OFI_UNLIKELY(err == -FI_EAGAIN)) {
 		/* add peer to handshake_queued_peer_list for retry later */
-		peer->flags |= EFA_RDM_PEER_HANDSHAKE_QUEUED;
+		peer->flags |= EFA_PROTO_PEER_HANDSHAKE_QUEUED;
 		dlist_insert_tail(&peer->handshake_queued_entry,
 				  &ep->handshake_queued_peer_list);
 		efa_proto_ep_enqueue_progress_list(ep);
@@ -802,7 +802,7 @@ void efa_proto_ep_post_handshake_or_queue(struct efa_proto_ep *ep, struct efa_pr
 		return;
 	}
 
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_SENT;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_SENT;
 }
 
 /**
@@ -830,14 +830,14 @@ ssize_t efa_proto_ep_post_queued_pkts(struct efa_proto_ep *ep,
 		 * contribution to the queued-packet counters now.
 		 */
 		dlist_remove(&pkt_entry->entry);
-		pkt_entry->flags &= ~EFA_RDM_PKE_IN_OPE_QUEUED_PKTS;
+		pkt_entry->flags &= ~EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS;
 		ep->efa_rnr_queued_pkt_cnt--;
 		assert(pkt_entry->peer);
 		pkt_entry->peer->rnr_queued_pkt_cnt--;
 
 		switch (efa_proto_pkt_type_of(pkt_entry)) {
-		case EFA_RDM_RMA_CONTEXT_PKT:
-			assert(((struct efa_proto_rma_context_pkt *)pkt_entry->wiredata)->context_type == EFA_RDM_RDMA_WRITE_CONTEXT);
+		case EFA_PROTO_RMA_CONTEXT_PKT:
+			assert(((struct efa_proto_rma_context_pkt *)pkt_entry->wiredata)->context_type == EFA_PROTO_RDMA_WRITE_CONTEXT);
 			ret = efa_proto_pke_write(pkt_entry);
 			break;
 		default:
@@ -852,7 +852,7 @@ ssize_t efa_proto_ep_post_queued_pkts(struct efa_proto_ep *ep,
 				 * is back in the RNR-queued list.
 				 */
 				dlist_insert_tail(&pkt_entry->entry, pkts);
-				pkt_entry->flags |= EFA_RDM_PKE_IN_OPE_QUEUED_PKTS;
+				pkt_entry->flags |= EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS;
 				ep->efa_rnr_queued_pkt_cnt++;
 				pkt_entry->peer->rnr_queued_pkt_cnt++;
 			} else {
@@ -892,7 +892,7 @@ int efa_proto_ep_bulk_post_internal_rx_pkts(struct efa_proto_ep *ep)
 	assert(ep->efa_rx_pkts_to_post + ep->efa_rx_pkts_posted <= efa_base_ep_get_rx_pool_size(&ep->base_ep));
 	for (i = 0; i < ep->efa_rx_pkts_to_post; ++i) {
 		ep->pke_vec[i] = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
-					       EFA_RDM_PKE_FROM_EFA_RX_POOL);
+					       EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 		assert(ep->pke_vec[i]);
 	}
 
@@ -1082,8 +1082,8 @@ int efa_proto_ep_enforce_handshake_for_txe(struct efa_proto_ep *ep, struct efa_p
 {
 	int ret;
 
-	assert(txe->type == EFA_RDM_TXE);
-	assert(!(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED));
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(!(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED));
 
 	ret = efa_proto_ep_trigger_handshake(ep, txe->peer);
 	if (ret)
@@ -1095,11 +1095,11 @@ int efa_proto_ep_enforce_handshake_for_txe(struct efa_proto_ep *ep, struct efa_p
 	 * of opes queued due to handshake not made
 	 */
 	if ((txe->fi_flags & FI_INJECT) ||
-	    (ep->ope_queued_before_handshake_cnt >= EFA_RDM_MAX_QUEUED_OPE_BEFORE_HANDSHAKE))
+	    (ep->ope_queued_before_handshake_cnt >= EFA_PROTO_MAX_QUEUED_OPE_BEFORE_HANDSHAKE))
 		return -FI_EAGAIN;
 
-	if (!(txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE)) {
-		txe->internal_flags |= EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE;
+	if (!(txe->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE)) {
+		txe->internal_flags |= EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE;
 		dlist_insert_tail(&txe->queued_entry, &ep->ope_queued_list);
 		efa_proto_ep_enqueue_progress_list(ep);
 		ep->ope_queued_before_handshake_cnt++;
@@ -1185,7 +1185,7 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 				     peer, rnr_backoff_entry, tmp) {
 		if (ofi_gettime_us() >= peer->rnr_backoff_begin_ts +
 					peer->rnr_backoff_wait_time) {
-			peer->flags &= ~EFA_RDM_PEER_IN_BACKOFF;
+			peer->flags &= ~EFA_PROTO_PEER_IN_BACKOFF;
 			dlist_remove(&peer->rnr_backoff_entry);
 		}
 	}
@@ -1197,7 +1197,7 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 	dlist_foreach_container_safe(&ep->handshake_queued_peer_list,
 				     struct efa_proto_peer, peer,
 				     handshake_queued_entry, tmp) {
-		if (peer->flags & EFA_RDM_PEER_IN_BACKOFF)
+		if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF)
 			continue;
 
 		ret = efa_proto_ep_post_handshake(ep, peer);
@@ -1216,8 +1216,8 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 		}
 
 		dlist_remove(&peer->handshake_queued_entry);
-		peer->flags &= ~EFA_RDM_PEER_HANDSHAKE_QUEUED;
-		peer->flags |= EFA_RDM_PEER_HANDSHAKE_SENT;
+		peer->flags &= ~EFA_PROTO_PEER_HANDSHAKE_QUEUED;
+		peer->flags |= EFA_PROTO_PEER_HANDSHAKE_SENT;
 	}
 
 	/*
@@ -1228,7 +1228,7 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 				     ope, queued_entry, tmp) {
 
 		peer = ope->peer;
-		if (peer && (peer->flags & EFA_RDM_PEER_IN_BACKOFF))
+		if (peer && (peer->flags & EFA_PROTO_PEER_IN_BACKOFF))
 			continue;
 
 		efa_proto_ope_process_queued_ope(ope);
@@ -1241,7 +1241,7 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 				     ope, entry, tmp) {
 		peer = ope->peer;
 		assert(peer);
-		if (peer->flags & EFA_RDM_PEER_IN_BACKOFF)
+		if (peer->flags & EFA_PROTO_PEER_IN_BACKOFF)
 			continue;
 
 		/*
@@ -1265,7 +1265,7 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 		 * peer before sending DATA packets. The workflow of the 3 sub-protocol
 		 * can be found in protocol v4 document chapter 3.
 		 */
-		if (!(peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED))
+		if (!(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
 			continue;
 
 		if (ope->window > 0) {

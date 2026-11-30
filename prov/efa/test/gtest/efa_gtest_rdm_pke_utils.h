@@ -210,7 +210,7 @@ void efa_test_rtm_init_build(struct fid_ep *ep, struct fid_av *av,
 			     enum efa_test_rtm_variant variant,
 			     struct efa_test_rtm_init_result *out);
 
-/** @brief rtm variant -> EFA_RDM_*_PKT lookup.
+/** @brief rtm variant -> EFA_PROTO_*_PKT lookup.
  */
 int efa_test_rtm_pkt_type(enum efa_test_rtm_variant variant);
 

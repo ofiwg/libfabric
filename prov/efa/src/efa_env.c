@@ -15,7 +15,7 @@ struct efa_env efa_env = {
 	.tx_queue_size = 0,
 	.enable_shm_transfer = 1,
 	.use_zcpy_rx = 1,
-	.recvwin_size = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE,
+	.recvwin_size = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE,
 	.ooo_pool_chunk_size = 64,
 	.unexp_pool_chunk_size = 1024,
 	.readcopy_pool_size = 8192,
@@ -39,7 +39,7 @@ struct efa_env efa_env = {
 	.huge_page_setting = EFA_ENV_HUGE_PAGE_UNSPEC,
 	.use_unsolicited_write_recv = 1,
 	.internal_rx_refill_threshold = 8,
-	.rdm_txe_pool_size = EFA_RDM_TXE_POOL_SIZE_DEFAULT,
+	.rdm_txe_pool_size = EFA_PROTO_TXE_POOL_SIZE_DEFAULT,
 	.use_data_path_direct = true,
 	.implicit_av_size = 0,
 	.track_mr = 0,
@@ -48,7 +48,7 @@ struct efa_env efa_env = {
 	.use_sq_req_id_64_bit = 1,
 	.enable_comp_action = 0,
 	.rdm_force_send_proto = NULL,
-	.max_queued_copy = EFA_RDM_MAX_QUEUED_COPY,
+	.max_queued_copy = EFA_PROTO_MAX_QUEUED_COPY,
 };
 
 /**
@@ -204,12 +204,12 @@ void efa_env_param_get(void)
 			FI_LOG_CORE,
 			"FI_EFA_MAX_QUEUED_COPY must be at least 1, using 1\n");
 		efa_env.max_queued_copy = 1;
-	} else if (efa_env.max_queued_copy > EFA_RDM_MAX_QUEUED_COPY) {
+	} else if (efa_env.max_queued_copy > EFA_PROTO_MAX_QUEUED_COPY) {
 		EFA_WARN(
 			FI_LOG_CORE,
 			"FI_EFA_MAX_QUEUED_COPY must be at most %d, using %d\n",
-			EFA_RDM_MAX_QUEUED_COPY, EFA_RDM_MAX_QUEUED_COPY);
-		efa_env.max_queued_copy = EFA_RDM_MAX_QUEUED_COPY;
+			EFA_PROTO_MAX_QUEUED_COPY, EFA_PROTO_MAX_QUEUED_COPY);
+		efa_env.max_queued_copy = EFA_PROTO_MAX_QUEUED_COPY;
 	}
 
 	efa_fork_support_request_initialize();
@@ -326,7 +326,7 @@ void efa_env_define()
 			"The maximum number of rx pkts whose payload copies to "
 			"device memory are queued and done together. Must be "
 			"between 1 and %d. 1 disables batching. (Default: %zu)",
-			EFA_RDM_MAX_QUEUED_COPY, efa_env.max_queued_copy);
+			EFA_PROTO_MAX_QUEUED_COPY, efa_env.max_queued_copy);
 }
 
 

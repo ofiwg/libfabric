@@ -12,16 +12,16 @@
 #define EFA_FABRIC_PREFIX "EFA-"
 #define EFA_DOMAIN_CAPS (FI_LOCAL_COMM | FI_REMOTE_COMM)
 
-#define EFA_RDM_TX_CAPS (OFI_TX_MSG_CAPS)
-#define EFA_RDM_RX_CAPS (OFI_RX_MSG_CAPS | FI_SOURCE)
-#define EFA_RDM_CAPS (EFA_RDM_TX_CAPS | EFA_RDM_RX_CAPS | EFA_DOMAIN_CAPS)
+#define EFA_PROTO_TX_CAPS (OFI_TX_MSG_CAPS)
+#define EFA_PROTO_RX_CAPS (OFI_RX_MSG_CAPS | FI_SOURCE)
+#define EFA_PROTO_CAPS (EFA_PROTO_TX_CAPS | EFA_PROTO_RX_CAPS | EFA_DOMAIN_CAPS)
 
 #define EFA_DGRM_TX_CAPS (OFI_TX_MSG_CAPS)
 #define EFA_DGRM_RX_CAPS (OFI_RX_MSG_CAPS | FI_SOURCE)
 #define EFA_DGRM_CAPS (EFA_DGRM_TX_CAPS | EFA_DGRM_RX_CAPS | EFA_DOMAIN_CAPS)
 
 #define EFA_TX_OP_FLAGS (FI_TRANSMIT_COMPLETE)
-#define EFA_RDM_TX_OP_FLAGS (FI_INJECT | FI_COMPLETION | FI_TRANSMIT_COMPLETE | \
+#define EFA_PROTO_TX_OP_FLAGS (FI_INJECT | FI_COMPLETION | FI_TRANSMIT_COMPLETE | \
 							FI_DELIVERY_COMPLETE)
 
 #define EFA_MSG_ORDER (0)
@@ -197,7 +197,7 @@ const struct fi_rx_attr efa_dgrm_rx_attr = {
  * @brief default TX attributes for rdm end point
  */
 const struct fi_tx_attr efa_proto_tx_attr = {
-	.caps			= EFA_RDM_TX_CAPS,
+	.caps			= EFA_PROTO_TX_CAPS,
 	.mode			= 0,
 	.op_flags		= EFA_TX_OP_FLAGS,
 	.msg_order		= EFA_MSG_ORDER,
@@ -209,7 +209,7 @@ const struct fi_tx_attr efa_proto_tx_attr = {
  * @brief default RX attributes for rdm end point
  */
 const struct fi_rx_attr efa_proto_rx_attr = {
-	.caps			= EFA_RDM_RX_CAPS,
+	.caps			= EFA_PROTO_RX_CAPS,
 	.msg_order		= EFA_MSG_ORDER,
 	.iov_limit		= 1
 };
@@ -229,7 +229,7 @@ void efa_prov_info_set_tx_rx_attr(struct fi_info *prov_info,
 		*prov_info->tx_attr	= efa_proto_tx_attr;
 		*prov_info->rx_attr	= efa_proto_rx_attr;
 
-		prov_info->tx_attr->op_flags |= EFA_RDM_TX_OP_FLAGS;
+		prov_info->tx_attr->op_flags |= EFA_PROTO_TX_OP_FLAGS;
 		prov_info->rx_attr->op_flags |= FI_COMPLETION;
 
 		/* If the device supports FI_RMA, also set tx_attr and rx_attr */
@@ -496,7 +496,7 @@ int efa_prov_info_alloc(struct fi_info **prov_info_ptr,
 		return -FI_ENOMEM;
 
 	if (ep_type == FI_EP_RDM) {
-		prov_info->caps	= EFA_RDM_CAPS;
+		prov_info->caps	= EFA_PROTO_CAPS;
 
 		/* Claim RMA support in the efa-direct path only if read, write
 		 * are all available.
@@ -635,7 +635,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 
 		prov_info_rdm->ep_attr->protocol = FI_PROTO_EFA;
 		prov_info_rdm->ep_attr->mem_tag_format = FI_TAG_GENERIC;
-		prov_info_rdm->ep_attr->protocol_version = EFA_RDM_PROTOCOL_VERSION;
+		prov_info_rdm->ep_attr->protocol_version = EFA_PROTO_PROTOCOL_VERSION;
 		/*
 		 * EFA RDM endpoint support message segmentation, hence increase the max_msg_size
 		 */
@@ -647,7 +647,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 		max_atomic_size = device->ibv_port_attr.max_msg_sz
 					- sizeof(struct efa_proto_rta_hdr)
 					- device->rdm_info->src_addrlen
-					- EFA_RDM_IOV_LIMIT * sizeof(struct fi_rma_iov);
+					- EFA_PROTO_IOV_LIMIT * sizeof(struct fi_rma_iov);
 		prov_info_rdm->ep_attr->max_order_raw_size = max_atomic_size;
 		prov_info_rdm->ep_attr->max_order_war_size = max_atomic_size;
 		prov_info_rdm->ep_attr->max_order_waw_size = max_atomic_size;
@@ -669,7 +669,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 		 * EFA RDM endpoint supports delivery complete by using DC capable protocols.
 		 * Therefore changing the default op_flags
 		 */
-		prov_info_rdm->tx_attr->op_flags |= EFA_RDM_TX_OP_FLAGS;
+		prov_info_rdm->tx_attr->op_flags |= EFA_PROTO_TX_OP_FLAGS;
 
 		/* Here we calculate the max msg size for emulated injection of EFA RDM endpoint.
 		 * The requirement for inject is: upon return, the user buffer can be reused immediately.
@@ -693,7 +693,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 		/*
 		 * EFA RDM endpoint support multiple IOV by segmentation.
 		 */
-		prov_info_rdm->tx_attr->iov_limit = EFA_RDM_IOV_LIMIT;
+		prov_info_rdm->tx_attr->iov_limit = EFA_PROTO_IOV_LIMIT;
 	}
 
 	{
@@ -701,7 +701,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 		prov_info_rdm->rx_attr->msg_order = FI_ORDER_SAS | FI_ORDER_ATOMIC_RAR | FI_ORDER_ATOMIC_RAW |
 						    FI_ORDER_ATOMIC_WAR | FI_ORDER_ATOMIC_WAW;
 		prov_info_rdm->rx_attr->op_flags = FI_COMPLETION | FI_MULTI_RECV;
-		prov_info_rdm->rx_attr->iov_limit = EFA_RDM_IOV_LIMIT;
+		prov_info_rdm->rx_attr->iov_limit = EFA_PROTO_IOV_LIMIT;
 	}
 
 	EFA_HMEM_IFACE_FOREACH_NON_SYSTEM(iface) {

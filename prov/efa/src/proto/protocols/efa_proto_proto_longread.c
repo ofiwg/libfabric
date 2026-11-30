@@ -15,14 +15,14 @@
  * List of packet types used by this protocol
  *
  * For send/recv operations
- * EFA_RDM_LONGREAD_MSGRTM_PKT
- * EFA_RDM_LONGREAD_TAGRTM_PKT
+ * EFA_PROTO_LONGREAD_MSGRTM_PKT
+ * EFA_PROTO_LONGREAD_TAGRTM_PKT
  *
  * Sent by the receiver once it has read the whole message
- * EFA_RDM_EOR_PKT
+ * EFA_PROTO_EOR_PKT
  *
  * Sent by the receiver when it cannot register the receive buffer
- * EFA_RDM_READ_NACK_PKT
+ * EFA_PROTO_READ_NACK_PKT
  */
 
 /*
@@ -97,17 +97,17 @@ static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, e
 	}
 }
 
-EFA_RDM_PROTO_DEF(longread,
+EFA_PROTO_PROTO_DEF(longread,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_longread_set_bounds,
 	.can_use_protocol = &efa_proto_proto_longread_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_longread_construct_tx_pkes,
 	/* Long read has no DC variant, so the DC entries reuse the non-DC types. */
-	.req_pkt_type = EFA_RDM_LONGREAD_MSGRTM_PKT,
-	.req_pkt_type_dc = EFA_RDM_LONGREAD_MSGRTM_PKT,
-	.req_pkt_type_tagged = EFA_RDM_LONGREAD_TAGRTM_PKT,
-	.req_pkt_type_tagged_dc = EFA_RDM_LONGREAD_TAGRTM_PKT,
+	.req_pkt_type = EFA_PROTO_LONGREAD_MSGRTM_PKT,
+	.req_pkt_type_dc = EFA_PROTO_LONGREAD_MSGRTM_PKT,
+	.req_pkt_type_tagged = EFA_PROTO_LONGREAD_TAGRTM_PKT,
+	.req_pkt_type_tagged_dc = EFA_PROTO_LONGREAD_TAGRTM_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_longread_handle_tx_pkes_posted,
 	.handle_unexp_pke_match = &efa_proto_proto_longread_handle_matched_rtm,
 );
@@ -117,16 +117,16 @@ EFA_RDM_PROTO_DEF(longread,
 /**
  * @brief Count this message in the domain's read messages in flight.
  *
- * EFA_RDM_TXE_READ_MSG_COUNTED ensures it is counted only once per message.
+ * EFA_PROTO_TXE_READ_MSG_COUNTED ensures it is counted only once per message.
  */
 void efa_proto_proto_longread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 						 struct efa_proto_ope *txe)
 {
-	if (txe->internal_flags & EFA_RDM_TXE_READ_MSG_COUNTED)
+	if (txe->internal_flags & EFA_PROTO_TXE_READ_MSG_COUNTED)
 		return;
 
 	ofi_atomic_inc64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
-	txe->internal_flags |= EFA_RDM_TXE_READ_MSG_COUNTED;
+	txe->internal_flags |= EFA_PROTO_TXE_READ_MSG_COUNTED;
 }
 
 /**
@@ -146,9 +146,9 @@ ssize_t efa_proto_proto_longread_handle_rtm_send_completion(
 
 	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 		efa_proto_txe_release(txe);
-	else if (txe->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING)
+	else if (txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING)
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
-	else if ((txe->internal_flags & EFA_RDM_OPE_READ_NACK) &&
+	else if ((txe->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_send_done(txe))
 		efa_proto_ope_handle_send_completed(txe);
 
@@ -179,8 +179,8 @@ int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(!(txe->fi_flags & FI_INJECT));
 
 	assert(txe->req_pkt_type == (efa_proto_proto_get_tagged(txe) ?
-					EFA_RDM_LONGREAD_TAGRTM_PKT :
-					EFA_RDM_LONGREAD_MSGRTM_PKT));
+					EFA_PROTO_LONGREAD_TAGRTM_PKT :
+					EFA_PROTO_LONGREAD_MSGRTM_PKT));
 
 	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))

@@ -37,11 +37,11 @@ ssize_t efa_proto_pke_init_handshake(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_handshake_opt_hmem_cap_hdr *hmem_cap_hdr;
 
 	handshake_hdr = (struct efa_proto_handshake_hdr *)pkt_entry->wiredata;
-	handshake_hdr->type = EFA_RDM_HANDSHAKE_PKT;
-	handshake_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	handshake_hdr->type = EFA_PROTO_HANDSHAKE_PKT;
+	handshake_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	handshake_hdr->flags = 0;
 
-	nex = (EFA_RDM_NUM_EXTRA_FEATURE_OR_REQUEST-1)/64 + 1;
+	nex = (EFA_PROTO_NUM_EXTRA_FEATURE_OR_REQUEST-1)/64 + 1;
 	/*
 	 * The action of plus 3 is for backward compatibility.
 	 * See section 2.1 of protocol v4 document for detail.
@@ -56,7 +56,7 @@ ssize_t efa_proto_pke_init_handshake(struct efa_proto_pke *pkt_entry,
 	 */
 	connid_hdr = (struct efa_proto_handshake_opt_connid_hdr *)(pkt_entry->wiredata + pkt_entry->pkt_size);
 	connid_hdr->connid = efa_proto_ep_raw_addr(pkt_entry->ep)->qkey;
-	handshake_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+	handshake_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	pkt_entry->pkt_size += sizeof(struct efa_proto_handshake_opt_connid_hdr);
 
 	/**
@@ -65,7 +65,7 @@ ssize_t efa_proto_pke_init_handshake(struct efa_proto_pke *pkt_entry,
 	if (pkt_entry->ep->host_id) {
 		host_id_hdr = (struct efa_proto_handshake_opt_host_id_hdr *)(pkt_entry->wiredata + pkt_entry->pkt_size);
 		host_id_hdr->host_id = pkt_entry->ep->host_id;
-		handshake_hdr->flags |= EFA_RDM_HANDSHAKE_HOST_ID_HDR;
+		handshake_hdr->flags |= EFA_PROTO_HANDSHAKE_HOST_ID_HDR;
 		pkt_entry->pkt_size += sizeof(struct efa_proto_handshake_opt_host_id_hdr);
 	}
 
@@ -77,7 +77,7 @@ ssize_t efa_proto_pke_init_handshake(struct efa_proto_pke *pkt_entry,
 	 * vendor_part_id (0xEFA0, 0xEFA1, etc)
 	 */
 	device_version_hdr->device_version = g_efa_selected_device_list[0].ibv_attr.vendor_part_id;
-	handshake_hdr->flags |= EFA_RDM_HANDSHAKE_DEVICE_VERSION_HDR;
+	handshake_hdr->flags |= EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR;
 	pkt_entry->pkt_size += sizeof (struct efa_proto_handshake_opt_device_version_hdr);
 
 	/* Include HMEM capability header.
@@ -87,7 +87,7 @@ ssize_t efa_proto_pke_init_handshake(struct efa_proto_pke *pkt_entry,
 	hmem_cap_hdr = (struct efa_proto_handshake_opt_hmem_cap_hdr *)
 		       (pkt_entry->wiredata + pkt_entry->pkt_size);
 	hmem_cap_hdr->p2p_supported = efa_proto_ep_use_p2p(pkt_entry->ep);
-	handshake_hdr->flags |= EFA_RDM_HANDSHAKE_HMEM_P2P_HDR;
+	handshake_hdr->flags |= EFA_PROTO_HANDSHAKE_HMEM_P2P_HDR;
 	pkt_entry->pkt_size += sizeof(struct efa_proto_handshake_opt_hmem_cap_hdr);
 
 	pkt_entry->peer = peer;
@@ -141,15 +141,15 @@ void efa_proto_pke_handle_handshake_recv(struct efa_proto_pke *pkt_entry)
 	peer->nextra_p3 = handshake_pkt->nextra_p3;
 	memcpy(peer->extra_info, handshake_pkt->extra_info,
 		   (handshake_pkt->nextra_p3 - 3) * sizeof(uint64_t));
-	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
+	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
-	if (peer->extra_info[0] & EFA_RDM_EXTRA_FEATURE_REQUEST_USER_RECV_QP) {
+	if (peer->extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP) {
 		EFA_WARN(FI_LOG_CQ,
 			 "Peer requested zero-copy receive via USER_RECV_QP "
 			 "which has been deprecated in newer Libfabric "
 			 "versions. Communication will continue. Consider "
 			 "upgrading peer to a newer Libfabric version.\n");
-		if (handshake_pkt->flags & EFA_RDM_HANDSHAKE_USER_RECV_QP_HDR) {
+		if (handshake_pkt->flags & EFA_PROTO_HANDSHAKE_USER_RECV_QP_HDR) {
 			struct efa_proto_handshake_opt_user_recv_qp_hdr *user_recv_qp_hdr;
 			user_recv_qp_hdr = efa_proto_pke_get_handshake_opt_user_recv_qp_ptr(pkt_entry);
 			peer->user_recv_qp.qpn = user_recv_qp_hdr->qpn;
@@ -166,7 +166,7 @@ void efa_proto_pke_handle_handshake_recv(struct efa_proto_pke *pkt_entry)
 	peer->device_version = efa_proto_pke_get_handshake_opt_device_version(pkt_entry);
 	EFA_INFO(FI_LOG_CQ, "Received peer EFA device version: 0x%x\n", peer->device_version);
 
-	if (handshake_pkt->flags & EFA_RDM_HANDSHAKE_HMEM_P2P_HDR) {
+	if (handshake_pkt->flags & EFA_PROTO_HANDSHAKE_HMEM_P2P_HDR) {
 		struct efa_proto_handshake_opt_hmem_cap_hdr *hmem_cap_hdr;
 
 		hmem_cap_hdr = efa_proto_pke_get_handshake_opt_hmem_cap_ptr(pkt_entry);
@@ -187,8 +187,8 @@ void efa_proto_pke_handle_handshake_recv(struct efa_proto_pke *pkt_entry)
 	dlist_foreach_container_safe(&peer->txe_list,
 				     struct efa_proto_ope, txe,
 				     peer_entry, tmp) {
-		if ((txe->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING) &&
-		    !(txe->internal_flags & EFA_RDM_PEER_ERROR_EMITTED_OR_SKIPPED))
+		if ((txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING) &&
+		    !(txe->internal_flags & EFA_PROTO_PEER_ERROR_EMITTED_OR_SKIPPED))
 			efa_proto_txe_progress_peer_abort_if_drained(txe);
 	}
 
@@ -203,12 +203,12 @@ ssize_t efa_proto_pke_init_cts(struct efa_proto_pke *pkt_entry,
 	size_t bytes_left;
 
 	cts_hdr = (struct efa_proto_cts_hdr *)pkt_entry->wiredata;
-	cts_hdr->type = EFA_RDM_CTS_PKT;
-	cts_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	cts_hdr->type = EFA_PROTO_CTS_PKT;
+	cts_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	cts_hdr->flags = 0;
 
 	if (ope->cq_entry.flags & FI_READ)
-		cts_hdr->flags |= EFA_RDM_CTS_READ_REQ;
+		cts_hdr->flags |= EFA_PROTO_CTS_READ_REQ;
 
 	/* CTS is sent by different communication protocols.
 	 * CTS is sent using txe in the emulated longcts read
@@ -216,11 +216,11 @@ ssize_t efa_proto_pke_init_cts(struct efa_proto_pke *pkt_entry,
 	 * message protocols sends CTS using rxe.
 	 * This check ensures appropriate tx_id and rx_id are
 	 * assigned for the respective protocols */
-	if (ope->type == EFA_RDM_TXE){
+	if (ope->type == EFA_PROTO_TXE){
 		cts_hdr->send_id = ope->rx_id;
 		cts_hdr->recv_id = ope->tx_id;
 	} else {
-		assert(ope->type == EFA_RDM_RXE);
+		assert(ope->type == EFA_PROTO_RXE);
 		cts_hdr->send_id = ope->tx_id;
 		cts_hdr->recv_id = ope->rx_id;
 	}
@@ -234,7 +234,7 @@ ssize_t efa_proto_pke_init_cts(struct efa_proto_pke *pkt_entry,
 	 * always set connid header. If the peer does not need it,
 	 * it will be ignored.
 	 */
-	cts_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+	cts_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	cts_hdr->connid = efa_proto_ep_raw_addr(ope->ep)->qkey;
 
 	pkt_entry->peer = ope->peer;
@@ -277,13 +277,13 @@ ssize_t efa_proto_pke_handle_cts_send_completion(struct efa_proto_pke *pkt_entry
 	ope = pkt_entry->ope;
 	assert(ope);
 
-	if (ope->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING) {
+	if (ope->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 		efa_proto_rxe_release_peer_abort_if_drained(ope);
-	} else if (ope->type == EFA_RDM_RXE) {
+	} else if (ope->type == EFA_PROTO_RXE) {
 		if (efa_proto_rxe_cts_ready_for_release(ope))
 			efa_proto_rxe_release(ope);
 	} else {
-		assert(ope->type == EFA_RDM_TXE);
+		assert(ope->type == EFA_PROTO_TXE);
 		if (efa_proto_txe_emulated_read_ready_for_release(ope))
 			efa_proto_txe_release(ope);
 	}
@@ -305,8 +305,8 @@ int efa_proto_pke_init_ctsdata(struct efa_proto_pke *pkt_entry,
 
 	ep = ope->ep;
 	data_hdr = efa_proto_pke_get_ctsdata_hdr(pkt_entry);
-	data_hdr->type = EFA_RDM_CTSDATA_PKT;
-	data_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	data_hdr->type = EFA_PROTO_CTSDATA_PKT;
+	data_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	data_hdr->flags = 0;
 
 	/* Data is sent using rxe in the emulated longcts read
@@ -314,19 +314,19 @@ int efa_proto_pke_init_ctsdata(struct efa_proto_pke *pkt_entry,
 	 * message protocols sends data using txe.
 	 * This check ensures appropriate recv_id is
 	 * assigned for the respective protocols */
-	if (ope->type == EFA_RDM_RXE) {
+	if (ope->type == EFA_PROTO_RXE) {
 		data_hdr->recv_id = ope->tx_id;
 	} else {
-		assert(ope->type == EFA_RDM_TXE);
+		assert(ope->type == EFA_PROTO_TXE);
 		data_hdr->recv_id = ope->rx_id;
-		if (ope->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED)
-			pkt_entry->flags |= EFA_RDM_PKE_DC_LONGCTS_DATA;
+		if (ope->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
+			pkt_entry->flags |= EFA_PROTO_PKE_DC_LONGCTS_DATA;
 	}
 
 	hdr_size = sizeof(struct efa_proto_ctsdata_hdr);
 	assert(ope->peer);
 	if (efa_proto_peer_need_connid(ope->peer)) {
-		data_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+		data_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 		data_hdr->connid_hdr->connid = efa_proto_ep_raw_addr(ep)->qkey;
 		hdr_size += sizeof(struct efa_proto_ctsdata_opt_connid_hdr);
 	}
@@ -361,7 +361,7 @@ void efa_proto_pke_proc_ctsdata(struct efa_proto_pke *pkt_entry,
 #if ENABLE_DEBUG
 	int pkt_type = efa_proto_pke_get_base_hdr(pkt_entry)->type;
 
-	assert(pkt_type == EFA_RDM_CTSDATA_PKT || pkt_type == EFA_RDM_READRSP_PKT);
+	assert(pkt_type == EFA_PROTO_CTSDATA_PKT || pkt_type == EFA_PROTO_READRSP_PKT);
 #endif
 	ope->bytes_received += seg_size;
 	assert(ope->bytes_received <= ope->total_len);
@@ -388,7 +388,7 @@ void efa_proto_pke_proc_ctsdata(struct efa_proto_pke *pkt_entry,
 		return;
 
 	if (!ope->window) {
-		err = efa_proto_ope_post_send_or_queue(ope, EFA_RDM_CTS_PKT);
+		err = efa_proto_ope_post_send_or_queue(ope, EFA_PROTO_CTS_PKT);
 		if (err) {
 			EFA_WARN(FI_LOG_CQ,
 				 "post CTS packet failed! ope type %d, op %u, ope id %u: %s\n",
@@ -407,12 +407,12 @@ int efa_proto_pke_init_readrsp(struct efa_proto_pke *pkt_entry,
 	int ret;
 
 	readrsp_hdr = efa_proto_pke_get_readrsp_hdr(pkt_entry);
-	readrsp_hdr->type = EFA_RDM_READRSP_PKT;
-	readrsp_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	readrsp_hdr->type = EFA_PROTO_READRSP_PKT;
+	readrsp_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	readrsp_hdr->flags = 0;
 	readrsp_hdr->send_id = rxe->rx_id;
 	readrsp_hdr->recv_id = rxe->tx_id;
-	readrsp_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+	readrsp_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	readrsp_hdr->connid = efa_proto_ep_raw_addr(rxe->ep)->qkey;
 	readrsp_hdr->seg_length = MIN(rxe->ep->mtu_size - sizeof(struct efa_proto_readrsp_hdr),
 				      rxe->total_len);
@@ -439,7 +439,7 @@ void efa_proto_pke_handle_readrsp_sent(struct efa_proto_pke *pkt_entry)
 		if (efa_is_cache_available(efa_proto_ep_rdm_domain(pkt_entry->ep)))
 			efa_proto_ope_try_fill_desc(rxe, 0, FI_SEND);
 
-		rxe->state = EFA_RDM_OPE_SEND;
+		rxe->state = EFA_PROTO_OPE_SEND;
 		dlist_insert_tail(&rxe->entry, &pkt_entry->ep->ope_longcts_send_list);
 		efa_proto_ep_enqueue_progress_list(pkt_entry->ep);
 	}
@@ -472,7 +472,7 @@ void efa_proto_pke_handle_readrsp_recv(struct efa_proto_pke *pkt_entry)
 	readrsp_hdr = &readrsp_pkt->hdr;
 	txe = efa_proto_ep_live_txe_from_id(pkt_entry->ep, readrsp_hdr->recv_id);
 	if (!txe) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_INFO(FI_LOG_CQ,
 			 "READRSP recv_id %u send_id %u seg_length %" PRIu64 " from peer %s names a read that is no longer live, dropping it\n",
 			 readrsp_hdr->recv_id, readrsp_hdr->send_id,
@@ -504,9 +504,9 @@ void efa_proto_pke_init_write_context(struct efa_proto_pke *pkt_entry,
 	efa_proto_pke_set_ope(pkt_entry, (void *)txe);
 	pkt_entry->peer = txe->peer;
 	rma_context_pkt = (struct efa_proto_rma_context_pkt *)pkt_entry->wiredata;
-	rma_context_pkt->type = EFA_RDM_RMA_CONTEXT_PKT;
-	rma_context_pkt->version = EFA_RDM_PROTOCOL_VERSION;
-	rma_context_pkt->context_type = EFA_RDM_RDMA_WRITE_CONTEXT;
+	rma_context_pkt->type = EFA_PROTO_RMA_CONTEXT_PKT;
+	rma_context_pkt->version = EFA_PROTO_PROTOCOL_VERSION;
+	rma_context_pkt->context_type = EFA_PROTO_RDMA_WRITE_CONTEXT;
 	rma_context_pkt->tx_id = txe->tx_id;
 
 	rma_context_pkt->local_buf = local_buf;
@@ -529,10 +529,10 @@ void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 	pkt_entry->pkt_size = sizeof(struct efa_proto_rma_context_pkt);
 
 	ctx_pkt = (struct efa_proto_rma_context_pkt *)pkt_entry->wiredata;
-	ctx_pkt->type = EFA_RDM_RMA_CONTEXT_PKT;
+	ctx_pkt->type = EFA_PROTO_RMA_CONTEXT_PKT;
 	ctx_pkt->flags = 0;
-	ctx_pkt->version = EFA_RDM_PROTOCOL_VERSION;
-	ctx_pkt->context_type = EFA_RDM_RDMA_READ_CONTEXT;
+	ctx_pkt->version = EFA_PROTO_PROTOCOL_VERSION;
+	ctx_pkt->context_type = EFA_PROTO_RDMA_READ_CONTEXT;
 	ctx_pkt->read_id = read_id;
 	ctx_pkt->seg_size = seg_size;
 	pkt_entry->handle_pke = &efa_proto_pke_handle_rma_completion;
@@ -549,11 +549,11 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 	int err;
 
 	rma_context_pkt = (struct efa_proto_rma_context_pkt *)context_pkt_entry->wiredata;
-	assert(rma_context_pkt->type == EFA_RDM_RMA_CONTEXT_PKT);
-	assert(rma_context_pkt->context_type == EFA_RDM_RDMA_READ_CONTEXT);
+	assert(rma_context_pkt->type == EFA_PROTO_RMA_CONTEXT_PKT);
+	assert(rma_context_pkt->context_type == EFA_PROTO_RDMA_READ_CONTEXT);
 
 	x_entry_type = context_pkt_entry->ope->type;
-	if (x_entry_type == EFA_RDM_TXE) {
+	if (x_entry_type == EFA_PROTO_TXE) {
 		txe = context_pkt_entry->ope;
 		assert(txe->op == ofi_op_read_req);
 		txe->bytes_read_completed += rma_context_pkt->seg_size;
@@ -569,7 +569,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 				rxe->efa_outstanding_tx_ops--;
 				txe->local_read_pkt_entry = NULL;
 				if (rxe->internal_flags &
-				    EFA_RDM_OPE_PEER_ABORT_PENDING) {
+				    EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 					/* Canceled recv: the drain owns its
 					 * completion, so skip the success path. */
 					efa_proto_pke_release_rx(data_pkt_entry);
@@ -582,8 +582,8 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 				assert(txe && txe->cq_entry.flags & FI_READ);
 				/*
 				 * efa_proto_txe_report_completion() honors
-				 * EFA_RDM_TXE_NO_COMPLETION and
-				 * EFA_RDM_TXE_NO_COUNTER, so a txe whose
+				 * EFA_PROTO_TXE_NO_COMPLETION and
+				 * EFA_PROTO_TXE_NO_COUNTER, so a txe whose
 				 * error was already returned synchronously
 				 * (both flags, set by
 				 * efa_proto_rma_generic_readmsg()) stays
@@ -595,7 +595,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 			efa_proto_txe_release(txe);
 		}
 	} else {
-		assert(x_entry_type == EFA_RDM_RXE);
+		assert(x_entry_type == EFA_PROTO_RXE);
 		rxe = context_pkt_entry->ope;
 
 		/*
@@ -607,7 +607,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 		 * error completion and free are deferred to the drain helper,
 		 * run here in case this is the last reference.
 		 */
-		if (rxe->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING) {
+		if (rxe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 			efa_proto_rxe_release_peer_abort_if_drained(rxe);
 			return;
 		}
@@ -618,7 +618,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 			efa_proto_tracepoint(read_completed,
 				    rxe->msg_id, (size_t) rxe->cq_entry.op_context,
 				    rxe->total_len, (size_t) rxe);
-			err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_EOR_PKT);
+			err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_EOR_PKT);
 			if (OFI_UNLIKELY(err)) {
 				EFA_WARN(FI_LOG_CQ,
 					"Posting of EOR failed! op %u, tx_id %u, rx_id %u, err=%s(%d)\n",
@@ -628,7 +628,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 				efa_proto_rxe_release(rxe);
 			}
 
-			rxe->internal_flags |= EFA_RDM_RXE_ACK_IN_FLIGHT;
+			rxe->internal_flags |= EFA_PROTO_RXE_ACK_IN_FLIGHT;
 			rxe->bytes_received += rxe->bytes_read_completed;
 			rxe->bytes_copied += rxe->bytes_read_completed;
 			if (rxe->bytes_copied == rxe->total_len) {
@@ -656,40 +656,40 @@ ssize_t efa_proto_pke_handle_rma_completion(struct efa_proto_pke *context_pkt_en
 	struct efa_proto_ope *txe = NULL;
 	struct efa_proto_rma_context_pkt *rma_context_pkt;
 
-	assert(efa_proto_pke_get_base_hdr(context_pkt_entry)->version == EFA_RDM_PROTOCOL_VERSION);
+	assert(efa_proto_pke_get_base_hdr(context_pkt_entry)->version == EFA_PROTO_PROTOCOL_VERSION);
 
 	/* pkt_entry->peer can be NULL for a local read operation, which shouldn't be ignored. */
-	if (!context_pkt_entry->peer && !(context_pkt_entry->flags & EFA_RDM_PKE_LOCAL_READ)) {
+	if (!context_pkt_entry->peer && !(context_pkt_entry->flags & EFA_PROTO_PKE_LOCAL_READ)) {
 		EFA_WARN(FI_LOG_CQ, "ignoring rma completion of a packet to a removed peer.\n");
 		efa_proto_pke_release_tx(context_pkt_entry);
 		return 0;
 	}
 
-	if (OFI_UNLIKELY(context_pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT) &&
+	if (OFI_UNLIKELY(context_pkt_entry->flags & EFA_PROTO_PKE_RNR_RETRANSMIT) &&
 	    context_pkt_entry->peer)
 		efa_proto_pke_reset_rnr_backoff(context_pkt_entry);
 
 	rma_context_pkt = (struct efa_proto_rma_context_pkt *)context_pkt_entry->wiredata;
 
 	switch (rma_context_pkt->context_type) {
-	case EFA_RDM_RDMA_WRITE_CONTEXT:
+	case EFA_PROTO_RDMA_WRITE_CONTEXT:
 		txe = context_pkt_entry->ope;
 		txe->bytes_write_completed += rma_context_pkt->seg_size;
 		if (txe->bytes_write_completed == txe->bytes_write_total_len) {
 			if (txe->fi_flags & FI_COMPLETION)
 				efa_proto_txe_report_completion(txe);
-			else if (!(txe->internal_flags & EFA_RDM_TXE_NO_COUNTER))
+			else if (!(txe->internal_flags & EFA_PROTO_TXE_NO_COUNTER))
 				efa_cntr_report_tx_completion(&context_pkt_entry->ep->base_ep.util_ep, txe->cq_entry.flags);
 			efa_proto_txe_release(txe);
 		}
 		break;
-	case EFA_RDM_RDMA_READ_CONTEXT:
+	case EFA_PROTO_RDMA_READ_CONTEXT:
 		efa_proto_pke_handle_rma_read_completion(context_pkt_entry);
 		break;
 	default:
-		EFA_WARN(FI_LOG_CQ, "invalid rma_context_type in EFA_RDM_RMA_CONTEXT_PKT %d\n",
+		EFA_WARN(FI_LOG_CQ, "invalid rma_context_type in EFA_PROTO_RMA_CONTEXT_PKT %d\n",
 			rma_context_pkt->context_type);
-		assert(0 && "invalid EFA_RDM_RMA_CONTEXT_PKT rma_context_type\n");
+		assert(0 && "invalid EFA_PROTO_RMA_CONTEXT_PKT rma_context_type\n");
 	}
 
 	efa_proto_pke_release_tx(context_pkt_entry);
@@ -702,12 +702,12 @@ int efa_proto_pke_init_eor(struct efa_proto_pke *pkt_entry, struct efa_proto_ope
 	struct efa_proto_eor_hdr *eor_hdr;
 
 	eor_hdr = (struct efa_proto_eor_hdr *)pkt_entry->wiredata;
-	eor_hdr->type = EFA_RDM_EOR_PKT;
-	eor_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	eor_hdr->type = EFA_PROTO_EOR_PKT;
+	eor_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	eor_hdr->flags = 0;
 	eor_hdr->send_id = rxe->tx_id;
 	eor_hdr->recv_id = rxe->rx_id;
-	eor_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+	eor_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	eor_hdr->connid = efa_proto_ep_raw_addr(rxe->ep)->qkey;
 	pkt_entry->pkt_size = sizeof(struct efa_proto_eor_hdr);
 	pkt_entry->peer = rxe->peer;
@@ -726,7 +726,7 @@ ssize_t efa_proto_pke_handle_eor_send_completion(struct efa_proto_pke *pkt_entry
 	if (rxe->bytes_copied == rxe->total_len) {
 		efa_proto_rxe_release(rxe);
 	} else {
-		rxe->internal_flags &= ~EFA_RDM_RXE_ACK_IN_FLIGHT;
+		rxe->internal_flags &= ~EFA_PROTO_RXE_ACK_IN_FLIGHT;
 	}
 
 	efa_proto_pke_release_tx(pkt_entry);
@@ -739,12 +739,12 @@ int efa_proto_pke_init_read_nack(struct efa_proto_pke *pkt_entry, struct efa_pro
 	struct efa_proto_read_nack_hdr *nack_hdr;
 
 	nack_hdr = (struct efa_proto_read_nack_hdr *)pkt_entry->wiredata;
-	nack_hdr->type = EFA_RDM_READ_NACK_PKT;
-	nack_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	nack_hdr->type = EFA_PROTO_READ_NACK_PKT;
+	nack_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	nack_hdr->flags = 0;
 	nack_hdr->send_id = rxe->tx_id;
 	nack_hdr->recv_id = rxe->rx_id;
-	nack_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+	nack_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	nack_hdr->connid = efa_proto_ep_raw_addr(rxe->ep)->qkey;
 	pkt_entry->pkt_size = sizeof(struct efa_proto_read_nack_hdr);
 	pkt_entry->peer = rxe->peer;
@@ -778,7 +778,7 @@ void efa_proto_pke_handle_read_nack_recv(struct efa_proto_pke *pkt_entry)
 
 	txe = efa_proto_ep_live_txe_from_id(pkt_entry->ep, nack_hdr->send_id);
 	if (!txe) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_INFO(FI_LOG_CQ,
 			 "READ_NACK send_id %u recv_id %u from peer %s names a send that is no longer live, dropping it\n",
 			 nack_hdr->send_id, nack_hdr->recv_id, peer_addr_str);
@@ -789,7 +789,7 @@ void efa_proto_pke_handle_read_nack_recv(struct efa_proto_pke *pkt_entry)
 	efa_proto_txe_release_read_msg_slot(txe);
 
 	efa_proto_pke_release_rx(pkt_entry);
-	txe->internal_flags |= EFA_RDM_OPE_READ_NACK;
+	txe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
 
 	delivery_complete_requested = txe->fi_flags & FI_DELIVERY_COMPLETE;
 
@@ -798,8 +798,8 @@ void efa_proto_pke_handle_read_nack_recv(struct efa_proto_pke *pkt_entry)
 			 "Sender fallback to emulated long CTS write "
 			 "protocol because p2p is not available\n");
 		txe->req_pkt_type = delivery_complete_requested ?
-				EFA_RDM_DC_LONGCTS_RTW_PKT :
-				EFA_RDM_LONGCTS_RTW_PKT;
+				EFA_PROTO_DC_LONGCTS_RTW_PKT :
+				EFA_PROTO_LONGCTS_RTW_PKT;
 		txe->proto = &efa_proto_proto_longcts_write;
 		err = efa_proto_ope_post_send_or_queue(txe, txe->req_pkt_type);
 		if (OFI_UNLIKELY(err)) {
@@ -835,11 +835,11 @@ void efa_proto_pke_handle_read_nack_recv(struct efa_proto_pke *pkt_entry)
 /* PEER_ERROR packet related functions */
 
 /**
- * @brief Initialize an EFA_RDM_PEER_ERROR_PKT packet entry's wiredata
+ * @brief Initialize an EFA_PROTO_PEER_ERROR_PKT packet entry's wiredata
  *
  * @param[out] pkt_entry   packet entry whose wiredata will be filled
  * @param[in]  msg_id      per-peer msg_id of the aborted transfer (always valid)
- * @param[in]  op_id       peer-owned ope id, or EFA_RDM_OPE_ID_INVALID
+ * @param[in]  op_id       peer-owned ope id, or EFA_PROTO_OPE_ID_INVALID
  * @param[in]  emitter_ope_type  the emitting side's enum efa_proto_ope_type
  * @param[in]  prov_errno  the prov_errno that triggered the abort
  * @param[in]  connid      local endpoint's connection ID (qkey)
@@ -853,9 +853,9 @@ int efa_proto_pke_init_peer_error(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_peer_error_hdr *err_hdr;
 
 	err_hdr = efa_proto_pke_get_peer_error_hdr(pkt_entry);
-	err_hdr->type = EFA_RDM_PEER_ERROR_PKT;
-	err_hdr->version = EFA_RDM_PROTOCOL_VERSION;
-	err_hdr->flags = EFA_RDM_PKT_CONNID_HDR;
+	err_hdr->type = EFA_PROTO_PEER_ERROR_PKT;
+	err_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	err_hdr->flags = EFA_PROTO_PKT_CONNID_HDR;
 	err_hdr->msg_id = msg_id;
 	err_hdr->op_id = op_id;
 	err_hdr->emitter_ope_type = emitter_ope_type;
@@ -875,10 +875,10 @@ int efa_proto_pke_init_peer_error(struct efa_proto_pke *pkt_entry,
 int efa_proto_pke_init_peer_error_for_ope(struct efa_proto_pke *pkt_entry,
 					struct efa_proto_ope *ope)
 {
-	uint32_t op_id = EFA_RDM_OPE_ID_INVALID;
+	uint32_t op_id = EFA_PROTO_OPE_ID_INVALID;
 	uint32_t connid;
 
-	if (ope->type == EFA_RDM_RXE) {
+	if (ope->type == EFA_PROTO_RXE) {
 		/* An aborting receiver in the read based protocols carries the
 		 * peer's txe id, learned from the RTM, which the TX side needs
 		 * to resolve its txe. It is still the sentinel if no RTM ever
@@ -887,7 +887,7 @@ int efa_proto_pke_init_peer_error_for_ope(struct efa_proto_pke *pkt_entry,
 	} else {
 		/* An aborting sender never learns the receiver's rxe id, so
 		 * msg_id is the only key it can offer. */
-		assert(ope->type == EFA_RDM_TXE);
+		assert(ope->type == EFA_PROTO_TXE);
 	}
 
 	connid = efa_proto_ep_raw_addr(ope->ep)->qkey;
@@ -908,7 +908,7 @@ int efa_proto_pke_init_peer_error_for_ope(struct efa_proto_pke *pkt_entry,
 ssize_t efa_proto_pke_handle_peer_error_send_completion(struct efa_proto_pke *pkt_entry)
 {
 	assert(pkt_entry->ope);
-	if (pkt_entry->ope->type == EFA_RDM_RXE)
+	if (pkt_entry->ope->type == EFA_PROTO_RXE)
 		efa_proto_rxe_release_peer_abort_if_drained(pkt_entry->ope);
 	else
 		efa_proto_txe_progress_peer_abort_if_drained(pkt_entry->ope);
@@ -928,7 +928,7 @@ ssize_t efa_proto_pke_handle_peer_error_send_completion(struct efa_proto_pke *pk
 static void efa_proto_pke_peer_error_handle_rxe(struct efa_proto_ope *rxe,
 						      int prov_errno)
 {
-	if (rxe->internal_flags & EFA_RDM_OPE_RECV_COMPLETED) {
+	if (rxe->internal_flags & EFA_PROTO_OPE_RECV_COMPLETED) {
 		EFA_INFO(FI_LOG_CQ,
 			 "PEER_ERROR names msg_id=%u whose recv already "
 			 "completed; dropping (no double completion).\n",
@@ -936,7 +936,7 @@ static void efa_proto_pke_peer_error_handle_rxe(struct efa_proto_ope *rxe,
 		return;
 	}
 
-	if (rxe->state == EFA_RDM_RXE_UNEXP) {
+	if (rxe->state == EFA_PROTO_RXE_UNEXP) {
 		/*
 		 * No user op bound -> no CQ entry owed: release the buffered
 		 * segments, then the rxe (efa_proto_rxe_release frees peer_rxe via
@@ -995,7 +995,7 @@ efa_proto_pke_peer_error_find_rxe_via_msg_id(struct efa_proto_peer *peer, uint32
 }
 
 /**
- * @brief Receiver-side dispatcher for inbound EFA_RDM_PEER_ERROR_PKT.
+ * @brief Receiver-side dispatcher for inbound EFA_PROTO_PEER_ERROR_PKT.
  *
  * A device TX error does not prove the data never reached the peer, so the
  * emitting side cannot dictate the cleanup; the outcome is decided here from
@@ -1031,7 +1031,7 @@ void efa_proto_pke_handle_peer_error_recv(struct efa_proto_pke *pkt_entry)
 	 * independent counters and misrouting one into the receive reorder
 	 * state would corrupt it.
 	 */
-	if (err_hdr->emitter_ope_type == EFA_RDM_RXE) {
+	if (err_hdr->emitter_ope_type == EFA_PROTO_RXE) {
 		ope = efa_proto_ep_live_txe_from_id(ep, err_hdr->op_id);
 		if (ope && ope->msg_id == err_hdr->msg_id) {
 			/*
@@ -1046,7 +1046,7 @@ void efa_proto_pke_handle_peer_error_recv(struct efa_proto_pke *pkt_entry)
 				goto out;
 			}
 
-			if (ope->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING) {
+			if (ope->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 				EFA_INFO(FI_LOG_CQ,
 					 "PEER_ERROR for a txe already "
 					 "peer-aborting; dropping.\n");
@@ -1068,8 +1068,8 @@ void efa_proto_pke_handle_peer_error_recv(struct efa_proto_pke *pkt_entry)
 			 * RUNTREAD whose runt sends are still
 			 * outstanding).
 			 */
-			ope->internal_flags |= EFA_RDM_OPE_PEER_ABORT_PENDING |
-					       EFA_RDM_PEER_ERROR_EMITTED_OR_SKIPPED;
+			ope->internal_flags |= EFA_PROTO_OPE_PEER_ABORT_PENDING |
+					       EFA_PROTO_PEER_ERROR_EMITTED_OR_SKIPPED;
 			efa_proto_txe_handle_error(ope, FI_ECANCELED,
 						 FI_EFA_ERR_PEER_ABORTED);
 			goto out;
@@ -1085,11 +1085,11 @@ void efa_proto_pke_handle_peer_error_recv(struct efa_proto_pke *pkt_entry)
 	 * sender never learns the receiver's rxe id, so the packet carries no
 	 * usable hint and the rxe is resolved from local state by msg_id.
 	 */
-	assert(err_hdr->emitter_ope_type == EFA_RDM_TXE);
+	assert(err_hdr->emitter_ope_type == EFA_PROTO_TXE);
 	assert(pkt_entry->peer);
 
 	ope = efa_proto_rxe_map_lookup(&pkt_entry->peer->rxe_map, err_hdr->msg_id);
-	if (ope && ope->type == EFA_RDM_RXE) {
+	if (ope && ope->type == EFA_PROTO_RXE) {
 		efa_proto_pke_peer_error_handle_rxe(ope, err_hdr->prov_errno);
 		goto out;
 	}
@@ -1127,12 +1127,12 @@ int efa_proto_pke_init_receipt(struct efa_proto_pke *pkt_entry, struct efa_proto
 	struct efa_proto_receipt_hdr *receipt_hdr;
 
 	receipt_hdr = efa_proto_pke_get_receipt_hdr(pkt_entry);
-	receipt_hdr->type = EFA_RDM_RECEIPT_PKT;
-	receipt_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	receipt_hdr->type = EFA_PROTO_RECEIPT_PKT;
+	receipt_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	receipt_hdr->flags = 0;
 	receipt_hdr->tx_id = rxe->tx_id;
 	receipt_hdr->msg_id = rxe->msg_id;
-	receipt_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+	receipt_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	receipt_hdr->connid = efa_proto_ep_raw_addr(rxe->ep)->qkey;
 
 	pkt_entry->pkt_size = sizeof(struct efa_proto_receipt_hdr);
@@ -1153,7 +1153,7 @@ ssize_t efa_proto_pke_handle_receipt_send_completion(struct efa_proto_pke *pkt_e
 	 * (efa_proto_pke_handle_cts_send_completion) can see that
 	 * no ack is pending and proceed with release.
 	 */
-	rxe->internal_flags &= ~EFA_RDM_RXE_ACK_IN_FLIGHT;
+	rxe->internal_flags &= ~EFA_PROTO_RXE_ACK_IN_FLIGHT;
 	/*
 	 * Release the rxe if the CTS send completion has already
 	 * arrived (efa_outstanding_tx_ops == 0). Otherwise, the
@@ -1183,12 +1183,12 @@ int efa_proto_pke_init_atomrsp(struct efa_proto_pke *pkt_entry, struct efa_proto
 
 	atomrsp_pkt = (struct efa_proto_atomrsp_pkt *)pkt_entry->wiredata;
 	atomrsp_hdr = &atomrsp_pkt->hdr;
-	atomrsp_hdr->type = EFA_RDM_ATOMRSP_PKT;
-	atomrsp_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	atomrsp_hdr->type = EFA_PROTO_ATOMRSP_PKT;
+	atomrsp_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	atomrsp_hdr->flags = 0;
 	atomrsp_hdr->recv_id = rxe->tx_id;
 	atomrsp_hdr->seg_length = ofi_total_iov_len(rxe->iov, rxe->iov_count);
-	atomrsp_hdr->flags |= EFA_RDM_PKT_CONNID_HDR;
+	atomrsp_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	atomrsp_hdr->connid = efa_proto_ep_raw_addr(rxe->ep)->qkey;
 	assert(sizeof(struct efa_proto_atomrsp_hdr) + atomrsp_hdr->seg_length <= rxe->ep->mtu_size);
 	/* rxe->atomrsp_data was filled in efa_proto_pke_handle_req_recv() */
@@ -1255,7 +1255,7 @@ void efa_proto_pke_handle_atomrsp_recv(struct efa_proto_pke *pkt_entry)
 	                           atomrsp_hdr->seg_length);
 	if (OFI_UNLIKELY(ret < 0)) {
 		efa_proto_txe_handle_error(txe, -ret,ret == -FI_ETRUNC ? EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH : FI_EFA_ERR_RXE_COPY);
-		txe->internal_flags |= EFA_RDM_TXE_REMOTE_ACK_RECEIVED;
+		txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
 		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 			efa_proto_txe_release(txe);
 		efa_proto_pke_release_rx(pkt_entry);
@@ -1271,7 +1271,7 @@ void efa_proto_pke_handle_atomrsp_recv(struct efa_proto_pke *pkt_entry)
 	 * FETCH_RTA/COMPARE_RTA packet, whichever happens last.
 	 * Release here if the send completion already arrived.
 	 */
-	txe->internal_flags |= EFA_RDM_TXE_REMOTE_ACK_RECEIVED;
+	txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
 	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 		efa_proto_txe_release(txe);
 	efa_proto_pke_release_rx(pkt_entry);

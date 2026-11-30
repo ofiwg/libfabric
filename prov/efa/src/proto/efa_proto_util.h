@@ -1,17 +1,17 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_UTIL_H
-#define _EFA_RDM_UTIL_H
+#ifndef _EFA_PROTO_UTIL_H
+#define _EFA_PROTO_UTIL_H
 
 #include "efa.h"
 #include "efa_proto_protocol.h"
 #include "efa_proto_pke.h"
 
-#define EFA_RDM_MSG_PREFIX_SIZE (sizeof(struct efa_proto_pke) + sizeof(struct efa_proto_eager_msgrtm_hdr) + EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE)
+#define EFA_PROTO_MSG_PREFIX_SIZE (sizeof(struct efa_proto_pke) + sizeof(struct efa_proto_eager_msgrtm_hdr) + EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE)
 
 #if defined(static_assert)
-static_assert(EFA_RDM_MSG_PREFIX_SIZE % 8 == 0, "message prefix size alignment check");
+static_assert(EFA_PROTO_MSG_PREFIX_SIZE % 8 == 0, "message prefix size alignment check");
 #endif
 
 
@@ -33,4 +33,4 @@ static inline void efa_proto_poison_mem_region(void *ptr, size_t size)
 #endif
 
 
-#endif /* _EFA_RDM_UTIL_H */
+#endif /* _EFA_PROTO_UTIL_H */

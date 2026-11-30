@@ -45,13 +45,13 @@ void test_efa_proto_peer_reorder_msg_impl(struct efa_resource *resource,
 	assert_non_null(peer);
 
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
 	pkt_attr.msg_id = msg_id;
 	pkt_attr.connid = raw_addr.qkey;
-	/* Packet type must be >= EFA_RDM_REQ_PKT_BEGIN */
+	/* Packet type must be >= EFA_PROTO_REQ_PKT_BEGIN */
 	efa_unit_test_eager_msgrtm_pkt_construct(pkt_entry, &pkt_attr);
 
 	(&peer->robuf)->exp_msg_id = exp_msg_id;
@@ -92,7 +92,7 @@ void test_efa_proto_peer_reorder_expected_msg_id(void **state) {
 	/* Receiving expected message id should return 0 */
 	test_efa_proto_peer_reorder_msg_impl(resource, exp_msg_id, msg_id, expected_ret);
 
-	msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE * 3 + 4;
+	msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE * 3 + 4;
 	exp_msg_id = msg_id;
 	expected_ret = 0;
 	/* Receiving expected message id should return 0 */
@@ -109,14 +109,14 @@ void test_efa_proto_peer_reorder_smaller_msg_id(void **state) {
 
 	/* Test with exp_msg_id less than robuf size */
 	msg_id = 1;
-	exp_msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE - 1;
+	exp_msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE - 1;
 	expected_ret = -FI_EALREADY;
 	/* Receiving message id smaller than expected should return -FI_EALREADY */
 	test_efa_proto_peer_reorder_msg_impl(resource, exp_msg_id, msg_id, expected_ret);
 
 	/* Test with exp_msg_id greater than robuf size */
-	msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE - 1;
-	exp_msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2 + 3;
+	msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE - 1;
+	exp_msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2 + 3;
 	expected_ret = -FI_EALREADY;
 	/* Receiving message id smaller than expected should return -FI_EALREADY */
 	test_efa_proto_peer_reorder_msg_impl(resource, exp_msg_id, msg_id, expected_ret);
@@ -129,7 +129,7 @@ void test_efa_proto_peer_reorder_larger_msg_id(void **state) {
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE - 2;
+	msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE - 2;
 	exp_msg_id = 0;
 	expected_ret = 1;
 	efa_env.rx_copy_ooo = 0; /* Do not copy this pkt entry */
@@ -145,7 +145,7 @@ void test_efa_proto_peer_reorder_overflow_msg_id(void **state) {
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
 	/* Test with msg_id equal to robuf size + 1 */
-	msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE;
+	msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE;
 	exp_msg_id = 0;
 	expected_ret = 1;
 	/* Message id that overflows the receive window should be put in the
@@ -153,8 +153,8 @@ void test_efa_proto_peer_reorder_overflow_msg_id(void **state) {
 	test_efa_proto_peer_reorder_msg_impl(resource, exp_msg_id, msg_id, expected_ret);
 
 	/* Test with larger msg_id */
-	msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2;
-	exp_msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE - 2;
+	msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2;
+	exp_msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE - 2;
 	expected_ret = 1;
 	/* Message id that overflows the receive window should be put in the
 	 * overflow_pke_list and return 1 */
@@ -195,13 +195,13 @@ void test_efa_proto_peer_move_overflow_pke_to_recvwin_impl(
 	assert_non_null(*peer);
 
 	*pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(*pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
 	pkt_attr.msg_id = msg_id;
 	pkt_attr.connid = raw_addr.qkey;
-	/* Packet type must be >= EFA_RDM_REQ_PKT_BEGIN */
+	/* Packet type must be >= EFA_PROTO_REQ_PKT_BEGIN */
 	efa_unit_test_eager_msgrtm_pkt_construct(*pkt_entry, &pkt_attr);
 
 	overflow_pke_list_entry = ofi_buf_alloc(efa_proto_ep->overflow_pke_pool);
@@ -220,13 +220,13 @@ void test_efa_proto_peer_move_overflow_pke_to_recvwin(void **state) {
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	/* overflow_pke_list has a pkt entry with msg_id EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8.
-	 * After calling efa_proto_peer_move_overflow_pke_to_recvwin when exp_msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE,
-	 * EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8 will be moved to recvwin and overflow_pke_list will be empty. */
+	/* overflow_pke_list has a pkt entry with msg_id EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8.
+	 * After calling efa_proto_peer_move_overflow_pke_to_recvwin when exp_msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE,
+	 * EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8 will be moved to recvwin and overflow_pke_list will be empty. */
 	test_efa_proto_peer_move_overflow_pke_to_recvwin_impl(
-		resource, EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8, &peer, &pkt_entry);
+		resource, EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8, &peer, &pkt_entry);
 
-	assert_non_null(*ofi_recvwin_get_msg((&peer->robuf), EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8));
+	assert_non_null(*ofi_recvwin_get_msg((&peer->robuf), EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 8));
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->overflow_pke_list), 0);
 
 	efa_proto_pke_release_rx(pkt_entry);
@@ -241,11 +241,11 @@ void test_efa_proto_peer_keep_pke_in_overflow_list(void **state) {
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	/* overflow_pke_list has a pkt entry with msg_id (EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2) + 1000.
-	 * After calling efa_proto_peer_move_overflow_pke_to_recvwin when exp_msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE,
-	 * (EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2) + 1000 will stay in overflow_pke_list. */
+	/* overflow_pke_list has a pkt entry with msg_id (EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2) + 1000.
+	 * After calling efa_proto_peer_move_overflow_pke_to_recvwin when exp_msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE,
+	 * (EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2) + 1000 will stay in overflow_pke_list. */
 	test_efa_proto_peer_move_overflow_pke_to_recvwin_impl(
-		resource, (EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2) + 1000, &peer, &pkt_entry);
+		resource, (EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE * 2) + 1000, &peer, &pkt_entry);
 
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->overflow_pke_list), 1);
 
@@ -268,17 +268,17 @@ void alloc_pke_in_overflow_list(struct efa_proto_ep *efa_proto_ep,
 	struct efa_proto_rtm_base_hdr *rtm_hdr;
 
 	*pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				       EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				       EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(*pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
 	pkt_attr.msg_id = msg_id;
 	pkt_attr.connid = raw_addr.qkey;
-	/* Packet type must be >= EFA_RDM_REQ_PKT_BEGIN */
+	/* Packet type must be >= EFA_PROTO_REQ_PKT_BEGIN */
 	efa_unit_test_eager_msgrtm_pkt_construct(*pkt_entry, &pkt_attr);
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) (*pkt_entry)->wiredata;
-	rtm_hdr->type = EFA_RDM_MEDIUM_TAGRTM_PKT;
-	rtm_hdr->flags |= EFA_RDM_REQ_MSG;
+	rtm_hdr->type = EFA_PROTO_MEDIUM_TAGRTM_PKT;
+	rtm_hdr->flags |= EFA_PROTO_REQ_MSG;
 
 	overflow_pke_list_entry = ofi_buf_alloc(efa_proto_ep->overflow_pke_pool);
 	overflow_pke_list_entry->pkt_entry = *pkt_entry;
@@ -310,19 +310,19 @@ void test_efa_proto_peer_append_overflow_pke_to_recvwin(void **state) {
 	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
 	assert_non_null(peer);
 
-	alloc_pke_in_overflow_list(efa_proto_ep, &pkt_entry2, peer, raw_addr, EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2);
-	alloc_pke_in_overflow_list(efa_proto_ep, &pkt_entry1, peer, raw_addr, EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2);
+	alloc_pke_in_overflow_list(efa_proto_ep, &pkt_entry2, peer, raw_addr, EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2);
+	alloc_pke_in_overflow_list(efa_proto_ep, &pkt_entry1, peer, raw_addr, EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2);
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->overflow_pke_list), 2);
 
-	/* overflow_pke_list has two pkt entries with msg_id EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2.
-	* After calling efa_proto_peer_move_overflow_pke_to_recvwin when exp_msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE,
+	/* overflow_pke_list has two pkt entries with msg_id EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2.
+	* After calling efa_proto_peer_move_overflow_pke_to_recvwin when exp_msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE,
 	* two pkt entries of same msg id will be appended to the same entry in recvwin,
 	* and overflow_pke_list will be empty. */
 	(&peer->robuf)->exp_msg_id = efa_env.recvwin_size;
 	efa_env.rx_copy_ooo = 0;
 	efa_proto_peer_move_overflow_pke_to_recvwin(peer);
 
-	pkt_entry1 = *ofi_recvwin_get_msg((&peer->robuf), EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2);
+	pkt_entry1 = *ofi_recvwin_get_msg((&peer->robuf), EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE / 2);
 	assert_non_null(pkt_entry1);
 	assert_non_null(pkt_entry1->next);
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->overflow_pke_list), 0);
@@ -364,7 +364,7 @@ void test_efa_proto_peer_recvwin_queue_or_append_pke(void **state)
 	assert_non_null(peer);
 
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -386,7 +386,7 @@ void test_efa_proto_peer_recvwin_queue_or_append_pke(void **state)
 }
 
 /**
- * @brief Verify peer_destruct clears EFA_RDM_PKE_RNR_RETRANSMIT and decrements counters
+ * @brief Verify peer_destruct clears EFA_PROTO_PKE_RNR_RETRANSMIT and decrements counters
  *
  * When a peer is destructed while RNR retransmit packets are outstanding,
  * the destruct must clear the RNR flag and decrement the ep/peer counters
@@ -435,11 +435,11 @@ void test_efa_proto_peer_destruct_clears_rnr_flag(void **state)
 	assert_non_null(peer);
 
 	/* Simulate RNR: record completion and queue for retransmit */
-	efa_proto_pke_set_ope(pkt_entry, efa_unit_test_get_first_ope(efa_proto_ep, EFA_RDM_TXE));
+	efa_proto_pke_set_ope(pkt_entry, efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE));
 	efa_proto_ep_record_tx_op_completed(efa_proto_ep, pkt_entry);
 	efa_proto_ep_queue_rnr_pkt(efa_proto_ep, pkt_entry);
 
-	assert_int_equal(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT, EFA_RDM_PKE_RNR_RETRANSMIT);
+	assert_int_equal(pkt_entry->flags & EFA_PROTO_PKE_RNR_RETRANSMIT, EFA_PROTO_PKE_RNR_RETRANSMIT);
 	assert_int_equal(efa_proto_ep->efa_rnr_queued_pkt_cnt, 1);
 	assert_int_equal(peer->rnr_queued_pkt_cnt, 1);
 
@@ -449,14 +449,14 @@ void test_efa_proto_peer_destruct_clears_rnr_flag(void **state)
 	 * counters when the packet leaves the queue (the RNR_RETRANSMIT flag
 	 * stays set until the attempt resolves). */
 	dlist_remove(&pkt_entry->entry);
-	pkt_entry->flags &= ~EFA_RDM_PKE_IN_OPE_QUEUED_PKTS;
+	pkt_entry->flags &= ~EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS;
 	efa_proto_ep->efa_rnr_queued_pkt_cnt--;
 	peer->rnr_queued_pkt_cnt--;
 	dlist_insert_tail(&pkt_entry->entry, &peer->outstanding_tx_pkts);
-	pkt_entry->flags |= EFA_RDM_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
+	pkt_entry->flags |= EFA_PROTO_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
 
 	/* Remove the txe from the ope_queued_list so ep close doesn't trip over it */
-	pkt_entry->ope->internal_flags &= ~EFA_RDM_OPE_QUEUED_RNR;
+	pkt_entry->ope->internal_flags &= ~EFA_PROTO_OPE_QUEUED_RNR;
 	dlist_remove(&pkt_entry->ope->queued_entry);
 
 	/* Remove the peer via fi_av_remove, which calls peer_destruct.
@@ -465,14 +465,14 @@ void test_efa_proto_peer_destruct_clears_rnr_flag(void **state)
 	assert_int_equal(ret, 0);
 
 	/* Verify the RNR flag was cleared and counters were not double-decremented */
-	assert_int_equal(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT, 0);
+	assert_int_equal(pkt_entry->flags & EFA_PROTO_PKE_RNR_RETRANSMIT, 0);
 	assert_null(pkt_entry->peer);
 	assert_int_equal(efa_proto_ep->efa_rnr_queued_pkt_cnt, 0);
 
 	/* Release the pkt so the pool can be destroyed cleanly during ep close.
 	 * Since peer is NULL and RNR flag is cleared, release_tx won't dereference peer. */
 	dlist_remove(&pkt_entry->entry);
-	pkt_entry->flags &= ~EFA_RDM_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
+	pkt_entry->flags &= ~EFA_PROTO_PKE_IN_PEER_OUTSTANDING_TX_PKTS;
 	efa_proto_pke_release_tx(pkt_entry);
 
 	efa_unit_test_buff_destruct(&send_buff);
@@ -480,7 +480,7 @@ void test_efa_proto_peer_destruct_clears_rnr_flag(void **state)
 
 /**
  * @brief PEER_ERROR for a msg_id buffered in the overflow list
- *        marks the entry EFA_RDM_PKE_ABORTED in place (it must NOT be
+ *        marks the entry EFA_PROTO_PKE_ABORTED in place (it must NOT be
  *        removed: the entry doubles as the abort marker that later
  *        slides the reorder window past this msg_id).
  */
@@ -510,7 +510,7 @@ void test_efa_proto_peer_abort_ooo_in_overflow(void **state)
 	assert_non_null(peer);
 
 	/* Place a pke in the overflow list with msg_id beyond the window. */
-	msg_id = EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + 5;
+	msg_id = EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + 5;
 	alloc_pke_in_overflow_list(efa_proto_ep, &pkt_entry, peer, raw_addr, msg_id);
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->overflow_pke_list), 1);
 
@@ -522,7 +522,7 @@ void test_efa_proto_peer_abort_ooo_in_overflow(void **state)
 	 * reorder window can still slide past the msg_id.
 	 */
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->overflow_pke_list), 1);
-	assert_true(pkt_entry->flags & EFA_RDM_PKE_ABORTED);
+	assert_true(pkt_entry->flags & EFA_PROTO_PKE_ABORTED);
 
 	/* Clean up the marked entry. */
 	dlist_foreach_container_safe(&peer->overflow_pke_list,
@@ -536,7 +536,7 @@ void test_efa_proto_peer_abort_ooo_in_overflow(void **state)
 
 /**
  * @brief PEER_ERROR for a msg_id buffered in the recvwin
- *        marks the entry as aborted (marks EFA_RDM_PKE_ABORTED).
+ *        marks the entry as aborted (marks EFA_PROTO_PKE_ABORTED).
  */
 void test_efa_proto_peer_abort_ooo_in_recvwin(void **state)
 {
@@ -565,7 +565,7 @@ void test_efa_proto_peer_abort_ooo_in_recvwin(void **state)
 	/* Queue an OOO pke into the recvwin at msg_id = 3 (exp is 0). */
 	msg_id = 3;
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
@@ -586,7 +586,7 @@ void test_efa_proto_peer_abort_ooo_in_recvwin(void **state)
 	/* The pke should still be in the slot (abort marker) but marked ABORTED. */
 	struct efa_proto_pke *slot_pke = *ofi_recvwin_get_msg(&peer->robuf, msg_id);
 	assert_non_null(slot_pke);
-	assert_true(slot_pke->flags & EFA_RDM_PKE_ABORTED);
+	assert_true(slot_pke->flags & EFA_PROTO_PKE_ABORTED);
 
 	/* Clean up: release it manually since proc_pending won't run. */
 	efa_proto_pke_release_rx(slot_pke);
@@ -638,7 +638,7 @@ void test_efa_proto_peer_abort_ooo_recvwin_drain_progresses(void **state)
 
 	/* Buffer OOO msg_id 1 (exp is 0) into recvwin slot 1. */
 	pke1 = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				 EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				 EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pke1);
 	pkt_attr.msg_id = 1;
 	pkt_attr.connid = raw_addr.qkey;
@@ -647,7 +647,7 @@ void test_efa_proto_peer_abort_ooo_recvwin_drain_progresses(void **state)
 
 	/* Buffer OOO msg_id 2 into recvwin slot 2. */
 	pke2 = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				 EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				 EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pke2);
 	pkt_attr.msg_id = 2;
 	pkt_attr.connid = raw_addr.qkey;
@@ -659,8 +659,8 @@ void test_efa_proto_peer_abort_ooo_recvwin_drain_progresses(void **state)
 	assert_true(ret);
 	ret = efa_proto_peer_abort_ooo_msg(peer, 2);
 	assert_true(ret);
-	assert_true((*ofi_recvwin_get_msg(&peer->robuf, 1))->flags & EFA_RDM_PKE_ABORTED);
-	assert_true((*ofi_recvwin_get_msg(&peer->robuf, 2))->flags & EFA_RDM_PKE_ABORTED);
+	assert_true((*ofi_recvwin_get_msg(&peer->robuf, 1))->flags & EFA_PROTO_PKE_ABORTED);
+	assert_true((*ofi_recvwin_get_msg(&peer->robuf, 2))->flags & EFA_PROTO_PKE_ABORTED);
 
 	/* Simulate the in-order head (msg_id 0) having been processed:
 	 * slide the window once so the head lands on the first abort marker. */
@@ -726,19 +726,19 @@ static int deliver_peer_error_skip(struct efa_proto_ep *efa_proto_ep,
 	struct efa_proto_peer_error_hdr *err_hdr;
 
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				      EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				      EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
 	pkt_entry->peer = peer;
 
 	err_hdr = (struct efa_proto_peer_error_hdr *) pkt_entry->wiredata;
-	err_hdr->type = EFA_RDM_PEER_ERROR_PKT;
-	err_hdr->emitter_ope_type = EFA_RDM_TXE;
-	err_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	err_hdr->type = EFA_PROTO_PEER_ERROR_PKT;
+	err_hdr->emitter_ope_type = EFA_PROTO_TXE;
+	err_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	/* msg_id-only packet (no op_id hint): the receiver decides -- with no
 	 * matched rxe it advances the reorder window past msg_id. */
-	err_hdr->flags = EFA_RDM_PKT_CONNID_HDR;
+	err_hdr->flags = EFA_PROTO_PKT_CONNID_HDR;
 	err_hdr->msg_id = msg_id;
-	err_hdr->op_id = EFA_RDM_OPE_ID_INVALID;
+	err_hdr->op_id = EFA_PROTO_OPE_ID_INVALID;
 	err_hdr->prov_errno = EFA_IO_COMP_STATUS_FLUSHED;
 	err_hdr->connid = 0xbeef;
 	pkt_entry->pkt_size = sizeof(struct efa_proto_peer_error_hdr);
@@ -798,7 +798,7 @@ void test_efa_proto_peer_skip_aborted_msg_id_never_arrived_unblocks_window(
 
 	/* msg_id 1 arrives OOO -> buffered in recvwin slot 1. */
 	pke1 = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				 EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				 EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pke1);
 	pkt_attr.msg_id = 1;
 	pkt_attr.connid = raw_addr.qkey;
@@ -807,7 +807,7 @@ void test_efa_proto_peer_skip_aborted_msg_id_never_arrived_unblocks_window(
 
 	/* msg_id 2 arrives OOO -> buffered in recvwin slot 2. */
 	pke2 = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				 EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				 EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pke2);
 	pkt_attr.msg_id = 2;
 	pkt_attr.connid = raw_addr.qkey;
@@ -964,7 +964,7 @@ void test_efa_proto_peer_skip_aborted_msg_id_buffered_abort_markers(
 
 	/* msg_id 1 arrives OOO (exp is 0) -> buffered in recvwin slot 1. */
 	pke1 = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				 EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				 EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pke1);
 	pkt_attr.msg_id = 1;
 	pkt_attr.connid = raw_addr.qkey;
@@ -977,7 +977,7 @@ void test_efa_proto_peer_skip_aborted_msg_id_buffered_abort_markers(
 
 	/* The buffered pke at slot 1 is now aborted. */
 	assert_true((*ofi_recvwin_get_msg(&peer->robuf, 1))->flags &
-		    EFA_RDM_PKE_ABORTED);
+		    EFA_PROTO_PKE_ABORTED);
 
 	/* Window still parked on the never-arrived head msg_id 0. */
 	assert_int_equal((&peer->robuf)->exp_msg_id, 0);
@@ -1043,14 +1043,14 @@ void test_efa_proto_peer_skip_aborted_msg_id_abort_marker_behind_head(
 	assert_int_equal(ret, 1);
 	assert_int_equal((&peer->robuf)->exp_msg_id, 0);
 	assert_true((*ofi_recvwin_get_msg(&peer->robuf, 2))->flags &
-		    EFA_RDM_PKE_ABORTED);
+		    EFA_PROTO_PKE_ABORTED);
 
 	/* Skip for msg_id 1 arrives next: still behind the head, no move. */
 	ret = deliver_peer_error_skip(efa_proto_ep, peer, 1);
 	assert_int_equal(ret, 1);
 	assert_int_equal((&peer->robuf)->exp_msg_id, 0);
 	assert_true((*ofi_recvwin_get_msg(&peer->robuf, 1))->flags &
-		    EFA_RDM_PKE_ABORTED);
+		    EFA_PROTO_PKE_ABORTED);
 
 	/* Skip for the head msg_id 0 arrives last: now the drain cascades
 	 * over 0, then the already-queued abort markers 1 and 2, in one pass. */
@@ -1125,7 +1125,7 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_skip_unblocks_window(
 	/* msg_id 1 arrives OOO -> buffered in recvwin slot 1, then aborted
 	 * so the drain releases it without the full recv-match path. */
 	pke1 = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				 EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				 EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pke1);
 	pkt_attr.msg_id = 1;
 	pkt_attr.connid = raw_addr.qkey;
@@ -1143,18 +1143,18 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_skip_unblocks_window(
 	 * dispatcher finds no matched rxe and routes to the abort marker path,
 	 * consuming the packet. */
 	skip_pkt = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool,
-				     EFA_RDM_PKE_FROM_EFA_RX_POOL);
+				     EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(skip_pkt);
 	skip_pkt->peer = peer;
 	err_hdr = (struct efa_proto_peer_error_hdr *) skip_pkt->wiredata;
-	err_hdr->type = EFA_RDM_PEER_ERROR_PKT;
-	err_hdr->emitter_ope_type = EFA_RDM_TXE;
-	err_hdr->version = EFA_RDM_PROTOCOL_VERSION;
+	err_hdr->type = EFA_PROTO_PEER_ERROR_PKT;
+	err_hdr->emitter_ope_type = EFA_PROTO_TXE;
+	err_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	/* msg_id-only (no op_id hint): the dispatcher finds no matched rxe and
 	 * routes to the abort-marker path, consuming the packet. */
-	err_hdr->flags = EFA_RDM_PKT_CONNID_HDR;
+	err_hdr->flags = EFA_PROTO_PKT_CONNID_HDR;
 	err_hdr->msg_id = 0;
-	err_hdr->op_id = EFA_RDM_OPE_ID_INVALID;
+	err_hdr->op_id = EFA_PROTO_OPE_ID_INVALID;
 	err_hdr->prov_errno = EFA_IO_COMP_STATUS_FLUSHED;
 	err_hdr->connid = raw_addr.qkey;
 	skip_pkt->pkt_size = sizeof(struct efa_proto_peer_error_hdr);
@@ -1183,7 +1183,7 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_skip_unblocks_window(
  * overflow entries.
  *
  * efa_proto_peer_abort_ooo_msg() must mark ALL overflow entries for the
- * aborted msg_id EFA_RDM_PKE_ABORTED, in place (a single-match mark would
+ * aborted msg_id EFA_PROTO_PKE_ABORTED, in place (a single-match mark would
  * leak the remaining segments), and leave unrelated msg_ids untouched.
  *
  * This test stages two segments of the same OOO medium msg_id plus one
@@ -1201,9 +1201,9 @@ void test_efa_proto_peer_abort_ooo_msg_overflow_multi_segment(void **state)
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t addr;
 	const uint32_t aborted_msg_id =
-		EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + 5;
+		EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + 5;
 	const uint32_t other_msg_id =
-		EFA_RDM_PEER_DEFAULT_REORDER_BUFFER_SIZE + 6;
+		EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE + 6;
 	bool ret;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
@@ -1245,9 +1245,9 @@ void test_efa_proto_peer_abort_ooo_msg_overflow_multi_segment(void **state)
 	 */
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->overflow_pke_list),
 			 3);
-	assert_true(seg0->flags & EFA_RDM_PKE_ABORTED);
-	assert_true(seg1->flags & EFA_RDM_PKE_ABORTED);
-	assert_false(other->flags & EFA_RDM_PKE_ABORTED);
+	assert_true(seg0->flags & EFA_PROTO_PKE_ABORTED);
+	assert_true(seg1->flags & EFA_PROTO_PKE_ABORTED);
+	assert_false(other->flags & EFA_PROTO_PKE_ABORTED);
 
 	/* Clean up all entries. */
 	{

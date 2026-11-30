@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef _EFA_RDM_OPE_H
-#define _EFA_RDM_OPE_H
+#ifndef _EFA_PROTO_OPE_H
+#define _EFA_PROTO_OPE_H
 
 #include <assert.h>
 
 #include "efa_proto_pke.h"
 
-#define EFA_RDM_IOV_LIMIT		(4)
+#define EFA_PROTO_IOV_LIMIT		(4)
 
 struct efa_proto_atomic_proto;
 
@@ -16,28 +16,28 @@ struct efa_proto_atomic_proto;
  * @brief EFA RDM operation entry (ope) type
  */
 enum efa_proto_ope_type {
-	EFA_RDM_TXE = 1, /**< this ope is for an TX operation */
-	EFA_RDM_RXE,     /**< this ope is for an RX operation */
+	EFA_PROTO_TXE = 1, /**< this ope is for an TX operation */
+	EFA_PROTO_RXE,     /**< this ope is for an RX operation */
 };
 
 /*
  * These values are serialized in efa_proto_peer_error_hdr
  * (emitter_ope_type), so they are wire format and may never change.
  */
-static_assert(EFA_RDM_TXE == 1 && EFA_RDM_RXE == 2,
+static_assert(EFA_PROTO_TXE == 1 && EFA_PROTO_RXE == 2,
 	      "efa_proto_ope_type values are serialized in efa_proto_peer_error_hdr");
 
 /**
  * @brief EFA RDM operation entry (ope)'s state
  */
 enum efa_proto_ope_state {
-	EFA_RDM_TXE_REQ = 1,	/**< txe sending REQ packet */
-	EFA_RDM_OPE_SEND,	/**< ope sending data in progress */
-	EFA_RDM_RXE_INIT,	/**< rxe ready to recv RTM */
-	EFA_RDM_RXE_UNEXP,	/**< rxe unexp msg waiting for post recv */
-	EFA_RDM_RXE_MATCHED,	/**< rxe matched with RTM */
-	EFA_RDM_RXE_RECV,	/**< rxe large msg recv data pkts */
-	EFA_RDM_OPE_ERR, /*< ope is in error state */
+	EFA_PROTO_TXE_REQ = 1,	/**< txe sending REQ packet */
+	EFA_PROTO_OPE_SEND,	/**< ope sending data in progress */
+	EFA_PROTO_RXE_INIT,	/**< rxe ready to recv RTM */
+	EFA_PROTO_RXE_UNEXP,	/**< rxe unexp msg waiting for post recv */
+	EFA_PROTO_RXE_MATCHED,	/**< rxe matched with RTM */
+	EFA_PROTO_RXE_RECV,	/**< rxe large msg recv data pkts */
+	EFA_PROTO_OPE_ERR, /*< ope is in error state */
 };
 
 /**
@@ -57,21 +57,21 @@ struct efa_proto_atomic_hdr {
  *     comp stands for compare
  */
 struct efa_proto_atomic_ex {
-	struct iovec resp_iov[EFA_RDM_IOV_LIMIT];
+	struct iovec resp_iov[EFA_PROTO_IOV_LIMIT];
 	int resp_iov_count;
-	struct iovec comp_iov[EFA_RDM_IOV_LIMIT];
+	struct iovec comp_iov[EFA_PROTO_IOV_LIMIT];
 	int comp_iov_count;
-	void *result_desc[EFA_RDM_IOV_LIMIT];
-	void *compare_desc[EFA_RDM_IOV_LIMIT];
+	void *result_desc[EFA_PROTO_IOV_LIMIT];
+	void *compare_desc[EFA_PROTO_IOV_LIMIT];
 };
 
 /**
  * @brief how to copy data from bounce buffer to CUDA receive buffer
  */
 enum efa_proto_cuda_copy_method {
-	EFA_RDM_CUDA_COPY_UNSPEC = 0,
-	EFA_RDM_CUDA_COPY_BLOCKING,   /** gdrcopy or cudaMemcpy */
-	EFA_RDM_CUDA_COPY_LOCALREAD   /** device driven copy by using local RDMA read */
+	EFA_PROTO_CUDA_COPY_UNSPEC = 0,
+	EFA_PROTO_CUDA_COPY_BLOCKING,   /** gdrcopy or cudaMemcpy */
+	EFA_PROTO_CUDA_COPY_LOCALREAD   /** device driven copy by using local RDMA read */
 };
 
 /**
@@ -120,8 +120,8 @@ struct efa_proto_ope {
 	/**
 	 * @brief used by EFA provider to check status of an operation entry
 	 * @details
-	 * flags whose name started with EFA_RDM_TXE or EFA_RDM_RXE are
-	 * applied (such as #EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED)
+	 * flags whose name started with EFA_PROTO_TXE or EFA_PROTO_RXE are
+	 * applied (such as #EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
 	 * on internal_flags, and is not visible from user.
 	 * This flag is different from #cq_entry.flags, which is
 	 * applied to CQ entry's returned to user.
@@ -129,18 +129,18 @@ struct efa_proto_ope {
 	uint32_t internal_flags;
 
 	size_t iov_count;
-	struct iovec iov[EFA_RDM_IOV_LIMIT];
-	void *desc[EFA_RDM_IOV_LIMIT];
+	struct iovec iov[EFA_PROTO_IOV_LIMIT];
+	void *desc[EFA_PROTO_IOV_LIMIT];
 	/**
 	 * Snapshots of each desc[i] efa_proto_mr generation counter,
 	 * captured at dispatch time (and re-captured whenever desc[] is
 	 * rewritten). Used by the data path to detect a closed MR.
 	 */
-	uint32_t desc_gen[EFA_RDM_IOV_LIMIT];
-	struct fid_mr *mr[EFA_RDM_IOV_LIMIT];
+	uint32_t desc_gen[EFA_PROTO_IOV_LIMIT];
+	struct fid_mr *mr[EFA_PROTO_IOV_LIMIT];
 
 	size_t rma_iov_count;
-	struct fi_rma_iov rma_iov[EFA_RDM_IOV_LIMIT];
+	struct fi_rma_iov rma_iov[EFA_PROTO_IOV_LIMIT];
 
 	struct fi_cq_tagged_entry cq_entry;
 
@@ -211,7 +211,7 @@ struct efa_proto_ope {
 	uint32_t req_pkt_type;
 
 	/**
-	 * @brief Provider errno to attach when emitting an EFA_RDM_PEER_ERROR_PKT
+	 * @brief Provider errno to attach when emitting an EFA_PROTO_PEER_ERROR_PKT
 	 *
 	 * Set by efa_proto_rxe_emit_peer_error (LONGREAD direction), by the LONGCTS
 	 * sender-side abort path, and read by efa_proto_pke_init_peer_error to
@@ -223,48 +223,48 @@ struct efa_proto_ope {
 
 /* Every bit set is reserved as an ope id that is never legal, so a peer-owned
  * id that has not been learned yet cannot be mistaken for a pool index. */
-#define EFA_RDM_OPE_ID_INVALID		UINT32_MAX
+#define EFA_PROTO_OPE_ID_INVALID		UINT32_MAX
 
 /* Bit 31 of an ope id tags the kind, set for a txe id and clear for an rxe id,
  * and the 31 bits below it carry the id. */
-#define EFA_RDM_OPE_ID_TAG		((uint32_t) 1 << 31)
-#define EFA_RDM_OPE_ID_MASK		(~EFA_RDM_OPE_ID_TAG)
+#define EFA_PROTO_OPE_ID_TAG		((uint32_t) 1 << 31)
+#define EFA_PROTO_OPE_ID_MASK		(~EFA_PROTO_OPE_ID_TAG)
 
 /* An rxe id spends the whole payload on its pool index, and its pool holds at
  * most as many entries as that payload can name. */
-#define EFA_RDM_RXE_POOL_MAX_CNT	((size_t) EFA_RDM_OPE_ID_MASK + 1)
+#define EFA_PROTO_RXE_POOL_MAX_CNT	((size_t) EFA_PROTO_OPE_ID_MASK + 1)
 
 /* A txe id splits the payload: bits 21:0 are its pool index and bits 29:22 the
  * slot generation, which tells a live id from one that outlived the slot. That
  * leaves bit 30 unspent, which is what keeps a txe id clear of the sentinel. */
-#define EFA_RDM_TXE_ID_INDEX_BITS	(22)
-#define EFA_RDM_TXE_ID_INDEX_MASK \
-	(((uint32_t) 1 << EFA_RDM_TXE_ID_INDEX_BITS) - 1)
-#define EFA_RDM_TXE_ID_GEN_SHIFT	(EFA_RDM_TXE_ID_INDEX_BITS)
+#define EFA_PROTO_TXE_ID_INDEX_BITS	(22)
+#define EFA_PROTO_TXE_ID_INDEX_MASK \
+	(((uint32_t) 1 << EFA_PROTO_TXE_ID_INDEX_BITS) - 1)
+#define EFA_PROTO_TXE_ID_GEN_SHIFT	(EFA_PROTO_TXE_ID_INDEX_BITS)
 /* the generation field is exactly as wide as ope::gen, so a generation always
  * fits the field it is shifted into and never needs masking on the way in */
-#define EFA_RDM_TXE_ID_GEN_MASK \
-	((uint32_t) UINT8_MAX << EFA_RDM_TXE_ID_GEN_SHIFT)
-#define EFA_RDM_TXE_POOL_MAX_CNT \
-	((size_t) 1 << EFA_RDM_TXE_ID_INDEX_BITS)
+#define EFA_PROTO_TXE_ID_GEN_MASK \
+	((uint32_t) UINT8_MAX << EFA_PROTO_TXE_ID_GEN_SHIFT)
+#define EFA_PROTO_TXE_POOL_MAX_CNT \
+	((size_t) 1 << EFA_PROTO_TXE_ID_INDEX_BITS)
 
 /* Default cap on concurrent tx operations, see FI_EFA_RDM_TXE_POOL_SIZE. */
 /* TODO: lower this in the future. */
-#define EFA_RDM_TXE_POOL_SIZE_DEFAULT	EFA_RDM_TXE_POOL_MAX_CNT
+#define EFA_PROTO_TXE_POOL_SIZE_DEFAULT	EFA_PROTO_TXE_POOL_MAX_CNT
 
 /* Entries the txe pool starts at and grows by. */
-#define EFA_RDM_TXE_POOL_CHUNK_SIZE	(8192)
+#define EFA_PROTO_TXE_POOL_CHUNK_SIZE	(8192)
 
-static_assert((EFA_RDM_OPE_ID_INVALID & EFA_RDM_OPE_ID_TAG) != 0,
+static_assert((EFA_PROTO_OPE_ID_INVALID & EFA_PROTO_OPE_ID_TAG) != 0,
 	      "the sentinel must be txe tagged so no rxe id can reach it");
-static_assert(EFA_RDM_RXE_POOL_MAX_CNT - 1 <= EFA_RDM_OPE_ID_MASK,
+static_assert(EFA_PROTO_RXE_POOL_MAX_CNT - 1 <= EFA_PROTO_OPE_ID_MASK,
 	      "an rxe pool index must fit in the ope id payload");
-static_assert((EFA_RDM_TXE_ID_GEN_MASK & EFA_RDM_TXE_ID_INDEX_MASK) == 0,
+static_assert((EFA_PROTO_TXE_ID_GEN_MASK & EFA_PROTO_TXE_ID_INDEX_MASK) == 0,
 	      "a txe id's generation and index fields must not overlap");
-static_assert((EFA_RDM_OPE_ID_TAG | EFA_RDM_TXE_ID_GEN_MASK |
-	       EFA_RDM_TXE_ID_INDEX_MASK) < EFA_RDM_OPE_ID_INVALID,
+static_assert((EFA_PROTO_OPE_ID_TAG | EFA_PROTO_TXE_ID_GEN_MASK |
+	       EFA_PROTO_TXE_ID_INDEX_MASK) < EFA_PROTO_OPE_ID_INVALID,
 	      "the largest txe id must stop short of the sentinel");
-static_assert(EFA_RDM_TXE_POOL_SIZE_DEFAULT <= EFA_RDM_TXE_POOL_MAX_CNT,
+static_assert(EFA_PROTO_TXE_POOL_SIZE_DEFAULT <= EFA_PROTO_TXE_POOL_MAX_CNT,
 	      "the default txe pool cap must fit in a txe id");
 static_assert(sizeof(((struct efa_proto_ope *) NULL)->gen) == sizeof(uint8_t),
 	      "the generation field must match the width of ope::gen");
@@ -274,7 +274,7 @@ static_assert(sizeof(((struct efa_proto_ope *) NULL)->gen) == sizeof(uint8_t),
  */
 static inline bool efa_proto_ope_id_is_rxe(uint32_t ope_id)
 {
-	return !(ope_id & EFA_RDM_OPE_ID_TAG);
+	return !(ope_id & EFA_PROTO_OPE_ID_TAG);
 }
 
 /**
@@ -282,7 +282,7 @@ static inline bool efa_proto_ope_id_is_rxe(uint32_t ope_id)
  */
 static inline size_t efa_proto_rxe_id_index(uint32_t rxe_id)
 {
-	return rxe_id & EFA_RDM_OPE_ID_MASK;
+	return rxe_id & EFA_PROTO_OPE_ID_MASK;
 }
 
 /**
@@ -290,7 +290,7 @@ static inline size_t efa_proto_rxe_id_index(uint32_t rxe_id)
  */
 static inline size_t efa_proto_txe_id_index(uint32_t txe_id)
 {
-	return txe_id & EFA_RDM_TXE_ID_INDEX_MASK;
+	return txe_id & EFA_PROTO_TXE_ID_INDEX_MASK;
 }
 
 /**
@@ -298,7 +298,7 @@ static inline size_t efa_proto_txe_id_index(uint32_t txe_id)
  */
 static inline uint32_t efa_proto_txe_id_gen(uint32_t txe_id)
 {
-	return (txe_id & EFA_RDM_TXE_ID_GEN_MASK) >> EFA_RDM_TXE_ID_GEN_SHIFT;
+	return (txe_id & EFA_PROTO_TXE_ID_GEN_MASK) >> EFA_PROTO_TXE_ID_GEN_SHIFT;
 }
 
 /**
@@ -309,15 +309,15 @@ static inline uint32_t efa_proto_ope_get_ope_id(struct efa_proto_ope *ope)
 	size_t index = ofi_buf_index(ope);
 
 	/* each index must fit the id field that will carry it */
-	if (ope->type == EFA_RDM_RXE) {
-		assert(index <= EFA_RDM_OPE_ID_MASK);
+	if (ope->type == EFA_PROTO_RXE) {
+		assert(index <= EFA_PROTO_OPE_ID_MASK);
 		return (uint32_t) index;	/* the clear tag marks it rxe */
 	}
 
-	assert(ope->type == EFA_RDM_TXE);
-	assert(index <= EFA_RDM_TXE_ID_INDEX_MASK);
-	return EFA_RDM_OPE_ID_TAG |
-	       ((uint32_t) ope->gen << EFA_RDM_TXE_ID_GEN_SHIFT) |
+	assert(ope->type == EFA_PROTO_TXE);
+	assert(index <= EFA_PROTO_TXE_ID_INDEX_MASK);
+	return EFA_PROTO_OPE_ID_TAG |
+	       ((uint32_t) ope->gen << EFA_PROTO_TXE_ID_GEN_SHIFT) |
 	       (uint32_t) index;
 }
 /**
@@ -358,13 +358,13 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * to stop transmitting large message, this flag is also
  * used for fi_discard which has similar behavior.
  */
-#define EFA_RDM_RXE_RECV_CANCEL		BIT_ULL(3)
+#define EFA_PROTO_RXE_RECV_CANCEL		BIT_ULL(3)
 
 /**
  * @brief Flag to tell if the transmission is using FI_DELIVERY_COMPLETE
  * protocols
  */
-#define EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED	BIT_ULL(6)
+#define EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED	BIT_ULL(6)
 
 /**
  * @brief flag to tell if an ope encouter RNR when sending packets
@@ -372,7 +372,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * If an ope has this flag, it is on the ope_queued_list
  * of the endpoint.
  */
-#define EFA_RDM_OPE_QUEUED_RNR BIT_ULL(9)
+#define EFA_PROTO_OPE_QUEUED_RNR BIT_ULL(9)
 
 /**
  * @brief Flag to indicate an rxe has an EOR or RECEIPT in flight.
@@ -387,7 +387,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  *              posting RECEIPT), cleared in
  *              efa_proto_pke_handle_receipt_send_completion.
  */
-#define EFA_RDM_RXE_ACK_IN_FLIGHT BIT_ULL(10)
+#define EFA_PROTO_RXE_ACK_IN_FLIGHT BIT_ULL(10)
 
 /**
  * @brief The peer-abort machinery owns this ope's drain-gated cleanup.
@@ -400,7 +400,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * ope. The rxe emits its PEER_ERROR_PKT eagerly at mark time; the txe defers the
  * emit/suppress into its drain helper.
  */
-#define EFA_RDM_OPE_PEER_ABORT_PENDING BIT_ULL(20)
+#define EFA_PROTO_OPE_PEER_ABORT_PENDING BIT_ULL(20)
 
 /**
  * @brief flag to indicate a txe has already written an cq error entry for RNR
@@ -408,7 +408,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * This flag is used to prevent writing multiple cq error entries
  * for the same txe
  */
-#define EFA_RDM_TXE_WRITTEN_RNR_CQ_ERR_ENTRY BIT_ULL(10)
+#define EFA_PROTO_TXE_WRITTEN_RNR_CQ_ERR_ENTRY BIT_ULL(10)
 
 /**
  * @brief flag to indicate an ope has queued ctrl packet,
@@ -416,7 +416,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * If this flag is on, the op_entyr is on the ope_queued_list
  * of the endpoint
  */
-#define EFA_RDM_OPE_QUEUED_CTRL BIT_ULL(11)
+#define EFA_PROTO_OPE_QUEUED_CTRL BIT_ULL(11)
 
 /**
  * @brief flag to indicate an ope has queued read requests
@@ -424,14 +424,14 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * When this flag is on, the ope is on ope_queued_list
  * of the endpoint
  */
-#define EFA_RDM_OPE_QUEUED_READ 	BIT_ULL(12)
+#define EFA_PROTO_OPE_QUEUED_READ 	BIT_ULL(12)
 
 /**
  * @brief flag to indicate that the ope corresponds to a long CTS transfer
  * that's used as a fallback for long read protocol
  *
  */
-#define EFA_RDM_OPE_READ_NACK 	BIT_ULL(13)
+#define EFA_PROTO_OPE_READ_NACK 	BIT_ULL(13)
 
 /**
  * @brief flag to indicate that the ope was queued because it hasn't
@@ -440,14 +440,14 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * needs to determine the protocol from the peer status when
  * progressing the queued opes.
  */
-#define EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE	BIT_ULL(14)
+#define EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE	BIT_ULL(14)
 
 /**
  * @brief flag to indicate that the ope was created
  * for internal operations, so it should not generate
  * any cq entry or err entry.
  */
-#define EFA_RDM_OPE_INTERNAL			BIT_ULL(15)
+#define EFA_PROTO_OPE_INTERNAL			BIT_ULL(15)
 
 /**
  * @brief Flag to indicate that a txe has received a remote
@@ -461,41 +461,41 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * The txe can only be released when both this flag is set AND all
  * outstanding TX ops have completed (efa_outstanding_tx_ops == 0).
  */
-#define EFA_RDM_TXE_REMOTE_ACK_RECEIVED		BIT_ULL(16)
+#define EFA_PROTO_TXE_REMOTE_ACK_RECEIVED		BIT_ULL(16)
 
 /**
  * @brief flag to indicate an ope does not need to report completion to user
  *
  * This flag suppresses the success CQ entry; counters are still
- * updated unless #EFA_RDM_TXE_NO_COUNTER is also set.
+ * updated unless #EFA_PROTO_TXE_NO_COUNTER is also set.
  *
  * It is used by emulated injection (per inject semantics, the op
  * completes without a CQ entry but still counts as a completed
  * transfer), by #efa_proto_ep_trigger_handshake, and by the partial-post
- * error paths (see #EFA_RDM_TXE_NO_COUNTER).
+ * error paths (see #EFA_PROTO_TXE_NO_COUNTER).
  */
-#define EFA_RDM_TXE_NO_COMPLETION	BIT_ULL(17)
+#define EFA_PROTO_TXE_NO_COMPLETION	BIT_ULL(17)
 /**
  * @brief flag to indicate an ope does not need to increase counter
  *
  * This flag suppresses the counter update; a CQ entry is still
- * written unless #EFA_RDM_TXE_NO_COMPLETION is also set.
+ * written unless #EFA_PROTO_TXE_NO_COMPLETION is also set.
  *
  * It is used by #efa_proto_ep_trigger_handshake, and by the partial-post
  * error paths of efa_proto_rma_generic_writemsg() /
  * efa_proto_rma_generic_readmsg(): those paths report the error to the
  * app synchronously (via the return value of the data transfer call)
- * and set EFA_RDM_TXE_NO_COMPLETION | EFA_RDM_TXE_NO_COUNTER so the
+ * and set EFA_PROTO_TXE_NO_COMPLETION | EFA_PROTO_TXE_NO_COUNTER so the
  * in-flight segments' deferred completions are fully silent.
  *
  * A non-internal txe with both flags set is an op whose error was
  * already returned synchronously: efa_proto_txe_handle_error() relies on
  * this combination to suppress the duplicate error CQ entry and error
- * counter. Inject ops set only EFA_RDM_TXE_NO_COMPLETION, so an inject
+ * counter. Inject ops set only EFA_PROTO_TXE_NO_COMPLETION, so an inject
  * op that fails asynchronously still writes the error CQ entry required
  * by fi_msg(3) / fi_rma(3).
  */
-#define EFA_RDM_TXE_NO_COUNTER		BIT_ULL(18)
+#define EFA_PROTO_TXE_NO_COUNTER		BIT_ULL(18)
 
 /**
  * @brief flag to indicate that efa_proto_ope_handle_recv_completed was called.
@@ -505,12 +505,12 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * to the application buffer. The ope can only be released when both
  * this flag is set AND all outstanding TX ops have completed.
  */
-#define EFA_RDM_OPE_RECV_COMPLETED		BIT_ULL(19)
+#define EFA_PROTO_OPE_RECV_COMPLETED		BIT_ULL(19)
 
 /**
  * @brief flag to indicate the ope has already emitted its PEER_ERROR_PKT.
  */
-#define EFA_RDM_PEER_ERROR_EMITTED_OR_SKIPPED	BIT_ULL(21)
+#define EFA_PROTO_PEER_ERROR_EMITTED_OR_SKIPPED	BIT_ULL(21)
 
 /**
  * @brief flag: this txe bumped num_read_msg_in_flight.
@@ -522,18 +522,18 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * path -- via efa_proto_txe_release_read_msg_slot(). An RTM canceled before
  * its first post never set the flag.
  */
-#define EFA_RDM_TXE_READ_MSG_COUNTED		BIT_ULL(22)
+#define EFA_PROTO_TXE_READ_MSG_COUNTED		BIT_ULL(22)
 
 /**
  * @brief release this txe's num_read_msg_in_flight slot, if it holds one.
  *
- * Test-and-clears EFA_RDM_TXE_READ_MSG_COUNTED so concurrent resolution
+ * Test-and-clears EFA_PROTO_TXE_READ_MSG_COUNTED so concurrent resolution
  * paths (receiver's terminal packet vs. sender-side abort) decrement
  * exactly once between them. No-op for a txe that never bumped.
  */
 void efa_proto_txe_release_read_msg_slot(struct efa_proto_ope *txe);
 
-#define EFA_RDM_OPE_QUEUED_FLAGS (EFA_RDM_OPE_QUEUED_RNR | EFA_RDM_OPE_QUEUED_CTRL | EFA_RDM_OPE_QUEUED_READ | EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE)
+#define EFA_PROTO_OPE_QUEUED_FLAGS (EFA_PROTO_OPE_QUEUED_RNR | EFA_PROTO_OPE_QUEUED_CTRL | EFA_PROTO_OPE_QUEUED_READ | EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE)
 
 bool efa_proto_ope_is_internal_atomic_response(const struct efa_proto_ope *ope, int pkt_type);
 
@@ -585,7 +585,7 @@ void efa_proto_ope_handle_send_completed(struct efa_proto_ope *ope);
  * These protocols require a remote acknowledgment (RECEIPT for DC,
  * ATOMRSP for fetch/compare atomics) before the txe can complete.
  * The txe is only released when both:
- * 1. The remote ack has arrived (EFA_RDM_TXE_REMOTE_ACK_RECEIVED set)
+ * 1. The remote ack has arrived (EFA_PROTO_TXE_REMOTE_ACK_RECEIVED set)
  * 2. All packet send completions have arrived (efa_outstanding_tx_ops == 0)
  *
  * @param[in] txe TX operation entry to check
@@ -594,7 +594,7 @@ void efa_proto_ope_handle_send_completed(struct efa_proto_ope *ope);
 static inline bool efa_proto_txe_with_remote_ack_ready_for_release(struct efa_proto_ope *txe)
 {
 	return (txe->efa_outstanding_tx_ops == 0 &&
-	       (txe->internal_flags & EFA_RDM_TXE_REMOTE_ACK_RECEIVED));
+	       (txe->internal_flags & EFA_PROTO_TXE_REMOTE_ACK_RECEIVED));
 }
 
 /**
@@ -605,7 +605,7 @@ static inline bool efa_proto_ope_send_done(struct efa_proto_ope *ope)
 {
 	return ope->total_len == ope->bytes_acked &&
 	       ope->efa_outstanding_tx_ops == 0 &&
-	       !(ope->internal_flags & EFA_RDM_OPE_QUEUED_FLAGS);
+	       !(ope->internal_flags & EFA_PROTO_OPE_QUEUED_FLAGS);
 }
 
 /**
@@ -615,10 +615,10 @@ static inline bool efa_proto_ope_send_done(struct efa_proto_ope *ope)
  * (both DC and non-DC).
  *
  * The rxe can only be released when all of:
- * 1. Recv completed (EFA_RDM_OPE_RECV_COMPLETED set)
+ * 1. Recv completed (EFA_PROTO_OPE_RECV_COMPLETED set)
  * 2. All send completions arrived (efa_outstanding_tx_ops == 0)
  * 3. For DC: no ack packet (RECEIPT) is in flight
- *    (EFA_RDM_RXE_ACK_IN_FLIGHT clear). The ACK_IN_FLIGHT check
+ *    (EFA_PROTO_RXE_ACK_IN_FLIGHT clear). The ACK_IN_FLIGHT check
  *    is needed because RECEIPT may be queued (not yet posted),
  *    in which case efa_outstanding_tx_ops has not been
  *    incremented yet.
@@ -629,8 +629,8 @@ static inline bool efa_proto_ope_send_done(struct efa_proto_ope *ope)
 static inline bool efa_proto_rxe_cts_ready_for_release(struct efa_proto_ope *rxe)
 {
 	return (rxe->efa_outstanding_tx_ops == 0 &&
-		(rxe->internal_flags & EFA_RDM_OPE_RECV_COMPLETED) &&
-		!(rxe->internal_flags & EFA_RDM_RXE_ACK_IN_FLIGHT));
+		(rxe->internal_flags & EFA_PROTO_OPE_RECV_COMPLETED) &&
+		!(rxe->internal_flags & EFA_PROTO_RXE_ACK_IN_FLIGHT));
 }
 
 /**
@@ -642,7 +642,7 @@ static inline bool efa_proto_rxe_cts_ready_for_release(struct efa_proto_ope *rxe
  * In emulated read, the txe posts an RTR (or CTS for longcts read)
  * and then receives data from the remote. The txe can only be
  * released when both:
- * 1. Recv completed (EFA_RDM_OPE_RECV_COMPLETED set)
+ * 1. Recv completed (EFA_PROTO_OPE_RECV_COMPLETED set)
  * 2. All send completions arrived (efa_outstanding_tx_ops == 0)
  *
  * @param[in] txe TX operation entry to check
@@ -651,7 +651,7 @@ static inline bool efa_proto_rxe_cts_ready_for_release(struct efa_proto_ope *rxe
 static inline bool efa_proto_txe_emulated_read_ready_for_release(struct efa_proto_ope *txe)
 {
 	return (txe->efa_outstanding_tx_ops == 0 &&
-	       (txe->internal_flags & EFA_RDM_OPE_RECV_COMPLETED));
+	       (txe->internal_flags & EFA_PROTO_OPE_RECV_COMPLETED));
 }
 
 int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope);

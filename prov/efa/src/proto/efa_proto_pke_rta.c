@@ -22,8 +22,8 @@
  *
  * @param[in,out]	pkt_entry	packet entry
  * @param[in]		pkt_type	packet type. possible values are:
- * 					EFA_RDM_WRITE_RTA_PKT, EFA_RDM_FETCH_RTA_PKT and
- *					EFA_RDM_COMPARE_RTA_PKT
+ * 					EFA_PROTO_WRITE_RTA_PKT, EFA_PROTO_FETCH_RTA_PKT and
+ *					EFA_PROTO_COMPARE_RTA_PKT
  * @param[in]		txe		TX entry that has information of the
  * 					atomic operation
  * @retunrns
@@ -49,7 +49,7 @@ ssize_t efa_proto_pke_init_rta_common(struct efa_proto_pke *pkt_entry,
 	rta_hdr->atomic_datatype = txe->atomic_hdr.datatype;
 	rta_hdr->atomic_op = txe->atomic_hdr.atomic_op;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
-	rta_hdr->flags |= EFA_RDM_REQ_ATOMIC;
+	rta_hdr->flags |= EFA_PROTO_REQ_ATOMIC;
 	rma_iov = rta_hdr->rma_iov;
 	for (i=0; i < txe->rma_iov_count; ++i) {
 		rma_iov[i].addr = txe->rma_iov[i].addr;
@@ -98,14 +98,14 @@ struct efa_proto_ope *efa_proto_pke_alloc_rta_rxe(struct efa_proto_pke *pkt_entr
 
 	rxe = efa_proto_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, op);
 	if (OFI_UNLIKELY(!rxe)) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RX entries exhausted while handling pkt type %d from peer %s.\n",
 			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str);
 		return NULL;
 	}
 
-	rxe->internal_flags |= EFA_RDM_OPE_INTERNAL;
+	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 
 	if (op == ofi_op_atomic)
 		return rxe;
@@ -207,7 +207,7 @@ invalid:
 ssize_t efa_proto_pke_init_write_rta(struct efa_proto_pke *pkt_entry,
 				   struct efa_proto_ope *txe)
 {
-	return efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_WRITE_RTA_PKT, txe);
+	return efa_proto_pke_init_rta_common(pkt_entry, EFA_PROTO_WRITE_RTA_PKT, txe);
 }
 
 static int efa_proto_pke_validate_write_atomic(struct efa_proto_pke *pkt_entry){
@@ -268,10 +268,10 @@ int efa_proto_write_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *
  */
 ssize_t efa_proto_pke_proc_write_rta(struct efa_proto_pke *pkt_entry)
 {
-	struct iovec iov[EFA_RDM_IOV_LIMIT];
+	struct iovec iov[EFA_PROTO_IOV_LIMIT];
 	struct efa_mr *efa_mr;
 	struct efa_proto_rta_hdr *rta_hdr;
-	void *desc[EFA_RDM_IOV_LIMIT];
+	void *desc[EFA_PROTO_IOV_LIMIT];
 	char *data;
 	int iov_count, op, dt, i, err;
 	size_t dtsize, offset, hdr_size;
@@ -344,8 +344,8 @@ ssize_t efa_proto_pke_init_dc_write_rta(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_rta_hdr *rta_hdr;
 	ssize_t ret;
 
-	txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
-	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_DC_WRITE_RTA_PKT, txe);
+	txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
+	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_PROTO_DC_WRITE_RTA_PKT, txe);
 	if (ret)
 		return ret;
 
@@ -375,7 +375,7 @@ ssize_t efa_proto_pke_proc_dc_write_rta(struct efa_proto_pke *pkt_entry)
 
 	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
 	rxe->tx_id = rta_hdr->send_id;
-	rxe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
+	rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	ret = efa_proto_pke_proc_write_rta(pkt_entry);
 	if (OFI_UNLIKELY(ret)) {
@@ -385,7 +385,7 @@ ssize_t efa_proto_pke_proc_dc_write_rta(struct efa_proto_pke *pkt_entry)
 		return ret;
 	}
 
-	err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_RECEIPT_PKT);
+	err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_RECEIPT_PKT);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ,
 			"Posting of receipt packet failed! err=%s\n",
@@ -419,7 +419,7 @@ ssize_t efa_proto_pke_init_fetch_rta(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_rta_hdr *rta_hdr;
 	ssize_t ret;
 
-	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_FETCH_RTA_PKT, txe);
+	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_PROTO_FETCH_RTA_PKT, txe);
 	if (ret)
 		return ret;
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
@@ -530,7 +530,7 @@ ssize_t efa_proto_pke_proc_fetch_rta(struct efa_proto_pke *pkt_entry)
 		offset += rxe->iov[i].iov_len;
 	}
 
-	err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_ATOMRSP_PKT);
+	err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_ATOMRSP_PKT);
 	if (OFI_UNLIKELY(err))
 		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, err, FI_EFA_ERR_PKT_POST);
@@ -561,7 +561,7 @@ ssize_t efa_proto_pke_init_compare_rta(struct efa_proto_pke *pkt_entry,
 	ssize_t ret;
 	struct efa_proto_rta_hdr *rta_hdr;
 
-	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_COMPARE_RTA_PKT, txe);
+	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_PROTO_COMPARE_RTA_PKT, txe);
 	if (ret)
 		return ret;
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
@@ -674,7 +674,7 @@ ssize_t efa_proto_pke_proc_compare_rta(struct efa_proto_pke *pkt_entry)
 		offset += rxe->iov[i].iov_len;
 	}
 
-	err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_ATOMRSP_PKT);
+	err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_ATOMRSP_PKT);
 	if (OFI_UNLIKELY(err))
 		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, err,FI_EFA_ERR_PKT_POST);

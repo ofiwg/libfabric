@@ -196,7 +196,7 @@ void efa_proto_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry)
 		efa_proto_ep_live_txe_from_id(pkt_entry->ep, receipt_hdr->tx_id);
 
 	if (!txe) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_INFO(FI_LOG_CQ,
 			 "RECEIPT tx_id %u msg_id %u from peer %s names a send that is no longer live, dropping it\n",
 			 receipt_hdr->tx_id, receipt_hdr->msg_id, peer_addr_str);
@@ -207,14 +207,14 @@ void efa_proto_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry)
 	/* Write send completion immediately to preserve DC semantics. */
 	efa_proto_txe_report_completion(txe);
 
-	if (txe->state == EFA_RDM_OPE_SEND)
+	if (txe->state == EFA_PROTO_OPE_SEND)
 		dlist_remove(&txe->entry);
 
 	/*
 	 * The TXE is released either here or when the request/CTSDATA packet's
 	 * send completes, whichever happens last.
 	 */
-	txe->internal_flags |= EFA_RDM_TXE_REMOTE_ACK_RECEIVED;
+	txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
 	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 		efa_proto_txe_release(txe);
 
@@ -229,7 +229,7 @@ void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry)
 		efa_proto_ep_live_txe_from_id(pkt_entry->ep, eor_hdr->send_id);
 
 	if (!txe) {
-		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_INFO(FI_LOG_CQ,
 			 "EOR send_id %u recv_id %u from peer %s names a send that is no longer live, dropping it\n",
 			 eor_hdr->send_id, eor_hdr->recv_id, peer_addr_str);
@@ -242,7 +242,7 @@ void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry)
 	txe->bytes_acked += txe->total_len - txe->bytes_runt;
 	if (txe->bytes_acked == txe->total_len) {
 		efa_proto_txe_report_completion(txe);
-		txe->internal_flags |= EFA_RDM_TXE_REMOTE_ACK_RECEIVED;
+		txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
 		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 			efa_proto_txe_release(txe);
 	}

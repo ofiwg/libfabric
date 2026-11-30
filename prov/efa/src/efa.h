@@ -94,12 +94,12 @@
 /*
  * Set alignment to x86 cache line size.
  */
-#define EFA_RDM_BUFPOOL_ALIGNMENT	(64)
+#define EFA_PROTO_BUFPOOL_ALIGNMENT	(64)
 
 /*
  * Define bitmask to compare packet generation
  */
-#define EFA_RDM_GEN_MASK (EFA_RDM_BUFPOOL_ALIGNMENT - 1)
+#define EFA_PROTO_GEN_MASK (EFA_PROTO_BUFPOOL_ALIGNMENT - 1)
 
 
 struct efa_fabric {
