@@ -5,11 +5,11 @@
 #include "efa_gtest_rdm_srx_utils.h"
 #include "efa.h"
 #include "efa_env.h"
-#include "rdm/efa_rdm_ep.h"
-#include "rdm/efa_rdm_msg.h"
-#include "rdm/efa_rdm_pke_rtm.h"
-#include "rdm/efa_rdm_srx.h"
-#include "rdm/protocols/efa_rdm_proto_eager.h"
+#include "proto/efa_proto_ep.h"
+#include "proto/efa_proto_msg.h"
+#include "proto/efa_proto_pke_rtm.h"
+#include "proto/efa_proto_srx.h"
+#include "proto/protocols/efa_proto_proto_eager.h"
 
 static int efa_test_srx_callback_invocations;
 

@@ -147,7 +147,7 @@ enum efa_test_rtm_family {
 #define EFA_TEST_RTM_IS_DC(v)	    (!!((v) & EFA_TEST_RTM_DC))
 #define EFA_TEST_RTM_IS_ZERO_HDR(v) (!!((v) & EFA_TEST_RTM_ZERO_HDR))
 
-// All 16 init functions in efa_rdm_pke_rtm.c + eager w/o base header
+// All 16 init functions in efa_proto_pke_rtm.c + eager w/o base header
 enum efa_test_rtm_variant {
 	EFA_TEST_RTM_EAGER_MSG = EFA_TEST_RTM_FAM_EAGER,
 	EFA_TEST_RTM_EAGER_TAG = EFA_TEST_RTM_FAM_EAGER | EFA_TEST_RTM_TAGGED,

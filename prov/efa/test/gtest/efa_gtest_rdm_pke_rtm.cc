@@ -66,7 +66,7 @@ INSTANTIATE_TEST_SUITE_P(, EfaRtmRecvTest, Bool(),
 				 return info.param ? "tagrtm" : "msgrtm";
 			 });
 
-// 16 init functions in efa_rdm_pke_rtm.c plus the eager/zero-header branch
+// 16 init functions in efa_proto_pke_rtm.c plus the eager/zero-header branch
 static const enum efa_test_rtm_variant kRtmInitVariants[] = {
 	EFA_TEST_RTM_EAGER_MSG,		 EFA_TEST_RTM_EAGER_TAG,
 	EFA_TEST_RTM_DC_EAGER_MSG,	 EFA_TEST_RTM_DC_EAGER_TAG,

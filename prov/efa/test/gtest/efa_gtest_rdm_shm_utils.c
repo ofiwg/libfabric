@@ -3,10 +3,10 @@
 
 #include "efa.h"
 #include "efa_av.h"
-#include "rdm/efa_rdm_av.h"
-#include "rdm/efa_rdm_cntr.h"
-#include "rdm/efa_rdm_cq.h"
-#include "rdm/efa_rdm_ep.h"
+#include "proto/efa_proto_av.h"
+#include "proto/efa_proto_cntr.h"
+#include "proto/efa_proto_cq.h"
+#include "proto/efa_proto_ep.h"
 #include "efa_gtest_rdm_shm_utils.h"
 
 int efa_test_rdm_ep_has_shm_ep(struct fid_ep *ep)

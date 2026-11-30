@@ -3,7 +3,7 @@
 
 #include "efa_unit_tests.h"
 #include "ofi_util.h"
-#include "efa_rdm_ep.h"
+#include "efa_proto_ep.h"
 
 #define MSG_SIZE 10
 

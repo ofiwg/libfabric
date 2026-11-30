@@ -124,7 +124,7 @@ struct efa_prv_reverse_av {
  * @brief base address vector
  *
  * Holds the efa-direct-only forward and reverse AV state. The RDM layer embeds
- * this as the first member of struct efa_rdm_av (see rdm/efa_rdm_av.h) and layers on
+ * this as the first member of struct efa_rdm_av (see proto/efa_proto_av.h) and layers on
  * the implicit AV, SHM AV, connid-aware reverse lookup and per-endpoint peer
  * maps.
  */

@@ -21,8 +21,8 @@
 #include "efa_cq.h"
 #include "efa_domain.h"
 #include "efa_fabric_util.h"
-#include "rdm/efa_rdm_domain.h"
-#include "rdm/efa_rdm_fabric.h"
+#include "proto/efa_proto_domain.h"
+#include "proto/efa_proto_fabric.h"
 #include "efa_prov_info.h"
 
 static int efa_fabric_close(fid_t fid)

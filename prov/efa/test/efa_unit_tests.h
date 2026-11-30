@@ -16,16 +16,16 @@
 #include <cmocka.h>
 #include <stdio.h>
 #include "efa.h"
-#include "rdm/efa_rdm_av.h"
-#include "efa_rdm_pke_cmd.h"
+#include "proto/efa_proto_av.h"
+#include "efa_proto_pke_cmd.h"
 #include "efa_unit_test_mocks.h"
-#include "protocols/efa_rdm_proto_eager.h"
-#include "protocols/efa_rdm_proto_eager_write.h"
-#include "protocols/efa_rdm_proto_longread.h"
-#include "protocols/efa_rdm_proto_longread_write.h"
-#include "protocols/efa_rdm_proto_longcts_write.h"
-#include "protocols/efa_rdm_proto_short_rtr.h"
-#include "protocols/efa_rdm_proto_longcts_rtr.h"
+#include "protocols/efa_proto_proto_eager.h"
+#include "protocols/efa_proto_proto_eager_write.h"
+#include "protocols/efa_proto_proto_longread.h"
+#include "protocols/efa_proto_proto_longread_write.h"
+#include "protocols/efa_proto_proto_longcts_write.h"
+#include "protocols/efa_proto_proto_short_rtr.h"
+#include "protocols/efa_proto_proto_longcts_rtr.h"
 
 /**
  * Maximum value of hardware completion counters on the EFA device.

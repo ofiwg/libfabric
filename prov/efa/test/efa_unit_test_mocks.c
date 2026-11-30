@@ -10,9 +10,9 @@
 #include <setjmp.h>
 #include <cmocka.h>
 #include "efa.h"
-#include "efa_rdm_cq.h"
-#include "efa_rdm_pke_utils.h"
-#include "efa_rdm_pke_nonreq.h"
+#include "efa_proto_cq.h"
+#include "efa_proto_pke_utils.h"
+#include "efa_proto_pke_nonreq.h"
 #include "efa_unit_test_mocks.h"
 
 /* mock of rdma-core functions */

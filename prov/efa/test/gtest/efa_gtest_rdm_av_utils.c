@@ -4,9 +4,9 @@
 #include "efa.h"
 #include "efa_av.h"
 #include "efa_env.h"
-#include "rdm/efa_rdm_av.h"
-#include "rdm/efa_rdm_ep.h"
-#include "rdm/efa_rdm_peer.h"
+#include "proto/efa_proto_av.h"
+#include "proto/efa_proto_ep.h"
+#include "proto/efa_proto_peer.h"
 #include "efa_gtest_common_helpers.h"
 #include "efa_gtest_rdm_av_utils.h"
 

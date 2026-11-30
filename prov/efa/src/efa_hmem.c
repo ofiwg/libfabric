@@ -6,8 +6,8 @@
 #include "efa.h"
 #include "efa_hmem.h"
 #include "efa_mr.h"
-#include "rdm/efa_rdm_proto.h"
-#include "rdm/efa_rdm_tracepoint.h"
+#include "proto/efa_proto_proto.h"
+#include "proto/efa_proto_tracepoint.h"
 
 struct efa_hmem_info g_efa_hmem_info[OFI_HMEM_MAX];
 
