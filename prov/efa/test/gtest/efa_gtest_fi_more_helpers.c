@@ -329,7 +329,7 @@ void efa_test_dp_probe_set_submit_error(struct efa_test_dp_probe *p, int err)
  * efa-rdm
  * ------------------------------------------------------------------------ */
 
-int efa_test_rdm_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
+int efa_test_proto_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 			    fi_addr_t *peer_addr)
 {
 	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
@@ -366,7 +366,7 @@ int efa_test_rdm_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	return 0;
 }
 
-uint64_t efa_test_rdm_ep_swap_tx_op_flags(struct fid_ep *ep_fid, uint64_t flags)
+uint64_t efa_test_proto_ep_swap_tx_op_flags(struct fid_ep *ep_fid, uint64_t flags)
 {
 	struct efa_proto_ep *ep =
 		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
@@ -376,19 +376,19 @@ uint64_t efa_test_rdm_ep_swap_tx_op_flags(struct fid_ep *ep_fid, uint64_t flags)
 	return old;
 }
 
-void *efa_test_rdm_pke_from_wr_id(uintptr_t wr_id)
+void *efa_test_proto_pke_from_wr_id(uintptr_t wr_id)
 {
 	return (void *) (wr_id & ~((uintptr_t) EFA_PROTO_GEN_MASK));
 }
 
-void efa_test_rdm_record_tx_op_completed(void *pkt_entry)
+void efa_test_proto_record_tx_op_completed(void *pkt_entry)
 {
 	struct efa_proto_pke *pke = pkt_entry;
 
 	efa_proto_ep_record_tx_op_completed(pke->ep, pke);
 }
 
-uint64_t efa_test_rdm_srx_update_rxe_flags(struct fid_ep *ep_fid,
+uint64_t efa_test_proto_srx_update_rxe_flags(struct fid_ep *ep_fid,
 					   fi_addr_t peer_addr,
 					   uint64_t flags)
 {

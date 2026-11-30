@@ -124,7 +124,7 @@ int efa_test_ep_is_wr_started(struct fid_ep *ep);
  * different QPN, so the address handle is real but the peer is not self, with
  * the handshake recorded as received and device RDMA plus p2p advertised.
  */
-int efa_test_rdm_setup_peer(struct fid_ep *ep, struct fid_av *av,
+int efa_test_proto_setup_peer(struct fid_ep *ep, struct fid_av *av,
 			    fi_addr_t *peer_addr);
 
 /**
@@ -132,24 +132,24 @@ int efa_test_rdm_setup_peer(struct fid_ep *ep, struct fid_av *av,
  * efa-rdm rejects FI_MORE in tx_attr->op_flags, so a test that needs it there
  * has to set it directly.
  */
-uint64_t efa_test_rdm_ep_swap_tx_op_flags(struct fid_ep *ep, uint64_t flags);
+uint64_t efa_test_proto_ep_swap_tx_op_flags(struct fid_ep *ep, uint64_t flags);
 
 /**
  * @brief Return the packet entry encoded in a work request id.
  */
-void *efa_test_rdm_pke_from_wr_id(uintptr_t wr_id);
+void *efa_test_proto_pke_from_wr_id(uintptr_t wr_id);
 
 /**
  * @brief Account for the completion of a TX work request, as the CQ poll
  * would before handling it. @p pkt_entry is a struct efa_proto_pke *.
  */
-void efa_test_rdm_record_tx_op_completed(void *pkt_entry);
+void efa_test_proto_record_tx_op_completed(void *pkt_entry);
 
 /**
  * @brief Return the fi_flags efa_proto_srx_update_rxe() sets on an rxe for a
  * peer rx entry carrying @p flags.
  */
-uint64_t efa_test_rdm_srx_update_rxe_flags(struct fid_ep *ep,
+uint64_t efa_test_proto_srx_update_rxe_flags(struct fid_ep *ep,
 					   fi_addr_t peer_addr,
 					   uint64_t flags);
 

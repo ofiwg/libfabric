@@ -204,7 +204,7 @@ struct ibv_ah *efa_test_implicit_addr_to_ibv_ah(struct fid_av *av,
 	return av_entry ? av_entry->efa_av_entry.ah->ibv_ah : NULL;
 }
 
-static struct efa_proto_domain *efa_test_rdm_domain(struct fid_domain *domain)
+static struct efa_proto_domain *efa_test_proto_domain(struct fid_domain *domain)
 {
 	struct efa_domain *efa_domain = container_of(
 		domain, struct efa_domain, util_domain.domain_fid);
@@ -214,13 +214,13 @@ static struct efa_proto_domain *efa_test_rdm_domain(struct fid_domain *domain)
 
 struct fid_domain *efa_test_get_shm_domain(struct fid_domain *domain)
 {
-	return efa_test_rdm_domain(domain)->shm_domain;
+	return efa_test_proto_domain(domain)->shm_domain;
 }
 
 void efa_test_set_shm_domain(struct fid_domain *domain,
 			     struct fid_domain *shm_domain)
 {
-	efa_test_rdm_domain(domain)->shm_domain = shm_domain;
+	efa_test_proto_domain(domain)->shm_domain = shm_domain;
 }
 
 int efa_test_get_util_domain_ref(struct fid_domain *domain)
@@ -261,7 +261,7 @@ uint64_t efa_test_ofi_hmem_data_dev_reg_handle(void)
 	return OFI_HMEM_DATA_DEV_REG_HANDLE;
 }
 
-uint64_t efa_test_rdm_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface)
+uint64_t efa_test_proto_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface)
 {
 	return efa_proto_mr_shm_flags(mr_flags, iface);
 }
@@ -298,7 +298,7 @@ bool efa_test_set_hmem_p2p_supported(enum fi_hmem_iface iface, bool value)
 	return prev;
 }
 
-int efa_test_rdm_rma_verified_copy_iov(struct fid_ep *ep_fid, uint64_t addr,
+int efa_test_proto_rma_verified_copy_iov(struct fid_ep *ep_fid, uint64_t addr,
 				       size_t len, uint64_t key, uint32_t flags,
 				       struct iovec *iov, void **desc)
 {
@@ -332,7 +332,7 @@ size_t efa_test_device_max_rx_size(void)
 	return g_efa_selected_device_list[0].rdm_info->rx_attr->size;
 }
 
-size_t efa_test_rdm_ep_min_rx_size(void)
+size_t efa_test_proto_ep_min_rx_size(void)
 {
 	return efa_proto_ep_get_min_rx_size();
 }

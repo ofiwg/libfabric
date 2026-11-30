@@ -2196,7 +2196,7 @@ void test_efa_proto_msg_send_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops, 0);
@@ -2212,7 +2212,7 @@ void test_efa_proto_msg_sendv_0_byte_no_shm(void **state)
 	struct iovec iov = {0};
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_sendv(resource->ep, &iov, NULL, 0, addr, NULL);
 	assert_int_equal(ret, 0);
@@ -2226,7 +2226,7 @@ void test_efa_proto_msg_sendmsg_0_byte_no_shm(void **state)
 	struct fi_msg msg = {0};
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	efa_unit_test_construct_msg(&msg, &iov, 0, addr, NULL, 0, NULL);
 
@@ -2240,7 +2240,7 @@ void test_efa_proto_msg_senddata_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_senddata(resource->ep, NULL, 0, NULL, 0, addr, NULL);
 	assert_int_equal(ret, 0);
@@ -2252,7 +2252,7 @@ void test_efa_proto_msg_inject_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_inject(resource->ep, NULL, 0, addr);
 	assert_int_equal(ret, 0);
@@ -2264,7 +2264,7 @@ void test_efa_proto_msg_injectdata_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_injectdata(resource->ep, NULL, 0, 0, addr);
 	assert_int_equal(ret, 0);
@@ -2277,7 +2277,7 @@ void test_efa_proto_tagged_send_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_tsend(resource->ep, NULL, 0, NULL, addr, 0, NULL);
 	assert_int_equal(ret, 0);
@@ -2290,7 +2290,7 @@ void test_efa_proto_tagged_sendv_0_byte_no_shm(void **state)
 	struct iovec iov = {0};
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_tsendv(resource->ep, &iov, NULL, 0, addr, 0, NULL);
 	assert_int_equal(ret, 0);
@@ -2304,7 +2304,7 @@ void test_efa_proto_tagged_sendmsg_0_byte_no_shm(void **state)
 	struct fi_msg_tagged tmsg = {0};
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	efa_unit_test_construct_tmsg(&tmsg, &iov, 0, addr, NULL, 0, NULL, 0, 0);
 
@@ -2318,7 +2318,7 @@ void test_efa_proto_tagged_senddata_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_tsenddata(resource->ep, NULL, 0, NULL, 0, addr, 0, NULL);
 	assert_int_equal(ret, 0);
@@ -2330,7 +2330,7 @@ void test_efa_proto_tagged_inject_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_tinject(resource->ep, NULL, 0, addr, 0);
 	assert_int_equal(ret, 0);
@@ -2342,7 +2342,7 @@ void test_efa_proto_tagged_injectdata_0_byte_no_shm(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	ret = fi_tinjectdata(resource->ep, NULL, 0, 0, addr, 0);
 	assert_int_equal(ret, 0);
@@ -2356,7 +2356,7 @@ void test_efa_proto_msg_send_0_byte_with_inject_flag(void **state)
 	fi_addr_t addr;
 	int ret;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 
 	efa_unit_test_construct_msg(&msg, &iov, 0, addr, NULL, 0, NULL);
 
@@ -6587,7 +6587,7 @@ void test_efa_proto_ope_txe_pool_cap_fails_send(void **state)
 	struct efa_proto_ep *ep;
 	fi_addr_t addr;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
@@ -6626,7 +6626,7 @@ void test_efa_proto_ope_rxe_pool_cap_fails_recv(void **state)
 	fi_addr_t addr;
 	uint32_t msg_id;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 	peer = efa_proto_ep_get_peer_explicit(ep, addr);
@@ -6678,7 +6678,7 @@ static void test_efa_proto_srx_entry_released_common(struct efa_resource *resour
 	size_t n = 0;
 	fi_addr_t addr;
 
-	efa_unit_test_rdm_0byte_prep(resource, &addr);
+	efa_unit_test_proto_0byte_prep(resource, &addr);
 	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 	peer = efa_proto_ep_get_peer_explicit(ep, addr);

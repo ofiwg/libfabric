@@ -177,7 +177,7 @@ size_t efa_test_device_max_rx_size(void);
  * @brief The minimum rx size of an efa-protocol endpoint, see
  * efa_proto_ep_get_min_rx_size().
  */
-size_t efa_test_rdm_ep_min_rx_size(void);
+size_t efa_test_proto_ep_min_rx_size(void);
 
 /**
  * @brief Whether the selected EFA device supports wide WQEs, i.e. an inject
@@ -247,7 +247,7 @@ uint64_t efa_test_ofi_hmem_data_dev_reg_handle(void);
  * @brief Wrapper around the product efa_proto_mr_shm_flags() so the shm MR flag
  * derivation can be exercised from C++ tests.
  */
-uint64_t efa_test_rdm_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface);
+uint64_t efa_test_proto_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface);
 
 uint64_t efa_test_get_info_domain_caps(struct fid_domain *domain);
 void efa_test_set_info_domain_caps(struct fid_domain *domain, uint64_t caps);
@@ -258,7 +258,7 @@ bool efa_test_set_hmem_p2p_supported(enum fi_hmem_iface iface, bool value);
  * @brief Wrapper around the product efa_proto_rma_verified_copy_iov() for a
  * single peer-supplied rma_iov (struct efa_rma_iov is not includable from C++).
  */
-int efa_test_rdm_rma_verified_copy_iov(struct fid_ep *ep_fid, uint64_t addr,
+int efa_test_proto_rma_verified_copy_iov(struct fid_ep *ep_fid, uint64_t addr,
 				       size_t len, uint64_t key, uint32_t flags,
 				       struct iovec *iov, void **desc);
 

@@ -248,7 +248,7 @@ int main(void)
 		cmocka_unit_test_setup_teardown(test_av_base_addr_to_entry_invalid, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		/* end efa_unit_test_av.c */
 
-		/* begin efa_unit_test_rdm_av.c */
+		/* begin efa_unit_test_proto_av.c */
 		cmocka_unit_test_setup_teardown(test_av_reinsertion, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_av_reverse_av_remove_qpn_collision, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_av_implicit, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
@@ -269,7 +269,7 @@ int main(void)
 		cmocka_unit_test_setup_teardown(test_av_implicit_av_unbounded, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_av_rdm_open_unsupported_attrs, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_av_implicit_av_lru_move_single, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
-		/* end efa_unit_test_rdm_av.c */
+		/* end efa_unit_test_proto_av.c */
 
 
 		/* begin efa_unit_test_device.c */
@@ -660,7 +660,7 @@ int main(void)
 		cmocka_unit_test_setup_teardown(test_efa_domain_lock_type_mutex, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		/* end efa_unit_test_domain.c */
 
-		/* begin efa_unit_test_rdm_domain.c */
+		/* begin efa_unit_test_proto_domain.c */
 		cmocka_unit_test_setup_teardown(test_efa_domain_info_type_efa_proto, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_domain_rdm_no_bounce_buffer, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_domain_rdm_attr_mr_allocated, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
@@ -669,7 +669,7 @@ int main(void)
 		cmocka_unit_test_setup_teardown(test_efa_domain_mr_cache_disabled_with_mr_local, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_domain_open_installs_rdm_domain_ops, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_domain_gda_ops_rejected_for_rdm, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
-		/* end efa_unit_test_rdm_domain.c */
+		/* end efa_unit_test_proto_domain.c */
 
 		cmocka_unit_test_setup_teardown(test_efa_proto_cq_ibv_cq_poll_list_same_tx_rx_cq_single_ep, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_cq_ibv_cq_poll_list_separate_tx_rx_cq_single_ep, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
@@ -896,7 +896,7 @@ int main(void)
 		cmocka_unit_test_setup_teardown(test_efa_mr_reg_out_of_range_iface, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		/* end efa_unit_test_mr.c */
 
-		/* begin efa_unit_test_rdm_rma.c */
+		/* begin efa_unit_test_proto_rma.c */
 		cmocka_unit_test_setup_teardown(test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_returns_false, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs_returns_false, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_rma_should_write_using_rdma_use_device_rdma_false_returns_false, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
@@ -916,7 +916,7 @@ int main(void)
 		cmocka_unit_test_setup_teardown(test_efa_proto_rma_should_read_using_rdma_homogeneous_with_p2p, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_rma_should_write_using_rdma_peer_p2p_false_returns_false, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_rma_should_write_using_rdma_self_no_p2p, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
-		/* end efa_unit_test_rdm_rma.c */
+		/* end efa_unit_test_proto_rma.c */
 
 		/* begin efa_unit_test_proto.c */
 		cmocka_unit_test_setup_teardown(test_proto_select_eager_for_small_msg, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
