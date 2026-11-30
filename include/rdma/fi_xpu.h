@@ -21,6 +21,12 @@ enum {
 	FI_XPU_WORK_GROUP,
 };
 
+enum {
+	FI_XPU_SHARE_SAFE,
+	FI_XPU_SHARE_GROUP,
+	FI_XPU_SHARE_SINGLE,
+};
+
 /*
  * Flags for fi_xpu_ops callbacks.
  */
