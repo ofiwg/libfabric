@@ -35,7 +35,9 @@
 static int cxip_eq_close(struct fid *fid)
 {
 	struct cxip_eq *cxi_eq;
+	struct cxip_fabric *fab;
 	int count;
+	int ret;
 
 	cxi_eq = container_of(fid, struct cxip_eq, util_eq.eq_fid.fid);
 	count = ofi_atomic_get32(&cxi_eq->util_eq.ref);
@@ -45,9 +47,25 @@ static int cxip_eq_close(struct fid *fid)
 		return -FI_EBUSY;
 	}
 
+	fab = container_of(cxi_eq->util_eq.fabric, struct cxip_fabric,
+			   util_fabric);
+
+	/* Drop util_fabric.ref and fab->eq_cnt under lock (must be atomic
+	 * relative to fabric close checking these values).
+	 */
+	ofi_mutex_lock(&fab->util_fabric.lock);
+	ret = ofi_eq_cleanup(&cxi_eq->util_eq.eq_fid.fid);
+	if (!ret)
+		fab->eq_cnt--;
+	ofi_mutex_unlock(&fab->util_fabric.lock);
+	if (ret)
+		return ret;
+
 	ofi_mutex_destroy(&cxi_eq->list_lock);
-	ofi_eq_cleanup(&cxi_eq->util_eq.eq_fid.fid);
 	free(cxi_eq);
+
+	/* Deferred cleanup: frees fabric if app closed it before EQ */
+	cxip_fabric_put(fab);
 
 	return FI_SUCCESS;
 }
@@ -193,6 +211,7 @@ int cxip_eq_open(struct fid_fabric *fabric, struct fi_eq_attr *attr,
 		 struct fid_eq **eq, void *context)
 {
 	struct cxip_eq *cxi_eq;
+	struct cxip_fabric *fab;
 	struct fi_eq_attr temp_attr;
 	int ret;
 
@@ -215,6 +234,17 @@ int cxip_eq_open(struct fid_fabric *fabric, struct fi_eq_attr *attr,
 	ret = ofi_eq_init(fabric, &temp_attr, &cxi_eq->util_eq.eq_fid, context);
 	if (ret != FI_SUCCESS)
 		goto err0;
+
+	/* ofi_eq_init() took a util fabric reference for the EQ. Count the
+	 * EQ so that cxip_fabric_close() can tell that reference from any
+	 * other, and take the reference that keeps the fabric allocated
+	 * until the EQ is closed.
+	 */
+	fab = container_of(fabric, struct cxip_fabric, util_fabric.fabric_fid);
+	ofi_mutex_lock(&fab->util_fabric.lock);
+	fab->eq_cnt++;
+	ofi_mutex_unlock(&fab->util_fabric.lock);
+	ofi_atomic_inc32(&fab->ref);
 
 	ofi_mutex_init(&cxi_eq->list_lock);
 	dlist_init(&cxi_eq->ep_list);
