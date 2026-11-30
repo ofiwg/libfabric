@@ -12,8 +12,8 @@
  * doorbell, the rdma-core path calls ibv_wr_complete, and efa_test_dp_probe
  * hides which of the two it is watching.
  *
- * These are the straight-through cases. EfaRdmOpeQueuedFiMoreTest in
- * efa_gtest_rdm_ope.cc covers the different claim that an op queued in software
+ * These are the straight-through cases. EfaProtoOpeQueuedFiMoreTest in
+ * efa_gtest_proto_ope.cc covers the different claim that an op queued in software
  * must not carry a stale FI_MORE when it is later reposted.
  */
 
@@ -360,7 +360,7 @@ class EfaFiMoreRdmTest : public TestWithParam<int>
 			  0);
 		ASSERT_EQ(fi_enable(resource.ep), 0);
 
-		ASSERT_EQ(efa_test_rdm_setup_peer(resource.ep, resource.av,
+		ASSERT_EQ(efa_test_proto_setup_peer(resource.ep, resource.av,
 						  &peer_addr),
 			  0);
 
@@ -537,7 +537,7 @@ TEST_P(EfaFiMoreRdmTest, non_eager_sendmsg_submits_despite_fi_more)
  */
 TEST_P(EfaFiMoreRdmTest, srx_update_rxe_clears_fi_more)
 {
-	uint64_t fi_flags = efa_test_rdm_srx_update_rxe_flags(
+	uint64_t fi_flags = efa_test_proto_srx_update_rxe_flags(
 		resource.ep, peer_addr, FI_MORE | FI_COMPLETION);
 
 	EXPECT_FALSE(fi_flags & FI_MORE);

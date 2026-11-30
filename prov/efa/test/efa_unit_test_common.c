@@ -489,7 +489,7 @@ struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uin
 }
 
 
-void efa_unit_test_rdm_0byte_prep(struct efa_resource *resource, fi_addr_t *addr)
+void efa_unit_test_proto_0byte_prep(struct efa_resource *resource, fi_addr_t *addr)
 {
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);

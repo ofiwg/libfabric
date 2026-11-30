@@ -204,11 +204,11 @@ nodist_prov_efa_test_efa_unit_test_SOURCES = \
 	prov/efa/test/efa_unit_test_mocks.c \
 	prov/efa/test/efa_unit_test_common.c \
 	prov/efa/test/efa_unit_test_domain.c \
-	prov/efa/test/efa_unit_test_rdm_domain.c \
+	prov/efa/test/efa_unit_test_proto_domain.c \
 	prov/efa/test/efa_unit_test_fabric.c \
 	prov/efa/test/efa_unit_test_ep.c \
 	prov/efa/test/efa_unit_test_av.c \
-	prov/efa/test/efa_unit_test_rdm_av.c \
+	prov/efa/test/efa_unit_test_proto_av.c \
 	prov/efa/test/efa_unit_test_cq.c \
 	prov/efa/test/efa_unit_test_cntr.c \
 	prov/efa/test/efa_unit_test_device.c \
@@ -221,11 +221,11 @@ nodist_prov_efa_test_efa_unit_test_SOURCES = \
 	prov/efa/test/efa_unit_test_fork_support.c \
 	prov/efa/test/efa_unit_test_runt.c \
 	prov/efa/test/efa_unit_test_mr.c \
-	prov/efa/test/efa_unit_test_rdm_peer.c \
+	prov/efa/test/efa_unit_test_proto_peer.c \
 	prov/efa/test/efa_unit_test_pke.c \
 	prov/efa/test/efa_unit_test_msg.c \
 	prov/efa/test/efa_unit_test_rma.c \
-	prov/efa/test/efa_unit_test_rdm_rma.c \
+	prov/efa/test/efa_unit_test_proto_rma.c \
 	prov/efa/test/efa_unit_test_data_path_direct.c \
 	prov/efa/test/efa_unit_test_proto.c
 
@@ -328,9 +328,9 @@ nodist_prov_efa_test_gtest_efa_gtest_SOURCES = \
 	prov/efa/test/gtest/efa_gtest_common_mocks.cc \
 	prov/efa/test/gtest/efa_gtest_common_resource.cc \
 	prov/efa/test/gtest/efa_gtest_common_helpers.c \
-	prov/efa/test/gtest/efa_gtest_rdm_pke_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_av_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_av.cc \
+	prov/efa/test/gtest/efa_gtest_proto_pke_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_av_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_av.cc \
 	prov/efa/test/gtest/efa_gtest_ah_utils.c \
 	prov/efa/test/gtest/efa_gtest_ah.cc \
 	prov/efa/test/gtest/efa_gtest_av.cc \
@@ -338,30 +338,30 @@ nodist_prov_efa_test_gtest_efa_gtest_SOURCES = \
 	prov/efa/test/gtest/efa_gtest_av_array_utils.c \
 	prov/efa/test/gtest/efa_gtest_reverse_av.cc \
 	prov/efa/test/gtest/efa_gtest_reverse_av_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_pke_rtm.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_mr.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_pke.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_ope_helpers.c \
-	prov/efa/test/gtest/efa_gtest_rdm_ope.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_ope_ctrl_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_ope_ctrl.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_mr_abort_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_mr_abort.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_proto_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_proto.cc \
+	prov/efa/test/gtest/efa_gtest_proto_pke_rtm.cc \
+	prov/efa/test/gtest/efa_gtest_proto_mr.cc \
+	prov/efa/test/gtest/efa_gtest_proto_pke.cc \
+	prov/efa/test/gtest/efa_gtest_proto_ope_helpers.c \
+	prov/efa/test/gtest/efa_gtest_proto_ope.cc \
+	prov/efa/test/gtest/efa_gtest_proto_ope_ctrl_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_ope_ctrl.cc \
+	prov/efa/test/gtest/efa_gtest_proto_mr_abort_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_mr_abort.cc \
+	prov/efa/test/gtest/efa_gtest_proto_proto_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_proto.cc \
 	prov/efa/test/gtest/efa_gtest_cq_utils.h \
 	prov/efa/test/gtest/efa_gtest_cq_utils.c \
 	prov/efa/test/gtest/efa_gtest_fi_more_helpers.c \
 	prov/efa/test/gtest/efa_gtest_fi_more.cc \
 	prov/efa/test/gtest/efa_gtest_cq.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_cq_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_cq.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_cntr.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_shm_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_shm.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_peer.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_srx_utils.c \
-	prov/efa/test/gtest/efa_gtest_rdm_srx.cc \
+	prov/efa/test/gtest/efa_gtest_proto_cq_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_cq.cc \
+	prov/efa/test/gtest/efa_gtest_proto_cntr.cc \
+	prov/efa/test/gtest/efa_gtest_proto_shm_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_shm.cc \
+	prov/efa/test/gtest/efa_gtest_proto_peer.cc \
+	prov/efa/test/gtest/efa_gtest_proto_srx_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto_srx.cc \
 	prov/efa/test/gtest/efa_gtest_msg.cc \
 	prov/efa/test/gtest/efa_gtest_wr_utils.c \
 	prov/efa/test/gtest/efa_gtest_wr.cc \
@@ -369,7 +369,7 @@ nodist_prov_efa_test_gtest_efa_gtest_SOURCES = \
 	prov/efa/test/gtest/efa_gtest_ep.cc \
 	prov/efa/test/gtest/efa_gtest_info_utils.c \
 	prov/efa/test/gtest/efa_gtest_info.cc \
-	prov/efa/test/gtest/efa_gtest_rdm_rma.cc \
+	prov/efa/test/gtest/efa_gtest_proto_rma.cc \
 	prov/efa/test/gtest/efa_gtest_hmem.cc \
 	prov/efa/test/gtest/efa_gtest_tclass_utils.c \
 	prov/efa/test/gtest/efa_gtest_tclass.cc \

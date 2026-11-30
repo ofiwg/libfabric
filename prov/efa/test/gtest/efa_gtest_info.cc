@@ -196,7 +196,7 @@ TEST_F(EfaInfoQueueDepthTest, getinfo_size_hint_overrides_env)
 TEST_F(EfaInfoQueueDepthTest, getinfo_size_honors_env_below_device_rdm)
 {
 	size_t tx_size = efa_test_device_max_tx_size() / 2;
-	size_t rx_size = efa_test_rdm_ep_min_rx_size();
+	size_t rx_size = efa_test_proto_ep_min_rx_size();
 
 	ASSERT_GT(tx_size, 0);
 	ASSERT_LT(rx_size, efa_test_device_max_rx_size());
@@ -214,7 +214,7 @@ TEST_F(EfaInfoQueueDepthTest, getinfo_size_honors_env_below_device_rdm)
 
 TEST_F(EfaInfoQueueDepthTest, getinfo_raises_env_rx_size_to_min_rdm)
 {
-	ASSERT_LT(1u, efa_test_rdm_ep_min_rx_size());
+	ASSERT_LT(1u, efa_test_proto_ep_min_rx_size());
 	fi_freeinfo(hints);
 	hints = efa_test_alloc_default_hints(FI_EP_RDM, EFA_FABRIC_NAME);
 	ASSERT_NE(hints, nullptr);
@@ -225,12 +225,12 @@ TEST_F(EfaInfoQueueDepthTest, getinfo_raises_env_rx_size_to_min_rdm)
 
 	EXPECT_EQ(info->rx_attr->size,
 		  std::min(efa_test_device_max_rx_size(),
-			   efa_test_rdm_ep_min_rx_size()));
+			   efa_test_proto_ep_min_rx_size()));
 }
 
 TEST_F(EfaInfoQueueDepthTest, getinfo_raises_hint_rx_size_to_min_rdm)
 {
-	ASSERT_LT(8u, efa_test_rdm_ep_min_rx_size());
+	ASSERT_LT(8u, efa_test_proto_ep_min_rx_size());
 	fi_freeinfo(hints);
 	hints = efa_test_alloc_default_hints(FI_EP_RDM, EFA_FABRIC_NAME);
 	ASSERT_NE(hints, nullptr);
@@ -241,7 +241,7 @@ TEST_F(EfaInfoQueueDepthTest, getinfo_raises_hint_rx_size_to_min_rdm)
 
 	EXPECT_EQ(info->rx_attr->size,
 		  std::min(efa_test_device_max_rx_size(),
-			   efa_test_rdm_ep_min_rx_size()));
+			   efa_test_proto_ep_min_rx_size()));
 }
 
 class EfaInfoLinkSpeedTest : public Test

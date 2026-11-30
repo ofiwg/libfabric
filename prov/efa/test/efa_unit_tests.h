@@ -144,7 +144,7 @@ void test_av_insert_remove_lookup_efa_direct(void **state);
 void test_av_base_addr_to_entry_invalid(void **state);
 /* end efa_unit_test_av.c */
 
-/* begin efa_unit_test_rdm_av.c */
+/* begin efa_unit_test_proto_av.c */
 void test_av_reinsertion(void **state);
 void test_av_reverse_av_remove_qpn_collision(void **state);
 void test_av_implicit(void **state);
@@ -165,7 +165,7 @@ void test_av_rdm_insert_invalid_address(void **state);
 void test_av_implicit_av_unbounded(void **state);
 void test_av_rdm_open_unsupported_attrs(void **state);
 void test_av_implicit_av_lru_move_single(void **state);
-/* end efa_unit_test_rdm_av.c */
+/* end efa_unit_test_proto_av.c */
 
 void test_efa_device_construct_error_handling(void **state);
 void test_efa_device_finalize_skips_active_device(void **state);
@@ -511,7 +511,7 @@ void test_efa_fabric_open_ops_feature_not_on_proto(void **state);
 void test_efa_fabric_open_ops_feature_unknown(void **state);
 /* end efa_unit_test_fabric.c */
 
-/* begin efa_unit_test_rdm_domain.c */
+/* begin efa_unit_test_proto_domain.c */
 void test_efa_domain_info_type_efa_proto(void **state);
 void test_efa_domain_rdm_no_bounce_buffer(void **state);
 void test_efa_domain_rdm_attr_mr_allocated(void **state);
@@ -520,7 +520,7 @@ void test_efa_domain_mr_cache_enabled(void **state);
 void test_efa_domain_mr_cache_disabled_with_mr_local(void **state);
 void test_efa_proto_domain_open_installs_rdm_domain_ops(void **state);
 void test_efa_domain_gda_ops_rejected_for_rdm(void **state);
-/* end efa_unit_test_rdm_domain.c */
+/* end efa_unit_test_proto_domain.c */
 
 void test_efa_proto_cq_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state);
 void test_efa_proto_cq_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state);
@@ -547,7 +547,7 @@ void test_efa_hw_cntr_open_returns_eopnotsupp_with_wait_yield(void **state);
 void test_efa_cntr_open_uses_hw_cntr(void **state);
 void test_efa_hw_cntr_open_use_hw_cntr_disabled(void **state);
 
-/* begin of efa_unit_test_rdm_peer.c */
+/* begin of efa_unit_test_proto_peer.c */
 void test_efa_proto_peer_reorder_expected_msg_id(void **state);
 void test_efa_proto_peer_reorder_smaller_msg_id(void **state);
 void test_efa_proto_peer_reorder_larger_msg_id(void **state);
@@ -568,7 +568,7 @@ void test_efa_proto_peer_skip_aborted_msg_id_already_processed_noop(void **state
 void test_efa_proto_peer_skip_aborted_msg_id_buffered_abort_markers(void **state);
 void test_efa_proto_peer_skip_aborted_msg_id_abort_marker_behind_head(void **state);
 void test_efa_proto_pke_handle_peer_error_recv_longcts_skip_unblocks_window(void **state);
-/* end of efa_unit_test_rdm_peer.c */
+/* end of efa_unit_test_proto_peer.c */
 
 /* begin of efa_unit_test_pke.c */
 void test_efa_proto_pke_copy_payload_neuron_uses_rdma_read(void **state);
@@ -798,7 +798,7 @@ void test_efa_proto_mr_cache_reference_counting(void **state);
 void test_efa_mr_reg_out_of_range_iface(void **state);
 /* end efa_unit_test_mr.c */
 
-/* begin efa_unit_test_rdm_rma.c */
+/* begin efa_unit_test_proto_rma.c */
 void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_returns_false(void **state);
 void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs_returns_false(void **state);
 void test_efa_proto_rma_should_write_using_rdma_use_device_rdma_false_returns_false(void **state);
@@ -821,7 +821,7 @@ void test_efa_proto_rma_should_read_using_rdma_homogeneous_no_p2p(void **state);
 void test_efa_proto_rma_should_read_using_rdma_homogeneous_with_p2p(void **state);
 void test_efa_proto_rma_should_write_using_rdma_peer_p2p_false_returns_false(void **state);
 void test_efa_proto_rma_should_write_using_rdma_self_no_p2p(void **state);
-/* end efa_unit_test_rdm_rma.c */
+/* end efa_unit_test_proto_rma.c */
 static inline
 void efa_unit_test_set_hw_cntr_max_values(struct efa_domain *efa_domain)
 {
@@ -881,7 +881,7 @@ struct efa_proto_ope *efa_unit_test_get_first_ope(struct efa_proto_ep *ep,
 	return NULL;
 }
 
-void efa_unit_test_rdm_0byte_prep(struct efa_resource *resource, fi_addr_t *addr);
+void efa_unit_test_proto_0byte_prep(struct efa_resource *resource, fi_addr_t *addr);
 /* Protocol TX path tests */
 void test_proto_select_eager_for_small_msg(void **state);
 void test_proto_select_eager_for_zero_len_msg(void **state);

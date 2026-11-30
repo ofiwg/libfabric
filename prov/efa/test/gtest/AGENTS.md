@@ -58,7 +58,7 @@ contract or copy a pattern from a nearby test when the docs can settle it.
    `GetParam()` in a `TEST_P(Fixture, name)`, register the set once with
    `INSTANTIATE_TEST_SUITE_P(, Fixture, <generator>, <name-fn>)` (generator e.g.
    `testing::Bool()` / `Values(...)`, optional trailing lambda names each
-   instance). Model on `EfaRtmTest` in `efa_gtest_rdm_pke_rtm.cc`. Assert the
+   instance). Model on `EfaRtmTest` in `efa_gtest_proto_pke_rtm.cc`. Assert the
    field that varies with the parameter (Assertion strength below).
 
 ### Mocking
@@ -192,7 +192,7 @@ contract or copy a pattern from a nearby test when the docs can settle it.
 - **Put test-specific C helpers in a per-component `.c/.h` pair, not
   `common_helpers`.** When a test's own logic must live in C (because it touches
   EFA internals per above), give that component its own bridge pair — e.g.
-  `efa_gtest_rdm_pke_utils.{c,h}` for `efa_gtest_rdm_pke_rtm.cc`; both files go in
+  `efa_gtest_proto_pke_utils.{c,h}` for `efa_gtest_proto_pke_rtm.cc`; both files go in
   `nodist_..._SOURCES` (headers picked up via `-I`). Reserve
   `efa_gtest_common_helpers.{c,h}` for genuinely common helpers you expect
   multiple test files to reuse. These per-component helpers are effectively test

@@ -230,11 +230,11 @@ INSTANTIATE_TEST_SUITE_P(Fabrics, EfaXpuAddrTest,
  * The efa fabric has no FI_XPU: its AV and MR refuse the XPU form, and
  * fi_av_lookup2() without FI_XPU is still fi_av_lookup().
  */
-class EfaRdmXpuAddrTest : public EfaXpuAddrTest
+class EfaProtoXpuAddrTest : public EfaXpuAddrTest
 {
 };
 
-TEST_P(EfaRdmXpuAddrTest, xpu_forms_are_refused)
+TEST_P(EfaProtoXpuAddrTest, xpu_forms_are_refused)
 {
 	struct efa_xpu_peer peer = {};
 	struct efa_xpu_desc desc = {};
@@ -248,7 +248,7 @@ TEST_P(EfaRdmXpuAddrTest, xpu_forms_are_refused)
 		  -FI_ENOSYS);
 }
 
-TEST_P(EfaRdmXpuAddrTest, lookup2_without_xpu_is_lookup)
+TEST_P(EfaProtoXpuAddrTest, lookup2_without_xpu_is_lookup)
 {
 	std::vector<uint8_t> want(resource.info->src_addrlen);
 	std::vector<uint8_t> got(resource.info->src_addrlen);
@@ -261,7 +261,7 @@ TEST_P(EfaRdmXpuAddrTest, lookup2_without_xpu_is_lookup)
 	EXPECT_EQ(got, want);
 }
 
-INSTANTIATE_TEST_SUITE_P(Fabrics, EfaRdmXpuAddrTest, Values(EFA_FABRIC_NAME),
+INSTANTIATE_TEST_SUITE_P(Fabrics, EfaProtoXpuAddrTest, Values(EFA_FABRIC_NAME),
 			 [](const testing::TestParamInfo<const char *> &info) {
 				 return "efa";
 			 });
