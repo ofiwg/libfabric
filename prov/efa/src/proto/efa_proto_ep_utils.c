@@ -24,7 +24,7 @@
 #include "efa_proto_pke_rtw.h"
 #include "protocols/efa_proto_proto_eager_write.h"
 
-struct efa_ep_addr *efa_rdm_ep_raw_addr(struct efa_rdm_ep *ep)
+struct efa_ep_addr *efa_proto_ep_raw_addr(struct efa_proto_ep *ep)
 {
 	return &ep->base_ep.src_addr;
 }
@@ -38,7 +38,7 @@ struct efa_ep_addr *efa_rdm_ep_raw_addr(struct efa_rdm_ep *ep)
  * If peer exists, return peer's ahn
  * Otherwise, return -1
  */
-int32_t efa_rdm_ep_get_peer_ahn(struct efa_rdm_ep *ep, fi_addr_t addr)
+int32_t efa_proto_ep_get_peer_ahn(struct efa_proto_ep *ep, fi_addr_t addr)
 {
 	struct efa_av *efa_av;
 	struct efa_av_entry *entry;
@@ -48,25 +48,25 @@ int32_t efa_rdm_ep_get_peer_ahn(struct efa_rdm_ep *ep, fi_addr_t addr)
 	return entry ? entry->ah->ahn : -1;
 }
 
-int efa_rdm_ep_peer_map_init(struct efa_av_array **arr)
+int efa_proto_ep_peer_map_init(struct efa_av_array **arr)
 {
 	return efa_av_array_init(arr);
 }
 
-struct efa_rdm_peer *efa_rdm_ep_peer_map_lookup(struct efa_av_array *arr, fi_addr_t addr)
+struct efa_proto_peer *efa_proto_ep_peer_map_lookup(struct efa_av_array *arr, fi_addr_t addr)
 {
 	return efa_av_array_at(arr, addr);
 }
 
-int efa_rdm_ep_peer_map_insert(struct efa_av_array *arr, fi_addr_t addr, struct efa_rdm_peer *peer)
+int efa_proto_ep_peer_map_insert(struct efa_av_array *arr, fi_addr_t addr, struct efa_proto_peer *peer)
 {
 	assert(!efa_av_array_at(arr, addr));
 	return efa_av_array_insert(arr, addr, peer);
 }
 
-struct efa_rdm_peer *efa_rdm_ep_peer_map_remove(struct efa_av_array *arr, fi_addr_t addr)
+struct efa_proto_peer *efa_proto_ep_peer_map_remove(struct efa_av_array *arr, fi_addr_t addr)
 {
-	struct efa_rdm_peer *peer = efa_av_array_at(arr, addr);
+	struct efa_proto_peer *peer = efa_av_array_at(arr, addr);
 
 	if (peer)
 		efa_av_array_insert(arr, addr, NULL);
@@ -74,25 +74,25 @@ struct efa_rdm_peer *efa_rdm_ep_peer_map_remove(struct efa_av_array *arr, fi_add
 }
 
 /**
- * @brief get pointer to efa_rdm_peer structure for a given libfabric address in
+ * @brief get pointer to efa_proto_peer structure for a given libfabric address in
  * the explicit AV. The map is read without a lock; a peer is created on a miss
  * under the endpoint lock.
  *
  * @param[in]		ep		endpoint
  * @param[in]		addr 		libfabric address
- * @returns pointer to #efa_rdm_peer
+ * @returns pointer to #efa_proto_peer
  */
-struct efa_rdm_peer *efa_rdm_ep_get_peer_explicit(struct efa_rdm_ep *ep, fi_addr_t addr)
+struct efa_proto_peer *efa_proto_ep_get_peer_explicit(struct efa_proto_ep *ep, fi_addr_t addr)
 {
 	struct efa_av_entry *entry;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 
 	if (OFI_UNLIKELY(addr == FI_ADDR_NOTAVAIL))
 		return NULL;
 
 	/* Path 1 (common case): the peer is already in the map. Keep this
 	 * lookup lock-free -- if we find the peer, just return it. */
-	peer = efa_rdm_ep_peer_map_lookup(ep->fi_addr_to_peer_map, addr);
+	peer = efa_proto_ep_peer_map_lookup(ep->fi_addr_to_peer_map, addr);
 	if (peer)
 		return peer;
 
@@ -108,7 +108,7 @@ struct efa_rdm_peer *efa_rdm_ep_get_peer_explicit(struct efa_rdm_ep *ep, fi_addr
 	 * the peer, so both would try to insert. Re-check under the lock; if
 	 * another writer already inserted it, use theirs rather than insert a
 	 * duplicate. */
-	peer = efa_rdm_ep_peer_map_lookup(ep->fi_addr_to_peer_map, addr);
+	peer = efa_proto_ep_peer_map_lookup(ep->fi_addr_to_peer_map, addr);
 	if (peer)
 		goto unlock;
 
@@ -117,29 +117,29 @@ struct efa_rdm_peer *efa_rdm_ep_get_peer_explicit(struct efa_rdm_ep *ep, fi_addr
 	 * a peer that the publish is about to update, and creating a second one
 	 * here would leave two peers for a single AV entry. If this fires, a
 	 * publish path made the entry visible to this lookup too early --
-	 * see efa_rdm_av_entry_publish. */
+	 * see efa_proto_av_entry_publish. */
 	EFA_RDM_AV_ENTRY_ASSERT_PUBLISH_STATE(
-		container_of(entry, struct efa_rdm_av_entry, efa_av_entry),
+		container_of(entry, struct efa_proto_av_entry, efa_av_entry),
 		EFA_RDM_AV_ENTRY_PUBLISHED);
 
 	EFA_INFO(FI_LOG_EP_DATA, "Creating peer for addr %lu\n", addr);
-	peer = ofi_buf_alloc(ep->efa_rdm_peer_pool);
+	peer = ofi_buf_alloc(ep->efa_proto_peer_pool);
 	if (OFI_UNLIKELY(!peer)) {
 		EFA_WARN(FI_LOG_EP_DATA, "Cannot allocate peer for addr %lu\n", addr);
 		goto unlock;
 	}
 	assert(peer);
 
-	if (efa_rdm_peer_construct(peer, ep, container_of(entry, struct efa_rdm_av_entry, efa_av_entry))) {
+	if (efa_proto_peer_construct(peer, ep, container_of(entry, struct efa_proto_av_entry, efa_av_entry))) {
 		ofi_buf_free(peer);
 		peer = NULL;
 		goto unlock;
 	}
 
-	if (efa_rdm_ep_peer_map_insert(ep->fi_addr_to_peer_map, addr, peer)) {
+	if (efa_proto_ep_peer_map_insert(ep->fi_addr_to_peer_map, addr, peer)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "Failed to insert peer into map for addr %lu\n", addr);
-		efa_rdm_peer_destruct(peer, ep);
+		efa_proto_peer_destruct(peer, ep);
 		ofi_buf_free(peer);
 		peer = NULL;
 	}
@@ -150,13 +150,13 @@ unlock:
 }
 
 /**
- * @brief get pointer to efa_rdm_peer structure for a given libfabric address in
+ * @brief get pointer to efa_proto_peer structure for a given libfabric address in
  * the implicit AV
  *
  * This function does not take the util_domain or implicit-AV locks. The caller
  * is expected to hold both:
  *
- * The util_domain.lock is required for efa_rdm_av_implicit_av_lru_move, which
+ * The util_domain.lock is required for efa_proto_av_implicit_av_lru_move, which
  * modifies domain->ah_lru_list.
  * The implicit-AV lock protects the peer's implicit AV entry and its implicit-LRU entry
  * (touched by the LRU move).
@@ -170,14 +170,14 @@ unlock:
  *
  * @param[in]		ep		endpoint
  * @param[in]		addr 		libfabric address
- * @returns pointer to #efa_rdm_peer
+ * @returns pointer to #efa_proto_peer
  */
-struct efa_rdm_peer *efa_rdm_ep_get_peer_implicit_unsafe(struct efa_rdm_ep *ep,
+struct efa_proto_peer *efa_proto_ep_get_peer_implicit_unsafe(struct efa_proto_ep *ep,
 							 fi_addr_t addr)
 	OFI_TSA_REQUIRES(efa_util_domain_lock_sym, efa_implicit_av_lock_sym)
 {
-	struct efa_rdm_av_entry *av_entry;
-	struct efa_rdm_peer *peer = NULL;
+	struct efa_proto_av_entry *av_entry;
+	struct efa_proto_peer *peer = NULL;
 
 	if (OFI_UNLIKELY(addr == FI_ADDR_NOTAVAIL))
 		return NULL;
@@ -185,32 +185,32 @@ struct efa_rdm_peer *efa_rdm_ep_get_peer_implicit_unsafe(struct efa_rdm_ep *ep,
 	/* The endpoint lock protects the peer map. */
 	EFA_GENLOCK_LOCK(&ep->ctrl_lock, efa_ctrl_lock_sym);
 
-	av_entry = efa_rdm_av_addr_to_entry_implicit(ep->base_ep.av, addr);
+	av_entry = efa_proto_av_addr_to_entry_implicit(ep->base_ep.av, addr);
 	if (OFI_UNLIKELY(!av_entry))
 		goto unlock_ep;
 
-	peer = efa_rdm_ep_peer_map_lookup(ep->fi_addr_to_peer_map_implicit, addr);
+	peer = efa_proto_ep_peer_map_lookup(ep->fi_addr_to_peer_map_implicit, addr);
 	if (peer)
 		goto unlock_ep;
 
 	EFA_INFO(FI_LOG_EP_DATA, "Creating peer for addr %lu\n", addr);
-	peer = ofi_buf_alloc(ep->efa_rdm_peer_pool);
+	peer = ofi_buf_alloc(ep->efa_proto_peer_pool);
 	if (OFI_UNLIKELY(!peer)) {
 		EFA_WARN(FI_LOG_EP_DATA, "Cannot allocate peer for addr %lu\n", addr);
 		goto unlock_ep;
 	}
 	assert(peer);
 
-	if (efa_rdm_peer_construct(peer, ep, av_entry)) {
+	if (efa_proto_peer_construct(peer, ep, av_entry)) {
 		ofi_buf_free(peer);
 		peer = NULL;
 		goto unlock_ep;
 	}
 
-	if (efa_rdm_ep_peer_map_insert(ep->fi_addr_to_peer_map_implicit, addr, peer)) {
+	if (efa_proto_ep_peer_map_insert(ep->fi_addr_to_peer_map_implicit, addr, peer)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "Failed to insert peer into map for addr %lu\n", addr);
-		efa_rdm_peer_destruct(peer, ep);
+		efa_proto_peer_destruct(peer, ep);
 		ofi_buf_free(peer);
 		peer = NULL;
 	}
@@ -221,7 +221,7 @@ unlock_ep:
 	/* Move to the front of the LRU list; av_entry stays valid under the
 	 * implicit-AV lock held by the caller. */
 	if (peer)
-		efa_rdm_av_implicit_av_lru_move(ep->base_ep.av, av_entry);
+		efa_proto_av_implicit_av_lru_move(ep->base_ep.av, av_entry);
 
 	return peer;
 }
@@ -235,9 +235,9 @@ unlock_ep:
  * @return		if allocation succeeded, return pointer to rxe
  * 			if allocation failed, return NULL
  */
-struct efa_rdm_ope *efa_rdm_ep_alloc_rxe(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer, uint32_t op)
+struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa_proto_peer *peer, uint32_t op)
 {
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_ope *rxe;
 
 	rxe = ofi_buf_alloc(ep->base_ep.rxe_pool);
 	if (OFI_UNLIKELY(!rxe)) {
@@ -246,15 +246,15 @@ struct efa_rdm_ope *efa_rdm_ep_alloc_rxe(struct efa_rdm_ep *ep, struct efa_rdm_p
 	}
 
 	rxe->ep = ep;
-	efa_rdm_domain_ope_list_lock(efa_rdm_ep_rdm_domain(ep));
+	efa_proto_domain_ope_list_lock(efa_proto_ep_rdm_domain(ep));
 	dlist_insert_tail(&rxe->ep_entry, &ep->base_ep.ope_list);
-	efa_rdm_domain_ope_list_unlock(efa_rdm_ep_rdm_domain(ep));
+	efa_proto_domain_ope_list_unlock(efa_proto_ep_rdm_domain(ep));
 	rxe->type = EFA_RDM_RXE;
 	rxe->internal_flags = 0;
 	rxe->req_pkt_type = 0;
 	rxe->proto = NULL;
 	rxe->fi_flags = 0;
-	rxe->rx_id = efa_rdm_ope_get_ope_id(rxe);
+	rxe->rx_id = efa_proto_ope_get_ope_id(rxe);
 	/* the sender's id is only learned from its REQ packet */
 	rxe->tx_id = EFA_RDM_OPE_ID_INVALID;
 	rxe->iov_count = 0;
@@ -345,10 +345,10 @@ struct efa_rdm_ope *efa_rdm_ep_alloc_rxe(struct efa_rdm_ep *ep, struct efa_rdm_p
  * @param[in]		pkt_entry	TX pkt_entry, which contains
  * 					the info of the TX op.
  */
-void efa_rdm_ep_record_tx_op_submitted(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_entry)
+void efa_proto_ep_record_tx_op_submitted(struct efa_proto_ep *ep, struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope *ope;
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope *ope;
 
 	ope = pkt_entry->ope;
 	assert(ope);
@@ -370,7 +370,7 @@ void efa_rdm_ep_record_tx_op_submitted(struct efa_rdm_ep *ep, struct efa_rdm_pke
 		peer->efa_outstanding_tx_ops++;
 
 	ope->efa_outstanding_tx_ops++;
-	switch (efa_rdm_pkt_type_of(pkt_entry)) {
+	switch (efa_proto_pkt_type_of(pkt_entry)) {
 	case EFA_RDM_RECEIPT_PKT:
 	case EFA_RDM_EOR_PKT:
 		assert(ope->type == EFA_RDM_RXE);
@@ -393,7 +393,7 @@ void efa_rdm_ep_record_tx_op_submitted(struct efa_rdm_ep *ep, struct efa_rdm_pke
 		event_type = EFA_RDM_PKE_DEBUG_EVENT_SEND_POST;
 		break;
 	}
-	efa_rdm_pke_record_debug_info(pkt_entry,
+	efa_proto_pke_record_debug_info(pkt_entry,
 	                               ep->base_ep.qp->qp_num,
 	                               ep->base_ep.qp->qkey,
 	                               pkt_entry->gen,
@@ -416,7 +416,7 @@ void efa_rdm_ep_record_tx_op_submitted(struct efa_rdm_ep *ep, struct efa_rdm_pke
  * Both send and read are considered TX operation.
  *
  * One may ask why this function is not integrated
- * into efa_rdm_pke_relase_tx()?
+ * into efa_proto_pke_relase_tx()?
  *
  * The reason is the action of decrease tx_op counter
  * is not tied to releasing a TX pkt_entry.
@@ -434,12 +434,12 @@ void efa_rdm_ep_record_tx_op_submitted(struct efa_rdm_ep *ep, struct efa_rdm_pke
  * @param[in]		pkt_entry	TX pkt_entry, which contains
  * 					the info of the TX op
  */
-void efa_rdm_ep_record_tx_op_completed(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_entry)
+void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *ope = NULL;
+	struct efa_proto_ope *ope = NULL;
 
 	if (pkt_entry->ope)
-		efa_rdm_pke_assert_ope_valid(pkt_entry);
+		efa_proto_pke_assert_ope_valid(pkt_entry);
 
 #if ENABLE_DEBUG
 	/*
@@ -459,7 +459,7 @@ void efa_rdm_ep_record_tx_op_completed(struct efa_rdm_ep *ep, struct efa_rdm_pke
 			break;
 		}
 	}
-	efa_rdm_pke_record_debug_info(pkt_entry,
+	efa_proto_pke_record_debug_info(pkt_entry,
 	                               ep->base_ep.qp->qp_num,
 	                               ep->base_ep.qp->qkey,
 	                               pkt_entry->gen,
@@ -496,7 +496,7 @@ void efa_rdm_ep_record_tx_op_completed(struct efa_rdm_ep *ep, struct efa_rdm_pke
 		 */
 		assert(ope->efa_outstanding_tx_ops > 0);
 		ope->efa_outstanding_tx_ops--;
-		switch(efa_rdm_pkt_type_of(pkt_entry)) {
+		switch(efa_proto_pkt_type_of(pkt_entry)) {
 		case EFA_RDM_RECEIPT_PKT:
 		case EFA_RDM_EOR_PKT:
 			assert(ope->type == EFA_RDM_RXE);
@@ -551,14 +551,14 @@ void efa_rdm_ep_record_tx_op_completed(struct efa_rdm_ep *ep, struct efa_rdm_pke
  * @param[in]	ep		endpoint
  * @param[in]	list		queued RNR packet list
  * @param[in]	pkt_entry	packet entry that encounter RNR
- * @param[in]	peer	efa_rdm_peer struct of the receiver
+ * @param[in]	peer	efa_proto_peer struct of the receiver
  */
-void efa_rdm_ep_queue_rnr_pkt(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_entry)
+void efa_proto_ep_queue_rnr_pkt(struct efa_proto_ep *ep, struct efa_proto_pke *pkt_entry)
 {
 	static const int random_min_timeout = 40;
 	static const int random_max_timeout = 120;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope *ope = pkt_entry->ope;
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope *ope = pkt_entry->ope;
 
 #if ENABLE_DEBUG
 	dlist_remove(&pkt_entry->dbg_entry);
@@ -574,7 +574,7 @@ void efa_rdm_ep_queue_rnr_pkt(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_ent
 	if (!(ope->internal_flags & EFA_RDM_OPE_QUEUED_RNR)) {
 		ope->internal_flags |= EFA_RDM_OPE_QUEUED_RNR;
 		dlist_insert_tail(&ope->queued_entry, &ep->ope_queued_list);
-		efa_rdm_ep_enqueue_progress_list(ep);
+		efa_proto_ep_enqueue_progress_list(ep);
 	}
 	if (!(pkt_entry->flags & EFA_RDM_PKE_RNR_RETRANSMIT)) {
 		/* This is the first time this packet encountered RNR,
@@ -601,7 +601,7 @@ void efa_rdm_ep_queue_rnr_pkt(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_ent
 	peer->flags |= EFA_RDM_PEER_IN_BACKOFF;
 	dlist_insert_tail(&peer->rnr_backoff_entry,
 			  &ep->peer_backoff_list);
-	efa_rdm_ep_enqueue_progress_list(ep);
+	efa_proto_ep_enqueue_progress_list(ep);
 
 	peer->rnr_backoff_begin_ts = ofi_gettime_us();
 	if (peer->rnr_backoff_wait_time == 0) {
@@ -616,7 +616,7 @@ void efa_rdm_ep_queue_rnr_pkt(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_ent
 			"initializing backoff timeout for peer fi_addr: "
 			"%" PRIu64 " implicit fi_addr: %" PRIu64
 			" timeout: %ld rnr_queued_pkts: %d\n",
-			efa_rdm_peer_av_index(peer), efa_rdm_peer_implicit_fi_addr(peer),
+			efa_proto_peer_av_index(peer), efa_proto_peer_implicit_fi_addr(peer),
 			peer->rnr_backoff_wait_time, peer->rnr_queued_pkt_cnt);
 	} else {
 		peer->rnr_backoff_wait_time = MIN(peer->rnr_backoff_wait_time * 2,
@@ -625,7 +625,7 @@ void efa_rdm_ep_queue_rnr_pkt(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_ent
 			"increasing backoff timeout for peer fi_addr: %" PRIu64
 			" implicit fi_addr %" PRIu64
 			" to %ld rnr_queued_pkts: %d\n",
-			efa_rdm_peer_av_index(peer), efa_rdm_peer_implicit_fi_addr(peer),
+			efa_proto_peer_av_index(peer), efa_proto_peer_implicit_fi_addr(peer),
 			peer->rnr_backoff_wait_time, peer->rnr_queued_pkt_cnt);
 	}
 }
@@ -646,10 +646,10 @@ void efa_rdm_ep_queue_rnr_pkt(struct efa_rdm_ep *ep, struct efa_rdm_pke *pkt_ent
  * return negative libfabric error code for error. Possible errors include:
  * -FI_EAGAIN	temporarily out of resource to send packet
  */
-static ssize_t efa_rdm_ep_handshake_common(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer, bool trigger_mode)
+static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa_proto_peer *peer, bool trigger_mode)
 {
-	struct efa_rdm_ope *txe;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_ope *txe;
+	struct efa_proto_pke *pkt_entry;
 	struct fi_msg msg = {0};
 	ssize_t err;
 
@@ -659,7 +659,7 @@ static ssize_t efa_rdm_ep_handshake_common(struct efa_rdm_ep *ep, struct efa_rdm
 			     (peer->flags & EFA_RDM_PEER_REQ_SENT)))
 		return 0;
 
-	msg.addr = efa_rdm_peer_av_index(peer);
+	msg.addr = efa_proto_peer_av_index(peer);
 
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	if (OFI_UNLIKELY(!txe)) {
@@ -667,33 +667,33 @@ static ssize_t efa_rdm_ep_handshake_common(struct efa_rdm_ep *ep, struct efa_rdm
 		return -FI_EAGAIN;
 	}
 
-	efa_rdm_txe_construct(txe, ep, peer, &msg, ofi_op_write, 0,
+	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_write, 0,
 			      EFA_RDM_OPE_INTERNAL | EFA_RDM_TXE_NO_COMPLETION | EFA_RDM_TXE_NO_COUNTER);
 
-	/* efa_rdm_txe_construct() joins ep->base_ep.util_ep.tx_op_flags with the
+	/* efa_proto_txe_construct() joins ep->base_ep.util_ep.tx_op_flags with the
 	 * passed-in flags into fi_flags; reset fi_flags to 0 so handshake txe
 	 * carries no libfabric flags (FI_DELIVERY_COMPLETE, FI_COMPLETION, ...).
 	 */
 	txe->fi_flags = 0;
 
-	pkt_entry = efa_rdm_pke_alloc(ep, ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry)) {
 		EFA_DBG(FI_LOG_EP_CTRL, "PKE entries exhausted.\n");
-		efa_rdm_txe_release(txe);
+		efa_proto_txe_release(txe);
 		return -FI_EAGAIN;
 	}
 
-	efa_rdm_pke_set_ope(pkt_entry, txe);
+	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = peer;
 
 	if (trigger_mode) {
 		txe->msg_id = -1;
-		err = efa_rdm_proto_eager_write_init_rtw(pkt_entry, txe);
-		efa_rdm_tracepoint(trigger_handshake_begin, 0, 0, txe->msg_id,
+		err = efa_proto_proto_eager_write_init_rtw(pkt_entry, txe);
+		efa_proto_tracepoint(trigger_handshake_begin, 0, 0, txe->msg_id,
 				   (size_t) txe->cq_entry.op_context, txe->total_len);
 	} else {
-		err = efa_rdm_pke_init_handshake(pkt_entry, peer);
-		efa_rdm_tracepoint(post_handshake_begin, (size_t) pkt_entry,
+		err = efa_proto_pke_init_handshake(pkt_entry, peer);
+		efa_proto_tracepoint(post_handshake_begin, (size_t) pkt_entry,
 				   pkt_entry->pkt_size, txe->msg_id,
 				   (size_t) txe->cq_entry.op_context, txe->total_len);
 	}
@@ -701,7 +701,7 @@ static ssize_t efa_rdm_ep_handshake_common(struct efa_rdm_ep *ep, struct efa_rdm
 	if (OFI_UNLIKELY(err))
 		goto handle_err;
 
-	err = efa_rdm_pke_sendv(&pkt_entry, 1, 0);
+	err = efa_proto_pke_sendv(&pkt_entry, 1, 0);
 	if (OFI_UNLIKELY(err))
 		goto handle_err;
 
@@ -711,8 +711,8 @@ static ssize_t efa_rdm_ep_handshake_common(struct efa_rdm_ep *ep, struct efa_rdm
 	return 0;
 
 handle_err:
-	efa_rdm_pke_release_tx(pkt_entry);
-	efa_rdm_txe_release(txe);
+	efa_proto_pke_release_tx(pkt_entry);
+	efa_proto_txe_release(txe);
 	return err;
 }
 
@@ -737,9 +737,9 @@ handle_err:
  * return negative libfabric error code for error. Possible errors include:
  * -FI_EAGAIN	temporarily out of resource to send packet
  */
-ssize_t efa_rdm_ep_trigger_handshake(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer)
+ssize_t efa_proto_ep_trigger_handshake(struct efa_proto_ep *ep, struct efa_proto_peer *peer)
 {
-	return efa_rdm_ep_handshake_common(ep, peer, true);
+	return efa_proto_ep_handshake_common(ep, peer, true);
 }
 
 /** @brief Post a handshake packet to a peer.
@@ -748,9 +748,9 @@ ssize_t efa_rdm_ep_trigger_handshake(struct efa_rdm_ep *ep, struct efa_rdm_peer 
  * @param peer The peer to which the handshake packet is posted.
  * @return 0 on success, fi_errno on error.
  */
-ssize_t efa_rdm_ep_post_handshake(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer)
+ssize_t efa_proto_ep_post_handshake(struct efa_proto_ep *ep, struct efa_proto_peer *peer)
 {
-	return efa_rdm_ep_handshake_common(ep, peer, false);
+	return efa_proto_ep_handshake_common(ep, peer, false);
 }
 
 /** @brief Post a handshake packet to a peer.
@@ -764,7 +764,7 @@ ssize_t efa_rdm_ep_post_handshake(struct efa_rdm_ep *ep, struct efa_rdm_peer *pe
  * If the send succeeded, EFA_RDM_PEER_HANDSHAKE_SENT flag will be set to peer->flags.
  *
  * If the send encountered FI_EAGAIN failure, the peer will be added to
- * efa_rdm_ep->handshake_queued_peer_list. The handshake will be resend later
+ * efa_proto_ep->handshake_queued_peer_list. The handshake will be resend later
  * by the progress engine.
  *
  * If the send encountered other failure, an EQ entry will be written.
@@ -777,27 +777,27 @@ ssize_t efa_rdm_ep_post_handshake(struct efa_rdm_ep *ep, struct efa_rdm_peer *pe
  * @param[in]	peer	The peer to which the handshake packet is posted.
  * @return 	void.
  */
-void efa_rdm_ep_post_handshake_or_queue(struct efa_rdm_ep *ep, struct efa_rdm_peer *peer)
+void efa_proto_ep_post_handshake_or_queue(struct efa_proto_ep *ep, struct efa_proto_peer *peer)
 {
 	ssize_t err;
 
 	if (peer->flags & (EFA_RDM_PEER_HANDSHAKE_SENT | EFA_RDM_PEER_HANDSHAKE_QUEUED))
 		return;
 
-	err = efa_rdm_ep_post_handshake(ep, peer);
+	err = efa_proto_ep_post_handshake(ep, peer);
 	if (OFI_UNLIKELY(err == -FI_EAGAIN)) {
 		/* add peer to handshake_queued_peer_list for retry later */
 		peer->flags |= EFA_RDM_PEER_HANDSHAKE_QUEUED;
 		dlist_insert_tail(&peer->handshake_queued_entry,
 				  &ep->handshake_queued_peer_list);
-		efa_rdm_ep_enqueue_progress_list(ep);
+		efa_proto_ep_enqueue_progress_list(ep);
 		return;
 	}
 
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_EP_CTRL,
 			"Failed to post HANDSHAKE to peer fi_addr: %ld implicit fi_addr %ld. %s\n",
-			efa_rdm_peer_av_index(peer), efa_rdm_peer_implicit_fi_addr(peer), fi_strerror(-err));
+			efa_proto_peer_av_index(peer), efa_proto_peer_implicit_fi_addr(peer), fi_strerror(-err));
 		efa_base_ep_write_eq_error(&ep->base_ep, err, FI_EFA_ERR_PEER_HANDSHAKE);
 		return;
 	}
@@ -812,14 +812,14 @@ void efa_rdm_ep_post_handshake_or_queue(struct efa_rdm_ep *ep, struct efa_rdm_pe
  * @param[in]	pkts	Linked list of packets to post
  * @return		0 on success, negative error code on failure
  */
-ssize_t efa_rdm_ep_post_queued_pkts(struct efa_rdm_ep *ep,
+ssize_t efa_proto_ep_post_queued_pkts(struct efa_proto_ep *ep,
 				    struct dlist_entry *pkts)
 {
 	struct dlist_entry *tmp;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_pke *pkt_entry;
 	ssize_t ret;
 
-	dlist_foreach_container_safe(pkts, struct efa_rdm_pke,
+	dlist_foreach_container_safe(pkts, struct efa_proto_pke,
 				     pkt_entry, entry, tmp) {
 
 		/* If send succeeded, pkt_entry->entry will be added
@@ -835,13 +835,13 @@ ssize_t efa_rdm_ep_post_queued_pkts(struct efa_rdm_ep *ep,
 		assert(pkt_entry->peer);
 		pkt_entry->peer->rnr_queued_pkt_cnt--;
 
-		switch (efa_rdm_pkt_type_of(pkt_entry)) {
+		switch (efa_proto_pkt_type_of(pkt_entry)) {
 		case EFA_RDM_RMA_CONTEXT_PKT:
-			assert(((struct efa_rdm_rma_context_pkt *)pkt_entry->wiredata)->context_type == EFA_RDM_RDMA_WRITE_CONTEXT);
-			ret = efa_rdm_pke_write(pkt_entry);
+			assert(((struct efa_proto_rma_context_pkt *)pkt_entry->wiredata)->context_type == EFA_RDM_RDMA_WRITE_CONTEXT);
+			ret = efa_proto_pke_write(pkt_entry);
 			break;
 		default:
-			ret = efa_rdm_pke_sendv(&pkt_entry, 1, 0);
+			ret = efa_proto_pke_sendv(&pkt_entry, 1, 0);
 			break;
 		}
 
@@ -856,7 +856,7 @@ ssize_t efa_rdm_ep_post_queued_pkts(struct efa_rdm_ep *ep,
 				ep->efa_rnr_queued_pkt_cnt++;
 				pkt_entry->peer->rnr_queued_pkt_cnt++;
 			} else {
-				efa_rdm_pke_release_tx(pkt_entry);
+				efa_proto_pke_release_tx(pkt_entry);
 			}
 
 			return ret;
@@ -877,7 +877,7 @@ ssize_t efa_rdm_ep_post_queued_pkts(struct efa_rdm_ep *ep,
  * @return	On success, return 0
  * 		On failure, return a negative error code.
  */
-int efa_rdm_ep_bulk_post_internal_rx_pkts(struct efa_rdm_ep *ep)
+int efa_proto_ep_bulk_post_internal_rx_pkts(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym)
 {
 	int i, err;
@@ -891,15 +891,15 @@ int efa_rdm_ep_bulk_post_internal_rx_pkts(struct efa_rdm_ep *ep)
 
 	assert(ep->efa_rx_pkts_to_post + ep->efa_rx_pkts_posted <= efa_base_ep_get_rx_pool_size(&ep->base_ep));
 	for (i = 0; i < ep->efa_rx_pkts_to_post; ++i) {
-		ep->pke_vec[i] = efa_rdm_pke_alloc(ep, ep->efa_rx_pkt_pool,
+		ep->pke_vec[i] = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
 					       EFA_RDM_PKE_FROM_EFA_RX_POOL);
 		assert(ep->pke_vec[i]);
 	}
 
-	err = efa_rdm_pke_recvv(ep->pke_vec, ep->efa_rx_pkts_to_post);
+	err = efa_proto_pke_recvv(ep->pke_vec, ep->efa_rx_pkts_to_post);
 	if (OFI_UNLIKELY(err)) {
 		for (i = 0; i < ep->efa_rx_pkts_to_post; ++i)
-			efa_rdm_pke_release_rx(ep->pke_vec[i]);
+			efa_proto_pke_release_rx(ep->pke_vec[i]);
 
 		EFA_WARN(FI_LOG_EP_CTRL,
 			"failed to post buf %d (%s)\n", -err,
@@ -933,7 +933,7 @@ int efa_rdm_ep_bulk_post_internal_rx_pkts(struct efa_rdm_ep *ep)
  * @return		On success, return 0
  * 			On failure, return a negative error code.
  */
-int efa_rdm_ep_grow_rx_pools(struct efa_rdm_ep *ep)
+int efa_proto_ep_grow_rx_pools(struct efa_proto_ep *ep)
 {
 	int err;
 
@@ -1014,7 +1014,7 @@ int efa_rdm_ep_grow_rx_pools(struct efa_rdm_ep *ep)
  *
  * param[in]	ep	endpoint
  */
-void efa_rdm_ep_post_internal_rx_pkts(struct efa_rdm_ep *ep)
+void efa_proto_ep_post_internal_rx_pkts(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym)
 {
 	int err;
@@ -1050,7 +1050,7 @@ void efa_rdm_ep_post_internal_rx_pkts(struct efa_rdm_ep *ep)
 		 * is a valid assumption according to our knowledge of
 		 * the workflow of most application)
 		 */
-		err = efa_rdm_ep_grow_rx_pools(ep);
+		err = efa_proto_ep_grow_rx_pools(ep);
 		if (err)
 			goto err_exit;
 
@@ -1059,7 +1059,7 @@ void efa_rdm_ep_post_internal_rx_pkts(struct efa_rdm_ep *ep)
 
 	assert(ep->efa_rx_pkts_to_post + ep->efa_rx_pkts_posted + ep->efa_rx_pkts_held == efa_base_ep_get_rx_pool_size(&ep->base_ep));
 
-	err = efa_rdm_ep_bulk_post_internal_rx_pkts(ep);
+	err = efa_proto_ep_bulk_post_internal_rx_pkts(ep);
 	if (err)
 		goto err_exit;
 
@@ -1074,18 +1074,18 @@ err_exit:
  * @brief Enforce a handshake to made for given txe.
  * It will trigger a handshake with peer and choose to
  * return EAGAIN or queue the txe.
- * @param ep efa_rdm_ep
+ * @param ep efa_proto_ep
  * @param txe tx entry
  * @return int 0 on success, negative integer on failure.
  */
-int efa_rdm_ep_enforce_handshake_for_txe(struct efa_rdm_ep *ep, struct efa_rdm_ope *txe)
+int efa_proto_ep_enforce_handshake_for_txe(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
 {
 	int ret;
 
 	assert(txe->type == EFA_RDM_TXE);
 	assert(!(txe->peer->flags & EFA_RDM_PEER_HANDSHAKE_RECEIVED));
 
-	ret = efa_rdm_ep_trigger_handshake(ep, txe->peer);
+	ret = efa_proto_ep_trigger_handshake(ep, txe->peer);
 	if (ret)
 		return ret;
 	/**
@@ -1101,19 +1101,19 @@ int efa_rdm_ep_enforce_handshake_for_txe(struct efa_rdm_ep *ep, struct efa_rdm_o
 	if (!(txe->internal_flags & EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE)) {
 		txe->internal_flags |= EFA_RDM_OPE_QUEUED_BEFORE_HANDSHAKE;
 		dlist_insert_tail(&txe->queued_entry, &ep->ope_queued_list);
-		efa_rdm_ep_enqueue_progress_list(ep);
+		efa_proto_ep_enqueue_progress_list(ep);
 		ep->ope_queued_before_handshake_cnt++;
 	}
 	return FI_SUCCESS;
 }
 
-static inline struct efa_rdm_cq *efa_rdm_ep_get_progress_cq(struct efa_rdm_ep *ep)
+static inline struct efa_proto_cq *efa_proto_ep_get_progress_cq(struct efa_proto_ep *ep)
 {
 	if (ep->base_ep.util_ep.tx_cq)
-		return container_of(ep->base_ep.util_ep.tx_cq, struct efa_rdm_cq, efa_cq.util_cq);
+		return container_of(ep->base_ep.util_ep.tx_cq, struct efa_proto_cq, efa_cq.util_cq);
 
 	assert(ep->base_ep.util_ep.rx_cq);
-	return container_of(ep->base_ep.util_ep.rx_cq, struct efa_rdm_cq, efa_cq.util_cq);
+	return container_of(ep->base_ep.util_ep.rx_cq, struct efa_proto_cq, efa_cq.util_cq);
 }
 
 /**
@@ -1131,17 +1131,17 @@ static inline struct efa_rdm_cq *efa_rdm_ep_get_progress_cq(struct efa_rdm_ep *e
  * acquisition; the needs_progress invariant above is what makes it safe.
  *
  */
-void efa_rdm_ep_enqueue_progress_list(struct efa_rdm_ep *ep)
+void efa_proto_ep_enqueue_progress_list(struct efa_proto_ep *ep)
 	OFI_TSA_NO_ANALYSIS
 {
-	struct efa_rdm_cq *cq;
+	struct efa_proto_cq *cq;
 
 	if (ep->needs_progress)
 		return;
 
 	ep->needs_progress = true;
 
-	cq = efa_rdm_ep_get_progress_cq(ep);
+	cq = efa_proto_ep_get_progress_cq(ep);
 	EFA_GENLOCK_LOCK(&cq->progress_ep_list_lock,
 			 efa_progress_ep_list_lock_sym);
 	dlist_insert_tail(&ep->progress_ep_entry, &cq->progress_ep_list);
@@ -1150,13 +1150,13 @@ void efa_rdm_ep_enqueue_progress_list(struct efa_rdm_ep *ep)
 }
 
 /**
- * Same inverted acquisition as efa_rdm_ep_enqueue_progress_list(), and safe for
+ * Same inverted acquisition as efa_proto_ep_enqueue_progress_list(), and safe for
  * the same reason; see the comment there.
  */
-void efa_rdm_ep_dequeue_progress_list(struct efa_rdm_ep *ep)
+void efa_proto_ep_dequeue_progress_list(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym) OFI_TSA_NO_ANALYSIS
 {
-	struct efa_rdm_cq *cq;
+	struct efa_proto_cq *cq;
 
 	assert(EFA_GENLOCK_HELD(&ep->srx_lock, efa_srx_lock_sym));
 	if (!ep->needs_progress)
@@ -1164,7 +1164,7 @@ void efa_rdm_ep_dequeue_progress_list(struct efa_rdm_ep *ep)
 
 	ep->needs_progress = false;
 
-	cq = efa_rdm_ep_get_progress_cq(ep);
+	cq = efa_proto_ep_get_progress_cq(ep);
 	EFA_GENLOCK_LOCK(&cq->progress_ep_list_lock,
 			 efa_progress_ep_list_lock_sym);
 	dlist_remove(&ep->progress_ep_entry);
@@ -1172,16 +1172,16 @@ void efa_rdm_ep_dequeue_progress_list(struct efa_rdm_ep *ep)
 			   efa_progress_ep_list_lock_sym);
 }
 
-void efa_rdm_ep_progress_peers_and_queues(struct efa_rdm_ep *ep)
+void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_progress_ep_list_lock_sym, efa_srx_lock_sym)
 {
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	struct dlist_entry *tmp;
-	struct efa_rdm_ope *ope;
+	struct efa_proto_ope *ope;
 	int ret;
 
 	/* Update timers for peers that are in backoff list*/
-	dlist_foreach_container_safe(&ep->peer_backoff_list, struct efa_rdm_peer,
+	dlist_foreach_container_safe(&ep->peer_backoff_list, struct efa_proto_peer,
 				     peer, rnr_backoff_entry, tmp) {
 		if (ofi_gettime_us() >= peer->rnr_backoff_begin_ts +
 					peer->rnr_backoff_wait_time) {
@@ -1195,12 +1195,12 @@ void efa_rdm_ep_progress_peers_and_queues(struct efa_rdm_ep *ep)
 	 * handshake send failed.
 	 */
 	dlist_foreach_container_safe(&ep->handshake_queued_peer_list,
-				     struct efa_rdm_peer, peer,
+				     struct efa_proto_peer, peer,
 				     handshake_queued_entry, tmp) {
 		if (peer->flags & EFA_RDM_PEER_IN_BACKOFF)
 			continue;
 
-		ret = efa_rdm_ep_post_handshake(ep, peer);
+		ret = efa_proto_ep_post_handshake(ep, peer);
 		if (ret == -FI_EAGAIN)
 			continue;
 
@@ -1208,8 +1208,8 @@ void efa_rdm_ep_progress_peers_and_queues(struct efa_rdm_ep *ep)
 			EFA_WARN(FI_LOG_EP_CTRL,
 				 "Failed to post HANDSHAKE to peer fi_addr: "
 				 "%ld implicit fi_addr: %ld. %s\n",
-				 efa_rdm_peer_av_index(peer),
-				 efa_rdm_peer_implicit_fi_addr(peer),
+				 efa_proto_peer_av_index(peer),
+				 efa_proto_peer_implicit_fi_addr(peer),
 				 fi_strerror(-ret));
 			efa_base_ep_write_eq_error(&ep->base_ep, -ret, FI_EFA_ERR_PEER_HANDSHAKE);
 			continue;
@@ -1224,20 +1224,20 @@ void efa_rdm_ep_progress_peers_and_queues(struct efa_rdm_ep *ep)
 	 * Repost pkts for all queued op entries
 	 */
 	dlist_foreach_container_safe(&ep->ope_queued_list,
-				     struct efa_rdm_ope,
+				     struct efa_proto_ope,
 				     ope, queued_entry, tmp) {
 
 		peer = ope->peer;
 		if (peer && (peer->flags & EFA_RDM_PEER_IN_BACKOFF))
 			continue;
 
-		efa_rdm_ope_process_queued_ope(ope);
+		efa_proto_ope_process_queued_ope(ope);
 	}
 	/*
 	 * Send data packets until window or data queue is exhausted.
 	 */
 	dlist_foreach_container_safe(&ep->ope_longcts_send_list,
-				     struct efa_rdm_ope,
+				     struct efa_proto_ope,
 				     ope, entry, tmp) {
 		peer = ope->peer;
 		assert(peer);
@@ -1269,7 +1269,7 @@ void efa_rdm_ep_progress_peers_and_queues(struct efa_rdm_ep *ep)
 			continue;
 
 		if (ope->window > 0) {
-			if (efa_rdm_mr_gen_check_ope(ope)) {
+			if (efa_proto_mr_gen_check_ope(ope)) {
 				/* The protocol sends the next batch.
 				 *
 				 * TODO: Future protocols that need to send packets
@@ -1287,10 +1287,10 @@ void efa_rdm_ep_progress_peers_and_queues(struct efa_rdm_ep *ep)
 			if (OFI_UNLIKELY(ret && ret != -FI_EAGAIN)) {
 				EFA_WARN(FI_LOG_EP_DATA,
 					 "Posting CTSDATA failed: ope type %d, op %u, ope id %u, bytes_sent %" PRIu64 " of %" PRIu64 ": %s\n",
-					 ope->type, ope->op, efa_rdm_ope_get_ope_id(ope),
+					 ope->type, ope->op, efa_proto_ope_get_ope_id(ope),
 					 ope->bytes_sent,
 					 ope->total_len, fi_strerror(-ret));
-				efa_rdm_txe_handle_error(ope, -ret, ret == -FI_ECANCELED ?
+				efa_proto_txe_handle_error(ope, -ret, ret == -FI_ECANCELED ?
 							 FI_EFA_ERR_PEER_ABORTED :
 							 FI_EFA_ERR_PKT_POST);
 			}

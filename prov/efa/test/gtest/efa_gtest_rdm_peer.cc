@@ -104,13 +104,13 @@ TEST_F(EfaRdmPeerTest, in_order_callback_error_still_drains_ready_successor)
 }
 
 /**
- * @brief Asserts that a efa_rdm_peer_reorder_msg failure on the ooo_clone path releases the rx_pkt
+ * @brief Asserts that a efa_proto_peer_reorder_msg failure on the ooo_clone path releases the rx_pkt
  */
 TEST_F(EfaRdmPeerTest, failed_reorder_msg_releases_rx_pkt)
 {
 	size_t to_post_before = 0, to_post_after = 0;
 
-	EFA_EXPECT_CALL(mock_efa, efa_rdm_pke_clone).WillOnce(Return(nullptr));
+	EFA_EXPECT_CALL(mock_efa, efa_proto_pke_clone).WillOnce(Return(nullptr));
 
 	ASSERT_EQ(efa_test_failed_reorder_msg_releases_rx_pkt(
 			  resource.ep, peer_addr, &to_post_before,
@@ -121,7 +121,7 @@ TEST_F(EfaRdmPeerTest, failed_reorder_msg_releases_rx_pkt)
 }
 
 /**
- * @brief Asserts that a efa_rdm_peer_reorder_msg failure on the overflow path
+ * @brief Asserts that a efa_proto_peer_reorder_msg failure on the overflow path
  * releases the rx_pkt and frees the overflow_pke_list_entry
  */
 TEST_F(EfaRdmPeerTest, failed_reorder_msg_overflow_releases_rx_pkt_and_entry)
@@ -129,7 +129,7 @@ TEST_F(EfaRdmPeerTest, failed_reorder_msg_overflow_releases_rx_pkt_and_entry)
 	size_t to_post_before = 0, to_post_after = 0;
 	size_t overflow_free_before = 0, overflow_free_after = 0;
 
-	EFA_EXPECT_CALL(mock_efa, efa_rdm_pke_clone).WillOnce(Return(nullptr));
+	EFA_EXPECT_CALL(mock_efa, efa_proto_pke_clone).WillOnce(Return(nullptr));
 
 	ASSERT_EQ(efa_test_failed_reorder_msg_overflow_releases_rx_pkt_and_entry(
 			  resource.ep, peer_addr, &to_post_before,

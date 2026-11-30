@@ -36,7 +36,7 @@ class EfaConnTest : public Test
 };
 
 /**
- * @brief efa_conn_alloc unwinds the conn via efa_rdm_av_entry_deinit when
+ * @brief efa_conn_alloc unwinds the conn via efa_proto_av_entry_deinit when
  * efa_av_reverse_av_add fails, so the insert fails cleanly.
  */
 TEST_F(EfaConnTest, alloc_reverse_av_add_failure_rdm_cleanup)
@@ -105,7 +105,7 @@ TEST_F(EfaConnTest, alloc_reverse_av_add_failure_explicit_insert)
  * The CQ read path resolves (GID, QPN) -> fi_addr without a lock and only then
  * looks up fi_addr -> peer, so an fi_addr must not appear in the reverse AV
  * while the peer map would still miss for a peer that already exists. This test
- * runs those two lookups from inside the wrapped efa_rdm_av_reverse_av_add,
+ * runs those two lookups from inside the wrapped efa_proto_av_reverse_av_add,
  * which is the instant a racing CQ read could first see the entry, so the
  * ordering is checked deterministically rather than by winning a race.
  */

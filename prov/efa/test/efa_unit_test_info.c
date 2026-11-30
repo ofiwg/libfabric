@@ -407,7 +407,7 @@ void test_info_max_order_size_rdm_with_atomic_order(void **state)
 {
 	struct efa_resource *resource = *state;
 	size_t max_atomic_size = g_efa_selected_device_list[0].ibv_port_attr.max_msg_sz
-					- sizeof(struct efa_rdm_rta_hdr)
+					- sizeof(struct efa_proto_rta_hdr)
 					- g_efa_selected_device_list[0].rdm_info->src_addrlen
 					- EFA_RDM_IOV_LIMIT * sizeof(struct fi_rma_iov);
 
@@ -453,7 +453,7 @@ static void test_info_check_shm_info_from_hints(struct fi_info *hints)
 	struct fid_domain *domain = NULL;
 	struct fid_ep *ep = NULL;
 	int err;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 
 	err = fi_getinfo(FI_VERSION(1, 14), NULL, NULL, 0ULL, hints, &info);
 	/* Do nothing if the current setup does not support FI_HMEM */
@@ -471,20 +471,20 @@ static void test_info_check_shm_info_from_hints(struct fi_info *hints)
 	err = fi_endpoint(domain, info, &ep, NULL);
 	assert_int_equal(err, 0);
 
-	efa_rdm_ep = container_of(ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid.fid);
-	if (efa_rdm_ep->shm_info) {
+	efa_proto_ep = container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid.fid);
+	if (efa_proto_ep->shm_info) {
 		if (hints->caps & FI_HMEM)
-			assert_true(efa_rdm_ep->shm_info->caps & FI_HMEM);
+			assert_true(efa_proto_ep->shm_info->caps & FI_HMEM);
 		else
-			assert_false(efa_rdm_ep->shm_info->caps & FI_HMEM);
+			assert_false(efa_proto_ep->shm_info->caps & FI_HMEM);
 
-		assert_true(efa_rdm_ep->shm_info->tx_attr->op_flags == info->tx_attr->op_flags);
+		assert_true(efa_proto_ep->shm_info->tx_attr->op_flags == info->tx_attr->op_flags);
 
-		assert_true(efa_rdm_ep->shm_info->rx_attr->op_flags == info->rx_attr->op_flags);
+		assert_true(efa_proto_ep->shm_info->rx_attr->op_flags == info->rx_attr->op_flags);
 
 		if (hints->domain_attr->threading) {
 			assert_true(hints->domain_attr->threading == info->domain_attr->threading);
-			assert_true(hints->domain_attr->threading == efa_rdm_ep->shm_info->domain_attr->threading);
+			assert_true(hints->domain_attr->threading == efa_proto_ep->shm_info->domain_attr->threading);
 		}
 	}
 
@@ -1013,7 +1013,7 @@ void test_use_device_rdma( const int env_val,
 	struct fid_fabric *fabric = NULL;
 	struct fid_domain *domain = NULL;
 	struct fid_ep *ep = NULL;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	bool rdma_capable_hw;
 	char env_str[16];
 
@@ -1065,9 +1065,9 @@ void test_use_device_rdma( const int env_val,
 		}
 	}
 
-	efa_rdm_ep = container_of(ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(ep, struct efa_proto_ep,
 			base_ep.util_ep.ep_fid.fid);
-	assert_int_equal( efa_rdm_ep->use_device_rdma, expected_val );
+	assert_int_equal( efa_proto_ep->use_device_rdma, expected_val );
 
 	assert_int_equal(fi_close(&ep->fid), 0);
 	assert_int_equal(fi_close(&domain->fid), 0);

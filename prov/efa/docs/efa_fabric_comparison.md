@@ -38,10 +38,10 @@ EFA-direct provides a straightforward, direct mapping to hardware operations:
 EFA fabric implements a more complex, layered approach with protocol emulation:
 
 **Tx Post:**
-- Allocates internal data structure called `efa_rdm_ope` (EFA-RDM operational entry)
-- Maintains 1-to-1 mapping between `efa_rdm_ope` and libfabric call (`fi_*` functions)
+- Allocates internal data structure called `efa_proto_ope` (EFA-RDM operational entry)
+- Maintains 1-to-1 mapping between `efa_proto_ope` and libfabric call (`fi_*` functions)
 - Chooses appropriate protocol based on operation type, message size, and EFA NIC capabilities
-- Allocates `efa_rdm_pke` (EFA-RDM packet entry) structures from buffer pool
+- Allocates `efa_proto_pke` (EFA-RDM packet entry) structures from buffer pool
 - Each packet entry is a 128-byte data structure allocated from ~8KB buffers (comparable to device MTU size) to support staging wiredata from application when
 necessary.
 
@@ -104,9 +104,9 @@ sequenceDiagram
 
     Note over App,Device: Tx Post (fi_send)
     App->>EFA: fi_send()
-    EFA->>EFA: Alloc efa_rdm_ope
+    EFA->>EFA: Alloc efa_proto_ope
     EFA->>EFA: Choose protocol
-    EFA->>EFA: Alloc efa_rdm_pke (128B from ~8KB pool)
+    EFA->>EFA: Alloc efa_proto_pke (128B from ~8KB pool)
     EFA->>EFA: Stage data (if necessary)
     EFA->>EFA: Construct WQE
     EFA->>Device: Ring doorbell

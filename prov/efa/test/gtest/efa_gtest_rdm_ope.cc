@@ -62,7 +62,7 @@ TEST_F(EfaRdmOpeTest, rxe_unexp_error_suppresses_op_context)
 }
 
 /**
- * @brief Covers efa_rdm_ope_process_queued_ope's FI_MORE stripping.
+ * @brief Covers efa_proto_ope_process_queued_ope's FI_MORE stripping.
  *
  * An op posted with FI_MORE to a peer with no handshake is queued in
  * software; by the time it is replayed the application's flushing
@@ -160,7 +160,7 @@ INSTANTIATE_TEST_SUITE_P(QueuedOps, EfaRdmOpeQueuedFiMoreTest,
 			 });
 
 /**
- * @brief Covers what efa_rdm_ope_process_queued_ope() does with a queued ope
+ * @brief Covers what efa_proto_ope_process_queued_ope() does with a queued ope
  * either side of the -FI_EAGAIN early return: leave it untouched, or clear its
  * flag, dequeue it, and give back its before-handshake slot.
  *
@@ -271,8 +271,8 @@ TEST_F(EfaRdmOpeProcessQueuedTest, mr_abort_cancels_without_dispatch)
 	efa_test_simulate_source_mr_canceled(&qop);
 
 	/* A canceled op must reach neither a dispatch arm nor the wire */
-	EFA_EXPECT_CALL(mock_efa, efa_rdm_ep_post_queued_pkts).Times(0);
-	EFA_EXPECT_CALL(mock_efa, efa_rdm_pke_read).Times(0);
+	EFA_EXPECT_CALL(mock_efa, efa_proto_ep_post_queued_pkts).Times(0);
+	EFA_EXPECT_CALL(mock_efa, efa_proto_pke_read).Times(0);
 	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).Times(0);
 
 	ASSERT_EQ(efa_test_process_queued_flag_op(&qop, &res), 0);
@@ -350,9 +350,9 @@ TEST_P(EfaRdmOpeQueuedFlagDispatchTest, derived_flag_selects_post_routine)
 	switch (flag_kind) {
 	case EFA_TEST_QUEUED_FLAG_RNR:
 		expected_ret = 0;
-		EFA_EXPECT_CALL(mock_efa, efa_rdm_ep_post_queued_pkts)
+		EFA_EXPECT_CALL(mock_efa, efa_proto_ep_post_queued_pkts)
 			.WillOnce(Return(0));
-		EFA_EXPECT_CALL(mock_efa, efa_rdm_pke_read).Times(0);
+		EFA_EXPECT_CALL(mock_efa, efa_proto_pke_read).Times(0);
 		EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).Times(0);
 		break;
 	case EFA_TEST_QUEUED_FLAG_CTRL:
@@ -369,13 +369,13 @@ TEST_P(EfaRdmOpeQueuedFlagDispatchTest, derived_flag_selects_post_routine)
 								id);
 					}),
 					Return(ENOMEM)));
-		EFA_EXPECT_CALL(mock_efa, efa_rdm_ep_post_queued_pkts).Times(0);
-		EFA_EXPECT_CALL(mock_efa, efa_rdm_pke_read).Times(0);
+		EFA_EXPECT_CALL(mock_efa, efa_proto_ep_post_queued_pkts).Times(0);
+		EFA_EXPECT_CALL(mock_efa, efa_proto_pke_read).Times(0);
 		break;
 	case EFA_TEST_QUEUED_FLAG_READ:
-		EFA_EXPECT_CALL(mock_efa, efa_rdm_pke_read)
+		EFA_EXPECT_CALL(mock_efa, efa_proto_pke_read)
 			.WillOnce(Return(-FI_EAGAIN));
-		EFA_EXPECT_CALL(mock_efa, efa_rdm_ep_post_queued_pkts).Times(0);
+		EFA_EXPECT_CALL(mock_efa, efa_proto_ep_post_queued_pkts).Times(0);
 		EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).Times(0);
 		break;
 	default:
@@ -448,9 +448,9 @@ TEST_F(EfaRdmOpeLocalReadAbortTest, abort_waits_for_local_read_copy)
 	struct efa_test_local_read_abort state = {};
 	struct fi_cq_err_entry err_entry = {};
 	void *op_context = (void *) 0xc0ffee;
-	struct efa_rdm_pke *ctx_pkt = nullptr;
+	struct efa_proto_pke *ctx_pkt = nullptr;
 
-	EFA_EXPECT_CALL(mock_efa, efa_rdm_pke_read)
+	EFA_EXPECT_CALL(mock_efa, efa_proto_pke_read)
 		.WillOnce(DoAll(SaveArg<0>(&ctx_pkt), Return(0)));
 
 	ASSERT_EQ(efa_test_abort_waits_for_local_read_copy_setup(
@@ -498,8 +498,8 @@ TEST_F(EfaRdmOpeLocalReadAbortTest, local_read_copy_ignores_tx_op_flags_fi_more)
 	EXPECT_FALSE(flags & FI_MORE);
 
 	ASSERT_NE(wr_id, 0u);
-	struct efa_rdm_pke *ctx_pkt =
-		(struct efa_rdm_pke *) efa_test_rdm_pke_from_wr_id(wr_id);
+	struct efa_proto_pke *ctx_pkt =
+		(struct efa_proto_pke *) efa_test_rdm_pke_from_wr_id(wr_id);
 	efa_test_rdm_record_tx_op_completed(ctx_pkt);
 	efa_test_abort_waits_for_local_read_copy_retire(&state, ctx_pkt);
 	EXPECT_EQ(efa_test_ope_list_rxe_count(resource.ep), 0);

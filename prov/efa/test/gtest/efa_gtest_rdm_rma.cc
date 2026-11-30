@@ -14,7 +14,7 @@ using testing::ValuesIn;
 
 /*
  * The addr and len of an incoming RTW/RTR/RTA packet are supplied by the remote
- * peer, so efa_rdm_rma_verified_copy_iov() must reject every target region that
+ * peer, so efa_proto_rma_verified_copy_iov() must reject every target region that
  * is not fully contained in the registered MR - including the ones that make
  * the bounds arithmetic wrap around.
  */

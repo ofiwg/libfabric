@@ -196,7 +196,7 @@ const struct fi_rx_attr efa_dgrm_rx_attr = {
 /**
  * @brief default TX attributes for rdm end point
  */
-const struct fi_tx_attr efa_rdm_tx_attr = {
+const struct fi_tx_attr efa_proto_tx_attr = {
 	.caps			= EFA_RDM_TX_CAPS,
 	.mode			= 0,
 	.op_flags		= EFA_TX_OP_FLAGS,
@@ -208,7 +208,7 @@ const struct fi_tx_attr efa_rdm_tx_attr = {
 /**
  * @brief default RX attributes for rdm end point
  */
-const struct fi_rx_attr efa_rdm_rx_attr = {
+const struct fi_rx_attr efa_proto_rx_attr = {
 	.caps			= EFA_RDM_RX_CAPS,
 	.msg_order		= EFA_MSG_ORDER,
 	.iov_limit		= 1
@@ -226,8 +226,8 @@ void efa_prov_info_set_tx_rx_attr(struct fi_info *prov_info,
 				  enum fi_ep_type ep_type)
 {
 	if (ep_type == FI_EP_RDM) {
-		*prov_info->tx_attr	= efa_rdm_tx_attr;
-		*prov_info->rx_attr	= efa_rdm_rx_attr;
+		*prov_info->tx_attr	= efa_proto_tx_attr;
+		*prov_info->rx_attr	= efa_proto_rx_attr;
 
 		prov_info->tx_attr->op_flags |= EFA_RDM_TX_OP_FLAGS;
 		prov_info->rx_attr->op_flags |= FI_COMPLETION;
@@ -578,9 +578,9 @@ err_free:
 int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 				struct efa_device *device)
 {
-	uint64_t efa_rdm_added_tx_caps = FI_TAGGED | OFI_TX_RMA_CAPS | FI_ATOMIC;
+	uint64_t efa_proto_added_tx_caps = FI_TAGGED | OFI_TX_RMA_CAPS | FI_ATOMIC;
 
-	uint64_t efa_rdm_added_rx_caps = FI_TAGGED | OFI_RX_RMA_CAPS | FI_ATOMIC |
+	uint64_t efa_proto_added_rx_caps = FI_TAGGED | OFI_RX_RMA_CAPS | FI_ATOMIC |
 				     FI_SOURCE | FI_MULTI_RECV | FI_DIRECTED_RECV;
 
 	uint64_t efa_domain_caps = FI_LOCAL_COMM | FI_REMOTE_COMM;
@@ -595,7 +595,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 	if (!prov_info_rdm)
 		return -FI_ENOMEM;
 
-	prov_info_rdm->caps |= efa_rdm_added_tx_caps | efa_rdm_added_rx_caps | efa_domain_caps;
+	prov_info_rdm->caps |= efa_proto_added_tx_caps | efa_proto_added_rx_caps | efa_domain_caps;
 
 	/* RDM never uses FI_CONTEXT2; efa-direct opts in separately. Unset it. */
 	prov_info_rdm->mode &= ~FI_CONTEXT2;
@@ -645,7 +645,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 		 * EFA RDM endpoint implemented emulated atomic, hence set atomic size
 		 */
 		max_atomic_size = device->ibv_port_attr.max_msg_sz
-					- sizeof(struct efa_rdm_rta_hdr)
+					- sizeof(struct efa_proto_rta_hdr)
 					- device->rdm_info->src_addrlen
 					- EFA_RDM_IOV_LIMIT * sizeof(struct fi_rma_iov);
 		prov_info_rdm->ep_attr->max_order_raw_size = max_atomic_size;
@@ -660,7 +660,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 		 * EFA RDM endpoint supports ordered two-sided/atomic by putting messages by
 		 * software reorder buffer, hence set tx_attr->message order accordingly.
 		 */
-		prov_info_rdm->tx_attr->caps |= efa_rdm_added_tx_caps;
+		prov_info_rdm->tx_attr->caps |= efa_proto_added_tx_caps;
 		prov_info_rdm->tx_attr->msg_order = FI_ORDER_SAS | FI_ORDER_ATOMIC_RAR | FI_ORDER_ATOMIC_RAW |
 						    FI_ORDER_ATOMIC_WAR | FI_ORDER_ATOMIC_WAW;
 
@@ -679,12 +679,12 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 		 *    pkt_entry_size - maximum_header_size.
 		 */
 		if (efa_env.enable_shm_transfer)
-			min_pkt_size = MIN(device->ibv_port_attr.max_msg_sz - efa_rdm_pkt_type_get_max_hdr_size(),
+			min_pkt_size = MIN(device->ibv_port_attr.max_msg_sz - efa_proto_pkt_type_get_max_hdr_size(),
 					   SHM_MAX_INJECT_SIZE);
 		else
-			min_pkt_size = device->ibv_port_attr.max_msg_sz - efa_rdm_pkt_type_get_max_hdr_size();
+			min_pkt_size = device->ibv_port_attr.max_msg_sz - efa_proto_pkt_type_get_max_hdr_size();
 
-		if (min_pkt_size < efa_rdm_pkt_type_get_max_hdr_size()) {
+		if (min_pkt_size < efa_proto_pkt_type_get_max_hdr_size()) {
 			prov_info_rdm->tx_attr->inject_size = 0;
 		} else {
 			prov_info_rdm->tx_attr->inject_size = min_pkt_size;
@@ -697,7 +697,7 @@ int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
 	}
 
 	{
-		prov_info_rdm->rx_attr->caps |= efa_rdm_added_rx_caps;
+		prov_info_rdm->rx_attr->caps |= efa_proto_added_rx_caps;
 		prov_info_rdm->rx_attr->msg_order = FI_ORDER_SAS | FI_ORDER_ATOMIC_RAR | FI_ORDER_ATOMIC_RAW |
 						    FI_ORDER_ATOMIC_WAR | FI_ORDER_ATOMIC_WAW;
 		prov_info_rdm->rx_attr->op_flags = FI_COMPLETION | FI_MULTI_RECV;

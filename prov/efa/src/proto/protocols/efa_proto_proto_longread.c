@@ -31,27 +31,27 @@
  */
 
 static ssize_t
-efa_rdm_proto_longread_handle_matched_rtm(struct efa_rdm_pke *pkt_entry)
+efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *rxe = pkt_entry->ope;
-	struct efa_rdm_longread_rtm_base_hdr *rtm_hdr =
-		efa_rdm_pke_get_longread_rtm_base_hdr(pkt_entry);
+	struct efa_proto_ope *rxe = pkt_entry->ope;
+	struct efa_proto_longread_rtm_base_hdr *rtm_hdr =
+		efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
 	struct fi_rma_iov *read_iov = (struct fi_rma_iov *)
-		(pkt_entry->wiredata + efa_rdm_pke_get_req_hdr_size(pkt_entry));
+		(pkt_entry->wiredata + efa_proto_pke_get_req_hdr_size(pkt_entry));
 	ssize_t ret;
 
-	efa_rdm_pke_prepare_matched_rtm(pkt_entry);
+	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 
 	rxe->tx_id = rtm_hdr->send_id;
 	rxe->rma_iov_count = rtm_hdr->read_iov_count;
 	memcpy(rxe->rma_iov, read_iov,
 	       rxe->rma_iov_count * sizeof (struct fi_rma_iov));
 
-	efa_rdm_tracepoint(longread_read_posted, rxe->msg_id,
+	efa_proto_tracepoint(longread_read_posted, rxe->msg_id,
 			   (size_t) rxe->cq_entry.op_context, rxe->total_len);
 
-	ret = efa_rdm_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe);
-	efa_rdm_pke_release_rx(pkt_entry);
+	ret = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe);
+	efa_proto_pke_release_rx(pkt_entry);
 	return ret;
 }
 
@@ -61,15 +61,15 @@ efa_rdm_proto_longread_handle_matched_rtm(struct efa_rdm_pke *pkt_entry)
  * The receiver RDMA reads the message straight from the source buffers, so they
  * must be reachable over p2p and registered, and the peer must support RDMA read.
  */
-static bool efa_rdm_proto_longread_can_use_for_send(struct efa_rdm_proto *proto,
-						    struct efa_rdm_ope *txe,
+static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *proto,
+						    struct efa_proto_ope *txe,
 						    int req_pkt_type,
 						    uint16_t header_flags,
 						    int iface, bool use_p2p)
 {
 	int i;
 
-	if (!efa_rdm_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
 		return false;
 
 	if (!use_p2p)
@@ -80,10 +80,10 @@ static bool efa_rdm_proto_longread_can_use_for_send(struct efa_rdm_proto *proto,
 		if (!txe->desc[i])
 			return false;
 
-	return efa_rdm_interop_rdma_read(txe->ep, txe->peer);
+	return efa_proto_interop_rdma_read(txe->ep, txe->peer);
 }
 
-static bool efa_rdm_proto_longread_set_bounds(struct efa_rdm_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	switch (bounds_profile_iface) {
 	case FI_HMEM_SYSTEM:
 		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
@@ -92,7 +92,7 @@ static bool efa_rdm_proto_longread_set_bounds(struct efa_rdm_proto *proto, enum 
 		proto->min_size[target_iface] = 1;
 		return false;
 	default:
-		proto->min_size[target_iface] = efa_rdm_proto_max_eager_msg_size_with_largest_header() + 1;
+		proto->min_size[target_iface] = efa_proto_proto_max_eager_msg_size_with_largest_header() + 1;
 		return true;
 	}
 }
@@ -100,16 +100,16 @@ static bool efa_rdm_proto_longread_set_bounds(struct efa_rdm_proto *proto, enum 
 EFA_RDM_PROTO_DEF(longread,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
-	.set_bounds = &efa_rdm_proto_longread_set_bounds,
-	.can_use_protocol = &efa_rdm_proto_longread_can_use_for_send,
-	.construct_tx_pkes = &efa_rdm_proto_longread_construct_tx_pkes,
+	.set_bounds = &efa_proto_proto_longread_set_bounds,
+	.can_use_protocol = &efa_proto_proto_longread_can_use_for_send,
+	.construct_tx_pkes = &efa_proto_proto_longread_construct_tx_pkes,
 	/* Long read has no DC variant, so the DC entries reuse the non-DC types. */
 	.req_pkt_type = EFA_RDM_LONGREAD_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_RDM_LONGREAD_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_RDM_LONGREAD_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_RDM_LONGREAD_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_rdm_proto_longread_handle_tx_pkes_posted,
-	.handle_unexp_pke_match = &efa_rdm_proto_longread_handle_matched_rtm,
+	.handle_tx_pkes_posted = &efa_proto_proto_longread_handle_tx_pkes_posted,
+	.handle_unexp_pke_match = &efa_proto_proto_longread_handle_matched_rtm,
 );
 
 /* TX path callbacks */
@@ -119,13 +119,13 @@ EFA_RDM_PROTO_DEF(longread,
  *
  * EFA_RDM_TXE_READ_MSG_COUNTED ensures it is counted only once per message.
  */
-void efa_rdm_proto_longread_handle_tx_pkes_posted(struct efa_rdm_ep *ep,
-						 struct efa_rdm_ope *txe)
+void efa_proto_proto_longread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
+						 struct efa_proto_ope *txe)
 {
 	if (txe->internal_flags & EFA_RDM_TXE_READ_MSG_COUNTED)
 		return;
 
-	ofi_atomic_inc64(&efa_rdm_ep_rdm_domain(ep)->num_read_msg_in_flight);
+	ofi_atomic_inc64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
 	txe->internal_flags |= EFA_RDM_TXE_READ_MSG_COUNTED;
 }
 
@@ -136,23 +136,23 @@ void efa_rdm_proto_longread_handle_tx_pkes_posted(struct efa_rdm_ep *ep,
  * is released by whichever of this completion and the EOR comes last. After a
  * read NACK, the txe completes here if this is its last packet to finish.
  */
-ssize_t efa_rdm_proto_longread_handle_rtm_send_completion(
-	struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_proto_longread_handle_rtm_send_completion(
+	struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 
 	txe = pkt_entry->ope;
 	assert(txe);
 
-	if (efa_rdm_txe_with_remote_ack_ready_for_release(txe))
-		efa_rdm_txe_release(txe);
+	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+		efa_proto_txe_release(txe);
 	else if (txe->internal_flags & EFA_RDM_OPE_PEER_ABORT_PENDING)
-		efa_rdm_txe_progress_peer_abort_if_drained(txe);
+		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if ((txe->internal_flags & EFA_RDM_OPE_READ_NACK) &&
-		 efa_rdm_ope_send_done(txe))
-		efa_rdm_ope_handle_send_completed(txe);
+		 efa_proto_ope_send_done(txe))
+		efa_proto_ope_handle_send_completed(txe);
 
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
 }
 
@@ -162,13 +162,13 @@ ssize_t efa_rdm_proto_longread_handle_rtm_send_completion(
  * The packet holds the REQ header followed by the read iov array the receiver
  * uses to RDMA read the message.
  */
-int efa_rdm_proto_longread_construct_tx_pkes(struct efa_rdm_ep *ep,
-					    struct efa_rdm_ope *txe,
+int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
+					    struct efa_proto_ope *txe,
 					    uint64_t *pke_send_flags)
 {
 	int ret;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_longread_rtm_base_hdr *rtm_hdr;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_longread_rtm_base_hdr *rtm_hdr;
 	struct fi_rma_iov *read_iov;
 	size_t hdr_size;
 
@@ -178,11 +178,11 @@ int efa_rdm_proto_longread_construct_tx_pkes(struct efa_rdm_ep *ep,
 	/* This protocol does not support injected sends. */
 	assert(!(txe->fi_flags & FI_INJECT));
 
-	assert(txe->req_pkt_type == (efa_rdm_proto_get_tagged(txe) ?
+	assert(txe->req_pkt_type == (efa_proto_proto_get_tagged(txe) ?
 					EFA_RDM_LONGREAD_TAGRTM_PKT :
 					EFA_RDM_LONGREAD_MSGRTM_PKT));
 
-	pkt_entry = efa_rdm_proto_tx_pke_init_common(txe, txe->peer);
+	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
@@ -190,17 +190,17 @@ int efa_rdm_proto_longread_construct_tx_pkes(struct efa_rdm_ep *ep,
 	ep->send_pkt_entry_vec_size = 1;
 
 	pkt_entry->handle_pke =
-		&efa_rdm_proto_longread_handle_rtm_send_completion;
+		&efa_proto_proto_longread_handle_rtm_send_completion;
 
-	rtm_hdr = efa_rdm_pke_get_longread_rtm_base_hdr(pkt_entry);
+	rtm_hdr = efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
 	rtm_hdr->msg_length = txe->total_len;
 	rtm_hdr->send_id = txe->tx_id;
 	rtm_hdr->read_iov_count = txe->iov_count;
 
 	/* The read iov array follows the REQ header and ends the packet. */
-	hdr_size = efa_rdm_pke_get_req_hdr_size(pkt_entry);
+	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
 	read_iov = (struct fi_rma_iov *) (pkt_entry->wiredata + hdr_size);
-	ret = efa_rdm_txe_prepare_to_be_read(txe, read_iov);
+	ret = efa_proto_txe_prepare_to_be_read(txe, read_iov);
 	if (OFI_UNLIKELY(ret))
 		goto err_release_pke;
 
@@ -215,6 +215,6 @@ int efa_rdm_proto_longread_construct_tx_pkes(struct efa_rdm_ep *ep,
 	return FI_SUCCESS;
 
 err_release_pke:
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_pke_release_tx(pkt_entry);
 	return ret;
 }

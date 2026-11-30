@@ -576,9 +576,9 @@ static int efa_base_ep_create_qp(struct efa_base_ep *base_ep,
 	if (tx_cq->data_path_direct_enabled) {
 		struct ofi_genlock *wqlock;
 		if (EFA_INFO_TYPE_IS_RDM(base_ep->info)) {
-			struct efa_rdm_ep *efa_rdm_ep = container_of(
-				base_ep, struct efa_rdm_ep, base_ep);
-			wqlock = &efa_rdm_ep->srx_lock;
+			struct efa_proto_ep *efa_proto_ep = container_of(
+				base_ep, struct efa_proto_ep, base_ep);
+			wqlock = &efa_proto_ep->srx_lock;
 		} else {
 			wqlock = &base_ep->util_ep.lock;
 		}
@@ -749,7 +749,7 @@ int efa_base_ep_enable(struct efa_base_ep *base_ep)
  *
  * Inject sizes are based on HW capabilities, gating capabilities, and
  * the endpoint type. Only RDM uses wide-wqe; for the non-direct
- * RDM path, efa_rdm_ep_construct() overwrites these values after this
+ * RDM path, efa_proto_ep_construct() overwrites these values after this
  * function returns.
  *
  * @param[in]  ep_type              endpoint type (FI_EP_DGRAM or FI_EP_RDM)
@@ -772,7 +772,7 @@ static void efa_base_ep_get_inject_sizes(enum fi_ep_type ep_type,
 		return;
 	}
 
-	/* efa-direct sizes; efa_rdm_ep_construct() overwrites these for the
+	/* efa-direct sizes; efa_proto_ep_construct() overwrites these for the
 	 * non-direct RDM path. RMA inject is only available when wide WQE
 	 * is being used and the device supports RDMA write. */
 	if (inject_size_hint > attr->inline_buf_size && efa_device_support_rdma_write())

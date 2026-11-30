@@ -260,7 +260,7 @@ bool efa_user_info_should_support_hmem(int version)
 		return false;
 	}
 
-	rdma_allowed = efa_rdm_get_use_device_rdma(version);
+	rdma_allowed = efa_proto_get_use_device_rdma(version);
 	/* not allowed to use rdma, but device supports it... */
 	if (!rdma_allowed) {
 		EFA_WARN(FI_LOG_CORE,
@@ -910,7 +910,7 @@ int efa_get_user_info(uint32_t version, const char *node,
 
 			/* If application asked for FI_REMOTE_COMM but not FI_LOCAL_COMM, it
 			 * does not want to use shm. In this case, we honor the request by
-			 * unsetting the FI_LOCAL_COMM flag in info. This way efa_rdm_ep_open()
+			 * unsetting the FI_LOCAL_COMM flag in info. This way efa_proto_ep_open()
 			 * should disable shm transfer for the endpoint
 			 */
 			if (hints && hints->caps & FI_REMOTE_COMM && !(hints->caps & FI_LOCAL_COMM))
@@ -947,12 +947,12 @@ int efa_get_user_info(uint32_t version, const char *node,
 		ofi_alter_info(dupinfo, hints, version);
 
 		/*
-		 * efa_rdm_ep_open() raises a small rx size to the minimum, so
+		 * efa_proto_ep_open() raises a small rx size to the minimum, so
 		 * report that size here for the application to see what the
 		 * endpoint will use.
 		 */
 		if (EFA_INFO_TYPE_IS_RDM(prov_info)) {
-			size_t rx_size = efa_rdm_ep_get_rx_size(
+			size_t rx_size = efa_proto_ep_get_rx_size(
 				prov_info->rx_attr->size, dupinfo->rx_attr->size);
 
 			if (rx_size > dupinfo->rx_attr->size)

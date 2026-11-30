@@ -7,22 +7,22 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-struct efa_rdm_ope;
+struct efa_proto_ope;
 
-struct efa_rdm_pke;
+struct efa_proto_pke;
 
-void efa_rdm_pke_init_req_hdr_common(struct efa_rdm_pke *pkt_entry,
+void efa_proto_pke_init_req_hdr_common(struct efa_proto_pke *pkt_entry,
 			      int pkt_type,
-			      struct efa_rdm_ope *txe);
+			      struct efa_proto_ope *txe);
 
-void *efa_rdm_pke_get_req_raw_addr(struct efa_rdm_pke *pkt_entry);
+void *efa_proto_pke_get_req_raw_addr(struct efa_proto_pke *pkt_entry);
 
-uint64_t efa_rdm_pke_get_req_cq_data(struct efa_rdm_pke *pkt_entry);
+uint64_t efa_proto_pke_get_req_cq_data(struct efa_proto_pke *pkt_entry);
 
-uint32_t *efa_rdm_pke_get_req_connid_ptr(struct efa_rdm_pke *pkt_entry);
+uint32_t *efa_proto_pke_get_req_connid_ptr(struct efa_proto_pke *pkt_entry);
 
-size_t efa_rdm_pke_get_req_base_hdr_size(struct efa_rdm_pke *pkt_entry);
+size_t efa_proto_pke_get_req_base_hdr_size(struct efa_proto_pke *pkt_entry);
 
-size_t efa_rdm_pke_get_req_hdr_size(struct efa_rdm_pke *pkt_entry);
+size_t efa_proto_pke_get_req_hdr_size(struct efa_proto_pke *pkt_entry);
 
 #endif

@@ -14,10 +14,10 @@
  * @returns
  * pointer to an RX entry. If such RX entry does not exist, return NULL
 */
-struct efa_rdm_ope *efa_rdm_rxe_map_lookup(struct efa_rdm_rxe_map *rxe_map,
+struct efa_proto_ope *efa_proto_rxe_map_lookup(struct efa_proto_rxe_map *rxe_map,
 					   uint64_t msg_id)
 {
-	struct efa_rdm_rxe_map_entry *entry = NULL;
+	struct efa_proto_rxe_map_entry *entry = NULL;
 
 	HASH_FIND(hh, rxe_map->head, &msg_id, sizeof(msg_id), entry);
 	return entry ? entry->rxe : NULL;
@@ -34,10 +34,10 @@ struct efa_rdm_ope *efa_rdm_rxe_map_lookup(struct efa_rdm_rxe_map *rxe_map,
  * @param[in]		msg_id		message id of the received packet
  * @param[in]		rxe		RX entry
 */
-void efa_rdm_rxe_map_insert(struct efa_rdm_rxe_map *rxe_map,
-			    uint64_t msg_id, struct efa_rdm_ope *rxe)
+void efa_proto_rxe_map_insert(struct efa_proto_rxe_map *rxe_map,
+			    uint64_t msg_id, struct efa_proto_ope *rxe)
 {
-	struct efa_rdm_rxe_map_entry *entry;
+	struct efa_proto_rxe_map_entry *entry;
 
 	entry = ofi_buf_alloc(rxe->ep->map_entry_pool);
 	if (OFI_UNLIKELY(!entry)) {
@@ -49,7 +49,7 @@ void efa_rdm_rxe_map_insert(struct efa_rdm_rxe_map *rxe_map,
 
 #if ENABLE_DEBUG
 	{
-		struct efa_rdm_rxe_map_entry *existing_entry = NULL;
+		struct efa_proto_rxe_map_entry *existing_entry = NULL;
 
 		HASH_FIND(hh, rxe_map->head, &msg_id, sizeof(msg_id), existing_entry);
 		assert(!existing_entry);
@@ -73,10 +73,10 @@ void efa_rdm_rxe_map_insert(struct efa_rdm_rxe_map *rxe_map,
  * @param[in]		msg_id		message ID
  * @param[in]		rxe		RX entry
  */
-void efa_rdm_rxe_map_remove(struct efa_rdm_rxe_map *rxe_map, uint64_t msg_id,
-			    struct efa_rdm_ope *rxe)
+void efa_proto_rxe_map_remove(struct efa_proto_rxe_map *rxe_map, uint64_t msg_id,
+			    struct efa_proto_ope *rxe)
 {
-	struct efa_rdm_rxe_map_entry *entry;
+	struct efa_proto_rxe_map_entry *entry;
 
 	HASH_FIND(hh, rxe_map->head, &msg_id, sizeof(msg_id), entry);
 	assert(entry && entry->rxe == rxe);

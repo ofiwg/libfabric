@@ -11,18 +11,18 @@
 /**
  * @brief information of a REQ packet type
  */
-struct efa_rdm_pkt_type_req_info {
+struct efa_proto_pkt_type_req_info {
 	uint64_t base_hdr_size;
 };
 
-extern struct efa_rdm_pkt_type_req_info EFA_RDM_PKT_TYPE_REQ_INFO_VEC[];
+extern struct efa_proto_pkt_type_req_info EFA_RDM_PKT_TYPE_REQ_INFO_VEC[];
 
 /**
  * @brief determine whether a packet types header cotains the "rma_iov" field
  * @returns a boolean
  */
 static inline
-int efa_rdm_pkt_type_contains_rma_iov(int pkt_type)
+int efa_proto_pkt_type_contains_rma_iov(int pkt_type)
 {
 	switch (pkt_type) {
 		case EFA_RDM_EAGER_RTW_PKT:
@@ -55,7 +55,7 @@ int efa_rdm_pkt_type_contains_rma_iov(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_runt(int pkt_type)
+bool efa_proto_pkt_type_is_runt(int pkt_type)
 {
 	return (pkt_type >= EFA_RDM_RUNT_PKT_BEGIN && pkt_type < EFA_RDM_RUNT_PKT_END);
 }
@@ -67,7 +67,7 @@ bool efa_rdm_pkt_type_is_runt(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_eager(int pkt_type)
+bool efa_proto_pkt_type_is_eager(int pkt_type)
 {
 	switch(pkt_type) {
 	case EFA_RDM_EAGER_MSGRTM_PKT:
@@ -91,7 +91,7 @@ bool efa_rdm_pkt_type_is_eager(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_medium(int pkt_type)
+bool efa_proto_pkt_type_is_medium(int pkt_type)
 {
 	return pkt_type == EFA_RDM_MEDIUM_TAGRTM_PKT || pkt_type == EFA_RDM_MEDIUM_MSGRTM_PKT ||
 	       pkt_type == EFA_RDM_DC_MEDIUM_MSGRTM_PKT ||pkt_type == EFA_RDM_DC_MEDIUM_TAGRTM_PKT;
@@ -104,7 +104,7 @@ bool efa_rdm_pkt_type_is_medium(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_longcts_req(int pkt_type)
+bool efa_proto_pkt_type_is_longcts_req(int pkt_type)
 {
 	switch(pkt_type) {
 	case EFA_RDM_LONGCTS_MSGRTM_PKT:
@@ -126,7 +126,7 @@ bool efa_rdm_pkt_type_is_longcts_req(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_rtm(int pkt_type)
+bool efa_proto_pkt_type_is_rtm(int pkt_type)
 {
 	switch(pkt_type) {
 	case EFA_RDM_EAGER_MSGRTM_PKT:
@@ -158,7 +158,7 @@ bool efa_rdm_pkt_type_is_rtm(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_rta(int pkt_type)
+bool efa_proto_pkt_type_is_rta(int pkt_type)
 {
 	switch(pkt_type) {
 	case EFA_RDM_WRITE_RTA_PKT:
@@ -178,7 +178,7 @@ bool efa_rdm_pkt_type_is_rta(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_runtread(int pkt_type)
+bool efa_proto_pkt_type_is_runtread(int pkt_type)
 {
 	return pkt_type == EFA_RDM_RUNTREAD_TAGRTM_PKT || pkt_type == EFA_RDM_RUNTREAD_MSGRTM_PKT;
 }
@@ -194,9 +194,9 @@ bool efa_rdm_pkt_type_is_runtread(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_mulreq(int pkt_type)
+bool efa_proto_pkt_type_is_mulreq(int pkt_type)
 {
-	return efa_rdm_pkt_type_is_medium(pkt_type) || efa_rdm_pkt_type_is_runt(pkt_type);
+	return efa_proto_pkt_type_is_medium(pkt_type) || efa_proto_pkt_type_is_runt(pkt_type);
 }
 
 /**
@@ -206,16 +206,16 @@ bool efa_rdm_pkt_type_is_mulreq(int pkt_type)
  * @return		a boolean
  */
 static inline
-bool efa_rdm_pkt_type_contains_data(int pkt_type)
+bool efa_proto_pkt_type_contains_data(int pkt_type)
 {
 	return pkt_type == EFA_RDM_READRSP_PKT ||
 	       pkt_type == EFA_RDM_ATOMRSP_PKT ||
 	       pkt_type == EFA_RDM_CTSDATA_PKT ||
-	       efa_rdm_pkt_type_is_runt(pkt_type) ||
-	       efa_rdm_pkt_type_is_eager(pkt_type) ||
-	       efa_rdm_pkt_type_is_medium(pkt_type) ||
-	       efa_rdm_pkt_type_is_longcts_req(pkt_type) ||
-	       efa_rdm_pkt_type_is_rta(pkt_type);
+	       efa_proto_pkt_type_is_runt(pkt_type) ||
+	       efa_proto_pkt_type_is_eager(pkt_type) ||
+	       efa_proto_pkt_type_is_medium(pkt_type) ||
+	       efa_proto_pkt_type_is_longcts_req(pkt_type) ||
+	       efa_proto_pkt_type_is_rta(pkt_type);
 }
 
 /**
@@ -224,7 +224,7 @@ bool efa_rdm_pkt_type_contains_data(int pkt_type)
  * @returns a boolean
  */
 static inline
-bool efa_rdm_pkt_type_is_req(int pkt_type)
+bool efa_proto_pkt_type_is_req(int pkt_type)
 {
 	if (pkt_type >= EFA_RDM_REQ_PKT_BEGIN) {
 		assert(pkt_type < EFA_RDM_BASELINE_REQ_PKT_END ||
@@ -241,13 +241,13 @@ bool efa_rdm_pkt_type_is_req(int pkt_type)
  *
  */
 static inline
-bool efa_rdm_pkt_type_contains_seg_offset(int pkt_type)
+bool efa_proto_pkt_type_contains_seg_offset(int pkt_type)
 {
-	return efa_rdm_pkt_type_is_mulreq(pkt_type) || pkt_type == EFA_RDM_CTSDATA_PKT;
+	return efa_proto_pkt_type_is_mulreq(pkt_type) || pkt_type == EFA_RDM_CTSDATA_PKT;
 }
 
-size_t efa_rdm_pkt_type_get_req_hdr_size(int pkt_type, uint16_t flags, size_t rma_iov_count);
+size_t efa_proto_pkt_type_get_req_hdr_size(int pkt_type, uint16_t flags, size_t rma_iov_count);
 
-size_t efa_rdm_pkt_type_get_max_hdr_size(void);
+size_t efa_proto_pkt_type_get_max_hdr_size(void);
 
 #endif

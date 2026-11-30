@@ -9,43 +9,43 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_pke_nonreq.h"
 
-struct efa_rdm_pkt_type_req_info EFA_RDM_PKT_TYPE_REQ_INFO_VEC[] = {
+struct efa_proto_pkt_type_req_info EFA_RDM_PKT_TYPE_REQ_INFO_VEC[] = {
 	/* rtm header */
-	[EFA_RDM_EAGER_MSGRTM_PKT] = {sizeof(struct efa_rdm_eager_msgrtm_hdr)},
-	[EFA_RDM_EAGER_TAGRTM_PKT] = {sizeof(struct efa_rdm_eager_tagrtm_hdr)},
-	[EFA_RDM_MEDIUM_MSGRTM_PKT] = {sizeof(struct efa_rdm_medium_msgrtm_hdr)},
-	[EFA_RDM_MEDIUM_TAGRTM_PKT] = {sizeof(struct efa_rdm_medium_tagrtm_hdr)},
-	[EFA_RDM_LONGCTS_MSGRTM_PKT] = {sizeof(struct efa_rdm_longcts_msgrtm_hdr)},
-	[EFA_RDM_LONGCTS_TAGRTM_PKT] = {sizeof(struct efa_rdm_longcts_tagrtm_hdr)},
-	[EFA_RDM_LONGREAD_MSGRTM_PKT] = {sizeof(struct efa_rdm_longread_msgrtm_hdr)},
-	[EFA_RDM_LONGREAD_TAGRTM_PKT] = {sizeof(struct efa_rdm_longread_tagrtm_hdr)},
-	[EFA_RDM_DC_EAGER_MSGRTM_PKT] = {sizeof(struct efa_rdm_dc_eager_msgrtm_hdr)},
-	[EFA_RDM_DC_EAGER_TAGRTM_PKT] = {sizeof(struct efa_rdm_dc_eager_tagrtm_hdr)},
-	[EFA_RDM_DC_MEDIUM_MSGRTM_PKT] = {sizeof(struct efa_rdm_dc_medium_msgrtm_hdr)},
-	[EFA_RDM_DC_MEDIUM_TAGRTM_PKT] = {sizeof(struct efa_rdm_dc_medium_tagrtm_hdr)},
-	[EFA_RDM_DC_LONGCTS_MSGRTM_PKT] = {sizeof(struct efa_rdm_longcts_msgrtm_hdr)},
-	[EFA_RDM_DC_LONGCTS_TAGRTM_PKT] = {sizeof(struct efa_rdm_longcts_tagrtm_hdr)},
-	[EFA_RDM_RUNTCTS_MSGRTM_PKT] = {sizeof(struct efa_rdm_runtcts_msgrtm_hdr)},
-	[EFA_RDM_RUNTCTS_TAGRTM_PKT] = {sizeof(struct efa_rdm_runtcts_tagrtm_hdr)},
-	[EFA_RDM_RUNTREAD_MSGRTM_PKT] = {sizeof(struct efa_rdm_runtread_msgrtm_hdr)},
-	[EFA_RDM_RUNTREAD_TAGRTM_PKT] = {sizeof(struct efa_rdm_runtread_tagrtm_hdr)},
+	[EFA_RDM_EAGER_MSGRTM_PKT] = {sizeof(struct efa_proto_eager_msgrtm_hdr)},
+	[EFA_RDM_EAGER_TAGRTM_PKT] = {sizeof(struct efa_proto_eager_tagrtm_hdr)},
+	[EFA_RDM_MEDIUM_MSGRTM_PKT] = {sizeof(struct efa_proto_medium_msgrtm_hdr)},
+	[EFA_RDM_MEDIUM_TAGRTM_PKT] = {sizeof(struct efa_proto_medium_tagrtm_hdr)},
+	[EFA_RDM_LONGCTS_MSGRTM_PKT] = {sizeof(struct efa_proto_longcts_msgrtm_hdr)},
+	[EFA_RDM_LONGCTS_TAGRTM_PKT] = {sizeof(struct efa_proto_longcts_tagrtm_hdr)},
+	[EFA_RDM_LONGREAD_MSGRTM_PKT] = {sizeof(struct efa_proto_longread_msgrtm_hdr)},
+	[EFA_RDM_LONGREAD_TAGRTM_PKT] = {sizeof(struct efa_proto_longread_tagrtm_hdr)},
+	[EFA_RDM_DC_EAGER_MSGRTM_PKT] = {sizeof(struct efa_proto_dc_eager_msgrtm_hdr)},
+	[EFA_RDM_DC_EAGER_TAGRTM_PKT] = {sizeof(struct efa_proto_dc_eager_tagrtm_hdr)},
+	[EFA_RDM_DC_MEDIUM_MSGRTM_PKT] = {sizeof(struct efa_proto_dc_medium_msgrtm_hdr)},
+	[EFA_RDM_DC_MEDIUM_TAGRTM_PKT] = {sizeof(struct efa_proto_dc_medium_tagrtm_hdr)},
+	[EFA_RDM_DC_LONGCTS_MSGRTM_PKT] = {sizeof(struct efa_proto_longcts_msgrtm_hdr)},
+	[EFA_RDM_DC_LONGCTS_TAGRTM_PKT] = {sizeof(struct efa_proto_longcts_tagrtm_hdr)},
+	[EFA_RDM_RUNTCTS_MSGRTM_PKT] = {sizeof(struct efa_proto_runtcts_msgrtm_hdr)},
+	[EFA_RDM_RUNTCTS_TAGRTM_PKT] = {sizeof(struct efa_proto_runtcts_tagrtm_hdr)},
+	[EFA_RDM_RUNTREAD_MSGRTM_PKT] = {sizeof(struct efa_proto_runtread_msgrtm_hdr)},
+	[EFA_RDM_RUNTREAD_TAGRTM_PKT] = {sizeof(struct efa_proto_runtread_tagrtm_hdr)},
 	/* rtw header */
-	[EFA_RDM_EAGER_RTW_PKT] = {sizeof(struct efa_rdm_eager_rtw_hdr)},
-	[EFA_RDM_DC_EAGER_RTW_PKT] = {sizeof(struct efa_rdm_dc_eager_rtw_hdr)},
-	[EFA_RDM_LONGCTS_RTW_PKT] = {sizeof(struct efa_rdm_longcts_rtw_hdr)},
-	[EFA_RDM_DC_LONGCTS_RTW_PKT] = {sizeof(struct efa_rdm_longcts_rtw_hdr)},
-	[EFA_RDM_LONGREAD_RTW_PKT] = {sizeof(struct efa_rdm_longread_rtw_hdr)},
-	[EFA_RDM_RUNTCTS_RTW_PKT] = {sizeof(struct efa_rdm_runtcts_rtw_hdr)},
-	[EFA_RDM_RUNTREAD_RTW_PKT] = {sizeof(struct efa_rdm_runtread_rtw_hdr)},
+	[EFA_RDM_EAGER_RTW_PKT] = {sizeof(struct efa_proto_eager_rtw_hdr)},
+	[EFA_RDM_DC_EAGER_RTW_PKT] = {sizeof(struct efa_proto_dc_eager_rtw_hdr)},
+	[EFA_RDM_LONGCTS_RTW_PKT] = {sizeof(struct efa_proto_longcts_rtw_hdr)},
+	[EFA_RDM_DC_LONGCTS_RTW_PKT] = {sizeof(struct efa_proto_longcts_rtw_hdr)},
+	[EFA_RDM_LONGREAD_RTW_PKT] = {sizeof(struct efa_proto_longread_rtw_hdr)},
+	[EFA_RDM_RUNTCTS_RTW_PKT] = {sizeof(struct efa_proto_runtcts_rtw_hdr)},
+	[EFA_RDM_RUNTREAD_RTW_PKT] = {sizeof(struct efa_proto_runtread_rtw_hdr)},
 	/* rtr header */
-	[EFA_RDM_SHORT_RTR_PKT] = {sizeof(struct efa_rdm_rtr_hdr)},
-	[EFA_RDM_LONGCTS_RTR_PKT] = {sizeof(struct efa_rdm_rtr_hdr)},
-	[EFA_RDM_READ_RTR_PKT] = {sizeof(struct efa_rdm_base_hdr)},
+	[EFA_RDM_SHORT_RTR_PKT] = {sizeof(struct efa_proto_rtr_hdr)},
+	[EFA_RDM_LONGCTS_RTR_PKT] = {sizeof(struct efa_proto_rtr_hdr)},
+	[EFA_RDM_READ_RTR_PKT] = {sizeof(struct efa_proto_base_hdr)},
 	/* rta header */
-	[EFA_RDM_WRITE_RTA_PKT] = {sizeof(struct efa_rdm_rta_hdr)},
-	[EFA_RDM_DC_WRITE_RTA_PKT] = {sizeof(struct efa_rdm_rta_hdr)},
-	[EFA_RDM_FETCH_RTA_PKT] = {sizeof(struct efa_rdm_rta_hdr)},
-	[EFA_RDM_COMPARE_RTA_PKT] = {sizeof(struct efa_rdm_rta_hdr)},
+	[EFA_RDM_WRITE_RTA_PKT] = {sizeof(struct efa_proto_rta_hdr)},
+	[EFA_RDM_DC_WRITE_RTA_PKT] = {sizeof(struct efa_proto_rta_hdr)},
+	[EFA_RDM_FETCH_RTA_PKT] = {sizeof(struct efa_proto_rta_hdr)},
+	[EFA_RDM_COMPARE_RTA_PKT] = {sizeof(struct efa_proto_rta_hdr)},
 };
 
 /**
@@ -56,7 +56,7 @@ struct efa_rdm_pkt_type_req_info EFA_RDM_PKT_TYPE_REQ_INFO_VEC[] = {
  * @param[in]	rma_iov_count	number of RMA IOV structures present
  * @return	The exact size of the packet header
  */
-size_t efa_rdm_pkt_type_get_req_hdr_size(int pkt_type, uint16_t flags, size_t rma_iov_count)
+size_t efa_proto_pkt_type_get_req_hdr_size(int pkt_type, uint16_t flags, size_t rma_iov_count)
 {
 	int hdr_size = EFA_RDM_PKT_TYPE_REQ_INFO_VEC[pkt_type].base_hdr_size;
 
@@ -65,17 +65,17 @@ size_t efa_rdm_pkt_type_get_req_hdr_size(int pkt_type, uint16_t flags, size_t rm
 		 * in the header, and length of opt raw addr hdr is larger than
 		 * connid hdr (which is confirmed by the following assertion).
 		 */
-		assert(EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE >= sizeof(struct efa_rdm_req_opt_connid_hdr));
+		assert(EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE >= sizeof(struct efa_proto_req_opt_connid_hdr));
 		hdr_size += EFA_RDM_REQ_OPT_RAW_ADDR_HDR_SIZE;
 	} else if (flags & EFA_RDM_PKT_CONNID_HDR) {
-		hdr_size += sizeof(struct efa_rdm_req_opt_connid_hdr);
+		hdr_size += sizeof(struct efa_proto_req_opt_connid_hdr);
 	}
 
 	if (flags & EFA_RDM_REQ_OPT_CQ_DATA_HDR) {
-		hdr_size += sizeof(struct efa_rdm_req_opt_cq_data_hdr);
+		hdr_size += sizeof(struct efa_proto_req_opt_cq_data_hdr);
 	}
 
-	if (efa_rdm_pkt_type_contains_rma_iov(pkt_type)) {
+	if (efa_proto_pkt_type_contains_rma_iov(pkt_type)) {
 		hdr_size += rma_iov_count * sizeof(struct fi_rma_iov);
 	}
 
@@ -89,7 +89,7 @@ size_t efa_rdm_pkt_type_get_req_hdr_size(int pkt_type, uint16_t flags, size_t rm
  * @return	The max possible size of the packet header
  */
 static inline
-size_t efa_rdm_pkt_type_get_req_max_hdr_size(int pkt_type)
+size_t efa_proto_pkt_type_get_req_max_hdr_size(int pkt_type)
 {
 	/* To calculate max REQ reader size, we should include all possible REQ opt header flags.
 	 * However, because the optional connid header and optional raw address header cannot
@@ -98,20 +98,20 @@ size_t efa_rdm_pkt_type_get_req_max_hdr_size(int pkt_type)
 	 */
 	uint16_t header_flags = EFA_RDM_REQ_OPT_RAW_ADDR_HDR | EFA_RDM_REQ_OPT_CQ_DATA_HDR;
 
-	return efa_rdm_pkt_type_get_req_hdr_size(pkt_type, header_flags, EFA_RDM_IOV_LIMIT);
+	return efa_proto_pkt_type_get_req_hdr_size(pkt_type, header_flags, EFA_RDM_IOV_LIMIT);
 }
 
 /**
  * @brief maximum header size of all possible packet types
  */
-size_t efa_rdm_pkt_type_get_max_hdr_size(void)
+size_t efa_proto_pkt_type_get_max_hdr_size(void)
 {
 	size_t max_hdr_size = 0;
 	size_t pkt_type = EFA_RDM_REQ_PKT_BEGIN;
 
 	while (pkt_type < EFA_RDM_EXTRA_REQ_PKT_END) {
 		max_hdr_size = MAX(max_hdr_size,
-				efa_rdm_pkt_type_get_req_max_hdr_size(pkt_type));
+				efa_proto_pkt_type_get_req_max_hdr_size(pkt_type));
 		if (pkt_type == EFA_RDM_BASELINE_REQ_PKT_END)
 			pkt_type = EFA_RDM_EXTRA_REQ_PKT_BEGIN;
 		else
@@ -119,7 +119,7 @@ size_t efa_rdm_pkt_type_get_max_hdr_size(void)
 	}
 
 	/* Non-emulated (real) rdma inject write requires a header */
-	max_hdr_size = MAX(max_hdr_size, sizeof(struct efa_rdm_rma_context_pkt));
+	max_hdr_size = MAX(max_hdr_size, sizeof(struct efa_proto_rma_context_pkt));
 
 	return max_hdr_size;
 }

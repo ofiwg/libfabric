@@ -42,7 +42,7 @@ struct efa_test_proto_plan_result {
 };
 
 /**
- * @brief Drive efa_rdm_proto_medium_plan_tx_pkes() on a mock txe.
+ * @brief Drive efa_proto_proto_medium_plan_tx_pkes() on a mock txe.
  *
  * A mock txe is what makes the interface and the message length free
  * variables, including an interface this host has no memory for.
@@ -74,7 +74,7 @@ struct efa_test_proto_construct_result {
 
 /**
  * @brief Run selection, txe fill and construct_tx_pkes() the way
- * efa_rdm_msg_generic_send() does, and report the packets built.
+ * efa_proto_msg_generic_send() does, and report the packets built.
  */
 int efa_test_proto_medium_construct(struct fid_ep *ep, struct fid_av *av,
 				    struct fid_domain *domain,

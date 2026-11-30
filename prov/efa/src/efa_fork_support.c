@@ -210,12 +210,12 @@ void efa_atfork_callback_flush_mr_cache()
 	dlist_foreach_container_safe(&g_efa_domain_list,
 				     struct efa_domain,
 				     efa_domain, list_entry, tmp) {
-		struct efa_rdm_domain *rdm_domain;
+		struct efa_proto_domain *rdm_domain;
 
 		if (efa_domain->info_type != EFA_INFO_RDM)
 			continue;
 
-		rdm_domain = (struct efa_rdm_domain *) efa_domain;
+		rdm_domain = (struct efa_proto_domain *) efa_domain;
 		if (rdm_domain->cache) {
 			while(ofi_mr_cache_flush(rdm_domain->cache, flush_lru));
 		}

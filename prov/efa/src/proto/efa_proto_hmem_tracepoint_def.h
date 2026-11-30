@@ -6,7 +6,7 @@
 #include <rdma/fi_domain.h>
 
 /* HMEM copy tracepoints */
-LTTNG_UST_TRACEPOINT_ENUM(efa_rdm, hmem_iface,
+LTTNG_UST_TRACEPOINT_ENUM(efa_proto, hmem_iface,
     LTTNG_UST_TP_ENUM_VALUES(
         lttng_ust_field_enum_value("FI_HMEM_SYSTEM", FI_HMEM_SYSTEM)
         lttng_ust_field_enum_value("FI_HMEM_CUDA", FI_HMEM_CUDA)
@@ -31,7 +31,7 @@ LTTNG_UST_TRACEPOINT_ENUM(efa_rdm, hmem_iface,
 	uint64_t, hmem_data
 
 #define HMEM_COMMON_FIELDS \
-	lttng_ust_field_enum(efa_rdm, hmem_iface, int, iface, iface) \
+	lttng_ust_field_enum(efa_proto, hmem_iface, int, iface, iface) \
 	lttng_ust_field_integer_hex(void *, dest, dest) \
 	lttng_ust_field_integer_hex(void *, src, src) \
 	lttng_ust_field_integer(size_t, size, size)

@@ -78,7 +78,7 @@ int efa_test_av_insert_self(struct fid_ep *ep, struct fid_av *av,
 			    fi_addr_t *addr);
 
 /**
- * @brief Insert a fabricated-GID peer via efa_rdm_av_insert_one_implicit.
+ * @brief Insert a fabricated-GID peer via efa_proto_av_insert_one_implicit.
  */
 fi_addr_t efa_test_av_insert_new_ah(struct fid_ep *ep, struct fid_av *av);
 
@@ -175,7 +175,7 @@ size_t efa_test_device_max_rx_size(void);
 
 /**
  * @brief The minimum rx size of an efa-protocol endpoint, see
- * efa_rdm_ep_get_min_rx_size().
+ * efa_proto_ep_get_min_rx_size().
  */
 size_t efa_test_rdm_ep_min_rx_size(void);
 
@@ -244,7 +244,7 @@ int efa_test_device_supports_rdma_write(void);
 uint64_t efa_test_ofi_hmem_data_dev_reg_handle(void);
 
 /**
- * @brief Wrapper around the product efa_rdm_mr_shm_flags() so the shm MR flag
+ * @brief Wrapper around the product efa_proto_mr_shm_flags() so the shm MR flag
  * derivation can be exercised from C++ tests.
  */
 uint64_t efa_test_rdm_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface);
@@ -255,7 +255,7 @@ bool efa_test_set_hmem_initialized(enum fi_hmem_iface iface, bool value);
 bool efa_test_set_hmem_p2p_supported(enum fi_hmem_iface iface, bool value);
 
 /**
- * @brief Wrapper around the product efa_rdm_rma_verified_copy_iov() for a
+ * @brief Wrapper around the product efa_proto_rma_verified_copy_iov() for a
  * single peer-supplied rma_iov (struct efa_rma_iov is not includable from C++).
  */
 int efa_test_rdm_rma_verified_copy_iov(struct fid_ep *ep_fid, uint64_t addr,

@@ -51,7 +51,7 @@ contract or copy a pattern from a nearby test when the docs can settle it.
    in TearDown. Model on `EfaConnTest` in `efa_gtest_conn.cc`.
 3. Route to the intended unit. The resource's fabric name / EP type / CQ format /
    caps decide which implementation you land in — e.g. `fi_cq_readfrom` reaches
-   `efa_rdm_cq_readfrom` on the RDM fabric but base `efa_cq_readfrom` only on
+   `efa_proto_cq_readfrom` on the RDM fabric but base `efa_cq_readfrom` only on
    **efa-direct**. Confirm the dispatch before writing assertions.
 4. To run one body over several inputs, parameterize instead of copy-pasting:
    fixture derives from `testing::TestWithParam<T>`, read the input with
@@ -78,7 +78,7 @@ contract or copy a pattern from a nearby test when the docs can settle it.
   file.** The linker only rewrites *undefined external references*, so a call the
   compiler resolved locally is invisible to it. A mockable callee therefore has to
   live in a different translation unit from its callers: the `efa_cq_*` helpers
-  stay `static inline` and inline into `efa_cq.o` / `efa_rdm_cq.o`, which is the
+  stay `static inline` and inline into `efa_cq.o` / `efa_proto_cq.o`, which is the
   only reason mocking `efa_ibv_cq_start_poll` / `next_poll` / `end_poll` /
   `wc_read_qp_num` / `wc_is_unsolicited` works at all. Co-locate those helpers with
   the functions they call and every one of those expectations silently stops
@@ -296,7 +296,7 @@ prioritize them.
 ### High-value bug patterns
 
 - **Error code clobbered by cleanup.** A failure path calls a cleanup function and
-  writes its (successful) return over the real error: `ret = efa_rdm_mr_dereg_impl(...)`
+  writes its (successful) return over the real error: `ret = efa_proto_mr_dereg_impl(...)`
   turned a failed registration into a success that returned a deregistered MR. Fix
   is usually to drop the `ret =`. Check every `goto err` / cleanup block: does it
   preserve the original `ret`?

@@ -12,9 +12,9 @@
 
 #include <lttng/tracepoint.h>
 
-#define EFA_RDM_TP_PROV efa_rdm
+#define EFA_RDM_TP_PROV efa_proto
 
-/* efa_rdm_hmem tracepoints subset */
+/* efa_proto_hmem tracepoints subset */
 #include "efa_proto_hmem_tracepoint_def.h"
 
 /* Pre-defined tracepoints */

@@ -34,8 +34,8 @@
  * @return		0 on success, negative libfabric error code on failure. Possible error codes include:
  * 	FI_EINVAL invalid segment offset.
  */
-ssize_t efa_rdm_pke_init_payload_from_ope(struct efa_rdm_pke *pke,
-					  struct efa_rdm_ope *ope,
+ssize_t efa_proto_pke_init_payload_from_ope(struct efa_proto_pke *pke,
+					  struct efa_proto_ope *ope,
 					  size_t payload_offset,
 					  size_t segment_offset,
 					  size_t data_size)
@@ -44,9 +44,9 @@ ssize_t efa_rdm_pke_init_payload_from_ope(struct efa_rdm_pke *pke,
 	bool mr_p2p_available;
 	size_t tx_iov_offset;
 	ssize_t copied;
-	struct efa_rdm_mr *iov_mr;
+	struct efa_proto_mr *iov_mr;
 
-	efa_rdm_pke_set_ope(pke, ope);
+	efa_proto_pke_set_ope(pke, ope);
 	pke->peer = ope->peer;
 	if (data_size == 0) {
 		pke->pkt_size = payload_offset;
@@ -66,7 +66,7 @@ ssize_t efa_rdm_pke_init_payload_from_ope(struct efa_rdm_pke *pke,
 	mr_p2p_available = false;
 
 	if (iov_mr) {
-		ret = efa_rdm_ep_use_p2p_for_mr(pke->ep, &iov_mr->efa_mr);
+		ret = efa_proto_ep_use_p2p_for_mr(pke->ep, &iov_mr->efa_mr);
 		if (ret < 0)
 			return ret;
 		mr_p2p_available = ret;
@@ -92,7 +92,7 @@ ssize_t efa_rdm_pke_init_payload_from_ope(struct efa_rdm_pke *pke,
 		return 0;
 	}
 
-	copied = efa_rdm_pke_copy_from_hmem_iov(
+	copied = efa_proto_pke_copy_from_hmem_iov(
 		iov_mr, pke, ope, payload_offset, segment_offset, data_size);
 	if (OFI_UNLIKELY(copied < 0)) {
 		EFA_WARN(FI_LOG_EP_DATA, "copy from user buffer failed: %s\n",
@@ -123,13 +123,13 @@ ssize_t efa_rdm_pke_init_payload_from_ope(struct efa_rdm_pke *pke,
  * @param[in,out]	ep	endpoint, where queue_copy_num and queued_copy_vec reside.
  *
  */
-int efa_rdm_ep_flush_queued_blocking_copy_to_hmem(struct efa_rdm_ep *ep)
+int efa_proto_ep_flush_queued_blocking_copy_to_hmem(struct efa_proto_ep *ep)
 {
 	size_t i, j;
 	size_t bytes_copied[EFA_RDM_MAX_QUEUED_COPY] = {0};
-	struct efa_rdm_mr *desc;
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_mr *desc;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_pke *pkt_entry;
 	char *data;
 	size_t segment_offset;
 
@@ -138,12 +138,12 @@ int efa_rdm_ep_flush_queued_blocking_copy_to_hmem(struct efa_rdm_ep *ep)
 		data = ep->queued_copy_vec[i].data;
 		segment_offset = ep->queued_copy_vec[i].data_offset;
 
-		efa_rdm_pke_assert_ope_valid(pkt_entry);
+		efa_proto_pke_assert_ope_valid(pkt_entry);
 		rxe = pkt_entry->ope;
 		desc = rxe->desc[0];
 		assert(desc && desc->efa_mr.iface != FI_HMEM_SYSTEM);
 
-		efa_rdm_tracepoint(rx_pke_blocking_copy_payload_begin, (size_t) pkt_entry, pkt_entry->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
+		efa_proto_tracepoint(rx_pke_blocking_copy_payload_begin, (size_t) pkt_entry, pkt_entry->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
 		if (desc->flags & OFI_HMEM_DATA_DEV_REG_HANDLE) {
 			assert(desc->hmem_data);
 			bytes_copied[i] = ofi_dev_reg_copy_to_hmem_iov(
@@ -159,21 +159,21 @@ int efa_rdm_ep_flush_queued_blocking_copy_to_hmem(struct efa_rdm_ep *ep)
 			                                       segment_offset + ep->msg_prefix_size,
 			                                       data, pkt_entry->payload_size);
 		}
-		efa_rdm_tracepoint(rx_pke_blocking_copy_payload_end, (size_t) pkt_entry, pkt_entry->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
+		efa_proto_tracepoint(rx_pke_blocking_copy_payload_end, (size_t) pkt_entry, pkt_entry->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
 	}
 
 	for (i = 0; i < ep->queued_copy_num; ++i) {
 		pkt_entry = ep->queued_copy_vec[i].pkt_entry;
 		segment_offset = ep->queued_copy_vec[i].data_offset;
 		rxe = pkt_entry->ope;
-		efa_rdm_pke_assert_ope_valid(pkt_entry);
+		efa_proto_pke_assert_ope_valid(pkt_entry);
 
 		if (bytes_copied[i] != MIN(pkt_entry->payload_size,
 					   rxe->cq_entry.len - segment_offset)) {
 			EFA_WARN(FI_LOG_CQ,
 				 "wrong size! bytes_copied: %ld, pkt type %d, op %u, ope id %u, seg_offset %zu, payload_size %zu, cq len %zu\n",
-				 bytes_copied[i], efa_rdm_pkt_type_of(pkt_entry),
-				 rxe->op, efa_rdm_ope_get_ope_id(rxe), segment_offset,
+				 bytes_copied[i], efa_proto_pkt_type_of(pkt_entry),
+				 rxe->op, efa_proto_ope_get_ope_id(rxe), segment_offset,
 				 pkt_entry->payload_size, rxe->cq_entry.len);
 
 			/* Release ALL pkt entries to avoid leak */
@@ -181,7 +181,7 @@ int efa_rdm_ep_flush_queued_blocking_copy_to_hmem(struct efa_rdm_ep *ep)
 				pkt_entry = ep->queued_copy_vec[j].pkt_entry;
 				rxe = pkt_entry->ope;
 				rxe->bytes_queued_blocking_copy -= pkt_entry->payload_size;
-				efa_rdm_pke_release_rx(pkt_entry);
+				efa_proto_pke_release_rx(pkt_entry);
 			}
 			ep->queued_copy_num = 0;
 			return -FI_EIO;
@@ -192,7 +192,7 @@ int efa_rdm_ep_flush_queued_blocking_copy_to_hmem(struct efa_rdm_ep *ep)
 		pkt_entry = ep->queued_copy_vec[i].pkt_entry;
 		rxe = pkt_entry->ope;
 		rxe->bytes_queued_blocking_copy -= pkt_entry->payload_size;
-		efa_rdm_pke_handle_data_copied(pkt_entry);
+		efa_proto_pke_handle_data_copied(pkt_entry);
 	}
 
 	ep->queued_copy_num = 0;
@@ -211,10 +211,10 @@ int efa_rdm_ep_flush_queued_blocking_copy_to_hmem(struct efa_rdm_ep *ep)
  *
  * @param[in,out] rxe rxe being released
  */
-void efa_rdm_ep_purge_queued_blocking_copy_for_rxe(struct efa_rdm_ope *rxe)
+void efa_proto_ep_purge_queued_blocking_copy_for_rxe(struct efa_proto_ope *rxe)
 {
-	struct efa_rdm_ep *ep = rxe->ep;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_ep *ep = rxe->ep;
+	struct efa_proto_pke *pkt_entry;
 	size_t i, dst = 0;
 
 	/*
@@ -229,7 +229,7 @@ void efa_rdm_ep_purge_queued_blocking_copy_for_rxe(struct efa_rdm_ope *rxe)
 			pkt_entry = ep->queued_copy_vec[i].pkt_entry;
 			if (pkt_entry->ope == rxe) {
 				rxe->bytes_queued_blocking_copy -= pkt_entry->payload_size;
-				efa_rdm_pke_release_rx(pkt_entry);
+				efa_proto_pke_release_rx(pkt_entry);
 			} else {
 				ep->queued_copy_vec[dst++] = ep->queued_copy_vec[i];
 			}
@@ -265,10 +265,10 @@ void efa_rdm_ep_purge_queued_blocking_copy_for_rxe(struct efa_rdm_ope *rxe)
  * 			On failure, return libfabric error code
  */
 static inline
-int efa_rdm_pke_queued_copy_payload_to_hmem(struct efa_rdm_pke *pke,
-					    struct efa_rdm_ope *rxe)
+int efa_proto_pke_queued_copy_payload_to_hmem(struct efa_proto_pke *pke,
+					    struct efa_proto_ope *rxe)
 {
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	ep = pke->ep;
 	assert(ep);
@@ -276,19 +276,19 @@ int efa_rdm_pke_queued_copy_payload_to_hmem(struct efa_rdm_pke *pke,
 	ep->queued_copy_vec[ep->queued_copy_num].pkt_entry = pke;
 	ep->queued_copy_vec[ep->queued_copy_num].data = pke->payload;
 	ep->queued_copy_vec[ep->queued_copy_num].data_size = pke->payload_size;
-	ep->queued_copy_vec[ep->queued_copy_num].data_offset = efa_rdm_pke_get_segment_offset(pke);
+	ep->queued_copy_vec[ep->queued_copy_num].data_offset = efa_proto_pke_get_segment_offset(pke);
 	ep->queued_copy_num += 1;
 
 	rxe->bytes_queued_blocking_copy += pke->payload_size;
 
-	efa_rdm_pke_mark_held(pke);
+	efa_proto_pke_mark_held(pke);
 
 	if (ep->queued_copy_num < efa_env.max_queued_copy &&
 	    rxe->bytes_copied + rxe->bytes_queued_blocking_copy < rxe->total_len) {
 		return 0;
 	}
 
-	return efa_rdm_ep_flush_queued_blocking_copy_to_hmem(ep);
+	return efa_proto_ep_flush_queued_blocking_copy_to_hmem(ep);
 }
 
 /*
@@ -311,8 +311,8 @@ int efa_rdm_pke_queued_copy_payload_to_hmem(struct efa_rdm_pke *pke,
  * @return		On success, return 0
  * 				On failure, return libfabric error code
  */
-int efa_rdm_pke_get_available_copy_methods(struct efa_rdm_ep *ep,
-					   struct efa_rdm_mr *efa_rdm_mr,
+int efa_proto_pke_get_available_copy_methods(struct efa_proto_ep *ep,
+					   struct efa_proto_mr *efa_proto_mr,
 					   bool *restrict local_read_available,
 					   bool *restrict cuda_memcpy_available,
 					   bool *restrict gdrcopy_available)
@@ -320,16 +320,16 @@ int efa_rdm_pke_get_available_copy_methods(struct efa_rdm_ep *ep,
 	int ret;
 	bool mr_p2p_available;
 
-	assert(efa_rdm_mr);
-	ret = efa_rdm_ep_use_p2p_for_mr(ep, &efa_rdm_mr->efa_mr);
+	assert(efa_proto_mr);
+	ret = efa_proto_ep_use_p2p_for_mr(ep, &efa_proto_mr->efa_mr);
 	if (ret < 0) {
 		return ret;
 	}
 
 	mr_p2p_available = ret;
-	*local_read_available = mr_p2p_available && efa_rdm_ep_support_rdma_read(ep);
+	*local_read_available = mr_p2p_available && efa_proto_ep_support_rdma_read(ep);
 	*cuda_memcpy_available = ep->cuda_api_permitted;
-	*gdrcopy_available = efa_rdm_mr->flags & OFI_HMEM_DATA_DEV_REG_HANDLE;
+	*gdrcopy_available = efa_proto_mr->flags & OFI_HMEM_DATA_DEV_REG_HANDLE;
 
 	/* For in-order aligned send/recv, only allow local read to be used to copy data */
 	if (ep->sendrecv_in_order_aligned_128_bytes) {
@@ -361,12 +361,12 @@ int efa_rdm_pke_get_available_copy_methods(struct efa_rdm_ep *ep,
  * 			On failure, return libfabric error code
  */
 static inline
-int efa_rdm_pke_copy_payload_to_cuda(struct efa_rdm_pke *pke,
-				     struct efa_rdm_ope *rxe)
+int efa_proto_pke_copy_payload_to_cuda(struct efa_proto_pke *pke,
+				     struct efa_proto_ope *rxe)
 {
 	static const int max_blocking_copy_rxe_num = 4;
-	struct efa_rdm_mr *desc;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_mr *desc;
+	struct efa_proto_ep *ep;
 	size_t segment_offset;
 	bool local_read_available, gdrcopy_available, cuda_memcpy_available;
 	int ret, err;
@@ -377,27 +377,27 @@ int efa_rdm_pke_copy_payload_to_cuda(struct efa_rdm_pke *pke,
 	ep = pke->ep;
 	assert(ep);
 
-	segment_offset = efa_rdm_pke_get_segment_offset(pke);
+	segment_offset = efa_proto_pke_get_segment_offset(pke);
 
-	ret = efa_rdm_pke_get_available_copy_methods(
+	ret = efa_proto_pke_get_available_copy_methods(
 		ep, desc, &local_read_available, &cuda_memcpy_available, &gdrcopy_available);
 	if (ret < 0) {
 		EFA_WARN(FI_LOG_EP_DATA, "Failed to get available copy methods, ret = %d\n", ret);
 		/* This copy layer owns pke on error; release it so the caller does not release it again. */
-		efa_rdm_pke_release_rx(pke);
+		efa_proto_pke_release_rx(pke);
 		return ret;
 	}
 
 	if (!local_read_available && !gdrcopy_available && !cuda_memcpy_available) {
 		EFA_WARN(FI_LOG_CQ, "None of the copy methods: localread, gdrcopy or cudaMemcpy is available,"
 			"thus libfabric is not able to copy received data to Nvidia GPU\n");
-		efa_rdm_pke_release_rx(pke);
+		efa_proto_pke_release_rx(pke);
 		return -FI_EINVAL;
 	}
 
 	if (!local_read_available) {
 		assert(cuda_memcpy_available || gdrcopy_available);
-		return efa_rdm_pke_queued_copy_payload_to_hmem(pke, rxe);
+		return efa_proto_pke_queued_copy_payload_to_hmem(pke, rxe);
 	}
 
 	assert(local_read_available);
@@ -406,7 +406,7 @@ int efa_rdm_pke_copy_payload_to_cuda(struct efa_rdm_pke *pke,
 		/* prefer local read over cudaMemcpy (when it is available)
 		 * because local read copy is faster
 		 */
-		err = efa_rdm_rxe_post_local_read_or_queue(rxe,
+		err = efa_proto_rxe_post_local_read_or_queue(rxe,
 							   segment_offset,
 							   pke, pke->payload,
 							   pke->payload_size);
@@ -427,38 +427,38 @@ int efa_rdm_pke_copy_payload_to_cuda(struct efa_rdm_pke *pke,
 		 */
 		if (rxe->bytes_copied + pke->payload_size == rxe->total_len) {
 			assert(desc->hmem_data);
-			efa_rdm_tracepoint(rx_pke_blocking_copy_payload_begin, (size_t) pke, pke->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
+			efa_proto_tracepoint(rx_pke_blocking_copy_payload_begin, (size_t) pke, pke->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
 			ofi_dev_reg_copy_to_hmem_iov(FI_HMEM_CUDA, (uint64_t)desc->hmem_data,
 			                             rxe->iov, rxe->iov_count,
 			                             segment_offset + ep->msg_prefix_size,
 			                             pke->payload, pke->payload_size);
-			efa_rdm_tracepoint(rx_pke_blocking_copy_payload_end, (size_t) pke, pke->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
-			efa_rdm_pke_handle_data_copied(pke);
+			efa_proto_tracepoint(rx_pke_blocking_copy_payload_end, (size_t) pke, pke->payload_size, rxe->msg_id, (size_t) rxe->cq_entry.op_context, rxe->total_len);
+			efa_proto_pke_handle_data_copied(pke);
 			return 0;
 		}
 
 		/* If this rxe is already been chosen to use gdrcopy/cudaMemcpy, keep using on it */
 		if (rxe->cuda_copy_method == EFA_RDM_CUDA_COPY_BLOCKING)
-			return efa_rdm_pke_queued_copy_payload_to_hmem(pke, rxe);
+			return efa_proto_pke_queued_copy_payload_to_hmem(pke, rxe);
 
 		/* If there are still empty slot for using gdrcopy, use gdrcopy on this rxe */
 		if (rxe->cuda_copy_method == EFA_RDM_CUDA_COPY_UNSPEC && ep->blocking_copy_rxe_num < max_blocking_copy_rxe_num) {
 			rxe->cuda_copy_method = EFA_RDM_CUDA_COPY_BLOCKING;
 			ep->blocking_copy_rxe_num += 1;
-			return efa_rdm_pke_queued_copy_payload_to_hmem(pke, rxe);
+			return efa_proto_pke_queued_copy_payload_to_hmem(pke, rxe);
 		}
 	}
 
 	if (rxe->cuda_copy_method == EFA_RDM_CUDA_COPY_UNSPEC)
 		rxe->cuda_copy_method = EFA_RDM_CUDA_COPY_LOCALREAD;
 
-	err = efa_rdm_rxe_post_local_read_or_queue(rxe, segment_offset,
+	err = efa_proto_rxe_post_local_read_or_queue(rxe, segment_offset,
 						   pke, pke->payload, pke->payload_size);
 	if (err)
 		EFA_WARN(FI_LOG_CQ, "cannot post read to copy data\n");
 
 	/* At this point data has NOT been copied yet, thus we cannot call
-	 * efa_rdm_pke_handle_data_copied(). The function will be called
+	 * efa_proto_pke_handle_data_copied(). The function will be called
 	 * when the completion of the local read request is received
 	 * (by progress engine).
 	 */
@@ -477,15 +477,15 @@ int efa_rdm_pke_copy_payload_to_cuda(struct efa_rdm_pke *pke,
  *    If memory is on cuda GPU, and gdrcopy is not available, this function
  *    will post a local read request to copy data. (This is because NCCL forbids its
  *    plugin to make cuda calls). In this case, the data is not copied upon return of
- *    this function, and the function efa_rdm_pke_handle_data_copied() is not called. It will
+ *    this function, and the function efa_proto_pke_handle_data_copied() is not called. It will
  *    be called upon the completion of local read operation by the progress engine.
  *
- *    Otherwise, this function calls efa_rdm_pke_copy_payload_to_hmem(), which will batch
- *    multiple copies, and perform the copy (then call efa_rdm_pke_handle_data_copied()) together
+ *    Otherwise, this function calls efa_proto_pke_copy_payload_to_hmem(), which will batch
+ *    multiple copies, and perform the copy (then call efa_proto_pke_handle_data_copied()) together
  *    to improve performance.
  *
  * When application's receive buffer is on host, data is copied immediately, and
- * efa_rdm_pke_handle_data_copied() is called.
+ * efa_proto_pke_handle_data_copied() is called.
  *
  *
  * @param[in]		pke	the packet entry that contains data
@@ -494,19 +494,19 @@ int efa_rdm_pke_copy_payload_to_cuda(struct efa_rdm_pke *pke,
  * @return		On success, return 0
  * 			On failure, return libfabric error code
  */
-ssize_t efa_rdm_pke_copy_payload_to_ope(struct efa_rdm_pke *pke,
-					struct efa_rdm_ope *ope)
+ssize_t efa_proto_pke_copy_payload_to_ope(struct efa_proto_pke *pke,
+					struct efa_proto_ope *ope)
 {
 	struct efa_mr *desc;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	size_t segment_offset;
 	size_t bytes_copied;
 
 	ep = pke->ep;
 	assert(ep);
 
-	efa_rdm_pke_set_ope(pke, ope);
-	segment_offset = efa_rdm_pke_get_segment_offset(pke);
+	efa_proto_pke_set_ope(pke, ope);
+	segment_offset = efa_proto_pke_get_segment_offset(pke);
 	/*
 	 * Under 3 rare situations, this function does not perform the copy
 	 * action, but still consider data is copied:
@@ -527,14 +527,14 @@ ssize_t efa_rdm_pke_copy_payload_to_ope(struct efa_rdm_pke *pke,
 	if (OFI_UNLIKELY((ope->internal_flags & EFA_RDM_RXE_RECV_CANCEL) ||
 	    (segment_offset >= ope->cq_entry.len) ||
 	    (pke->payload_size == 0))) {
-		efa_rdm_pke_handle_data_copied(pke);
+		efa_proto_pke_handle_data_copied(pke);
 		return 0;
 	}
 
 	desc = ope->desc[0];
 
 	if (efa_mr_is_cuda(desc))
-		return efa_rdm_pke_copy_payload_to_cuda(pke, ope);
+		return efa_proto_pke_copy_payload_to_cuda(pke, ope);
 
 	/*
 	 * Always use local read to copy bounce buffers to Neuron memory.
@@ -554,30 +554,30 @@ ssize_t efa_rdm_pke_copy_payload_to_ope(struct efa_rdm_pke *pke,
 	 * arrives after the data transfer has completed.
 	 */
 	if (efa_mr_is_neuron(desc))
-		return efa_rdm_rxe_post_local_read_or_queue(ope, segment_offset, pke, pke->payload, pke->payload_size);
+		return efa_proto_rxe_post_local_read_or_queue(ope, segment_offset, pke, pke->payload, pke->payload_size);
 
 	if (efa_mr_is_hmem(desc))
-		return efa_rdm_pke_queued_copy_payload_to_hmem(pke, ope);
+		return efa_proto_pke_queued_copy_payload_to_hmem(pke, ope);
 
 	assert( !desc || desc->iface == FI_HMEM_SYSTEM);
-	efa_rdm_tracepoint(rx_pke_blocking_copy_payload_begin, (size_t) pke, pke->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
+	efa_proto_tracepoint(rx_pke_blocking_copy_payload_begin, (size_t) pke, pke->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
 	bytes_copied = ofi_copy_to_iov(ope->iov, ope->iov_count,
 				       segment_offset + ep->msg_prefix_size,
 				       pke->payload, pke->payload_size);
-	efa_rdm_tracepoint(rx_pke_blocking_copy_payload_end, (size_t) pke, pke->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
+	efa_proto_tracepoint(rx_pke_blocking_copy_payload_end, (size_t) pke, pke->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
 
 	if (bytes_copied != MIN(pke->payload_size, ope->cq_entry.len - segment_offset)) {
 		EFA_WARN(FI_LOG_CQ,
 			 "wrong size! bytes_copied: %ld, pkt type %d, op %u, ope id %u, seg_offset %zu, payload_size %zu, cq len %zu\n",
-			 bytes_copied, efa_rdm_pkt_type_of(pke), ope->op,
-			 efa_rdm_ope_get_ope_id(ope), segment_offset,
+			 bytes_copied, efa_proto_pkt_type_of(pke), ope->op,
+			 efa_proto_ope_get_ope_id(ope), segment_offset,
 			 pke->payload_size, ope->cq_entry.len);
 		/* This copy layer owns pke on error; release it here (caller must not). */
-		efa_rdm_pke_release_rx(pke);
+		efa_proto_pke_release_rx(pke);
 		return -FI_EIO;
 	}
 
-	efa_rdm_pke_handle_data_copied(pke);
+	efa_proto_pke_handle_data_copied(pke);
 	return 0;
 }
 
@@ -591,9 +591,9 @@ ssize_t efa_rdm_pke_copy_payload_to_ope(struct efa_rdm_pke *pke,
  * @param[in]	pkt_entry	received paket entry
  * @return	an integer offset
  */
-size_t efa_rdm_pke_get_payload_offset(struct efa_rdm_pke *pkt_entry)
+size_t efa_proto_pke_get_payload_offset(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_base_hdr *base_hdr;
+	struct efa_proto_base_hdr *base_hdr;
 	int pkt_type, read_iov_count;
 	size_t payload_offset;
 
@@ -606,16 +606,16 @@ size_t efa_rdm_pke_get_payload_offset(struct efa_rdm_pke *pkt_entry)
 	if (pkt_entry->alloc_type == EFA_RDM_PKE_FROM_READ_COPY_POOL)
 		return 0;
 
-	base_hdr = efa_rdm_pke_get_base_hdr(pkt_entry);
+	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	pkt_type = base_hdr->type;
-	assert(efa_rdm_pkt_type_contains_data(pkt_type));
-	if (efa_rdm_pkt_type_is_req(pkt_type)) {
-		payload_offset = efa_rdm_pke_get_req_hdr_size(pkt_entry);
+	assert(efa_proto_pkt_type_contains_data(pkt_type));
+	if (efa_proto_pkt_type_is_req(pkt_type)) {
+		payload_offset = efa_proto_pke_get_req_hdr_size(pkt_entry);
 		assert(payload_offset > 0);
 
 		if (pkt_type == EFA_RDM_RUNTREAD_MSGRTM_PKT ||
 		    pkt_type == EFA_RDM_RUNTREAD_TAGRTM_PKT) {
-			read_iov_count = efa_rdm_pke_get_runtread_rtm_base_hdr(pkt_entry)->read_iov_count;
+			read_iov_count = efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry)->read_iov_count;
 			payload_offset +=  read_iov_count * sizeof(struct fi_rma_iov);
 		}
 
@@ -623,17 +623,17 @@ size_t efa_rdm_pke_get_payload_offset(struct efa_rdm_pke *pkt_entry)
 	}
 
 	if (pkt_type == EFA_RDM_CTSDATA_PKT) {
-		payload_offset = sizeof(struct efa_rdm_ctsdata_hdr);
+		payload_offset = sizeof(struct efa_proto_ctsdata_hdr);
 		if (base_hdr->flags & EFA_RDM_PKT_CONNID_HDR)
-			payload_offset += sizeof(struct efa_rdm_ctsdata_opt_connid_hdr);
+			payload_offset += sizeof(struct efa_proto_ctsdata_opt_connid_hdr);
 		return payload_offset;
 	}
 
 	if (pkt_type == EFA_RDM_READRSP_PKT)
-		return sizeof(struct efa_rdm_readrsp_hdr);
+		return sizeof(struct efa_proto_readrsp_hdr);
 
 	if (pkt_type == EFA_RDM_ATOMRSP_PKT)
-		return sizeof(struct efa_rdm_atomrsp_hdr);
+		return sizeof(struct efa_proto_atomrsp_hdr);
 
 	/* all packet types that can contain data has been processed.
 	 * we should never reach here;
@@ -649,45 +649,45 @@ size_t efa_rdm_pke_get_payload_offset(struct efa_rdm_pke *pkt_entry)
  * @return	If the input has the optional connid header, return the pointer to connid header
  * 		Otherwise, return NULL
  */
-uint32_t *efa_rdm_pke_connid_ptr(struct efa_rdm_pke *pkt_entry)
+uint32_t *efa_proto_pke_connid_ptr(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_base_hdr *base_hdr;
+	struct efa_proto_base_hdr *base_hdr;
 
-	base_hdr = efa_rdm_pke_get_base_hdr(pkt_entry);
+	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 
 	if (base_hdr->type >= EFA_RDM_REQ_PKT_BEGIN)
-		return efa_rdm_pke_get_req_connid_ptr(pkt_entry);
+		return efa_proto_pke_get_req_connid_ptr(pkt_entry);
 
 	if (!(base_hdr->flags & EFA_RDM_PKT_CONNID_HDR))
 		return NULL;
 
 	switch (base_hdr->type) {
 	case EFA_RDM_CTS_PKT:
-		return &(efa_rdm_pke_get_cts_hdr(pkt_entry)->connid);
+		return &(efa_proto_pke_get_cts_hdr(pkt_entry)->connid);
 
 	case EFA_RDM_RECEIPT_PKT:
-		return &(efa_rdm_pke_get_receipt_hdr(pkt_entry)->connid);
+		return &(efa_proto_pke_get_receipt_hdr(pkt_entry)->connid);
 
 	case EFA_RDM_CTSDATA_PKT:
-		return &(efa_rdm_pke_get_ctsdata_hdr(pkt_entry)->connid_hdr->connid);
+		return &(efa_proto_pke_get_ctsdata_hdr(pkt_entry)->connid_hdr->connid);
 
 	case EFA_RDM_READRSP_PKT:
-		return &(efa_rdm_pke_get_readrsp_hdr(pkt_entry)->connid);
+		return &(efa_proto_pke_get_readrsp_hdr(pkt_entry)->connid);
 
 	case EFA_RDM_ATOMRSP_PKT:
-		return &(efa_rdm_pke_get_atomrsp_hdr(pkt_entry)->connid);
+		return &(efa_proto_pke_get_atomrsp_hdr(pkt_entry)->connid);
 
 	case EFA_RDM_EOR_PKT:
-		return &efa_rdm_pke_get_eor_hdr(pkt_entry)->connid;
+		return &efa_proto_pke_get_eor_hdr(pkt_entry)->connid;
 
 	case EFA_RDM_READ_NACK_PKT:
-		return &efa_rdm_pke_get_read_nack_hdr(pkt_entry)->connid;
+		return &efa_proto_pke_get_read_nack_hdr(pkt_entry)->connid;
 
 	case EFA_RDM_PEER_ERROR_PKT:
-		return &efa_rdm_pke_get_peer_error_hdr(pkt_entry)->connid;
+		return &efa_proto_pke_get_peer_error_hdr(pkt_entry)->connid;
 
 	case EFA_RDM_HANDSHAKE_PKT:
-		return &(efa_rdm_pke_get_handshake_opt_connid_hdr(pkt_entry)->connid);
+		return &(efa_proto_pke_get_handshake_opt_connid_hdr(pkt_entry)->connid);
 
 	default:
 		EFA_WARN(FI_LOG_CQ, "unknown packet type: %d\n", base_hdr->type);
@@ -697,17 +697,17 @@ uint32_t *efa_rdm_pke_connid_ptr(struct efa_rdm_pke *pkt_entry)
 	return NULL;
 }
 
-struct efa_rdm_pke *efa_rdm_pke_get_ooo_pke(struct efa_rdm_pke *pkt_entry)
+struct efa_proto_pke *efa_proto_pke_get_ooo_pke(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_pke *ooo_entry;
+	struct efa_proto_pke *ooo_entry;
 
 	if (OFI_UNLIKELY(!efa_env.rx_copy_ooo)) {
-		efa_rdm_pke_mark_held(pkt_entry);
+		efa_proto_pke_mark_held(pkt_entry);
 		return pkt_entry;
 	}
 
 	assert(pkt_entry->alloc_type == EFA_RDM_PKE_FROM_EFA_RX_POOL);
-	ooo_entry = efa_rdm_pke_clone(pkt_entry, pkt_entry->ep->rx_ooo_pkt_pool,
+	ooo_entry = efa_proto_pke_clone(pkt_entry, pkt_entry->ep->rx_ooo_pkt_pool,
 				      EFA_RDM_PKE_FROM_OOO_POOL);
 
 	if (OFI_UNLIKELY(!ooo_entry)) {
@@ -725,6 +725,6 @@ struct efa_rdm_pke *efa_rdm_pke_get_ooo_pke(struct efa_rdm_pke *pkt_entry)
 	dlist_insert_tail(&ooo_entry->dbg_entry, &ooo_entry->ep->rx_pkt_list);
 #endif
 
-	efa_rdm_pke_release_rx(pkt_entry);
+	efa_proto_pke_release_rx(pkt_entry);
 	return ooo_entry;
 }

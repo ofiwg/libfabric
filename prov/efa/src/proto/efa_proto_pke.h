@@ -26,7 +26,7 @@
 /**
  * @enum for packet entry allocation type
  */
-enum efa_rdm_pke_alloc_type {
+enum efa_proto_pke_alloc_type {
 	EFA_RDM_PKE_FROM_EFA_TX_POOL = 1, /**< packet is allocated from `ep->efa_tx_pkt_pool` */
 	EFA_RDM_PKE_FROM_EFA_RX_POOL,     /**< packet is allocated from `ep->efa_rx_pkt_pool` */
 	EFA_RDM_PKE_FROM_UNEXP_POOL,      /**< packet is allocated from `ep->rx_unexp_pkt_pool` */
@@ -34,15 +34,15 @@ enum efa_rdm_pke_alloc_type {
 	EFA_RDM_PKE_FROM_READ_COPY_POOL,  /**< packet is allocated from `ep->rx_readcopy_pkt_pool` */
 };
 
-struct efa_rdm_pke;
-struct efa_rdm_proto;
+struct efa_proto_pke;
+struct efa_proto_proto;
 
-typedef ssize_t (*efa_rdm_pke_callback)(struct efa_rdm_pke *pkt_entry);
+typedef ssize_t (*efa_proto_pke_callback)(struct efa_proto_pke *pkt_entry);
 
 /**
  * @brief Packet entry
  *
- * efa_rdm_pke (pke stands for packet entry) is used the following occassions:
+ * efa_proto_pke (pke stands for packet entry) is used the following occassions:
  *
  * First, it is used as the work request ID for the request EFA provider posted to EFA
  * device via rdma-core:
@@ -107,7 +107,7 @@ typedef ssize_t (*efa_rdm_pke_callback)(struct efa_rdm_pke *pkt_entry);
 #define EFA_RDM_PKE_DEBUG_EVENT_RECV_RDMA_WITH_IMM 8 /**< Recv RDMA with immediate */
 #define EFA_RDM_PKE_DEBUG_EVENT_TYPE_COUNT      9  /**< Number of event types */
 
-struct efa_rdm_pke_debug_info {
+struct efa_proto_pke_debug_info {
 	uint32_t qkey;        /**< Queue key */
 	uint16_t qpn_gen;     /**< Bits [15:6]=qpn (10 bits), [5:0]=gen (6 bits) */
 	uint8_t counter;      /**< Incremental counter */
@@ -115,15 +115,15 @@ struct efa_rdm_pke_debug_info {
 };
 
 /* Compile-time size check */
-_Static_assert(sizeof(struct efa_rdm_pke_debug_info) == 8, "debug_info must be 8 bytes");
+_Static_assert(sizeof(struct efa_proto_pke_debug_info) == 8, "debug_info must be 8 bytes");
 
 /**
  * @brief Debug info buffer - includes counter and circular buffer
  */
-struct efa_rdm_pke_debug_info_buffer {
+struct efa_proto_pke_debug_info_buffer {
 	uint8_t counter;      /**< Global counter (0-255) */
 	uint8_t padding[7];   /**< Padding for alignment */
-	struct efa_rdm_pke_debug_info entries[EFA_RDM_PKE_DEBUG_INFO_SIZE]; /**< Circular buffer */
+	struct efa_proto_pke_debug_info entries[EFA_RDM_PKE_DEBUG_INFO_SIZE]; /**< Circular buffer */
 };
 
 /* Bit field layout constants for qpn_gen field */
@@ -144,7 +144,7 @@ struct efa_rdm_pke_debug_info_buffer {
 	} while(0)
 #endif
 
-struct efa_rdm_pke {
+struct efa_proto_pke {
 	/**
 	 * entry to the linked list of outstanding/queued packet entries
 	 *
@@ -157,11 +157,11 @@ struct efa_rdm_pke {
 	/** @brief entry to a linked list of posted buf list */
 	struct dlist_entry dbg_entry;
 #endif
-	/** @brief pointer to #efa_rdm_ep */
-	struct efa_rdm_ep *ep;
+	/** @brief pointer to #efa_proto_ep */
+	struct efa_proto_ep *ep;
 
-	/** @brief pointer to #efa_rdm_ope */
-	struct efa_rdm_ope *ope;
+	/** @brief pointer to #efa_proto_ope */
+	struct efa_proto_ope *ope;
 	/** @brief generation of ope when this pke was associated with it */
 	uint8_t ope_gen;
 
@@ -195,10 +195,10 @@ struct efa_rdm_pke {
 	 * In this case, the recived packet will be ignored because all
 	 * resources associated with peer has been released.
 	 */
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 
 	/** @brief indicate where the memory of this packet entry reside */
-	enum efa_rdm_pke_alloc_type alloc_type;
+	enum efa_proto_pke_alloc_type alloc_type;
 
 	/**
 	 * @brief flags indicating the status of the packet entry
@@ -222,7 +222,7 @@ struct efa_rdm_pke {
 	 * @details
 	 * used on receiver side only
 	 */
-	struct efa_rdm_pke *next;
+	struct efa_proto_pke *next;
 
 	/**
 	 * @brief a buffer that contains actual user data that is going over wire
@@ -255,13 +255,13 @@ struct efa_rdm_pke {
 	uint8_t gen;
 
 	/**@brief Callback function called in TX and RX paths */
-	efa_rdm_pke_callback handle_pke;
+	efa_proto_pke_callback handle_pke;
 
 	/** @brief Protocol selected for a received RTM packet */
-	struct efa_rdm_proto *proto;
+	struct efa_proto_proto *proto;
 
 #if ENABLE_DEBUG
-	struct efa_rdm_pke_debug_info_buffer *debug_info; /**< Pointer to debug info buffer */
+	struct efa_proto_pke_debug_info_buffer *debug_info; /**< Pointer to debug info buffer */
 #endif
 
 	/** @brief buffer that contains data that is going over wire
@@ -285,40 +285,40 @@ struct efa_rdm_pke {
 };
 
 #if defined(static_assert)
-static_assert(sizeof (struct efa_rdm_pke) % EFA_RDM_PKE_ALIGNMENT == 0, "efa_rdm_pke alignment check");
+static_assert(sizeof (struct efa_proto_pke) % EFA_RDM_PKE_ALIGNMENT == 0, "efa_proto_pke alignment check");
 #if !ENABLE_DEBUG
 /* In optimized builds, packet entry structure is designed to fit into two x86 cache lines */
-static_assert(sizeof (struct efa_rdm_pke) == EFA_RDM_PKE_ALIGNMENT, "efa_rdm_pke size check");
+static_assert(sizeof (struct efa_proto_pke) == EFA_RDM_PKE_ALIGNMENT, "efa_proto_pke size check");
 #endif
 #endif
 
-struct efa_rdm_ep;
+struct efa_proto_ep;
 
-struct efa_rdm_ope;
+struct efa_proto_ope;
 
-struct efa_rdm_pke *efa_rdm_pke_init_prefix(struct efa_rdm_ep *ep,
+struct efa_proto_pke *efa_proto_pke_init_prefix(struct efa_proto_ep *ep,
 						const struct fi_msg *posted_buf,
 						struct ofi_bufpool *pkt_pool);
 
-struct efa_rdm_pke *efa_rdm_pke_alloc(struct efa_rdm_ep *ep,
+struct efa_proto_pke *efa_proto_pke_alloc(struct efa_proto_ep *ep,
 				      struct ofi_bufpool *pkt_pool,
-				      enum efa_rdm_pke_alloc_type alloc_type);
+				      enum efa_proto_pke_alloc_type alloc_type);
 
-void efa_rdm_pke_reset_rnr_backoff(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_reset_rnr_backoff(struct efa_proto_pke *pkt_entry);
 
-void efa_rdm_pke_release_tx(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_release_tx(struct efa_proto_pke *pkt_entry);
 
-void efa_rdm_pke_release_rx(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_release_rx(struct efa_proto_pke *pkt_entry);
 
-void efa_rdm_pke_release_rx_list(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_release_rx_list(struct efa_proto_pke *pkt_entry);
 
-void efa_rdm_pke_release(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_release(struct efa_proto_pke *pkt_entry);
 
 #if ENABLE_DEBUG
 /**
  * @brief Record debug info event in packet entry (inline for performance)
  */
-static inline void efa_rdm_pke_record_debug_info(struct efa_rdm_pke *pkt_entry,
+static inline void efa_proto_pke_record_debug_info(struct efa_proto_pke *pkt_entry,
                                                    uint16_t qpn, uint32_t qkey,
                                                    uint8_t gen, uint8_t event_type)
 {
@@ -326,7 +326,7 @@ static inline void efa_rdm_pke_record_debug_info(struct efa_rdm_pke *pkt_entry,
 		return;
 
 	uint8_t idx = pkt_entry->debug_info->counter % EFA_RDM_PKE_DEBUG_INFO_SIZE;
-	struct efa_rdm_pke_debug_info *info = &pkt_entry->debug_info->entries[idx];
+	struct efa_proto_pke_debug_info *info = &pkt_entry->debug_info->entries[idx];
 
 	info->qkey = qkey;
 	EFA_RDM_PKE_DEBUG_INFO_SET_QPN_GEN(info, qpn, gen);
@@ -335,33 +335,33 @@ static inline void efa_rdm_pke_record_debug_info(struct efa_rdm_pke *pkt_entry,
 	pkt_entry->debug_info->counter++;
 }
 
-void efa_rdm_pke_print_debug_info(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_print_debug_info(struct efa_proto_pke *pkt_entry);
 #endif
 
-void efa_rdm_pke_append(struct efa_rdm_pke *dst,
-			struct efa_rdm_pke *src);
+void efa_proto_pke_append(struct efa_proto_pke *dst,
+			struct efa_proto_pke *src);
 
-struct efa_rdm_pke *efa_rdm_pke_clone(struct efa_rdm_pke *src,
+struct efa_proto_pke *efa_proto_pke_clone(struct efa_proto_pke *src,
 				      struct ofi_bufpool *pkt_pool,
-				      enum efa_rdm_pke_alloc_type alloc_type
+				      enum efa_proto_pke_alloc_type alloc_type
 				      );
 
-struct efa_rdm_pke *efa_rdm_pke_get_unexp(struct efa_rdm_pke **pkt_entry_ptr);
+struct efa_proto_pke *efa_proto_pke_get_unexp(struct efa_proto_pke **pkt_entry_ptr);
 
-void efa_rdm_pke_mark_held(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_mark_held(struct efa_proto_pke *pkt_entry);
 
-ssize_t efa_rdm_pke_sendv(struct efa_rdm_pke **pkt_entry_vec,
+ssize_t efa_proto_pke_sendv(struct efa_proto_pke **pkt_entry_vec,
 			  int pkt_entry_cnt, uint64_t flags);
 
-int efa_rdm_pke_read(struct efa_rdm_pke *pkt_entry,
+int efa_proto_pke_read(struct efa_proto_pke *pkt_entry,
 		     void *local_buf, size_t len, void *desc,
 		     uint64_t remote_buf, size_t remote_key);
 
-ssize_t efa_rdm_pke_recvv(struct efa_rdm_pke **pke_vec,
+ssize_t efa_proto_pke_recvv(struct efa_proto_pke **pke_vec,
 			  int pke_cnt);
 
-ssize_t efa_rdm_pke_user_recvv(struct efa_rdm_pke **pke_vec,
+ssize_t efa_proto_pke_user_recvv(struct efa_proto_pke **pke_vec,
 			  int pke_cnt, uint64_t flags);
 
-int efa_rdm_pke_write(struct efa_rdm_pke *pkt_entry);
+int efa_proto_pke_write(struct efa_proto_pke *pkt_entry);
 #endif

@@ -471,7 +471,7 @@ EFA_ALWAYS_INLINE void efa_wq_put_wrid_idx(struct efa_data_path_direct_wq *wq,
  *
  * The caller must hold wq->wqlock, same contract as efa_wq_get_next_wrid_idx().
  * This variant exists because for an RDM endpoint wq->wqlock aliases
- * efa_rdm_ep->srx_lock (see efa_base_ep_create_qp), and efa_rdm_ep_close holds
+ * efa_proto_ep->srx_lock (see efa_base_ep_create_qp), and efa_proto_ep_close holds
  * srx_lock across the whole close-path CQ drain, so the completion path cannot
  * take it again.
  *

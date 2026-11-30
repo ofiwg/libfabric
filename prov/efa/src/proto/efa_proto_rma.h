@@ -10,27 +10,27 @@
 
 #include <rdma/fi_rma.h>
 
-int efa_rdm_rma_verified_copy_iov(struct efa_rdm_ep *ep, struct efa_rma_iov *rma,
+int efa_proto_rma_verified_copy_iov(struct efa_proto_ep *ep, struct efa_rma_iov *rma,
 			      size_t count, uint32_t flags,
 			      struct iovec *iov, void **desc);
 
-extern struct fi_ops_rma efa_rdm_rma_ops;
+extern struct fi_ops_rma efa_proto_rma_ops;
 
-struct efa_rdm_ope *
-efa_rdm_rma_alloc_txe(struct efa_rdm_ep *efa_rdm_ep,
-		      struct efa_rdm_peer *peer,
+struct efa_proto_ope *
+efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
+		      struct efa_proto_peer *peer,
 		      const struct fi_msg_rma *msg_rma,
 		      uint32_t op,
 		      uint64_t fi_flags,
 		      uint32_t internal_flags);
 
-ssize_t efa_rdm_rma_post_write(struct efa_rdm_ep *ep, struct efa_rdm_ope *txe);
+ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe);
 
-ssize_t efa_rdm_rma_post_write_proto(struct efa_rdm_ep *ep,
-				     struct efa_rdm_ope *txe,
-				     struct efa_rdm_proto *proto);
+ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
+				     struct efa_proto_ope *txe,
+				     struct efa_proto_proto *proto);
 
-ssize_t efa_rdm_rma_post_read(struct efa_rdm_ep *ep, struct efa_rdm_ope *txe);
+ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe);
 
 /**
  * @brief Determine if one-sided fi_read should use device RDMA read.
@@ -44,17 +44,17 @@ ssize_t efa_rdm_rma_post_read(struct efa_rdm_ep *ep, struct efa_rdm_ope *txe);
  * @return bool		Whether device RDMA read should be used
  */
 static inline
-bool efa_rdm_rma_should_read_using_rdma(struct efa_rdm_ep *ep,
-					struct efa_rdm_peer *peer,
+bool efa_proto_rma_should_read_using_rdma(struct efa_proto_ep *ep,
+					struct efa_proto_peer *peer,
 					bool use_p2p)
 {
-	return efa_rdm_interop_rdma_read(ep, peer) &&
+	return efa_proto_interop_rdma_read(ep, peer) &&
 	       efa_both_support_p2p(ep, peer, use_p2p);
 }
 
 static inline
-bool efa_rdm_rma_should_write_using_rdma(struct efa_rdm_ep *ep, struct efa_rdm_ope *txe,
-					  struct efa_rdm_peer *peer, bool use_p2p)
+bool efa_proto_rma_should_write_using_rdma(struct efa_proto_ep *ep, struct efa_proto_ope *txe,
+					  struct efa_proto_peer *peer, bool use_p2p)
 {
 	if (txe->fi_flags & FI_REMOTE_CQ_DATA) {
 		/*
@@ -71,9 +71,9 @@ bool efa_rdm_rma_should_write_using_rdma(struct efa_rdm_ep *ep, struct efa_rdm_o
 		 * feature requires consistent support status on both sides.
 		 */
 		if (!ep->homogeneous_peers &&
-		    (efa_rdm_ep_support_unsolicited_write_recv(ep) != efa_rdm_peer_support_unsolicited_write_recv(peer))) {
+		    (efa_proto_ep_support_unsolicited_write_recv(ep) != efa_proto_peer_support_unsolicited_write_recv(peer))) {
 			char err_msg[EFA_ERROR_MSG_BUFFER_LENGTH] = {0};
-			(void) efa_rdm_construct_msg_with_local_and_peer_information(ep, peer, err_msg, "", EFA_ERROR_MSG_BUFFER_LENGTH);
+			(void) efa_proto_construct_msg_with_local_and_peer_information(ep, peer, err_msg, "", EFA_ERROR_MSG_BUFFER_LENGTH);
 			EFA_INFO(FI_LOG_EP_DATA,
 				"Inconsistent support status detected on unsolicited write recv.\n"
 				"My support status: %d, peer support status: %d. %s.\n"
@@ -81,7 +81,7 @@ bool efa_rdm_rma_should_write_using_rdma(struct efa_rdm_ep *ep, struct efa_rdm_o
 				"Libfabric will use emulated write protocols and the performance is suboptimal.\n"
 				"Please use consistent software versions on both hosts, or disable the unsolicited write "
 				"recv feature by setting environment variable FI_EFA_USE_UNSOLICITED_WRITE_RECV=0\n",
-				ep->base_ep.qp->unsolicited_write_recv_enabled, efa_rdm_peer_support_unsolicited_write_recv(peer),
+				ep->base_ep.qp->unsolicited_write_recv_enabled, efa_proto_peer_support_unsolicited_write_recv(peer),
 				err_msg);
 			return false;
 		}
@@ -91,9 +91,9 @@ bool efa_rdm_rma_should_write_using_rdma(struct efa_rdm_ep *ep, struct efa_rdm_o
 	       efa_both_support_p2p(ep, peer, use_p2p);
 }
 
-bool efa_rdm_rma_should_write_using_longread(struct efa_rdm_ep *ep,
-					     struct efa_rdm_ope *txe,
-					     struct efa_rdm_peer *peer,
+bool efa_proto_rma_should_write_using_longread(struct efa_proto_ep *ep,
+					     struct efa_proto_ope *txe,
+					     struct efa_proto_peer *peer,
 					     bool use_p2p);
 
 #endif

@@ -8,7 +8,7 @@
 #include "efa_proto_protocol.h"
 #include "efa_proto_pke_req.h"
 
-struct efa_rdm_proto;
+struct efa_proto_proto;
 
 /**
  * @brief get the RTM base_hdr of a RTM pakcet entry
@@ -16,12 +16,12 @@ struct efa_rdm_proto;
  * @param[in]	pke	RTM packet entry
  *
  * @returns
- * pointer to #efa_rdm_rtm_base_hdr
+ * pointer to #efa_proto_rtm_base_hdr
  */
 static inline
-struct efa_rdm_rtm_base_hdr *efa_rdm_pke_get_rtm_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_rtm_base_hdr *efa_proto_pke_get_rtm_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_rtm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_rtm_base_hdr *)pke->wiredata;
 }
 
 /**
@@ -35,17 +35,17 @@ struct efa_rdm_rtm_base_hdr *efa_rdm_pke_get_rtm_base_hdr(struct efa_rdm_pke *pk
  * a 32 bit integer
  */
 static inline
-uint32_t efa_rdm_pke_get_rtm_msg_id(struct efa_rdm_pke *pkt_entry)
+uint32_t efa_proto_pke_get_rtm_msg_id(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_rtm_base_hdr *rtm_hdr;
+	struct efa_proto_rtm_base_hdr *rtm_hdr;
 
-	rtm_hdr = efa_rdm_pke_get_rtm_base_hdr(pkt_entry);
+	rtm_hdr = efa_proto_pke_get_rtm_base_hdr(pkt_entry);
 	/* only msg and atomic request has msg_id */
 	assert(rtm_hdr->flags & (EFA_RDM_REQ_MSG | EFA_RDM_REQ_ATOMIC));
 	return rtm_hdr->msg_id;
 }
 
-size_t efa_rdm_pke_get_rtm_msg_length(struct efa_rdm_pke *pkt_entry);
+size_t efa_proto_pke_get_rtm_msg_length(struct efa_proto_pke *pkt_entry);
 
 /**
  * @brief the tag of a tagged RTM packet entry
@@ -55,7 +55,7 @@ size_t efa_rdm_pke_get_rtm_msg_length(struct efa_rdm_pke *pkt_entry);
  * a 64-bits integer
  */
 static inline
-uint64_t efa_rdm_pke_get_rtm_tag(struct efa_rdm_pke *pkt_entry)
+uint64_t efa_proto_pke_get_rtm_tag(struct efa_proto_pke *pkt_entry)
 {
 	size_t offset;
 	uint64_t *tagptr;
@@ -65,7 +65,7 @@ uint64_t efa_rdm_pke_get_rtm_tag(struct efa_rdm_pke *pkt_entry)
 	 * into different header types to get tag, but assume tag is always
 	 * the last member of header.
 	 */
-	offset = efa_rdm_pke_get_req_base_hdr_size(pkt_entry) - sizeof(uint64_t);
+	offset = efa_proto_pke_get_req_base_hdr_size(pkt_entry) - sizeof(uint64_t);
 	tagptr = (uint64_t *)(pkt_entry->wiredata + offset);
 	return *tagptr;
 }
@@ -78,68 +78,68 @@ uint64_t efa_rdm_pke_get_rtm_tag(struct efa_rdm_pke *pkt_entry)
  *
  */
 static inline
-void efa_rdm_pke_set_rtm_tag(struct efa_rdm_pke *pkt_entry, uint64_t tag)
+void efa_proto_pke_set_rtm_tag(struct efa_proto_pke *pkt_entry, uint64_t tag)
 {
 	size_t offset;
 	uint64_t *tagptr;
 
-	offset = efa_rdm_pke_get_req_base_hdr_size(pkt_entry) - sizeof(uint64_t);
+	offset = efa_proto_pke_get_req_base_hdr_size(pkt_entry) - sizeof(uint64_t);
 	/* tag is always the last member */
 	tagptr = (uint64_t *)(pkt_entry->wiredata + offset);
 	*tagptr = tag;
 }
 
-void efa_rdm_pke_rtm_update_rxe(struct efa_rdm_pke *pkt_entry,
-				struct efa_rdm_ope *rxe);
+void efa_proto_pke_rtm_update_rxe(struct efa_proto_pke *pkt_entry,
+				struct efa_proto_ope *rxe);
 
-void efa_rdm_pke_handle_rtm_recv(struct efa_rdm_pke *pkt_entry,
-				 struct efa_rdm_proto *proto);
+void efa_proto_pke_handle_rtm_recv(struct efa_proto_pke *pkt_entry,
+				 struct efa_proto_proto *proto);
 
-void efa_rdm_pke_handle_mulreq_rtm_recv(struct efa_rdm_pke *pkt_entry,
-					struct efa_rdm_proto *proto);
+void efa_proto_pke_handle_mulreq_rtm_recv(struct efa_proto_pke *pkt_entry,
+					struct efa_proto_proto *proto);
 
-void efa_rdm_pke_handle_rta_recv(struct efa_rdm_pke *pkt_entry, efa_rdm_pke_callback handle_rta);
+void efa_proto_pke_handle_rta_recv(struct efa_proto_pke *pkt_entry, efa_proto_pke_callback handle_rta);
 
-ssize_t efa_rdm_pke_proc_rtm_after_robuf(struct efa_rdm_pke *pkt_entry);
+ssize_t efa_proto_pke_proc_rtm_after_robuf(struct efa_proto_pke *pkt_entry);
 
-void efa_rdm_pke_prepare_matched_rtm(struct efa_rdm_pke *pkt_entry);
+void efa_proto_pke_prepare_matched_rtm(struct efa_proto_pke *pkt_entry);
 
 static inline
-struct efa_rdm_dc_eager_rtm_base_hdr *efa_rdm_pke_get_dc_eager_rtm_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_dc_eager_rtm_base_hdr *efa_proto_pke_get_dc_eager_rtm_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_dc_eager_rtm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_dc_eager_rtm_base_hdr *)pke->wiredata;
 }
 
 static inline
-struct efa_rdm_medium_rtm_base_hdr *efa_rdm_pke_get_medium_rtm_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_medium_rtm_base_hdr *efa_proto_pke_get_medium_rtm_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_medium_rtm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_medium_rtm_base_hdr *)pke->wiredata;
 }
 
 static inline
-struct efa_rdm_dc_medium_rtm_base_hdr *efa_rdm_pke_get_dc_medium_rtm_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_dc_medium_rtm_base_hdr *efa_proto_pke_get_dc_medium_rtm_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_dc_medium_rtm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_dc_medium_rtm_base_hdr *)pke->wiredata;
 }
 
 static inline
-struct efa_rdm_longcts_rtm_base_hdr *efa_rdm_pke_get_longcts_rtm_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_longcts_rtm_base_hdr *efa_proto_pke_get_longcts_rtm_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_longcts_rtm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_longcts_rtm_base_hdr *)pke->wiredata;
 }
 
 static inline
-struct efa_rdm_longread_rtm_base_hdr *efa_rdm_pke_get_longread_rtm_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_longread_rtm_base_hdr *efa_proto_pke_get_longread_rtm_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_longread_rtm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_longread_rtm_base_hdr *)pke->wiredata;
 }
 
 static inline
-struct efa_rdm_runtread_rtm_base_hdr *efa_rdm_pke_get_runtread_rtm_base_hdr(struct efa_rdm_pke *pke)
+struct efa_proto_runtread_rtm_base_hdr *efa_proto_pke_get_runtread_rtm_base_hdr(struct efa_proto_pke *pke)
 {
-	return (struct efa_rdm_runtread_rtm_base_hdr *)pke->wiredata;
+	return (struct efa_proto_runtread_rtm_base_hdr *)pke->wiredata;
 }
 
-ssize_t efa_rdm_pke_proc_matched_mulreq_rtm(struct efa_rdm_pke *pkt_entry);
+ssize_t efa_proto_pke_proc_matched_mulreq_rtm(struct efa_proto_pke *pkt_entry);
 
 #endif

@@ -7,9 +7,9 @@
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_cq.h"
 
-static bool test_efa_rdm_rma_should_write_using_rdma_helper(
-		struct efa_rdm_ep *ep, struct efa_rdm_peer *peer,
-		struct efa_rdm_ope *txe, bool use_device_rdma,
+static bool test_efa_proto_rma_should_write_using_rdma_helper(
+		struct efa_proto_ep *ep, struct efa_proto_peer *peer,
+		struct efa_proto_ope *txe, bool use_device_rdma,
 		bool homogeneous_peers, bool use_p2p,
 		bool use_unsolicited_write_recv)
 {
@@ -26,7 +26,7 @@ static bool test_efa_rdm_rma_should_write_using_rdma_helper(
 	if (use_unsolicited_write_recv)
 		ep->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
-	result = efa_rdm_rma_should_write_using_rdma(ep, txe, peer, use_p2p);
+	result = efa_proto_rma_should_write_using_rdma(ep, txe, peer, use_p2p);
 
 	g_efa_selected_device_list[0].device_caps = efa_device_caps_orig;
 	return result;
@@ -38,17 +38,17 @@ static bool test_efa_rdm_rma_should_write_using_rdma_helper(
  * When FI_REMOTE_CQ_DATA is set and iov_count > 1, the function should
  * return false to use send emulation instead of RDMA write.
  */
-void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_returns_false(
+void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_returns_false(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
 	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
@@ -57,7 +57,7 @@ void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_retur
 	txe.iov_count = 2;
 	txe.rma_iov_count = 1;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, &peer, &txe, true, true, true, true);
 	assert_false(result);
 }
@@ -68,17 +68,17 @@ void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_retur
  * When FI_REMOTE_CQ_DATA is set and rma_iov_count > 1, the function should
  * return false to use send emulation instead of RDMA write.
  */
-void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs_returns_false(
+void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs_returns_false(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
 	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
@@ -87,7 +87,7 @@ void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs_r
 	txe.iov_count = 1;
 	txe.rma_iov_count = 2;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, &peer, &txe, true, true, true, true);
 	assert_false(result);
 }
@@ -98,17 +98,17 @@ void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs_r
  * When use_device_rdma is false, the function should return false
  * regardless of other conditions.
  */
-void test_efa_rdm_rma_should_write_using_rdma_use_device_rdma_false_returns_false(
+void test_efa_proto_rma_should_write_using_rdma_use_device_rdma_false_returns_false(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
 	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
@@ -117,7 +117,7 @@ void test_efa_rdm_rma_should_write_using_rdma_use_device_rdma_false_returns_fals
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, &peer, &txe, false, true, true, true);
 	assert_false(result);
 }
@@ -128,17 +128,17 @@ void test_efa_rdm_rma_should_write_using_rdma_use_device_rdma_false_returns_fals
  * When peer doesn't support RDMA write, the function should return false
  * even when other conditions are favorable.
  */
-void test_efa_rdm_rma_should_write_using_rdma_peer_no_rdma_write_support_returns_false(
+void test_efa_proto_rma_should_write_using_rdma_peer_no_rdma_write_support_returns_false(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
 	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
@@ -147,7 +147,7 @@ void test_efa_rdm_rma_should_write_using_rdma_peer_no_rdma_write_support_returns
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, &peer, &txe, true, false, true, true);
 	assert_false(result);
 }
@@ -158,17 +158,17 @@ void test_efa_rdm_rma_should_write_using_rdma_peer_no_rdma_write_support_returns
  * When use_p2p is false, the function should return false regardless
  * of RDMA write support status.
  */
-void test_efa_rdm_rma_should_write_using_rdma_no_p2p_support_returns_false(
+void test_efa_proto_rma_should_write_using_rdma_no_p2p_support_returns_false(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
 	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
@@ -177,7 +177,7 @@ void test_efa_rdm_rma_should_write_using_rdma_no_p2p_support_returns_false(
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, &peer, &txe, true, true, false, true);
 	assert_false(result);
 }
@@ -188,17 +188,17 @@ void test_efa_rdm_rma_should_write_using_rdma_no_p2p_support_returns_false(
  * When use_p2p is true and both endpoint and peer support RDMA write,
  * the function should return true to use RDMA write.
  */
-void test_efa_rdm_rma_should_write_using_rdma_p2p_and_rdma_write_support_returns_true(
+void test_efa_proto_rma_should_write_using_rdma_p2p_and_rdma_write_support_returns_true(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
 	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
@@ -207,7 +207,7 @@ void test_efa_rdm_rma_should_write_using_rdma_p2p_and_rdma_write_support_returns
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, &peer, &txe, true, true, true, true);
 	assert_true(result);
 }
@@ -218,17 +218,17 @@ void test_efa_rdm_rma_should_write_using_rdma_p2p_and_rdma_write_support_returns
  * When FI_REMOTE_CQ_DATA is set with single IOV/RMA IOV and both P2P and
  * RDMA write are supported, the function should return true.
  */
-void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_rdma_support(
+void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_rdma_support(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 
 	peer.flags = EFA_RDM_PEER_HANDSHAKE_RECEIVED;
@@ -237,7 +237,7 @@ void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_rd
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, &peer, &txe, true, true, true, true);
 	assert_true(result);
 }
@@ -249,21 +249,21 @@ void test_efa_rdm_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_rd
  * RDMA write are supported, but peer doesn't support unsolicited write recv,
  * the function should return false.
  */
-void test_efa_rdm_rma_should_write_using_rdma_unsolicited_write_recv_not_match(
+void test_efa_proto_rma_should_write_using_rdma_unsolicited_write_recv_not_match(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer *peer;
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	int err, num_addr;
 	fi_addr_t peer_addr;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid.fid);
 	/* create a fake peer */
 	err = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
@@ -277,7 +277,7 @@ void test_efa_rdm_rma_should_write_using_rdma_unsolicited_write_recv_not_match(
 	 * Fake a peer that has made handshake and
 	 * does not support unsolicited write recv
 	 */
-	peer = efa_rdm_ep_get_peer_explicit(ep, peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE;
 	peer->extra_info[0] &= ~EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
@@ -288,30 +288,30 @@ void test_efa_rdm_rma_should_write_using_rdma_unsolicited_write_recv_not_match(
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = test_efa_rdm_rma_should_write_using_rdma_helper(
+	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, peer, &txe, true, false, true, true);
 	assert_false(result);
 }
 
 /* RDM 0-byte operation tests */
-void test_efa_rdm_rma_read_0_byte_no_shm(void **state)
+void test_efa_proto_rma_read_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	fi_addr_t addr;
 	int ret;
 
 	efa_unit_test_rdm_0byte_prep(resource, &addr);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops, 0);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops, 0);
 	ret = fi_read(resource->ep, NULL, 0, NULL, addr, 0x87654321, 123456, NULL);
 	assert_int_equal(ret, 0);
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops, 1);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops, 1);
 
 }
 
-void test_efa_rdm_rma_readv_0_byte_no_shm(void **state)
+void test_efa_proto_rma_readv_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
 	fi_addr_t addr;
@@ -325,7 +325,7 @@ void test_efa_rdm_rma_readv_0_byte_no_shm(void **state)
 
 }
 
-void test_efa_rdm_rma_readmsg_0_byte_no_shm(void **state)
+void test_efa_proto_rma_readmsg_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
 	fi_addr_t addr;
@@ -343,23 +343,23 @@ void test_efa_rdm_rma_readmsg_0_byte_no_shm(void **state)
 
 }
 
-void test_efa_rdm_rma_write_0_byte_no_shm(void **state)
+void test_efa_proto_rma_write_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	fi_addr_t addr;
 	int ret;
 
 	efa_unit_test_rdm_0byte_prep(resource, &addr);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops, 0);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops, 0);
 	ret = fi_write(resource->ep, NULL, 0, NULL, addr, 0x87654321, 123456, NULL);
 	assert_int_equal(ret, 0);
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops, 1);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops, 1);
 }
 
-void test_efa_rdm_rma_writev_0_byte_no_shm(void **state)
+void test_efa_proto_rma_writev_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
 	fi_addr_t addr;
@@ -373,7 +373,7 @@ void test_efa_rdm_rma_writev_0_byte_no_shm(void **state)
 
 }
 
-void test_efa_rdm_rma_writemsg_0_byte_no_shm(void **state)
+void test_efa_proto_rma_writemsg_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
 	fi_addr_t addr;
@@ -391,7 +391,7 @@ void test_efa_rdm_rma_writemsg_0_byte_no_shm(void **state)
 
 }
 
-void test_efa_rdm_rma_writedata_0_byte_no_shm(void **state)
+void test_efa_proto_rma_writedata_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
 	fi_addr_t addr;
@@ -404,7 +404,7 @@ void test_efa_rdm_rma_writedata_0_byte_no_shm(void **state)
 
 }
 
-void test_efa_rdm_rma_inject_write_0_byte_no_shm(void **state)
+void test_efa_proto_rma_inject_write_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
 	fi_addr_t addr;
@@ -417,7 +417,7 @@ void test_efa_rdm_rma_inject_write_0_byte_no_shm(void **state)
 
 }
 
-void test_efa_rdm_rma_inject_writedata_0_byte_no_shm(void **state)
+void test_efa_proto_rma_inject_writedata_0_byte_no_shm(void **state)
 {
 	struct efa_resource *resource = *state;
 	fi_addr_t addr;
@@ -430,7 +430,7 @@ void test_efa_rdm_rma_inject_writedata_0_byte_no_shm(void **state)
 
 }
 
-void test_efa_rdm_rma_write_0_byte_with_inject_flag(void **state)
+void test_efa_proto_rma_write_0_byte_with_inject_flag(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct iovec iov = {0};
@@ -449,9 +449,9 @@ void test_efa_rdm_rma_write_0_byte_with_inject_flag(void **state)
 /**
  * @brief Test that partial RDMA write post failure doesn't release the txe
  *
- * When efa_rdm_ope_post_remote_write() posts the first segment of a
+ * When efa_proto_ope_post_remote_write() posts the first segment of a
  * multi-segment write successfully but fails on a subsequent segment,
- * the caller efa_rdm_rma_generic_writemsg() must not release the txe
+ * the caller efa_proto_rma_generic_writemsg() must not release the txe
  * because the in-flight segment still references it. Releasing it causes
  * a double-free when the completion arrives.
  *
@@ -460,17 +460,17 @@ void test_efa_rdm_rma_write_0_byte_with_inject_flag(void **state)
  * the txe is NOT released before the in-flight completion arrives, and
  * IS released cleanly by the completion path (no leak).
  */
-void test_efa_rdm_rma_post_remote_write_partial_fail_no_txe_release(
+void test_efa_proto_rma_post_remote_write_partial_fail_no_txe_release(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	struct efa_unit_test_buff send_buff;
 	struct iovec iov;
 	struct fi_msg_rma msg = {0};
 	struct fi_rma_iov rma_iov;
-	struct efa_rdm_pke *inflight_pke;
+	struct efa_proto_pke *inflight_pke;
 	fi_addr_t addr;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -486,7 +486,7 @@ void test_efa_rdm_rma_post_remote_write_partial_fail_no_txe_release(
 	}
 
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	/* Set up peer with RDMA write support */
@@ -497,22 +497,22 @@ void test_efa_rdm_rma_post_remote_write_partial_fail_no_txe_release(
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE |
 				EFA_RDM_EXTRA_FEATURE_RDMA_READ |
 				EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
 	/* Enable RDMA write and set device caps */
-	efa_rdm_ep->use_device_rdma = true;
+	efa_proto_ep->use_device_rdma = true;
 
 	/* Create a 128-byte registered buffer */
 	efa_unit_test_buff_construct(&send_buff, resource, 128);
 	desc = fi_mr_desc(send_buff.mr);
 
 	/* Force 2-segment write: 128 bytes with max_rdma_size=64 */
-	max_rdma_size_orig = efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size;
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = 64;
+	max_rdma_size_orig = efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = 64;
 
 	/* Mock: first segment's efa_qp_post_write succeeds */
 	g_efa_unit_test_mocks.efa_qp_post_write = &efa_mock_efa_qp_post_write_return_mock;
@@ -522,7 +522,7 @@ void test_efa_rdm_rma_post_remote_write_partial_fail_no_txe_release(
 	 * Leave room for exactly 1 tx op. The first segment will post and
 	 * fill the queue, then the second segment hits -FI_EAGAIN.
 	 */
-	efa_rdm_ep->efa_outstanding_tx_ops = efa_rdm_ep->efa_max_outstanding_tx_ops - 1;
+	efa_proto_ep->efa_outstanding_tx_ops = efa_proto_ep->efa_max_outstanding_tx_ops - 1;
 
 	iov.iov_base = send_buff.buff;
 	iov.iov_len = 128;
@@ -541,9 +541,9 @@ void test_efa_rdm_rma_post_remote_write_partial_fail_no_txe_release(
 	 * With the fix, the txe must still be live because the first
 	 * segment is in-flight (efa_outstanding_tx_ops > 0).
 	 */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 1);
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops,
-			 efa_rdm_ep->efa_max_outstanding_tx_ops);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
+			 efa_proto_ep->efa_max_outstanding_tx_ops);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
 
 	/*
@@ -554,19 +554,19 @@ void test_efa_rdm_rma_post_remote_write_partial_fail_no_txe_release(
 	 * was submitted.
 	 */
 	wr_id = (uint64_t) g_ibv_submitted_wr_id_vec[0];
-	inflight_pke = efa_rdm_cq_get_pke_from_wr_id_solicited(wr_id);
-	efa_rdm_ep_record_tx_op_completed(efa_rdm_ep, inflight_pke);
-	efa_rdm_pke_handle_rma_completion(inflight_pke);
+	inflight_pke = efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
+	efa_proto_ep_record_tx_op_completed(efa_proto_ep, inflight_pke);
+	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* The txe was released by the completion path. No leak. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 0);
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops,
-			 efa_rdm_ep->efa_max_outstanding_tx_ops - 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
+			 efa_proto_ep->efa_max_outstanding_tx_ops - 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 	assert_true(dlist_empty(&peer->outstanding_tx_pkts));
 
 	/* Restore */
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = max_rdma_size_orig;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = max_rdma_size_orig;
 	efa_unit_test_buff_destruct(&send_buff);
 }
 
@@ -577,24 +577,24 @@ void test_efa_rdm_rma_post_remote_write_partial_fail_no_txe_release(
  * -FI_EAGAIN on a multi-segment write, the application retries the same
  * operation. A second fi_writemsg allocates a second txe while the first
  * txe's segment-1 packet is still in-flight. Pre-fix, the first txe is
- * already freed by the unconditional release in efa_rdm_rma_generic_writemsg,
- * so when segment 1 completes, efa_rdm_pke_handle_rma_completion dereferences
+ * already freed by the unconditional release in efa_proto_rma_generic_writemsg,
+ * so when segment 1 completes, efa_proto_pke_handle_rma_completion dereferences
  * freed memory and eventually calls free() twice (double-free / UAF).
  *
  * This test is expected to SEGV or trip ASan / glibc tcache pre-fix, and
  * pass cleanly post-fix.
  */
-void test_efa_rdm_rma_partial_post_retry_no_double_free(
+void test_efa_proto_rma_partial_post_retry_no_double_free(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	struct efa_unit_test_buff send_buff;
 	struct iovec iov;
 	struct fi_msg_rma msg = {0};
 	struct fi_rma_iov rma_iov;
-	struct efa_rdm_pke *inflight_pke;
+	struct efa_proto_pke *inflight_pke;
 	fi_addr_t addr;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -610,7 +610,7 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free(
 	}
 
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	ret = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
@@ -620,27 +620,27 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free(
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE |
 				EFA_RDM_EXTRA_FEATURE_RDMA_READ |
 				EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
-	efa_rdm_ep->use_device_rdma = true;
+	efa_proto_ep->use_device_rdma = true;
 
 	efa_unit_test_buff_construct(&send_buff, resource, 128);
 	desc = fi_mr_desc(send_buff.mr);
 
 	/* Force 2-segment write: 128 bytes with max_rdma_size=64 */
-	max_rdma_size_orig = efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size;
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = 64;
+	max_rdma_size_orig = efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = 64;
 
 	/*
 	 * Saturate tx queue so every call's first segment posts and second
 	 * segment hits -FI_EAGAIN. Each call leaves exactly 1 in-flight pkt
 	 * but fails overall.
 	 */
-	efa_rdm_ep->efa_outstanding_tx_ops = efa_rdm_ep->efa_max_outstanding_tx_ops - 1;
+	efa_proto_ep->efa_outstanding_tx_ops = efa_proto_ep->efa_max_outstanding_tx_ops - 1;
 
 	/* Only the first call posts — it will fill the queue to max. */
 	g_efa_unit_test_mocks.efa_qp_post_write = &efa_mock_efa_qp_post_write_return_mock;
@@ -670,48 +670,48 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free(
 	assert_int_equal(ret, -FI_EAGAIN);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
 	/* txe1 must still be live; retry's txe2 was released inline. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
 
 	/*
 	 * Now drive the in-flight completion. Pre-fix, the first txe was
 	 * freed and context_pkt_entry->ope points into freed memory — the
 	 * handler's write to txe->bytes_write_completed and subsequent
-	 * efa_rdm_txe_release trigger UAF / double-free.
+	 * efa_proto_txe_release trigger UAF / double-free.
 	 */
-	inflight_pke = efa_rdm_cq_get_pke_from_wr_id_solicited(first_wr_id);
-	efa_rdm_ep_record_tx_op_completed(efa_rdm_ep, inflight_pke);
-	efa_rdm_pke_handle_rma_completion(inflight_pke);
+	inflight_pke = efa_proto_cq_get_pke_from_wr_id_solicited(first_wr_id);
+	efa_proto_ep_record_tx_op_completed(efa_proto_ep, inflight_pke);
+	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* Post-fix: both txes have been released; peer/ep state is clean. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 	assert_true(dlist_empty(&peer->outstanding_tx_pkts));
 
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = max_rdma_size_orig;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = max_rdma_size_orig;
 	efa_unit_test_buff_destruct(&send_buff);
 }
 
 /**
  * @brief Test that partial RDMA read post failure doesn't release the txe
  *
- * Same bug pattern as the write test: efa_rdm_ope_post_read() can post
+ * Same bug pattern as the write test: efa_proto_ope_post_read() can post
  * the first segment successfully then fail on a subsequent segment.
- * The caller efa_rdm_rma_generic_readmsg() must not release the txe
+ * The caller efa_proto_rma_generic_readmsg() must not release the txe
  * when segments are in-flight. The in-flight completion must release
  * the txe cleanly (no leak).
  */
-void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
+void test_efa_proto_rma_post_remote_read_partial_fail_no_txe_release(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	struct efa_unit_test_buff recv_buff;
 	struct iovec iov;
 	struct fi_msg_rma msg = {0};
 	struct fi_rma_iov rma_iov;
-	struct efa_rdm_pke *inflight_pke;
+	struct efa_proto_pke *inflight_pke;
 	fi_addr_t addr;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -728,7 +728,7 @@ void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
 	}
 
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	/* Set up peer with RDMA read support */
@@ -739,24 +739,24 @@ void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ;
-	/* Match device versions so efa_rdm_interop_rdma_read returns true */
+	/* Match device versions so efa_proto_interop_rdma_read returns true */
 	vendor_part_id_orig = g_efa_selected_device_list[0].ibv_attr.vendor_part_id;
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = 0xEFA1;
 	peer->device_version = 0xEFA1;
 
 	/* Enable RDMA read */
-	efa_rdm_ep->use_device_rdma = true;
+	efa_proto_ep->use_device_rdma = true;
 
 	/* Create a 128-byte registered buffer */
 	efa_unit_test_buff_construct(&recv_buff, resource, 128);
 	desc = fi_mr_desc(recv_buff.mr);
 
 	/* Force 2-segment read: 128 bytes with max_rdma_size=64 */
-	max_rdma_size_orig = efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size;
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = 64;
+	max_rdma_size_orig = efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = 64;
 
 	/* Mock: first segment's efa_qp_post_read succeeds */
 	g_efa_unit_test_mocks.efa_qp_post_read = &efa_mock_efa_qp_post_read_return_mock;
@@ -765,7 +765,7 @@ void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
 	/*
 	 * Leave room for exactly 1 tx op so the second segment fails.
 	 */
-	efa_rdm_ep->efa_outstanding_tx_ops = efa_rdm_ep->efa_max_outstanding_tx_ops - 1;
+	efa_proto_ep->efa_outstanding_tx_ops = efa_proto_ep->efa_max_outstanding_tx_ops - 1;
 
 	iov.iov_base = recv_buff.buff;
 	iov.iov_len = 128;
@@ -780,11 +780,11 @@ void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
 	/*
 	 * Restore the spoofed device state immediately so that a mid-test
 	 * assertion failure below does not leak state into the next test.
-	 * efa_rdm_interop_rdma_read() is only consulted during the protocol
+	 * efa_proto_interop_rdma_read() is only consulted during the protocol
 	 * selection inside fi_readmsg(), so the spoofed values are no longer
 	 * needed once it has returned.
 	 */
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = max_rdma_size_orig;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = max_rdma_size_orig;
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = vendor_part_id_orig;
 
 	assert_int_equal(ret, -FI_EAGAIN);
@@ -794,9 +794,9 @@ void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
 	 * With the fix, the txe must still be live because the first
 	 * segment is in-flight.
 	 */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 1);
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops,
-			 efa_rdm_ep->efa_max_outstanding_tx_ops);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
+			 efa_proto_ep->efa_max_outstanding_tx_ops);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
 
 	/*
@@ -807,14 +807,14 @@ void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
 	 * submitted.
 	 */
 	wr_id = (uint64_t) g_ibv_submitted_wr_id_vec[0];
-	inflight_pke = efa_rdm_cq_get_pke_from_wr_id_solicited(wr_id);
-	efa_rdm_ep_record_tx_op_completed(efa_rdm_ep, inflight_pke);
-	efa_rdm_pke_handle_rma_completion(inflight_pke);
+	inflight_pke = efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
+	efa_proto_ep_record_tx_op_completed(efa_proto_ep, inflight_pke);
+	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* The txe was released by the completion path. No leak. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 0);
-	assert_int_equal(efa_rdm_ep->efa_outstanding_tx_ops,
-			 efa_rdm_ep->efa_max_outstanding_tx_ops - 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops,
+			 efa_proto_ep->efa_max_outstanding_tx_ops - 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 	assert_true(dlist_empty(&peer->outstanding_tx_pkts));
 
@@ -824,22 +824,22 @@ void test_efa_rdm_rma_post_remote_read_partial_fail_no_txe_release(
 /**
  * @brief Retry variant of the RDMA read partial-post test.
  *
- * Mirror of test_efa_rdm_rma_partial_post_retry_no_double_free for the
+ * Mirror of test_efa_proto_rma_partial_post_retry_no_double_free for the
  * read path. Proves that when fi_readmsg() fails mid-multi-segment,
  * a subsequent retry does not reuse (and thereby corrupt) a freed txe
  * that the in-flight segment's completion still references.
  */
-void test_efa_rdm_rma_partial_post_retry_no_double_free_read(
+void test_efa_proto_rma_partial_post_retry_no_double_free_read(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	struct efa_unit_test_buff recv_buff;
 	struct iovec iov;
 	struct fi_msg_rma msg = {0};
 	struct fi_rma_iov rma_iov;
-	struct efa_rdm_pke *inflight_pke;
+	struct efa_proto_pke *inflight_pke;
 	fi_addr_t addr;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -856,7 +856,7 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free_read(
 	}
 
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	ret = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
@@ -866,26 +866,26 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free_read(
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_READ;
 	vendor_part_id_orig = g_efa_selected_device_list[0].ibv_attr.vendor_part_id;
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = 0xEFA1;
 	peer->device_version = 0xEFA1;
 
-	efa_rdm_ep->use_device_rdma = true;
+	efa_proto_ep->use_device_rdma = true;
 
 	efa_unit_test_buff_construct(&recv_buff, resource, 128);
 	desc = fi_mr_desc(recv_buff.mr);
 
-	max_rdma_size_orig = efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size;
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = 64;
+	max_rdma_size_orig = efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = 64;
 
 	/*
 	 * Saturate tx queue so each call's first segment posts once and the
 	 * second segment hits -FI_EAGAIN.
 	 */
-	efa_rdm_ep->efa_outstanding_tx_ops = efa_rdm_ep->efa_max_outstanding_tx_ops - 1;
+	efa_proto_ep->efa_outstanding_tx_ops = efa_proto_ep->efa_max_outstanding_tx_ops - 1;
 
 	g_efa_unit_test_mocks.efa_qp_post_read = &efa_mock_efa_qp_post_read_return_mock;
 	will_return(efa_mock_efa_qp_post_read_return_mock, 0);
@@ -913,7 +913,7 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free_read(
 	ret = fi_readmsg(resource->ep, &msg, 0);
 	assert_int_equal(ret, -FI_EAGAIN);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 1);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 1);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 1);
 
 	/*
@@ -921,7 +921,7 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free_read(
 	 * Done before the final assertions so a failure there does not
 	 * leak into subsequent tests.
 	 */
-	efa_rdm_ep_domain(efa_rdm_ep)->device->max_rdma_size = max_rdma_size_orig;
+	efa_proto_ep_domain(efa_proto_ep)->device->max_rdma_size = max_rdma_size_orig;
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = vendor_part_id_orig;
 
 	/*
@@ -930,12 +930,12 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free_read(
 	 * to txe->bytes_read_completed UAF the freed slab slot (which the
 	 * retry may have re-used).
 	 */
-	inflight_pke = efa_rdm_cq_get_pke_from_wr_id_solicited(first_wr_id);
-	efa_rdm_ep_record_tx_op_completed(efa_rdm_ep, inflight_pke);
-	efa_rdm_pke_handle_rma_completion(inflight_pke);
+	inflight_pke = efa_proto_cq_get_pke_from_wr_id_solicited(first_wr_id);
+	efa_proto_ep_record_tx_op_completed(efa_proto_ep, inflight_pke);
+	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* Clean drain: both txes released, peer/ep state clean. */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 	assert_true(dlist_empty(&peer->outstanding_tx_pkts));
 
@@ -944,20 +944,20 @@ void test_efa_rdm_rma_partial_post_retry_no_double_free_read(
 
 
 /**
- * @brief Test that efa_rdm_rma_should_read_using_rdma returns false
+ * @brief Test that efa_proto_rma_should_read_using_rdma returns false
  *        when peer has p2p_supported=false
  */
-void test_efa_rdm_rma_should_read_using_rdma_peer_p2p_false(void **state)
+void test_efa_proto_rma_should_read_using_rdma_peer_p2p_false(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ep *ep;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	uint32_t vendor_part_id_orig;
 	bool result;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	efa_device_caps_orig = g_efa_selected_device_list[0].device_caps;
@@ -972,7 +972,7 @@ void test_efa_rdm_rma_should_read_using_rdma_peer_p2p_false(void **state)
 	peer.device_version = 0xEFA1;
 	peer.p2p_supported = false;
 
-	result = efa_rdm_rma_should_read_using_rdma(ep, &peer, true);
+	result = efa_proto_rma_should_read_using_rdma(ep, &peer, true);
 	assert_false(result);
 
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = vendor_part_id_orig;
@@ -980,20 +980,20 @@ void test_efa_rdm_rma_should_read_using_rdma_peer_p2p_false(void **state)
 }
 
 /**
- * @brief Test that efa_rdm_rma_should_read_using_rdma returns true
+ * @brief Test that efa_proto_rma_should_read_using_rdma returns true
  *        when peer has p2p_supported=true
  */
-void test_efa_rdm_rma_should_read_using_rdma_peer_p2p_true(void **state)
+void test_efa_proto_rma_should_read_using_rdma_peer_p2p_true(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ep *ep;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	uint32_t vendor_part_id_orig;
 	bool result;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	efa_device_caps_orig = g_efa_selected_device_list[0].device_caps;
@@ -1008,7 +1008,7 @@ void test_efa_rdm_rma_should_read_using_rdma_peer_p2p_true(void **state)
 	peer.device_version = 0xEFA1;
 	peer.p2p_supported = true;
 
-	result = efa_rdm_rma_should_read_using_rdma(ep, &peer, true);
+	result = efa_proto_rma_should_read_using_rdma(ep, &peer, true);
 	assert_true(result);
 
 	g_efa_selected_device_list[0].ibv_attr.vendor_part_id = vendor_part_id_orig;
@@ -1016,20 +1016,20 @@ void test_efa_rdm_rma_should_read_using_rdma_peer_p2p_true(void **state)
 }
 
 /**
- * @brief Test that efa_rdm_rma_should_write_using_rdma returns false
+ * @brief Test that efa_proto_rma_should_write_using_rdma returns false
  *        when peer has p2p_supported=false
  */
-void test_efa_rdm_rma_should_write_using_rdma_peer_p2p_false_returns_false(void **state)
+void test_efa_proto_rma_should_write_using_rdma_peer_p2p_false_returns_false(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
 	bool result;
-	struct efa_rdm_ep *ep;
+	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	efa_device_caps_orig = g_efa_selected_device_list[0].device_caps;
@@ -1045,29 +1045,29 @@ void test_efa_rdm_rma_should_write_using_rdma_peer_p2p_false_returns_false(void 
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = efa_rdm_rma_should_write_using_rdma(ep, &txe, &peer, true);
+	result = efa_proto_rma_should_write_using_rdma(ep, &txe, &peer, true);
 	assert_false(result);
 
 	g_efa_selected_device_list[0].device_caps = efa_device_caps_orig;
 }
 
 /**
- * @brief Test that efa_rdm_rma_should_read_using_rdma works for homogeneous
+ * @brief Test that efa_proto_rma_should_read_using_rdma works for homogeneous
  *        peers without requiring a handshake, using local ep p2p state.
  *
  * When ep has FI_HMEM with hmem_p2p_opt=DISABLED, should return false
  * even without handshake received.
  */
-void test_efa_rdm_rma_should_read_using_rdma_homogeneous_no_p2p(void **state)
+void test_efa_proto_rma_should_read_using_rdma_homogeneous_no_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ep *ep;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	bool result;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	efa_device_caps_orig = g_efa_selected_device_list[0].device_caps;
@@ -1081,26 +1081,26 @@ void test_efa_rdm_rma_should_read_using_rdma_homogeneous_no_p2p(void **state)
 	/* Peer has no handshake - homogeneous path should not require it */
 	peer.flags = 0;
 
-	result = efa_rdm_rma_should_read_using_rdma(ep, &peer, true);
+	result = efa_proto_rma_should_read_using_rdma(ep, &peer, true);
 	assert_false(result);
 
 	g_efa_selected_device_list[0].device_caps = efa_device_caps_orig;
 }
 
 /**
- * @brief Test that efa_rdm_rma_should_read_using_rdma returns true for
+ * @brief Test that efa_proto_rma_should_read_using_rdma returns true for
  *        homogeneous peers when local ep supports p2p (no FI_HMEM).
  */
-void test_efa_rdm_rma_should_read_using_rdma_homogeneous_with_p2p(void **state)
+void test_efa_proto_rma_should_read_using_rdma_homogeneous_with_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ep *ep;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	bool result;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	efa_device_caps_orig = g_efa_selected_device_list[0].device_caps;
@@ -1112,27 +1112,27 @@ void test_efa_rdm_rma_should_read_using_rdma_homogeneous_with_p2p(void **state)
 	/* No FI_HMEM → always p2p. No handshake needed for homogeneous. */
 	peer.flags = 0;
 
-	result = efa_rdm_rma_should_read_using_rdma(ep, &peer, true);
+	result = efa_proto_rma_should_read_using_rdma(ep, &peer, true);
 	assert_true(result);
 
 	g_efa_selected_device_list[0].device_caps = efa_device_caps_orig;
 }
 
 /**
- * @brief Test that efa_rdm_rma_should_write_using_rdma works for self peer
+ * @brief Test that efa_proto_rma_should_write_using_rdma works for self peer
  *        without requiring a handshake, using local ep p2p state.
  */
-void test_efa_rdm_rma_should_write_using_rdma_self_no_p2p(void **state)
+void test_efa_proto_rma_should_write_using_rdma_self_no_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer peer = {0};
-	struct efa_rdm_ope txe = {0};
-	struct efa_rdm_ep *ep;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
+	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	bool result;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	ep = container_of(resource->ep, struct efa_rdm_ep,
+	ep = container_of(resource->ep, struct efa_proto_ep,
 			  base_ep.util_ep.ep_fid);
 
 	efa_device_caps_orig = g_efa_selected_device_list[0].device_caps;
@@ -1149,7 +1149,7 @@ void test_efa_rdm_rma_should_write_using_rdma_self_no_p2p(void **state)
 	txe.iov_count = 1;
 	txe.rma_iov_count = 1;
 
-	result = efa_rdm_rma_should_write_using_rdma(ep, &txe, &peer, true);
+	result = efa_proto_rma_should_write_using_rdma(ep, &txe, &peer, true);
 	assert_false(result);
 
 	g_efa_selected_device_list[0].device_caps = efa_device_caps_orig;
@@ -1169,12 +1169,12 @@ void test_efa_rdm_rma_should_write_using_rdma_self_no_p2p(void **state)
  * the real completion handler, and asserts: counter == 1, no CQ entry,
  * txe released.
  */
-void test_efa_rdm_rma_inject_write_bumps_tx_counter(void **state)
+void test_efa_proto_rma_inject_write_bumps_tx_counter(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
-	struct efa_rdm_pke *inflight_pke;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
+	struct efa_proto_pke *inflight_pke;
 	struct fid_cntr *cntr;
 	struct fi_cntr_attr cntr_attr = {0};
 	struct fi_cq_data_entry cq_entry;
@@ -1214,7 +1214,7 @@ void test_efa_rdm_rma_inject_write_bumps_tx_counter(void **state)
 	ret = fi_enable(resource->ep);
 	assert_int_equal(ret, 0);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	/* Set up peer with RDMA write support */
@@ -1225,12 +1225,12 @@ void test_efa_rdm_rma_inject_write_bumps_tx_counter(void **state)
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE |
 				EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 
-	efa_rdm_ep->use_device_rdma = true;
+	efa_proto_ep->use_device_rdma = true;
 
 	/* Mock: the device write posts successfully */
 	g_efa_unit_test_mocks.efa_qp_post_write = &efa_mock_efa_qp_post_write_return_mock;
@@ -1247,9 +1247,9 @@ void test_efa_rdm_rma_inject_write_bumps_tx_counter(void **state)
 
 	/* Drive the device completion through the real completion handler */
 	wr_id = (uint64_t) g_ibv_submitted_wr_id_vec[0];
-	inflight_pke = efa_rdm_cq_get_pke_from_wr_id_solicited(wr_id);
-	efa_rdm_ep_record_tx_op_completed(efa_rdm_ep, inflight_pke);
-	efa_rdm_pke_handle_rma_completion(inflight_pke);
+	inflight_pke = efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
+	efa_proto_ep_record_tx_op_completed(efa_proto_ep, inflight_pke);
+	efa_proto_pke_handle_rma_completion(inflight_pke);
 
 	/* The write counter must be bumped exactly once... */
 	assert_int_equal(fi_cntr_read(cntr), 1);
@@ -1258,7 +1258,7 @@ void test_efa_rdm_rma_inject_write_bumps_tx_counter(void **state)
 	assert_int_equal(fi_cq_read(resource->cq, &cq_entry, 1), -FI_EAGAIN);
 
 	/* ...and the txe must be released (no leak) */
-	assert_int_equal(efa_unit_test_get_ope_list_length(efa_rdm_ep, EFA_RDM_TXE), 0);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_RDM_TXE), 0);
 	assert_int_equal(peer->efa_outstanding_tx_ops, 0);
 
 	/* ep must be closed before the counter */
@@ -1275,7 +1275,7 @@ void test_efa_rdm_rma_inject_write_bumps_tx_counter(void **state)
  *
  * @param[in]	state		struct efa_resource that is managed by the framework
  */
-void test_efa_rdm_rma_writemsg_to_removed_addr(void **state)
+void test_efa_proto_rma_writemsg_to_removed_addr(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_unit_test_buff local_buff;

@@ -7,19 +7,19 @@
 #include "efa_av.h"
 
 /*
- * efa_rdm_av_insert_one_implicit requires its caller to hold the util_domain and
+ * efa_proto_av_insert_one_implicit requires its caller to hold the util_domain and
  * implicit AV locks, as the CQ read path does.
  */
 static int test_av_insert_one_implicit(struct efa_av *av,
 				       struct efa_ep_addr *raw_addr,
 				       fi_addr_t *fi_addr)
 {
-	struct efa_rdm_av *rdm_av = (struct efa_rdm_av *) av;
+	struct efa_proto_av *rdm_av = (struct efa_proto_av *) av;
 	int err;
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
 	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
-	err = efa_rdm_av_insert_one_implicit(av, raw_addr, fi_addr, 0, NULL);
+	err = efa_proto_av_insert_one_implicit(av, raw_addr, fi_addr, 0, NULL);
 	ofi_genlock_unlock(&rdm_av->util_av_implicit.lock);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
 
@@ -27,19 +27,19 @@ static int test_av_insert_one_implicit(struct efa_av *av,
 }
 
 /*
- * efa_rdm_ep_get_peer_implicit_unsafe requires its caller to hold the
+ * efa_proto_ep_get_peer_implicit_unsafe requires its caller to hold the
  * util_domain and implicit AV locks, as the CQ read path does.
  */
-static struct efa_rdm_peer *test_av_get_peer_implicit(struct efa_rdm_ep *ep,
+static struct efa_proto_peer *test_av_get_peer_implicit(struct efa_proto_ep *ep,
 						      fi_addr_t addr)
 {
 	struct efa_av *av = ep->base_ep.av;
-	struct efa_rdm_av *rdm_av = (struct efa_rdm_av *) av;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_av *rdm_av = (struct efa_proto_av *) av;
+	struct efa_proto_peer *peer;
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
 	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
-	peer = efa_rdm_ep_get_peer_implicit_unsafe(ep, addr);
+	peer = efa_proto_ep_get_peer_implicit_unsafe(ep, addr);
 	ofi_genlock_unlock(&rdm_av->util_av_implicit.lock);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
 
@@ -47,19 +47,19 @@ static struct efa_rdm_peer *test_av_get_peer_implicit(struct efa_rdm_ep *ep,
 }
 
 /*
- * efa_rdm_av_reverse_lookup_implicit_unsafe requires its caller to hold the
+ * efa_proto_av_reverse_lookup_implicit_unsafe requires its caller to hold the
  * util_domain and implicit AV locks, as the CQ read path does.
  */
 static fi_addr_t test_av_reverse_lookup_implicit(struct efa_av *av, uint16_t ahn,
 						 uint16_t qpn,
-						 struct efa_rdm_pke *pkt_entry)
+						 struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_av *rdm_av = (struct efa_rdm_av *) av;
+	struct efa_proto_av *rdm_av = (struct efa_proto_av *) av;
 	fi_addr_t implicit_fi_addr;
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
 	ofi_genlock_lock(&rdm_av->util_av_implicit.lock);
-	implicit_fi_addr = efa_rdm_av_reverse_lookup_implicit_unsafe(av, ahn, qpn,
+	implicit_fi_addr = efa_proto_av_reverse_lookup_implicit_unsafe(av, ahn, qpn,
 								    pkt_entry);
 	ofi_genlock_unlock(&rdm_av->util_av_implicit.lock);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
@@ -77,19 +77,19 @@ static fi_addr_t test_av_implicit_av_lookup_reverse(struct efa_resource *resourc
 						    uint16_t ahn, uint16_t qpn)
 {
 	struct efa_av *av;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	fi_addr_t implicit_fi_addr;
 
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	implicit_fi_addr = test_av_reverse_lookup_implicit(av, ahn, qpn, NULL);
 	if (implicit_fi_addr == FI_ADDR_NOTAVAIL)
 		return FI_ADDR_NOTAVAIL;
 
-	peer = test_av_get_peer_implicit(efa_rdm_ep, implicit_fi_addr);
+	peer = test_av_get_peer_implicit(efa_proto_ep, implicit_fi_addr);
 	assert_non_null(peer);
 
 	return implicit_fi_addr;
@@ -103,14 +103,14 @@ static fi_addr_t test_av_implicit_av_lookup_reverse(struct efa_resource *resourc
 static fi_addr_t test_av_implicit_av_lookup_raw_addr(struct efa_resource *resource,
 						     struct efa_ep_addr *raw_addr)
 {
-	struct efa_rdm_av *rdm_av;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_av *rdm_av;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	fi_addr_t implicit_fi_addr;
 
-	rdm_av = (struct efa_rdm_av *) container_of(resource->av, struct efa_av,
+	rdm_av = (struct efa_proto_av *) container_of(resource->av, struct efa_av,
 						    util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
 
 	implicit_fi_addr = ofi_av_lookup_fi_addr(&rdm_av->util_av_implicit,
@@ -118,7 +118,7 @@ static fi_addr_t test_av_implicit_av_lookup_raw_addr(struct efa_resource *resour
 	if (implicit_fi_addr == FI_ADDR_NOTAVAIL)
 		return FI_ADDR_NOTAVAIL;
 
-	peer = test_av_get_peer_implicit(efa_rdm_ep, implicit_fi_addr);
+	peer = test_av_get_peer_implicit(efa_proto_ep, implicit_fi_addr);
 	assert_non_null(peer);
 
 	return implicit_fi_addr;
@@ -150,14 +150,14 @@ static void test_av_verify_av_hash_cnt(struct efa_av *av,
 			 explicit_cur_av_count + explicit_prv_av_count);
 	assert_int_equal(test_av_array_count(av->cur_reverse_av),
 			 explicit_cur_av_count);
-	assert_int_equal(HASH_CNT(hh, ((struct efa_rdm_av *)(av))->prv_reverse_av),
+	assert_int_equal(HASH_CNT(hh, ((struct efa_proto_av *)(av))->prv_reverse_av),
 			 explicit_prv_av_count);
 
-	assert_int_equal(HASH_CNT(hh, ((struct efa_rdm_av *)(av))->util_av_implicit.hash),
+	assert_int_equal(HASH_CNT(hh, ((struct efa_proto_av *)(av))->util_av_implicit.hash),
 			 implicit_cur_av_count + implicit_prv_av_count);
-	assert_int_equal(test_av_array_count(((struct efa_rdm_av *)(av))->cur_reverse_av_implicit),
+	assert_int_equal(test_av_array_count(((struct efa_proto_av *)(av))->cur_reverse_av_implicit),
 			 implicit_cur_av_count);
-	assert_int_equal(HASH_CNT(hh, ((struct efa_rdm_av *)(av))->prv_reverse_av_implicit),
+	assert_int_equal(HASH_CNT(hh, ((struct efa_proto_av *)(av))->prv_reverse_av_implicit),
 			 implicit_prv_av_count);
 }
 
@@ -169,12 +169,12 @@ static void test_av_verify_av_hash_cnt(struct efa_av *av,
 void test_av_reinsertion(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	struct efa_ep_addr raw_addr, raw_addr_2;
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t fi_addr;
 	struct efa_av *av;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	int err;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
@@ -185,7 +185,7 @@ void test_av_reinsertion(void **state)
 	raw_addr.qkey = 0x1234;
 
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	err = fi_av_insert(resource->av, &raw_addr, 1, &fi_addr, 0, NULL);
 	assert_int_equal(err, 1);
@@ -196,9 +196,9 @@ void test_av_reinsertion(void **state)
 	assert_int_equal(err, 0);
 	assert_int_equal(efa_is_same_addr(&raw_addr, &raw_addr_2), 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, fi_addr);
-	assert_int_equal(efa_rdm_peer_av_index(peer), fi_addr);
-	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(efa_av_addr_to_entry(av, efa_rdm_peer_av_index(peer)))), 1);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, fi_addr);
+	assert_int_equal(efa_proto_peer_av_index(peer), fi_addr);
+	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(efa_av_addr_to_entry(av, efa_proto_peer_av_index(peer)))), 1);
 
 	err = fi_av_remove(resource->av, &fi_addr, 1, 0);
 	assert_int_equal(err, 0);
@@ -213,9 +213,9 @@ void test_av_reinsertion(void **state)
 	assert_int_equal(err, 0);
 	assert_int_equal(efa_is_same_addr(&raw_addr, &raw_addr_2), 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, fi_addr);
-	assert_int_equal(efa_rdm_peer_av_index(peer), fi_addr);
-	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(efa_av_addr_to_entry(av, efa_rdm_peer_av_index(peer)))), 1);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, fi_addr);
+	assert_int_equal(efa_proto_peer_av_index(peer), fi_addr);
+	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(efa_av_addr_to_entry(av, efa_proto_peer_av_index(peer)))), 1);
 
 	err = fi_av_remove(resource->av, &fi_addr, 1, 0);
 	assert_int_equal(err, 0);
@@ -239,7 +239,7 @@ void test_av_reverse_av_remove_qpn_collision(void **state)
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t fi_addr1, fi_addr2;
 	struct efa_av *av;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	uint32_t ahn;
 	int err;
 
@@ -249,9 +249,9 @@ void test_av_reverse_av_remove_qpn_collision(void **state)
 	assert_int_equal(err, 0);
 
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep,
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
-	ahn = efa_rdm_ep->self_ah->ahn;
+	ahn = efa_proto_ep->self_ah->ahn;
 
 	/* Insert peer1: same GID as self, qpn=100, qkey=0xAAAA */
 	raw_addr.qpn = 100;
@@ -260,7 +260,7 @@ void test_av_reverse_av_remove_qpn_collision(void **state)
 	assert_int_equal(err, 1);
 	test_av_verify_av_hash_cnt(av, 1, 0, 0, 0);
 	/* cur_reverse_av (ahn, 100) -> conn1 (fi_addr1) */
-	assert_int_equal(efa_rdm_av_reverse_lookup(av, ahn, 100, NULL),
+	assert_int_equal(efa_proto_av_reverse_lookup(av, ahn, 100, NULL),
 			 fi_addr1);
 
 	/* Insert peer2: same GID and qpn, different qkey. This pushes peer1's
@@ -273,7 +273,7 @@ void test_av_reverse_av_remove_qpn_collision(void **state)
 	test_av_verify_av_hash_cnt(av, 1, 1, 0, 0);
 	/* cur_reverse_av (ahn, 100) now points to conn2 (fi_addr2); peer1 is
 	 * in prv_reverse_av keyed by its own qkey. */
-	assert_int_equal(efa_rdm_av_reverse_lookup(av, ahn, 100, NULL),
+	assert_int_equal(efa_proto_av_reverse_lookup(av, ahn, 100, NULL),
 			 fi_addr2);
 
 	/* Remove peer1 first: peer2's cur_reverse_av entry must survive and
@@ -282,7 +282,7 @@ void test_av_reverse_av_remove_qpn_collision(void **state)
 	assert_int_equal(err, 0);
 	/* peer1's prv entry is gone; peer2's cur entry must still be intact. */
 	test_av_verify_av_hash_cnt(av, 1, 0, 0, 0);
-	assert_int_equal(efa_rdm_av_reverse_lookup(av, ahn, 100, NULL),
+	assert_int_equal(efa_proto_av_reverse_lookup(av, ahn, 100, NULL),
 			 fi_addr2);
 
 	/* Remove peer2: efa_av_reverse_av_remove() must tolerate a NULL
@@ -290,7 +290,7 @@ void test_av_reverse_av_remove_qpn_collision(void **state)
 	err = fi_av_remove(resource->av, &fi_addr2, 1, 0);
 	assert_int_equal(err, 0);
 	test_av_verify_av_hash_cnt(av, 0, 0, 0, 0);
-	assert_int_equal(efa_rdm_av_reverse_lookup(av, ahn, 100, NULL),
+	assert_int_equal(efa_proto_av_reverse_lookup(av, ahn, 100, NULL),
 			 FI_ADDR_NOTAVAIL);
 }
 
@@ -305,19 +305,19 @@ void test_av_reverse_av_remove_qpn_collision(void **state)
  *
  * @param[in]	state	struct efa_resource that is managed by the framework
  */
-static struct efa_rdm_peer *test_av_get_peer_from_implicit_av(struct efa_resource *resource)
+static struct efa_proto_peer *test_av_get_peer_from_implicit_av(struct efa_resource *resource)
 {
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	fi_addr_t implicit_fi_addr, test_addr;
 	struct efa_av *av;
 	uint32_t ahn;
 	int err;
 
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	err = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
 	assert_int_equal(err, 0);
@@ -325,17 +325,17 @@ static struct efa_rdm_peer *test_av_get_peer_from_implicit_av(struct efa_resourc
 	static uint16_t next_qpn = 0;
 	raw_addr.qpn = next_qpn++;
 	raw_addr.qkey = rand();
-	ahn = efa_rdm_ep->self_ah->ahn;
+	ahn = efa_proto_ep->self_ah->ahn;
 
 	/* Manually insert into implicit AV */
 	err = test_av_insert_one_implicit(av, &raw_addr, &implicit_fi_addr);
 	assert_int_equal(err, 0);
 
-	peer = test_av_get_peer_implicit(efa_rdm_ep, implicit_fi_addr);
+	peer = test_av_get_peer_implicit(efa_proto_ep, implicit_fi_addr);
 
-	assert_int_equal(efa_rdm_peer_implicit_fi_addr(peer), implicit_fi_addr);
-	assert_int_equal(efa_rdm_peer_av_index(peer), FI_ADDR_NOTAVAIL);
-	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(&efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer))->efa_av_entry)), 1);
+	assert_int_equal(efa_proto_peer_implicit_fi_addr(peer), implicit_fi_addr);
+	assert_int_equal(efa_proto_peer_av_index(peer), FI_ADDR_NOTAVAIL);
+	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(&efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer))->efa_av_entry)), 1);
 
 	test_addr = test_av_reverse_lookup_implicit(av, ahn, raw_addr.qpn, NULL);
 	assert_int_equal(test_addr, implicit_fi_addr);
@@ -369,8 +369,8 @@ void test_av_implicit_to_explicit(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_ep_addr raw_addr, raw_addr_2;
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	struct efa_av_entry *explicit_entry;
 	fi_addr_t implicit_fi_addr, explicit_fi_addr, test_addr;
 	struct efa_av *av;
@@ -379,12 +379,12 @@ void test_av_implicit_to_explicit(void **state)
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/* Generate a peer with random QPN and QKEY and insert it into the implicit AV */
 	peer = test_av_get_peer_from_implicit_av(resource);
-	implicit_fi_addr = efa_rdm_peer_implicit_fi_addr(peer);
-	assert_non_null(efa_rdm_av_addr_to_entry_implicit(av, implicit_fi_addr));
+	implicit_fi_addr = efa_proto_peer_implicit_fi_addr(peer);
+	assert_non_null(efa_proto_av_addr_to_entry_implicit(av, implicit_fi_addr));
 
 	err = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
 	assert_int_equal(err, 0);
@@ -398,23 +398,23 @@ void test_av_implicit_to_explicit(void **state)
 	raw_addr.qkey = peer->qkey;
 	err = fi_av_insert(resource->av, &raw_addr, 1, &explicit_fi_addr, 0, NULL);
 	assert_int_equal(err, 1);
-	assert_null(efa_rdm_av_addr_to_entry_implicit(av, implicit_fi_addr));
+	assert_null(efa_proto_av_addr_to_entry_implicit(av, implicit_fi_addr));
 	explicit_entry = efa_av_addr_to_entry(av, explicit_fi_addr);
 	assert_non_null(explicit_entry);
-	assert_int_equal(efa_rdm_peer_av_index(peer), explicit_fi_addr);
+	assert_int_equal(efa_proto_peer_av_index(peer), explicit_fi_addr);
 	test_av_verify_av_hash_cnt(av, 1, 0, 0, 0);
 
 	err = fi_av_lookup(resource->av, explicit_fi_addr, &raw_addr_2, &raw_addr_len);
 	assert_int_equal(err, 0);
 	assert_int_equal(efa_is_same_addr(&raw_addr, &raw_addr_2), 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, explicit_fi_addr);
-	assert_int_equal(efa_rdm_peer_av_index(peer), explicit_fi_addr);
-	assert_int_equal(efa_rdm_peer_implicit_fi_addr(peer), FI_ADDR_NOTAVAIL);
-	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(efa_av_addr_to_entry(av, efa_rdm_peer_av_index(peer)))), 1);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, explicit_fi_addr);
+	assert_int_equal(efa_proto_peer_av_index(peer), explicit_fi_addr);
+	assert_int_equal(efa_proto_peer_implicit_fi_addr(peer), FI_ADDR_NOTAVAIL);
+	assert_int_equal(efa_is_same_addr(&raw_addr, efa_av_entry_ep_addr(efa_av_addr_to_entry(av, efa_proto_peer_av_index(peer)))), 1);
 
-	ahn = efa_rdm_ep->self_ah->ahn;
-	test_addr = efa_rdm_av_reverse_lookup(av, ahn, raw_addr.qpn, NULL);
+	ahn = efa_proto_ep->self_ah->ahn;
+	test_addr = efa_proto_av_reverse_lookup(av, ahn, raw_addr.qpn, NULL);
 	assert_int_equal(test_addr, explicit_fi_addr);
 
 	/* Verify the manually set peer properties above */
@@ -431,18 +431,18 @@ void test_av_implicit_to_explicit(void **state)
 }
 
 static void test_av_implicit_av_verify_lru_list_first_last_elements(
-	struct efa_av *av, struct efa_rdm_av_entry *first_expected,
-	struct efa_rdm_av_entry *last_expected)
+	struct efa_av *av, struct efa_proto_av_entry *first_expected,
+	struct efa_proto_av_entry *last_expected)
 {
 	struct dlist_entry *first_entry, *last_entry;
-	struct efa_rdm_av_entry *first_actual, *last_actual;
+	struct efa_proto_av_entry *first_actual, *last_actual;
 
-	first_entry = ((struct efa_rdm_av *)(av))->implicit_av_lru_list.next;
-	last_entry = ((struct efa_rdm_av *)(av))->implicit_av_lru_list.prev;
+	first_entry = ((struct efa_proto_av *)(av))->implicit_av_lru_list.next;
+	last_entry = ((struct efa_proto_av *)(av))->implicit_av_lru_list.prev;
 
-	first_actual = container_of(first_entry, struct efa_rdm_av_entry,
+	first_actual = container_of(first_entry, struct efa_proto_av_entry,
 					 implicit_av_lru_entry);
-	last_actual = container_of(last_entry, struct efa_rdm_av_entry,
+	last_actual = container_of(last_entry, struct efa_proto_av_entry,
 					implicit_av_lru_entry);
 
 	assert_ptr_equal(first_actual, first_expected);
@@ -458,9 +458,9 @@ static void test_av_implicit_av_verify_lru_list_first_last_elements(
 void test_av_implicit_av_lru_insertion(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer0, *peer1, *peer2;
-	struct efa_rdm_av_entry *entry0, *entry1, *entry2;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer0, *peer1, *peer2;
+	struct efa_proto_av_entry *entry0, *entry1, *entry2;
 	struct efa_ep_addr addr0, addr1, addr2;
 	struct efa_av *av;
 	fi_addr_t implicit_fi_addr;
@@ -468,11 +468,11 @@ void test_av_implicit_av_lru_insertion(void **state)
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/* Manually insert first address into implicit AV */
 	peer0 = test_av_get_peer_from_implicit_av(resource);
-	entry0 = efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer0));
+	entry0 = efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer0));
 	addr0 = *efa_av_entry_ep_addr(&entry0->efa_av_entry);
 	test_av_verify_av_hash_cnt(av, 0, 0, 1, 0);
 
@@ -481,7 +481,7 @@ void test_av_implicit_av_lru_insertion(void **state)
 
 	/* Manually insert second address into implicit AV */
 	peer1 = test_av_get_peer_from_implicit_av(resource);
-	entry1 = efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer1));
+	entry1 = efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer1));
 	addr1 = *efa_av_entry_ep_addr(&entry1->efa_av_entry);
 	test_av_verify_av_hash_cnt(av, 0, 0, 2, 0);
 
@@ -490,7 +490,7 @@ void test_av_implicit_av_lru_insertion(void **state)
 
 	/* Manually insert third address into implicit AV */
 	peer2 = test_av_get_peer_from_implicit_av(resource);
-	entry2 = efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer2));
+	entry2 = efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer2));
 	addr2 = *efa_av_entry_ep_addr(&entry2->efa_av_entry);
 	test_av_verify_av_hash_cnt(av, 0, 0, 3, 0);
 
@@ -499,7 +499,7 @@ void test_av_implicit_av_lru_insertion(void **state)
 
 
 	/* Access peer0 through the CQ read path */
-	ahn = efa_rdm_ep->self_ah->ahn;
+	ahn = efa_proto_ep->self_ah->ahn;
 	implicit_fi_addr = test_av_implicit_av_lookup_reverse(
 		resource, ahn,
 		addr0.qpn);
@@ -509,7 +509,7 @@ void test_av_implicit_av_lru_insertion(void **state)
 	test_av_implicit_av_verify_lru_list_first_last_elements(av, entry1, entry0);
 
 	/* Access peer2 through the CQ read path */
-	ahn = efa_rdm_ep->self_ah->ahn;
+	ahn = efa_proto_ep->self_ah->ahn;
 	implicit_fi_addr = test_av_implicit_av_lookup_reverse(
 		resource, ahn,
 		addr2.qpn);
@@ -547,10 +547,10 @@ void test_av_implicit_av_lru_insertion(void **state)
 void test_av_implicit_av_lru_eviction(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer0, *peer1, *peer2, *peer3;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer0, *peer1, *peer2, *peer3;
 	struct efa_ep_addr_hashable *efa_ep_addr_hashable;
-	struct efa_rdm_av_entry *entry0, *entry1, *entry2, *entry3;
+	struct efa_proto_av_entry *entry0, *entry1, *entry2, *entry3;
 	struct efa_ep_addr addr0, addr1, addr2;
 	struct efa_av *av;
 	fi_addr_t implicit_fi_addr;
@@ -558,14 +558,14 @@ void test_av_implicit_av_lru_eviction(void **state)
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/* Modify implicit AV size */
-	((struct efa_rdm_av *)(av))->implicit_av_size = 2;
+	((struct efa_proto_av *)(av))->implicit_av_size = 2;
 
 	/* Manually insert first address into implicit AV */
 	peer0 = test_av_get_peer_from_implicit_av(resource);
-	entry0 = efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer0));
+	entry0 = efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer0));
 	addr0 = *efa_av_entry_ep_addr(&entry0->efa_av_entry);
 	test_av_verify_av_hash_cnt(av, 0, 0, 1, 0);
 
@@ -574,7 +574,7 @@ void test_av_implicit_av_lru_eviction(void **state)
 
 	/* Manually insert second address into implicit AV */
 	peer1 = test_av_get_peer_from_implicit_av(resource);
-	entry1 = efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer1));
+	entry1 = efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer1));
 	addr1 = *efa_av_entry_ep_addr(&entry1->efa_av_entry);
 	test_av_verify_av_hash_cnt(av, 0, 0, 2, 0);
 
@@ -582,7 +582,7 @@ void test_av_implicit_av_lru_eviction(void **state)
 	test_av_implicit_av_verify_lru_list_first_last_elements(av, entry0, entry1);
 
 	/* Access peer0 through the CQ read path */
-	ahn = efa_rdm_ep->self_ah->ahn;
+	ahn = efa_proto_ep->self_ah->ahn;
 	implicit_fi_addr = test_av_implicit_av_lookup_reverse(
 		resource, ahn,
 		addr0.qpn);
@@ -595,7 +595,7 @@ void test_av_implicit_av_lru_eviction(void **state)
 	/* peer1 is evicted next: copy its address as it is right before eviction */
 	addr1 = *efa_av_entry_ep_addr(&entry1->efa_av_entry);
 	peer2 = test_av_get_peer_from_implicit_av(resource);
-	entry2 = efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer2));
+	entry2 = efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer2));
 	addr2 = *efa_av_entry_ep_addr(&entry2->efa_av_entry);
 	test_av_verify_av_hash_cnt(av, 0, 0, 2, 0);
 
@@ -603,8 +603,8 @@ void test_av_implicit_av_lru_eviction(void **state)
 	test_av_implicit_av_verify_lru_list_first_last_elements(av, entry0, entry2);
 
 	/* Verify that peer1 is evicted and added to the evicted hashmap */
-	assert_int_equal(HASH_CNT(hh, ((struct efa_rdm_av *)(av))->evicted_peers_hashset), 1);
-	HASH_FIND(hh, ((struct efa_rdm_av *)(av))->evicted_peers_hashset, &addr1,
+	assert_int_equal(HASH_CNT(hh, ((struct efa_proto_av *)(av))->evicted_peers_hashset), 1);
+	HASH_FIND(hh, ((struct efa_proto_av *)(av))->evicted_peers_hashset, &addr1,
 		  sizeof(struct efa_ep_addr), efa_ep_addr_hashable);
 	assert_non_null(efa_ep_addr_hashable);
 	assert_int_equal(efa_is_same_addr(&addr1,
@@ -624,12 +624,12 @@ void test_av_implicit_av_lru_eviction(void **state)
 	/* peer2 is evicted next: copy its address as it is right before eviction */
 	addr2 = *efa_av_entry_ep_addr(&entry2->efa_av_entry);
 	peer3 = test_av_get_peer_from_implicit_av(resource);
-	entry3 = efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer3));
+	entry3 = efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer3));
 	test_av_verify_av_hash_cnt(av, 0, 0, 2, 0);
 
 	/* Verify that peer2 is evicted and added to the evicted hashmap */
-	assert_int_equal(HASH_CNT(hh, ((struct efa_rdm_av *)(av))->evicted_peers_hashset), 2);
-	HASH_FIND(hh, ((struct efa_rdm_av *)(av))->evicted_peers_hashset, &addr2,
+	assert_int_equal(HASH_CNT(hh, ((struct efa_proto_av *)(av))->evicted_peers_hashset), 2);
+	HASH_FIND(hh, ((struct efa_proto_av *)(av))->evicted_peers_hashset, &addr2,
 		  sizeof(struct efa_ep_addr), efa_ep_addr_hashable);
 	assert_non_null(efa_ep_addr_hashable);
 	assert_int_equal(efa_is_same_addr(&addr2,
@@ -651,9 +651,9 @@ void test_ah_refcnt(void **state)
 	fi_addr_t fi_addr;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	struct efa_domain *efa_domain;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	struct efa_av *av;
 	struct efa_ah *efa_ah = NULL;
 	int err;
@@ -662,8 +662,8 @@ void test_ah_refcnt(void **state)
 
 	g_efa_unit_test_mocks.ibv_create_ah = &efa_mock_ibv_create_ah_dont_create_self_ah;
 	g_efa_unit_test_mocks.ibv_destroy_ah = &efa_mock_ibv_destroy_ah_dont_create_self_ah;
-	g_efa_unit_test_mocks.efa_rdm_ah_alloc = &efa_mock_efa_rdm_ah_alloc_dont_create_self_ah;
-	g_efa_unit_test_mocks.efa_rdm_ah_release = &efa_mock_efa_rdm_ah_release_dont_create_self_ah;
+	g_efa_unit_test_mocks.efa_proto_ah_alloc = &efa_mock_efa_proto_ah_alloc_dont_create_self_ah;
+	g_efa_unit_test_mocks.efa_proto_ah_release = &efa_mock_efa_proto_ah_release_dont_create_self_ah;
 
 	g_self_ah_cnt = 1;
 	g_ibv_ah_limit = g_self_ah_cnt + allowed_ahs;
@@ -671,7 +671,7 @@ void test_ah_refcnt(void **state)
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	efa_domain = container_of(resource->domain, struct efa_domain, util_domain.domain_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
 
 	/* Self AH creation will update g_ibv_ah_cnt but will not actually create AH */
@@ -685,15 +685,15 @@ void test_ah_refcnt(void **state)
 	err = test_av_insert_one_implicit(av, &raw_addr, &fi_addr);
 	assert_int_equal(err, 0);
 
-	peer = test_av_get_peer_implicit(efa_rdm_ep, fi_addr);
+	peer = test_av_get_peer_implicit(efa_proto_ep, fi_addr);
 
 	efa_ah = peer->ah;
 
 	assert_int_equal(g_ibv_ah_cnt, 2);
 
 	assert_int_equal(HASH_CNT(hh, efa_domain->ah_map), 1);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 0);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 1);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 0);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 1);
 
 	/* Move implicit AV entry to explicit AV entry */
 	err = fi_av_insert(resource->av, &raw_addr, 1, &fi_addr, 0, NULL);
@@ -702,8 +702,8 @@ void test_ah_refcnt(void **state)
 	assert_int_equal(g_ibv_ah_cnt, 2);
 
 	assert_int_equal(HASH_CNT(hh, efa_domain->ah_map), 1);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 1);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 0);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 1);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 0);
 
 	err = fi_av_remove(resource->av, &fi_addr, 1, 0);
 	assert_int_equal(err, 0);
@@ -732,8 +732,8 @@ void test_ah_lru_eviction_impl(bool explicit)
 	struct fid_cq *cq_fid[2];
 	struct fid_av *av_fid[2];
 	struct efa_domain *efa_domain[2];
-	struct efa_rdm_ep *efa_rdm_ep[2];
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep[2];
+	struct efa_proto_peer *peer;
 	struct efa_av *efa_av[2];
 	struct efa_ah *efa_ah = NULL;
 	int err;
@@ -748,8 +748,8 @@ void test_ah_lru_eviction_impl(bool explicit)
 
 	g_efa_unit_test_mocks.ibv_create_ah = &efa_mock_ibv_create_ah_dont_create_self_ah;
 	g_efa_unit_test_mocks.ibv_destroy_ah = &efa_mock_ibv_destroy_ah_dont_create_self_ah;
-	g_efa_unit_test_mocks.efa_rdm_ah_alloc = &efa_mock_efa_rdm_ah_alloc_dont_create_self_ah;
-	g_efa_unit_test_mocks.efa_rdm_ah_release = &efa_mock_efa_rdm_ah_release_dont_create_self_ah;
+	g_efa_unit_test_mocks.efa_proto_ah_alloc = &efa_mock_efa_proto_ah_alloc_dont_create_self_ah;
+	g_efa_unit_test_mocks.efa_proto_ah_release = &efa_mock_efa_proto_ah_release_dont_create_self_ah;
 
 	hints = efa_unit_test_alloc_hints(FI_EP_RDM, EFA_FABRIC_NAME);
 	fi_getinfo(FI_VERSION(2, 0), NULL, NULL, 0, hints, &info);
@@ -788,7 +788,7 @@ void test_ah_lru_eviction_impl(bool explicit)
 		err = fi_endpoint(domain_fid[i], cur, &ep_fid[i], NULL);
 		assert_int_equal(err, 0);
 
-		efa_rdm_ep[i] = container_of(ep_fid[i], struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+		efa_proto_ep[i] = container_of(ep_fid[i], struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 		fi_ep_bind(ep_fid[i], &av_fid[i]->fid, 0);
 		fi_ep_bind(ep_fid[i], &cq_fid[i]->fid, FI_SEND | FI_RECV);
@@ -808,32 +808,32 @@ void test_ah_lru_eviction_impl(bool explicit)
 	err = test_av_insert_one_implicit(efa_av[0], &raw_addr[0], &fi_addr);
 	assert_int_equal(err, 0);
 
-	peer = test_av_get_peer_implicit(efa_rdm_ep[0], fi_addr);
+	peer = test_av_get_peer_implicit(efa_proto_ep[0], fi_addr);
 
 	assert_int_equal(HASH_CNT(hh, efa_domain[0]->ah_map), 1);
 	efa_ah = peer->ah;
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 0);
-	assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 1);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 0);
+	assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 1);
 
 	if (explicit) {
 		err = fi_av_insert(av_fid[0], &raw_addr[1], 1, &fi_addr, 0, NULL);
 		assert_int_equal(err, 1);
-		peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep[0], fi_addr);
+		peer = efa_proto_ep_get_peer_explicit(efa_proto_ep[0], fi_addr);
 	} else {
 		err = test_av_insert_one_implicit(efa_av[0], &raw_addr[1], &fi_addr);
 		assert_int_equal(err, 0);
-		peer = test_av_get_peer_implicit(efa_rdm_ep[0], fi_addr);
+		peer = test_av_get_peer_implicit(efa_proto_ep[0], fi_addr);
 	}
 
 	assert_int_equal(HASH_CNT(hh, efa_domain[0]->ah_map), 1);
 
 	efa_ah = peer->ah;
 	if (explicit) {
-		assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 1);
-		assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 0);
+		assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 1);
+		assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 0);
 	} else {
-		assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->explicit_refcnt, 0);
-		assert_int_equal(((struct efa_rdm_ah *)(efa_ah))->implicit_refcnt, 1);
+		assert_int_equal(((struct efa_proto_ah *)(efa_ah))->explicit_refcnt, 0);
+		assert_int_equal(((struct efa_proto_ah *)(efa_ah))->implicit_refcnt, 1);
 	}
 
 	if (explicit) {
@@ -843,7 +843,7 @@ void test_ah_lru_eviction_impl(bool explicit)
 	}
 
 	for (int i = 0; i < 2; i++) {
-		efa_rdm_ep[i]->self_ah = NULL;
+		efa_proto_ep[i]->self_ah = NULL;
 		fi_close(&ep_fid[i]->fid);
 		fi_close(&cq_fid[i]->fid);
 		fi_close(&av_fid[i]->fid);
@@ -890,17 +890,17 @@ void test_av_rdm_reverse_lookup_explicit(void **state)
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t fi_addr, lookup_addr;
 	struct efa_av *av;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	uint32_t ahn;
 	int num_addr;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	ahn = efa_rdm_ep->self_ah->ahn;
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	ahn = efa_proto_ep->self_ah->ahn;
 
 	/* Reverse lookup on empty AV should return NOTAVAIL */
-	lookup_addr = efa_rdm_av_reverse_lookup(av, ahn, 42, NULL);
+	lookup_addr = efa_proto_av_reverse_lookup(av, ahn, 42, NULL);
 	assert_int_equal(lookup_addr, FI_ADDR_NOTAVAIL);
 
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
@@ -912,17 +912,17 @@ void test_av_rdm_reverse_lookup_explicit(void **state)
 	test_av_verify_av_hash_cnt(av, 1, 0, 0, 0);
 
 	/* Reverse lookup should find the entry */
-	lookup_addr = efa_rdm_av_reverse_lookup(av, ahn, 42, NULL);
+	lookup_addr = efa_proto_av_reverse_lookup(av, ahn, 42, NULL);
 	assert_int_equal(lookup_addr, fi_addr);
 
 	/* Lookup with wrong QPN should return NOTAVAIL */
-	lookup_addr = efa_rdm_av_reverse_lookup(av, ahn, 99, NULL);
+	lookup_addr = efa_proto_av_reverse_lookup(av, ahn, 99, NULL);
 	assert_int_equal(lookup_addr, FI_ADDR_NOTAVAIL);
 
 	/* After remove, reverse lookup should return FI_ADDR_NOTAVAIL */
 	fi_av_remove(resource->av, &fi_addr, 1, 0);
 	test_av_verify_av_hash_cnt(av, 0, 0, 0, 0);
-	lookup_addr = efa_rdm_av_reverse_lookup(av, ahn, 42, NULL);
+	lookup_addr = efa_proto_av_reverse_lookup(av, ahn, 42, NULL);
 	assert_int_equal(lookup_addr, FI_ADDR_NOTAVAIL);
 }
 
@@ -938,14 +938,14 @@ void test_av_rdm_addr_to_entry_after_remove(void **state)
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t fi_addr;
 	struct efa_av *av;
-	struct efa_rdm_av_entry *entry;
+	struct efa_proto_av_entry *entry;
 	int num_addr;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
 
 	/* addr_to_entry on empty AV should return NULL */
-	entry = (struct efa_rdm_av_entry *) efa_av_addr_to_entry(av, 0);
+	entry = (struct efa_proto_av_entry *) efa_av_addr_to_entry(av, 0);
 	assert_null(entry);
 
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
@@ -956,7 +956,7 @@ void test_av_rdm_addr_to_entry_after_remove(void **state)
 	assert_int_equal(num_addr, 1);
 
 	/* Entry should be found with correct fields */
-	entry = (struct efa_rdm_av_entry *) efa_av_addr_to_entry(av, fi_addr);
+	entry = (struct efa_proto_av_entry *) efa_av_addr_to_entry(av, fi_addr);
 	assert_non_null(entry);
 	assert_non_null(entry->efa_av_entry.ah);
 	assert_int_equal(entry->efa_av_entry.fi_addr, fi_addr);
@@ -966,7 +966,7 @@ void test_av_rdm_addr_to_entry_after_remove(void **state)
 
 	/* Remove and verify entry is no longer valid */
 	fi_av_remove(resource->av, &fi_addr, 1, 0);
-	entry = (struct efa_rdm_av_entry *) efa_av_addr_to_entry(av, fi_addr);
+	entry = (struct efa_proto_av_entry *) efa_av_addr_to_entry(av, fi_addr);
 	assert_null(entry);
 }
 
@@ -981,15 +981,15 @@ void test_av_rdm_insert_remove_with_peer(void **state)
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t fi_addr;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer, *peer2;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer, *peer2;
 	struct efa_av *av;
-	struct efa_rdm_av_entry *entry;
+	struct efa_proto_av_entry *entry;
 	int num_addr;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
 	raw_addr.qpn = 55;
@@ -1000,22 +1000,22 @@ void test_av_rdm_insert_remove_with_peer(void **state)
 	test_av_verify_av_hash_cnt(av, 1, 0, 0, 0);
 
 	/* Create peer via get_peer */
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, fi_addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, fi_addr);
 	assert_non_null(peer);
-	assert_int_equal(efa_rdm_peer_av_index(peer), fi_addr);
-	assert_int_equal(efa_rdm_peer_implicit_fi_addr(peer), FI_ADDR_NOTAVAIL);
+	assert_int_equal(efa_proto_peer_av_index(peer), fi_addr);
+	assert_int_equal(efa_proto_peer_implicit_fi_addr(peer), FI_ADDR_NOTAVAIL);
 	assert_int_equal(peer->qpn, 55);
 	assert_int_equal(peer->qkey, 0x5555);
-	assert_ptr_equal(peer->ep, efa_rdm_ep);
+	assert_ptr_equal(peer->ep, efa_proto_ep);
 
 	/* Peer map lookup should find the same peer */
-	peer2 = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, fi_addr);
+	peer2 = efa_proto_ep_get_peer_explicit(efa_proto_ep, fi_addr);
 	assert_ptr_equal(peer2, peer);
 
 	/* Verify peer map on the ep itself */
-	entry = (struct efa_rdm_av_entry *) efa_av_addr_to_entry(av, fi_addr);
+	entry = (struct efa_proto_av_entry *) efa_av_addr_to_entry(av, fi_addr);
 	assert_non_null(entry);
-	assert_ptr_equal(efa_rdm_ep_peer_map_lookup(efa_rdm_ep->fi_addr_to_peer_map, fi_addr), peer);
+	assert_ptr_equal(efa_proto_ep_peer_map_lookup(efa_proto_ep->fi_addr_to_peer_map, fi_addr), peer);
 
 	/* Remove — peer is destroyed during av_remove */
 	fi_av_remove(resource->av, &fi_addr, 1, 0);
@@ -1031,8 +1031,8 @@ void test_av_rdm_insert_remove_with_peer(void **state)
 void test_av_implicit_to_explicit_peer_updated(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *implicit_peer, *explicit_peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *implicit_peer, *explicit_peer;
 	struct efa_av *av;
 	fi_addr_t implicit_fi_addr, explicit_fi_addr;
 	struct efa_ah *ah_before;
@@ -1040,13 +1040,13 @@ void test_av_implicit_to_explicit_peer_updated(void **state)
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/* Insert implicit peer */
 	implicit_peer = test_av_get_peer_from_implicit_av(resource);
 	assert_non_null(implicit_peer);
-	implicit_fi_addr = efa_rdm_peer_implicit_fi_addr(implicit_peer);
-	assert_int_equal(efa_rdm_peer_av_index(implicit_peer), FI_ADDR_NOTAVAIL);
+	implicit_fi_addr = efa_proto_peer_implicit_fi_addr(implicit_peer);
+	assert_int_equal(efa_proto_peer_av_index(implicit_peer), FI_ADDR_NOTAVAIL);
 	assert_int_not_equal(implicit_fi_addr, FI_ADDR_NOTAVAIL);
 	test_av_verify_av_hash_cnt(av, 0, 0, 1, 0);
 
@@ -1056,21 +1056,21 @@ void test_av_implicit_to_explicit_peer_updated(void **state)
 
 	/* Now insert explicitly with the same address */
 	struct efa_ep_addr raw_addr;
-	memcpy(&raw_addr, efa_rdm_av_addr_to_entry_implicit(av, implicit_fi_addr)->efa_av_entry.ep_addr, EFA_EP_ADDR_LEN);
+	memcpy(&raw_addr, efa_proto_av_addr_to_entry_implicit(av, implicit_fi_addr)->efa_av_entry.ep_addr, EFA_EP_ADDR_LEN);
 
 	err = fi_av_insert(resource->av, &raw_addr, 1, &explicit_fi_addr, 0, NULL);
 	assert_int_equal(err, 1);
 	test_av_verify_av_hash_cnt(av, 1, 0, 0, 0);
 
 	/* Implicit entry should be gone */
-	assert_null(efa_rdm_av_addr_to_entry_implicit(av, implicit_fi_addr));
+	assert_null(efa_proto_av_addr_to_entry_implicit(av, implicit_fi_addr));
 
 	/* Get peer via explicit addr — should be the same peer with updated fi_addr */
-	explicit_peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, explicit_fi_addr);
+	explicit_peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, explicit_fi_addr);
 	assert_non_null(explicit_peer);
 	assert_ptr_equal(explicit_peer, implicit_peer);
-	assert_int_equal(efa_rdm_peer_av_index(explicit_peer), explicit_fi_addr);
-	assert_int_equal(efa_rdm_peer_implicit_fi_addr(explicit_peer), FI_ADDR_NOTAVAIL);
+	assert_int_equal(efa_proto_peer_av_index(explicit_peer), explicit_fi_addr);
+	assert_int_equal(efa_proto_peer_implicit_fi_addr(explicit_peer), FI_ADDR_NOTAVAIL);
 
 	/* AH should be the same object (reused, not reallocated) */
 	assert_ptr_equal(explicit_peer->ah, ah_before);
@@ -1091,7 +1091,7 @@ void test_av_rdm_batch_insert(void **state)
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t fi_addrs[3];
 	struct efa_av *av;
-	struct efa_rdm_av_entry *entry;
+	struct efa_proto_av_entry *entry;
 	int num_addr, i;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
@@ -1116,7 +1116,7 @@ void test_av_rdm_batch_insert(void **state)
 
 	/* Verify each entry is accessible with correct QPN */
 	for (i = 0; i < 3; i++) {
-		entry = (struct efa_rdm_av_entry *) efa_av_addr_to_entry(av, fi_addrs[i]);
+		entry = (struct efa_proto_av_entry *) efa_av_addr_to_entry(av, fi_addrs[i]);
 		assert_non_null(entry);
 		assert_non_null(entry->efa_av_entry.ah);
 		assert_int_equal(entry->efa_av_entry.fi_addr, fi_addrs[i]);
@@ -1173,16 +1173,16 @@ void test_av_rdm_prv_reverse_av(void **state)
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t fi_addr1, fi_addr2;
 	struct efa_av *av;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_av_entry *entry1, *entry2;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_av_entry *entry1, *entry2;
 	fi_addr_t lookup_addr;
 	uint32_t ahn;
 	int num_addr;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	ahn = efa_rdm_ep->self_ah->ahn;
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	ahn = efa_proto_ep->self_ah->ahn;
 
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr1, &raw_addr_len), 0);
 	memcpy(&raw_addr2, &raw_addr1, sizeof(struct efa_ep_addr));
@@ -1195,12 +1195,12 @@ void test_av_rdm_prv_reverse_av(void **state)
 	test_av_verify_av_hash_cnt(av, 1, 0, 0, 0);
 
 	/* Verify first entry */
-	entry1 = (struct efa_rdm_av_entry *) efa_av_addr_to_entry(av, fi_addr1);
+	entry1 = (struct efa_proto_av_entry *) efa_av_addr_to_entry(av, fi_addr1);
 	assert_non_null(entry1);
 	assert_int_equal(efa_av_entry_ep_addr(&entry1->efa_av_entry)->qkey, 0xAAAA);
 
 	/* Reverse lookup should find first entry */
-	lookup_addr = efa_rdm_av_reverse_lookup(av, ahn, 20, NULL);
+	lookup_addr = efa_proto_av_reverse_lookup(av, ahn, 20, NULL);
 	assert_int_equal(lookup_addr, fi_addr1);
 
 	/* Insert second address with same qpn=20 but different qkey=0xBBBB.
@@ -1215,7 +1215,7 @@ void test_av_rdm_prv_reverse_av(void **state)
 	test_av_verify_av_hash_cnt(av, 1, 1, 0, 0);
 
 	/* Verify second entry */
-	entry2 = (struct efa_rdm_av_entry *) efa_av_addr_to_entry(av, fi_addr2);
+	entry2 = (struct efa_proto_av_entry *) efa_av_addr_to_entry(av, fi_addr2);
 	assert_non_null(entry2);
 	assert_int_equal(efa_av_entry_ep_addr(&entry2->efa_av_entry)->qkey, 0xBBBB);
 
@@ -1223,7 +1223,7 @@ void test_av_rdm_prv_reverse_av(void **state)
 	assert_ptr_equal(entry1->efa_av_entry.ah, entry2->efa_av_entry.ah);
 
 	/* Reverse lookup without connid should return the current (latest) entry */
-	lookup_addr = efa_rdm_av_reverse_lookup(av, ahn, 20, NULL);
+	lookup_addr = efa_proto_av_reverse_lookup(av, ahn, 20, NULL);
 	assert_int_equal(lookup_addr, fi_addr2);
 
 	/* Remove in reverse order: current entry first, then previous */
@@ -1281,21 +1281,21 @@ void test_av_implicit_av_unbounded(void **state)
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
 
 	/* Disable the eviction limit */
-	((struct efa_rdm_av *)(av))->implicit_av_size = 0;
+	((struct efa_proto_av *)(av))->implicit_av_size = 0;
 
 	for (i = 0; i < num_peers; i++)
 		test_av_get_peer_from_implicit_av(resource);
 
 	/* All peers should still be in the implicit AV */
-	assert_int_equal(HASH_CNT(hh, ((struct efa_rdm_av *)(av))->util_av_implicit.hash), num_peers);
+	assert_int_equal(HASH_CNT(hh, ((struct efa_proto_av *)(av))->util_av_implicit.hash), num_peers);
 	/* No peer should have been evicted */
-	assert_int_equal(HASH_CNT(hh, ((struct efa_rdm_av *)(av))->evicted_peers_hashset), 0);
+	assert_int_equal(HASH_CNT(hh, ((struct efa_proto_av *)(av))->evicted_peers_hashset), 0);
 }
 
 /**
- * @brief efa_rdm_av_open rejects attr->name and attr->flags (both unsupported)
+ * @brief efa_proto_av_open rejects attr->name and attr->flags (both unsupported)
  *
- * Ensures the early-return error paths in efa_rdm_av_open are exercised.
+ * Ensures the early-return error paths in efa_proto_av_open are exercised.
  *
  * @param[in]	state	struct efa_resource that is managed by the framework
  */
@@ -1323,10 +1323,10 @@ void test_av_rdm_open_unsupported_attrs(void **state)
 }
 
 /**
- * @brief efa_rdm_av_implicit_av_lru_move on a single-element list
+ * @brief efa_proto_av_implicit_av_lru_move on a single-element list
  *
  * Insert exactly one implicit peer; the LRU list has exactly one node.
- * Call efa_rdm_av_implicit_av_lru_move on it — this exercises the
+ * Call efa_proto_av_implicit_av_lru_move on it — this exercises the
  * dlist_entry_in_list assertion on the smallest non-empty list.
  *
  * @param[in]	state	struct efa_resource that is managed by the framework
@@ -1334,25 +1334,25 @@ void test_av_rdm_open_unsupported_attrs(void **state)
 void test_av_implicit_av_lru_move_single(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	struct efa_av *av;
-	struct efa_rdm_av *rdm_av;
+	struct efa_proto_av *rdm_av;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	av = container_of(resource->av, struct efa_av, util_av.av_fid);
-	rdm_av = container_of(av, struct efa_rdm_av, efa_av);
+	rdm_av = container_of(av, struct efa_proto_av, efa_av);
 
 	peer = test_av_get_peer_from_implicit_av(resource);
 	assert_non_null(peer);
 
 	ofi_genlock_lock(&av->domain->util_domain.lock);
 	EFA_GENLOCK_LOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
-	efa_rdm_av_implicit_av_lru_move(av, efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer)));
+	efa_proto_av_implicit_av_lru_move(av, efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer)));
 	EFA_GENLOCK_UNLOCK(&rdm_av->util_av_implicit.lock, efa_implicit_av_lock_sym);
 	ofi_genlock_unlock(&av->domain->util_domain.lock);
 
 	/* Still exactly one entry in the LRU list */
 	test_av_implicit_av_verify_lru_list_first_last_elements(
-		av, efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer)),
-		efa_rdm_av_addr_to_entry_implicit(av, efa_rdm_peer_implicit_fi_addr(peer)));
+		av, efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer)),
+		efa_proto_av_addr_to_entry_implicit(av, efa_proto_peer_implicit_fi_addr(peer)));
 }

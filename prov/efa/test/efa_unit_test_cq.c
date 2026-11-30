@@ -87,15 +87,15 @@ static void test_rdm_cq_read_bad_send_status(struct efa_resource *resource,
 	struct efa_unit_test_buff send_buff;
 	struct fi_cq_data_entry cq_entry;
 	struct fi_cq_err_entry cq_err_entry = {0};
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 
 	/* disable shm to force using efa device to send */
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
 	efa_unit_test_buff_construct(&send_buff, resource, 4096 /* buff_size */);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	efa_rdm_ep->host_id = local_host_id;
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep->host_id = local_host_id;
 
 	ret = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
 	assert_int_equal(ret, 0);
@@ -104,7 +104,7 @@ static void test_rdm_cq_read_bad_send_status(struct efa_resource *resource,
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &addr, 0 /* flags */, NULL /* context */);
 	assert_int_equal(ret, 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, addr);
 	assert_non_null(peer);
 	peer->host_id = peer_host_id;
 
@@ -129,7 +129,7 @@ static void test_rdm_cq_read_bad_send_status(struct efa_resource *resource,
 	expect_function_call(efa_mock_efa_ibv_cq_end_poll_check_mock);
 	will_return_int(efa_mock_efa_ibv_cq_wc_read_opcode_return_mock, IBV_WC_SEND);
 	will_return_uint(efa_mock_efa_ibv_cq_wc_read_vendor_err_return_mock, vendor_error);
-	will_return_uint(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_rdm_ep->base_ep.qp->qp_num);
+	will_return_uint(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_proto_ep->base_ep.qp->qp_num);
 	ret = fi_cq_read(resource->cq, &cq_entry, 1);
 	/* fi_cq_read() called efa_mock_efa_ibv_cq_start_poll_use_saved_send_wr(), which pulled one send_wr from g_ibv_submitted_wr_idv=_vec */
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 0);
@@ -278,23 +278,23 @@ void test_rdm_cq_handshake_bad_send_status_impl(void **state, int prov_errno, bo
 	int ret;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	struct efa_resource *resource = *state;
 	struct efa_unit_test_handshake_pkt_attr pkt_attr = {0};
 	struct fi_cq_data_entry cq_entry;
 	struct fi_eq_err_entry eq_err_entry = {0};
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_cq *efa_proto_cq;
 	struct efa_ibv_cq *ibv_cq;
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ope *txe;
 
 	/* disable shm to force using efa device to send */
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
-	ibv_cq = &efa_rdm_cq->efa_cq.ibv_cq;
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
+	ibv_cq = &efa_proto_cq->efa_cq.ibv_cq;
 
 	/* Create and register a fake peer */
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
@@ -303,20 +303,20 @@ void test_rdm_cq_handshake_bad_send_status_impl(void **state, int prov_errno, bo
 
 	assert_int_equal(fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL), 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	assert_non_null(peer);
 	/* Peer host id is uninitialized before handshake */
 	assert_int_equal(peer->host_id, 0);
 	assert_int_not_equal(peer->flags & EFA_RDM_PEER_HANDSHAKE_SENT, EFA_RDM_PEER_HANDSHAKE_SENT);
 
-	pkt_entry = efa_rdm_pke_alloc(efa_rdm_ep, efa_rdm_ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_tx_pkt_pool, EFA_RDM_PKE_FROM_EFA_TX_POOL);
 	assert_non_null(pkt_entry);
 
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_msg);
 	assert_non_null(txe);
 	txe->internal_flags |= EFA_RDM_OPE_INTERNAL;
 	txe->efa_outstanding_tx_ops = 1;
-	efa_rdm_pke_set_ope(pkt_entry, txe);
+	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = peer;
 
 	pkt_attr.connid = raw_addr.qkey;
@@ -335,11 +335,11 @@ void test_rdm_cq_handshake_bad_send_status_impl(void **state, int prov_errno, bo
 	/* Mock cq to simulate the send comp error */
 	expect_function_call(efa_mock_efa_ibv_cq_end_poll_check_mock);
 	will_return_int(efa_mock_efa_ibv_cq_wc_read_opcode_return_mock, IBV_WC_SEND);
-	will_return_uint(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_rdm_ep->base_ep.qp->qp_num);
+	will_return_uint(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_proto_ep->base_ep.qp->qp_num);
 	will_return_uint(efa_mock_efa_ibv_cq_wc_read_vendor_err_return_mock, prov_errno);
 	will_return_int(efa_mock_efa_ibv_cq_start_poll_return_mock, IBV_WC_SUCCESS);
 
-	efa_rdm_ep->efa_outstanding_tx_ops = 1;
+	efa_proto_ep->efa_outstanding_tx_ops = 1;
 	ibv_cq->ibv_cq_ex->status = IBV_WC_GENERAL_ERR;
 	ibv_cq->ibv_cq_ex->wr_id = (uint64_t)pkt_entry | (uint64_t)pkt_entry->gen;
 
@@ -414,13 +414,13 @@ void test_ibv_cq_unsolicited_write_recv_status(void **state)
  */
 void test_ibv_cq_ex_read_bad_recv_status(void **state)
 {
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	struct efa_resource *resource = *state;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_pke *pkt_entry;
 	struct fi_cq_data_entry cq_entry;
 	struct fi_eq_err_entry eq_err_entry = {0};
 	int ret;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_cq *efa_proto_cq;
 	struct efa_ibv_cq *ibv_cq;
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t peer_addr;
@@ -429,23 +429,23 @@ void test_ibv_cq_ex_read_bad_recv_status(void **state)
 
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/*
 	 * The rx pkt entry should only be allocated and posted by the progress engine.
 	 * However, to mock a receive completion, we have to allocate an rx entry
 	 * and modify it out of band. The proess engine grow the rx pool in the first
-	 * call and set efa_rdm_ep->efa_rx_pkts_posted as the rx pool size. Here we
+	 * call and set efa_proto_ep->efa_rx_pkts_posted as the rx pool size. Here we
 	 * follow the progress engine to set the efa_rx_pkts_posted counter manually
 	 * TODO: modify the rx pkt as part of the ibv cq poll mock so we don't have to
 	 * allocate pkt entry and hack the pkt counters.
 	 */
-	pkt_entry = efa_rdm_pke_alloc(efa_rdm_ep, efa_rdm_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
-	efa_rdm_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_rdm_ep->base_ep);
+	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
-	ibv_cq = &efa_rdm_cq->efa_cq.ibv_cq;
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
+	ibv_cq = &efa_proto_cq->efa_cq.ibv_cq;
 
 	err = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
 	assert_int_equal(err, 0);
@@ -467,7 +467,7 @@ void test_ibv_cq_ex_read_bad_recv_status(void **state)
 	 * therefore use will_return_always()
 	 */
 	will_return_int_always(efa_mock_efa_ibv_cq_wc_read_opcode_return_mock, IBV_WC_RECV);
-	will_return_uint_always(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_rdm_ep->base_ep.qp->qp_num);
+	will_return_uint_always(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_proto_ep->base_ep.qp->qp_num);
 	will_return_uint(efa_mock_efa_ibv_cq_wc_read_vendor_err_return_mock, EFA_IO_COMP_STATUS_LOCAL_ERROR_UNRESP_REMOTE);
 	/* the recv error will not populate to application cq because it's an EFA internal error and
 	 * and not related to any application recv. Currently we can only read the error from eq.
@@ -510,12 +510,12 @@ void test_ibv_cq_ex_read_bad_recv_status(void **state)
  */
 void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool use_unsolicited_recv)
 {
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	struct efa_resource *resource = *state;
 	struct fi_cq_data_entry cq_entry;
 	struct fi_eq_err_entry eq_err_entry = {0};
 	int ret;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_cq *efa_proto_cq;
 	struct efa_ibv_cq *ibv_cq;
 	size_t raw_addr_len = sizeof(struct efa_ep_addr);
 	fi_addr_t peer_addr;
@@ -525,10 +525,10 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 	(void) use_unsolicited_recv;
 #endif
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
-	ibv_cq = &efa_rdm_cq->efa_cq.ibv_cq;
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
+	ibv_cq = &efa_proto_cq->efa_cq.ibv_cq;
 
 	err = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
 	assert_int_equal(err, 0);
@@ -550,7 +550,7 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 	 * therefore use will_return_always()
 	 */
 	will_return_int_always(efa_mock_efa_ibv_cq_wc_read_opcode_return_mock, IBV_WC_RECV_RDMA_WITH_IMM);
-	will_return_uint_always(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_rdm_ep->base_ep.qp->qp_num);
+	will_return_uint_always(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_proto_ep->base_ep.qp->qp_num);
 	will_return_uint(efa_mock_efa_ibv_cq_wc_read_vendor_err_return_mock, EFA_IO_COMP_STATUS_FLUSHED);
 
 
@@ -565,9 +565,9 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 		 * For solicited write recv, it will consume an internal rx pkt
 		 */
 		ibv_cq->unsolicited_write_recv_enabled = false;
-		struct efa_rdm_pke *pkt_entry = efa_rdm_pke_alloc(efa_rdm_ep, efa_rdm_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+		struct efa_proto_pke *pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
 		assert_non_null(pkt_entry);
-		efa_rdm_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_rdm_ep->base_ep);
+		efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 		ibv_cq->ibv_cq_ex->wr_id = (uint64_t)pkt_entry | (uint64_t)pkt_entry->gen;
 	}
 #else
@@ -575,9 +575,9 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 	 * Always test with solicited recv
 	 */
 	ibv_cq->unsolicited_write_recv_enabled = false;
-	struct efa_rdm_pke *pkt_entry = efa_rdm_pke_alloc(efa_rdm_ep, efa_rdm_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	struct efa_proto_pke *pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
-	efa_rdm_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_rdm_ep->base_ep);
+	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 	ibv_cq->ibv_cq_ex->wr_id = (uint64_t)pkt_entry | (uint64_t)pkt_entry->gen;
 #endif
 	/* Unsolicited: no RX pkt --> CQ err w/ NULL op_context.
@@ -661,7 +661,7 @@ void test_ibv_cq_ex_read_failed_poll(void **state)
 }
 
 /**
- * @brief Test efa_rdm_cq_open() handles rdma-core CQ creation failure gracefully
+ * @brief Test efa_proto_cq_open() handles rdma-core CQ creation failure gracefully
  *
  * @param[in]	state		struct efa_resource that is managed by the framework
  */
@@ -720,17 +720,17 @@ void test_rdm_cq_create_error_handling(void **state)
 }
 
 /**
- * @brief get the length of the ibv_cq_poll_list for a given efa_rdm_cq
+ * @brief get the length of the ibv_cq_poll_list for a given efa_proto_cq
  *
  * @param cq_fid cq fid
  * @return int the length of the ibv_cq_poll_list
  */
 static
-int test_efa_rdm_cq_get_ibv_cq_poll_list_length(struct fid_cq *cq_fid)
+int test_efa_proto_cq_get_ibv_cq_poll_list_length(struct fid_cq *cq_fid)
 {
-	struct efa_rdm_cq *cq;
+	struct efa_proto_cq *cq;
 
-	cq = container_of(cq_fid, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
+	cq = container_of(cq_fid, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
 	return efa_unit_test_get_dlist_length(&cq->ibv_cq_poll_list);
 }
 
@@ -740,14 +740,14 @@ int test_efa_rdm_cq_get_ibv_cq_poll_list_length(struct fid_cq *cq_fid)
  *
  * @param state struct efa_resource that is managed by the framework
  */
-void test_efa_rdm_cq_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state)
+void test_efa_proto_cq_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state)
 {
 	struct efa_resource *resource = *state;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
 	/* efa_unit_test_resource_construct binds single OFI CQ as both tx/rx cq of ep */
-	assert_int_equal(test_efa_rdm_cq_get_ibv_cq_poll_list_length(resource->cq), 1);
+	assert_int_equal(test_efa_proto_cq_get_ibv_cq_poll_list_length(resource->cq), 1);
 }
 
 /**
@@ -755,7 +755,7 @@ void test_efa_rdm_cq_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state)
  *
  * @param state struct efa_resource that is managed by the framework
  */
-void test_efa_rdm_cq_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state)
+void test_efa_proto_cq_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fid_cq *txcq, *rxcq;
@@ -773,9 +773,9 @@ void test_efa_rdm_cq_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state)
 
 	assert_int_equal(fi_enable(resource->ep), 0);
 
-	assert_int_equal(test_efa_rdm_cq_get_ibv_cq_poll_list_length(txcq), 2);
+	assert_int_equal(test_efa_proto_cq_get_ibv_cq_poll_list_length(txcq), 2);
 
-	assert_int_equal(test_efa_rdm_cq_get_ibv_cq_poll_list_length(rxcq), 2);
+	assert_int_equal(test_efa_proto_cq_get_ibv_cq_poll_list_length(rxcq), 2);
 
 	/* ep must be closed before cq/av/eq... */
 	fi_close(&resource->ep->fid);
@@ -784,35 +784,35 @@ void test_efa_rdm_cq_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state)
 	fi_close(&rxcq->fid);
 }
 
-void test_efa_rdm_cq_post_initial_rx_pkts(void **state)
+void test_efa_proto_cq_post_initial_rx_pkts(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_cq *efa_proto_cq;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
 
 	/* At this time, rx pkts are not growed and posted */
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_to_post, 0);
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_posted, 0);
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_held, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_to_post, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_posted, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_held, 0);
 
 	/* cq read need to scan the ep list since a ep is bind */
-	assert_true(efa_rdm_cq->need_to_scan_ep_list);
+	assert_true(efa_proto_cq->need_to_scan_ep_list);
 	fi_cq_read(resource->cq, NULL, 0);
 
 	/* At this time, rx pool size number of rx pkts are posted */
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_posted, efa_base_ep_get_rx_pool_size(&efa_rdm_ep->base_ep));
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_to_post, 0);
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_held, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_posted, efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep));
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_to_post, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_held, 0);
 
 	/* scan is done */
-	assert_false(efa_rdm_cq->need_to_scan_ep_list);
+	assert_false(efa_proto_cq->need_to_scan_ep_list);
 }
 
-void test_efa_rdm_cq_before_ep_enable(void **state)
+void test_efa_proto_cq_before_ep_enable(void **state)
 {
 	struct efa_resource *resource = *state;
 
@@ -835,8 +835,8 @@ void test_efa_rdm_cq_before_ep_enable(void **state)
  */
 static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resource, bool remove_peer, bool support_efadv_cq)
 {
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_pke *pkt_entry;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_pke *pkt_entry;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr = 0;
@@ -844,7 +844,7 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 	struct efa_unit_test_eager_rtm_pkt_attr pkt_attr = {0};
 	struct efa_unit_test_buff recv_buff;
 	int ret;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_cq *efa_proto_cq;
 	struct efa_ibv_cq *ibv_cq;
 	struct ibv_cq_ex *ibv_cqx;
 
@@ -864,13 +864,13 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid.fid);
-	ibv_cq = &efa_rdm_cq->efa_cq.ibv_cq;
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
+	ibv_cq = &efa_proto_cq->efa_cq.ibv_cq;
 	ibv_cqx = ibv_cq->ibv_cq_ex;
 
 	/* Construct a minimal recv buffer */
-	efa_unit_test_buff_construct(&recv_buff, resource, efa_rdm_ep->min_multi_recv_size);
+	efa_unit_test_buff_construct(&recv_buff, resource, efa_proto_ep->min_multi_recv_size);
 
 	/* Create and register a fake peer */
 	ret = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
@@ -878,12 +878,12 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 	raw_addr.qpn = 0;
 	raw_addr.qkey = 0x1234;
 
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	ret = fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL);
 	assert_int_equal(ret, 1);
 
 	/* Skip handshake */
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 	assert_non_null(peer);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_SENT;
 
@@ -891,14 +891,14 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 	 * The rx pkt entry should only be allocated and posted by the progress engine.
 	 * However, to mock a receive completion, we have to allocate an rx entry
 	 * and modify it out of band. The proess engine grow the rx pool in the first
-	 * call and set efa_rdm_ep->efa_rx_pkts_posted as the rx pool size. Here we
+	 * call and set efa_proto_ep->efa_rx_pkts_posted as the rx pool size. Here we
 	 * follow the progress engine to set the efa_rx_pkts_posted counter manually
 	 * TODO: modify the rx pkt as part of the ibv cq poll mock so we don't have to
 	 * allocate pkt entry and hack the pkt counters.
 	 */
-	pkt_entry = efa_rdm_pke_alloc(efa_rdm_ep, efa_rdm_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_RDM_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(pkt_entry);
-	efa_rdm_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_rdm_ep->base_ep);
+	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 
 	pkt_attr.msg_id = 0;
 	pkt_attr.connid = raw_addr.qkey;
@@ -935,7 +935,7 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 	will_return_uint(efa_mock_efa_ibv_cq_wc_read_slid_return_mock, 0xffff); // slid=0xffff(-1) indicates an unknown AH
 	will_return_uint(efa_mock_efa_ibv_cq_wc_read_byte_len_return_mock, pkt_entry->pkt_size);
 	will_return_int_maybe(efa_mock_efa_ibv_cq_wc_read_opcode_return_mock, IBV_WC_RECV);
-	will_return_uint_maybe(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_rdm_ep->base_ep.qp->qp_num);
+	will_return_uint_maybe(efa_mock_efa_ibv_cq_wc_read_qp_num_return_mock, efa_proto_ep->base_ep.qp->qp_num);
 	will_return_uint_maybe(efa_mock_efa_ibv_cq_wc_read_wc_flags_return_mock, 0);
 	will_return_uint_maybe(efa_mock_efa_ibv_cq_wc_read_src_qp_return_mock, raw_addr.qpn);
 
@@ -968,7 +968,7 @@ static void test_impl_ibv_cq_ex_read_unknow_peer_ah(struct efa_resource *resourc
 	 * handshake packet. So we need to reset efa_outstanding_tx_ops before
 	 * closing the endpoint. */
 	if (remove_peer)
-		efa_rdm_ep->efa_outstanding_tx_ops = 0;
+		efa_proto_ep->efa_outstanding_tx_ops = 0;
 	assert_int_equal(fi_close(&resource->ep->fid), 0);
 	resource->ep = NULL;
 }
@@ -1573,7 +1573,7 @@ void test_efa_cq_data_path_direct_with_wait_obj(void **state)
  *
  * @param state unit test resources
  */
-void test_efa_rdm_cq_data_path_direct_disabled_with_old_device(void **state)
+void test_efa_proto_cq_data_path_direct_disabled_with_old_device(void **state)
 {
 	test_efa_cq_data_path_direct_status(state, 0xefa0, false, FI_WAIT_NONE, EFA_FABRIC_NAME);
 }
@@ -1584,7 +1584,7 @@ void test_efa_rdm_cq_data_path_direct_disabled_with_old_device(void **state)
  *
  * @param state unit test resources
  */
-void test_efa_rdm_cq_data_path_direct_enabled_with_new_device(void **state)
+void test_efa_proto_cq_data_path_direct_enabled_with_new_device(void **state)
 {
 	test_efa_cq_data_path_direct_status(state, 0xefa1, true, FI_WAIT_NONE, EFA_FABRIC_NAME);
 }
@@ -1625,12 +1625,12 @@ void test_efa_cq_data_path_direct_with_wait_obj(void **state)
 #endif
 }
 
-void test_efa_rdm_cq_data_path_direct_disabled_with_old_device(void **state)
+void test_efa_proto_cq_data_path_direct_disabled_with_old_device(void **state)
 {
 	test_efa_cq_data_path_direct_status(state, 0xefa0, false, FI_WAIT_NONE, EFA_FABRIC_NAME);
 }
 
-void test_efa_rdm_cq_data_path_direct_enabled_with_new_device(void **state)
+void test_efa_proto_cq_data_path_direct_enabled_with_new_device(void **state)
 {
 	test_efa_cq_data_path_direct_status(state, 0xefa1, false, FI_WAIT_NONE, EFA_FABRIC_NAME);
 }
@@ -2440,7 +2440,7 @@ void test_efa_cq_read_mixed_success_error(void **state)
  * @param[in,out] resource  Test resource to initialize
  * @return 0 on success, negative error code if device doesn't support CQ notification
  */
-static int test_efa_rdm_cq_sread_prep(struct efa_resource *resource)
+static int test_efa_proto_cq_sread_prep(struct efa_resource *resource)
 {
 	struct fi_cq_attr cq_attr = {
 		.format = FI_CQ_FORMAT_DATA,
@@ -2471,7 +2471,7 @@ static int test_efa_rdm_cq_sread_prep(struct efa_resource *resource)
 /**
  * @brief Test fi_cq_sread() with wait object disabled returns -FI_ENOSYS
  */
-void test_efa_rdm_cq_sread_no_wait_obj(void **state)
+void test_efa_proto_cq_sread_no_wait_obj(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fi_cq_data_entry cq_entry;
@@ -2494,13 +2494,13 @@ void test_efa_rdm_cq_sread_no_wait_obj(void **state)
 /**
  * @brief Test RDM CQ fi_cq_sread() returns -FI_EAGAIN when CQ is empty and timeout expires
  */
-void test_efa_rdm_cq_sread_eagain(void **state)
+void test_efa_proto_cq_sread_eagain(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fi_cq_data_entry cq_entry = {0};
 	int ret;
 
-	ret = test_efa_rdm_cq_sread_prep(resource);
+	ret = test_efa_proto_cq_sread_prep(resource);
 	if (ret)
 		return;
 
@@ -2511,10 +2511,10 @@ void test_efa_rdm_cq_sread_eagain(void **state)
 /**
  * @brief Test RDM CQ fi_cq_sread() returns completions when available
  */
-void test_efa_rdm_cq_sread_with_cqe(void **state)
+void test_efa_proto_cq_sread_with_cqe(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_cq *efa_rdm_cq;
+	struct efa_proto_cq *efa_proto_cq;
 	struct fi_cq_data_entry cq_entry = {0};
 	struct fi_cq_tagged_entry write_entry = {
 		.op_context = (void *) 0xdeadbeef,
@@ -2525,14 +2525,14 @@ void test_efa_rdm_cq_sread_with_cqe(void **state)
 	};
 	int ret;
 
-	ret = test_efa_rdm_cq_sread_prep(resource);
+	ret = test_efa_proto_cq_sread_prep(resource);
 	if (ret)
 		return;
 
-	efa_rdm_cq = container_of(resource->cq, struct efa_rdm_cq, efa_cq.util_cq.cq_fid);
+	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid);
 
 	/* Write a completion to the util_cq */
-	ret = ofi_cq_write(&efa_rdm_cq->efa_cq.util_cq, write_entry.op_context,
+	ret = ofi_cq_write(&efa_proto_cq->efa_cq.util_cq, write_entry.op_context,
 			   write_entry.flags, write_entry.len, write_entry.buf,
 			   write_entry.data, write_entry.tag);
 	assert_int_equal(ret, 0);

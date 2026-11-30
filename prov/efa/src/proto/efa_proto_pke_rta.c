@@ -32,23 +32,23 @@
  * negative libfabric error code on error. Possible error include:
  * 	-FI_ETRUNC	user buffer is larger than maxium atomic message size
  */
-ssize_t efa_rdm_pke_init_rta_common(struct efa_rdm_pke *pkt_entry,
+ssize_t efa_proto_pke_init_rta_common(struct efa_proto_pke *pkt_entry,
 				    int pkt_type,
-				    struct efa_rdm_ope *txe)
+				    struct efa_proto_ope *txe)
 {
 	struct efa_rma_iov *rma_iov;
-	struct efa_rdm_rta_hdr *rta_hdr;
+	struct efa_proto_rta_hdr *rta_hdr;
 	char *data;
 	size_t hdr_size, data_size;
 	ssize_t ret;
 	int i;
 
-	rta_hdr = (struct efa_rdm_rta_hdr *)pkt_entry->wiredata;
+	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
 	rta_hdr->msg_id = txe->msg_id;
 	rta_hdr->rma_iov_count = txe->rma_iov_count;
 	rta_hdr->atomic_datatype = txe->atomic_hdr.datatype;
 	rta_hdr->atomic_op = txe->atomic_hdr.atomic_op;
-	efa_rdm_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
+	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 	rta_hdr->flags |= EFA_RDM_REQ_ATOMIC;
 	rma_iov = rta_hdr->rma_iov;
 	for (i=0; i < txe->rma_iov_count; ++i) {
@@ -57,11 +57,11 @@ ssize_t efa_rdm_pke_init_rta_common(struct efa_rdm_pke *pkt_entry,
 		rma_iov[i].key = txe->rma_iov[i].key;
 	}
 
-	hdr_size = efa_rdm_pke_get_req_hdr_size(pkt_entry);
+	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
 
 	data = pkt_entry->wiredata + hdr_size;
 	/**
-	 * @todo use efa_rdm_pke_init_payload_from_ope() to set up
+	 * @todo use efa_proto_pke_init_payload_from_ope() to set up
 	 * payload, which can avoid copy under certain condition.
 	 */
 	if (txe->atomic_hdr.atomic_op == FI_ATOMIC_READ) {
@@ -76,7 +76,7 @@ ssize_t efa_rdm_pke_init_rta_common(struct efa_rdm_pke *pkt_entry,
 	}
 
 	pkt_entry->pkt_size = hdr_size + data_size;
-	efa_rdm_pke_set_ope(pkt_entry, txe);
+	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 	return 0;
 }
@@ -88,20 +88,20 @@ ssize_t efa_rdm_pke_init_rta_common(struct efa_rdm_pke *pkt_entry,
  * @param[in]	op		libfabric operation type. Possible values are:
  * 				ofi_op_atomic, ofi_op_atomic_fetch, ofi_op_atomic_compare
  * @return
- * pointer to efa_rdm_ope on success.
+ * pointer to efa_proto_ope on success.
  * NULL when rx entry pool is exhausted.
  */
-struct efa_rdm_ope *efa_rdm_pke_alloc_rta_rxe(struct efa_rdm_pke *pkt_entry, int op)
+struct efa_proto_ope *efa_proto_pke_alloc_rta_rxe(struct efa_proto_pke *pkt_entry, int op)
 {
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_rta_hdr *rta_hdr;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_rta_hdr *rta_hdr;
 
-	rxe = efa_rdm_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, op);
+	rxe = efa_proto_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, op);
 	if (OFI_UNLIKELY(!rxe)) {
 		EFA_RDM_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
 			 "RX entries exhausted while handling pkt type %d from peer %s.\n",
-			 efa_rdm_pkt_type_of(pkt_entry), peer_addr_str);
+			 efa_proto_pkt_type_of(pkt_entry), peer_addr_str);
 		return NULL;
 	}
 
@@ -110,7 +110,7 @@ struct efa_rdm_ope *efa_rdm_pke_alloc_rta_rxe(struct efa_rdm_pke *pkt_entry, int
 	if (op == ofi_op_atomic)
 		return rxe;
 
-	rta_hdr = (struct efa_rdm_rta_hdr *)pkt_entry->wiredata;
+	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
 	rxe->atomic_hdr.atomic_op = rta_hdr->atomic_op;
 	rxe->atomic_hdr.datatype = rta_hdr->atomic_datatype;
 
@@ -118,13 +118,13 @@ struct efa_rdm_ope *efa_rdm_pke_alloc_rta_rxe(struct efa_rdm_pke *pkt_entry, int
 	return rxe;
 }
 
-static int efa_rdm_pke_prepare_atomic_response_rxe(
-	struct efa_rdm_pke *pkt_entry, struct efa_rdm_ope *rxe, uint32_t access){
-	struct efa_rdm_rta_hdr *rta_hdr;
+static int efa_proto_pke_prepare_atomic_response_rxe(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe, uint32_t access){
+	struct efa_proto_rta_hdr *rta_hdr;
 	int err;
 
-	rta_hdr = efa_rdm_pke_get_rta_hdr(pkt_entry);
-	err = efa_rdm_rma_verified_copy_iov(pkt_entry->ep, rta_hdr->rma_iov,
+	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
+	err = efa_proto_rma_verified_copy_iov(pkt_entry->ep, rta_hdr->rma_iov,
 					    rxe->iov_count, access, rxe->iov, rxe->desc);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ, "RMA address verification failed.\n");
@@ -154,16 +154,16 @@ static int efa_rdm_pke_prepare_atomic_response_rxe(
 	return 0;
 }
 
-static int efa_rdm_pke_rta_handle_error(struct efa_rdm_pke *pkt_entry,
-					struct efa_rdm_ope *rxe, int err, int prov_errno) {
-	efa_rdm_rxe_handle_error(rxe, -err, prov_errno);
-	efa_rdm_pke_release_rx(pkt_entry);
+static int efa_proto_pke_rta_handle_error(struct efa_proto_pke *pkt_entry,
+					struct efa_proto_ope *rxe, int err, int prov_errno) {
+	efa_proto_rxe_handle_error(rxe, -err, prov_errno);
+	efa_proto_pke_release_rx(pkt_entry);
 	assert(rxe->efa_outstanding_tx_ops == 0);
-	efa_rdm_rxe_release(rxe);
+	efa_proto_rxe_release(rxe);
 	return err;
 }
 
-static int efa_rdm_atomic_validate_op_datatype(
+static int efa_proto_atomic_validate_op_datatype(
 	uint32_t op, uint32_t datatype, uint64_t flags){
 	if (op >= OFI_SWAP_OP_LAST || datatype >= OFI_DATATYPE_CNT)
 		return -FI_EINVAL;
@@ -172,13 +172,13 @@ static int efa_rdm_atomic_validate_op_datatype(
 		? -FI_EINVAL : FI_SUCCESS;
 }
 
-static int efa_rdm_pke_validate_fetch_compare_atomic(
-	struct efa_rdm_pke *pkt_entry, struct efa_rdm_ope *rxe, uint64_t flags){
+static int efa_proto_pke_validate_fetch_compare_atomic(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe, uint64_t flags){
 	uint32_t op = rxe->atomic_hdr.atomic_op;
 	uint32_t datatype = rxe->atomic_hdr.datatype;
 	int err;
 
-	err = efa_rdm_atomic_validate_op_datatype(op, datatype, flags);
+	err = efa_proto_atomic_validate_op_datatype(op, datatype, flags);
 	if (OFI_UNLIKELY(err))
 		goto invalid;
 
@@ -188,7 +188,7 @@ invalid:
 	EFA_WARN(FI_LOG_CQ,
 		 "Invalid atomic operation or datatype: op=%u datatype=%u "
 		 "flags=%" PRIx64 "\n", op, datatype, flags);
-	return efa_rdm_pke_rta_handle_error(pkt_entry, rxe, -FI_EINVAL,
+	return efa_proto_pke_rta_handle_error(pkt_entry, rxe, -FI_EINVAL,
 					    FI_EFA_ERR_INVALID_DATATYPE);
 }
 
@@ -204,22 +204,22 @@ invalid:
  * negative libfabric error code on error. Possible error include:
  * 	-FI_ETRUNC	user buffer is larger than maxium atomic message size
  */
-ssize_t efa_rdm_pke_init_write_rta(struct efa_rdm_pke *pkt_entry,
-				   struct efa_rdm_ope *txe)
+ssize_t efa_proto_pke_init_write_rta(struct efa_proto_pke *pkt_entry,
+				   struct efa_proto_ope *txe)
 {
-	return efa_rdm_pke_init_rta_common(pkt_entry, EFA_RDM_WRITE_RTA_PKT, txe);
+	return efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_WRITE_RTA_PKT, txe);
 }
 
-static int efa_rdm_pke_validate_write_atomic(struct efa_rdm_pke *pkt_entry){
-	struct efa_rdm_rta_hdr *rta_hdr;
+static int efa_proto_pke_validate_write_atomic(struct efa_proto_pke *pkt_entry){
+	struct efa_proto_rta_hdr *rta_hdr;
 	uint32_t op, datatype;
 	int err;
 
-	rta_hdr = efa_rdm_pke_get_rta_hdr(pkt_entry);
+	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
 	op = rta_hdr->atomic_op;
 	datatype = rta_hdr->atomic_datatype;
 
-	err = efa_rdm_atomic_validate_op_datatype(op, datatype, 0);
+	err = efa_proto_atomic_validate_op_datatype(op, datatype, 0);
 	if (OFI_UNLIKELY(err))
 		goto invalid;
 
@@ -232,12 +232,12 @@ invalid:
 		 op, datatype);
 	efa_base_ep_write_eq_error(&pkt_entry->ep->base_ep, FI_EINVAL,
 				   FI_EFA_ERR_INVALID_DATATYPE);
-	efa_rdm_pke_release_rx(pkt_entry);
+	efa_proto_pke_release_rx(pkt_entry);
 	return -FI_EINVAL;
 }
 
 static
-int efa_rdm_write_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *data,
+int efa_proto_write_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *data,
                                  size_t dtsize, int op, int dt)
 {
 	char *host_data = (char *) malloc(dst->iov_len);
@@ -266,21 +266,21 @@ int efa_rdm_write_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *da
  *
  * @param[in]	pkt_entry	received WRITE RTA packet
  */
-ssize_t efa_rdm_pke_proc_write_rta(struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_pke_proc_write_rta(struct efa_proto_pke *pkt_entry)
 {
 	struct iovec iov[EFA_RDM_IOV_LIMIT];
 	struct efa_mr *efa_mr;
-	struct efa_rdm_rta_hdr *rta_hdr;
+	struct efa_proto_rta_hdr *rta_hdr;
 	void *desc[EFA_RDM_IOV_LIMIT];
 	char *data;
 	int iov_count, op, dt, i, err;
 	size_t dtsize, offset, hdr_size;
 	enum fi_hmem_iface hmem_iface;
 
-	rta_hdr = (struct efa_rdm_rta_hdr *)pkt_entry->wiredata;
+	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
 	op = rta_hdr->atomic_op;
 	dt = rta_hdr->atomic_datatype;
-	err = efa_rdm_pke_validate_write_atomic(pkt_entry);
+	err = efa_proto_pke_validate_write_atomic(pkt_entry);
 	if (OFI_UNLIKELY(err))
 		return err;
 
@@ -289,15 +289,15 @@ ssize_t efa_rdm_pke_proc_write_rta(struct efa_rdm_pke *pkt_entry)
 		return -errno;
 	}
 
-	hdr_size = efa_rdm_pke_get_req_hdr_size(pkt_entry);
+	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
 	data = pkt_entry->wiredata + hdr_size;
 	iov_count = rta_hdr->rma_iov_count;
-	err = efa_rdm_rma_verified_copy_iov(pkt_entry->ep, rta_hdr->rma_iov, iov_count, FI_REMOTE_WRITE, iov, desc);
+	err = efa_proto_rma_verified_copy_iov(pkt_entry->ep, rta_hdr->rma_iov, iov_count, FI_REMOTE_WRITE, iov, desc);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ, "RMA address verification failed.\n");
 		efa_base_ep_write_eq_error(
 			&pkt_entry->ep->base_ep, -err, FI_EFA_ERR_RMA_ADDR);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return err;
 	}
 
@@ -311,7 +311,7 @@ ssize_t efa_rdm_pke_proc_write_rta(struct efa_rdm_pke *pkt_entry)
 			                                  data + offset,
 			                                  iov[i].iov_len / dtsize);
 		} else {
-			err = efa_rdm_write_atomic_hmem(efa_mr, &iov[i], data + offset, dtsize, op, dt);
+			err = efa_proto_write_atomic_hmem(efa_mr, &iov[i], data + offset, dtsize, op, dt);
 			if (OFI_UNLIKELY(err)) {
 				return err;
 			}
@@ -320,7 +320,7 @@ ssize_t efa_rdm_pke_proc_write_rta(struct efa_rdm_pke *pkt_entry)
 		offset += iov[i].iov_len;
 	}
 
-	efa_rdm_pke_release_rx(pkt_entry);
+	efa_proto_pke_release_rx(pkt_entry);
 	return 0;
 }
 
@@ -337,19 +337,19 @@ ssize_t efa_rdm_pke_proc_write_rta(struct efa_rdm_pke *pkt_entry)
  * negative libfabric error code on error. Possible error include:
  * 	-FI_ETRUNC	user buffer is larger than maxium atomic message size
  */
-ssize_t efa_rdm_pke_init_dc_write_rta(struct efa_rdm_pke *pkt_entry,
-				      struct efa_rdm_ope *txe)
+ssize_t efa_proto_pke_init_dc_write_rta(struct efa_proto_pke *pkt_entry,
+				      struct efa_proto_ope *txe)
 
 {
-	struct efa_rdm_rta_hdr *rta_hdr;
+	struct efa_proto_rta_hdr *rta_hdr;
 	ssize_t ret;
 
 	txe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
-	ret = efa_rdm_pke_init_rta_common(pkt_entry, EFA_RDM_DC_WRITE_RTA_PKT, txe);
+	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_DC_WRITE_RTA_PKT, txe);
 	if (ret)
 		return ret;
 
-	rta_hdr = efa_rdm_pke_get_rta_hdr(pkt_entry);
+	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
 	rta_hdr->send_id = txe->tx_id;
 	return 0;
 }
@@ -359,40 +359,40 @@ ssize_t efa_rdm_pke_init_dc_write_rta(struct efa_rdm_pke *pkt_entry,
  *
  * @param[in]	pkt_entry	received DC WRITE RTA packet
  */
-ssize_t efa_rdm_pke_proc_dc_write_rta(struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_pke_proc_dc_write_rta(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_rta_hdr *rta_hdr;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_rta_hdr *rta_hdr;
 	ssize_t err;
 	ssize_t ret;
 
-	rxe = efa_rdm_pke_alloc_rta_rxe(pkt_entry, ofi_op_atomic);
+	rxe = efa_proto_pke_alloc_rta_rxe(pkt_entry, ofi_op_atomic);
 	if (OFI_UNLIKELY(!rxe)) {
 		efa_base_ep_write_eq_error(&pkt_entry->ep->base_ep, FI_ENOBUFS, FI_EFA_ERR_RXE_POOL_EXHAUSTED);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return -FI_ENOBUFS;
 	}
 
-	rta_hdr = (struct efa_rdm_rta_hdr *)pkt_entry->wiredata;
+	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
 	rxe->tx_id = rta_hdr->send_id;
 	rxe->internal_flags |= EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED;
 
-	ret = efa_rdm_pke_proc_write_rta(pkt_entry);
+	ret = efa_proto_pke_proc_write_rta(pkt_entry);
 	if (OFI_UNLIKELY(ret)) {
 		EFA_WARN(FI_LOG_CQ, "Error while processing the write rta packet, send_id %u: %s\n",
 			 rxe->tx_id, fi_strerror((int) -ret));
-		efa_rdm_rxe_release(rxe);
+		efa_proto_rxe_release(rxe);
 		return ret;
 	}
 
-	err = efa_rdm_ope_post_send_or_queue(rxe, EFA_RDM_RECEIPT_PKT);
+	err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_RECEIPT_PKT);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ,
 			"Posting of receipt packet failed! err=%s\n",
 			fi_strerror(err));
-		efa_rdm_rxe_handle_error(rxe, -err, FI_EFA_ERR_PKT_POST);
+		efa_proto_rxe_handle_error(rxe, -err, FI_EFA_ERR_PKT_POST);
 		assert(rxe->efa_outstanding_tx_ops == 0);
-		efa_rdm_rxe_release(rxe);
+		efa_proto_rxe_release(rxe);
 		return err;
 	}
 
@@ -412,23 +412,23 @@ ssize_t efa_rdm_pke_proc_dc_write_rta(struct efa_rdm_pke *pkt_entry)
  * negative libfabric error code on error. Possible error include:
  * 	-FI_ETRUNC	user buffer is larger than maxium atomic message size
  */
-ssize_t efa_rdm_pke_init_fetch_rta(struct efa_rdm_pke *pkt_entry,
-				   struct efa_rdm_ope *txe)
+ssize_t efa_proto_pke_init_fetch_rta(struct efa_proto_pke *pkt_entry,
+				   struct efa_proto_ope *txe)
 
 {
-	struct efa_rdm_rta_hdr *rta_hdr;
+	struct efa_proto_rta_hdr *rta_hdr;
 	ssize_t ret;
 
-	ret = efa_rdm_pke_init_rta_common(pkt_entry, EFA_RDM_FETCH_RTA_PKT, txe);
+	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_FETCH_RTA_PKT, txe);
 	if (ret)
 		return ret;
-	rta_hdr = efa_rdm_pke_get_rta_hdr(pkt_entry);
+	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
 	rta_hdr->recv_id = txe->tx_id;
 	return 0;
 }
 
 static
-int efa_rdm_fetch_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *data,
+int efa_proto_fetch_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *data,
 			      void* result, size_t dtsize, int op, int dt)
 {
 	char *host_data = (char *) malloc(dst->iov_len);
@@ -466,9 +466,9 @@ int efa_rdm_fetch_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *da
  *
  * @param[in]	pkt_entry	received FETCH RTA packet
  */
-ssize_t efa_rdm_pke_proc_fetch_rta(struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_pke_proc_fetch_rta(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_ope *rxe;
 	struct efa_mr *efa_mr;
 	char *data;
 	int op, dt, i;
@@ -477,24 +477,24 @@ ssize_t efa_rdm_pke_proc_fetch_rta(struct efa_rdm_pke *pkt_entry)
 	ssize_t err;
 	enum fi_hmem_iface hmem_iface;
 
-	rxe = efa_rdm_pke_alloc_rta_rxe(pkt_entry, ofi_op_atomic_fetch);
+	rxe = efa_proto_pke_alloc_rta_rxe(pkt_entry, ofi_op_atomic_fetch);
 	if(OFI_UNLIKELY(!rxe)) {
 		efa_base_ep_write_eq_error(&pkt_entry->ep->base_ep, FI_ENOBUFS,
 					   FI_EFA_ERR_RXE_POOL_EXHAUSTED);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return -FI_ENOBUFS;
 	}
 
-	rxe->tx_id = efa_rdm_pke_get_rta_hdr(pkt_entry)->recv_id;
+	rxe->tx_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
 	op = rxe->atomic_hdr.atomic_op;
 	dt = rxe->atomic_hdr.datatype;
-	err = efa_rdm_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_FETCH_ATOMIC);
+	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_FETCH_ATOMIC);
 	if (OFI_UNLIKELY(err))
 		return err;
 
 	dtsize = ofi_datatype_size(rxe->atomic_hdr.datatype);
 	if (OFI_UNLIKELY(!dtsize))
-		return efa_rdm_pke_rta_handle_error(
+		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, -FI_EINVAL,
 			FI_EFA_ERR_INVALID_DATATYPE);
 
@@ -502,13 +502,13 @@ ssize_t efa_rdm_pke_proc_fetch_rta(struct efa_rdm_pke *pkt_entry)
 	if (op != FI_ATOMIC_READ)
 		access |= FI_REMOTE_WRITE;
 
-	err = efa_rdm_pke_prepare_atomic_response_rxe(pkt_entry, rxe, access);
+	err = efa_proto_pke_prepare_atomic_response_rxe(pkt_entry, rxe, access);
 	if (OFI_UNLIKELY(err))
-		return efa_rdm_pke_rta_handle_error(
+		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, err,
 			err == -FI_ENOBUFS ? FI_EFA_ERR_RXE_POOL_EXHAUSTED : FI_EFA_ERR_RMA_ADDR);
 
-	data = pkt_entry->wiredata + efa_rdm_pke_get_req_hdr_size(pkt_entry);
+	data = pkt_entry->wiredata + efa_proto_pke_get_req_hdr_size(pkt_entry);
 
 	offset = 0;
 	for (i = 0; i < rxe->iov_count; ++i) {
@@ -520,22 +520,22 @@ ssize_t efa_rdm_pke_proc_fetch_rta(struct efa_rdm_pke *pkt_entry)
 			                                      rxe->atomrsp_data + offset,
 			                                      rxe->iov[i].iov_len / dtsize);
 		} else {
-			err = efa_rdm_fetch_atomic_hmem(efa_mr, &rxe->iov[i], data + offset,
+			err = efa_proto_fetch_atomic_hmem(efa_mr, &rxe->iov[i], data + offset,
 							rxe->atomrsp_data + offset, dtsize, op, dt);
 			if (OFI_UNLIKELY(err))
-				return efa_rdm_pke_rta_handle_error(
+				return efa_proto_pke_rta_handle_error(
 					pkt_entry, rxe, err, FI_EFA_ERR_RXE_COPY);
 		}
 
 		offset += rxe->iov[i].iov_len;
 	}
 
-	err = efa_rdm_ope_post_send_or_queue(rxe, EFA_RDM_ATOMRSP_PKT);
+	err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_ATOMRSP_PKT);
 	if (OFI_UNLIKELY(err))
-		return efa_rdm_pke_rta_handle_error(
+		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, err, FI_EFA_ERR_PKT_POST);
 
-	efa_rdm_pke_release_rx(pkt_entry);
+	efa_proto_pke_release_rx(pkt_entry);
 	return 0;
 }
 
@@ -552,21 +552,21 @@ ssize_t efa_rdm_pke_proc_fetch_rta(struct efa_rdm_pke *pkt_entry)
  * negative libfabric error code on error. Possible error include:
  * 	-FI_ETRUNC	user buffer is larger than maxium atomic message size
  */
-ssize_t efa_rdm_pke_init_compare_rta(struct efa_rdm_pke *pkt_entry,
-				     struct efa_rdm_ope *txe)
+ssize_t efa_proto_pke_init_compare_rta(struct efa_proto_pke *pkt_entry,
+				     struct efa_proto_ope *txe)
 
 {
 	char *data;
 	size_t data_size;
 	ssize_t ret;
-	struct efa_rdm_rta_hdr *rta_hdr;
+	struct efa_proto_rta_hdr *rta_hdr;
 
-	ret = efa_rdm_pke_init_rta_common(pkt_entry, EFA_RDM_COMPARE_RTA_PKT, txe);
+	ret = efa_proto_pke_init_rta_common(pkt_entry, EFA_RDM_COMPARE_RTA_PKT, txe);
 	if (ret)
 		return ret;
-	rta_hdr = efa_rdm_pke_get_rta_hdr(pkt_entry);
+	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
 	rta_hdr->recv_id = txe->tx_id;
-	/* efa_rdm_pke_init_rta() will copy data from txe->iov to pkt entry
+	/* efa_proto_pke_init_rta() will copy data from txe->iov to pkt entry
 	 * the following append the data to be compared
 	 */
 
@@ -585,7 +585,7 @@ ssize_t efa_rdm_pke_init_compare_rta(struct efa_rdm_pke *pkt_entry,
 }
 
 static
-int efa_rdm_compare_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *src, void* res,
+int efa_proto_compare_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *src, void* res,
 				void* cmp, size_t dtsize, int op, int dt)
 {
 	char *host_data = (char *) malloc(dst->iov_len);
@@ -615,42 +615,42 @@ int efa_rdm_compare_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *
  *
  * @param[in]		pkt_entry	packet entry
  */
-ssize_t efa_rdm_pke_proc_compare_rta(struct efa_rdm_pke *pkt_entry)
+ssize_t efa_proto_pke_proc_compare_rta(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_mr *efa_mr;
-	struct efa_rdm_ope *rxe;
+	struct efa_proto_ope *rxe;
 	char *src_data, *cmp_data;
 	int op, dt, i;
 	enum fi_hmem_iface hmem_iface;
 	size_t offset, dtsize;
 	ssize_t err;
 
-	rxe = efa_rdm_pke_alloc_rta_rxe(pkt_entry, ofi_op_atomic_compare);
+	rxe = efa_proto_pke_alloc_rta_rxe(pkt_entry, ofi_op_atomic_compare);
 	if(OFI_UNLIKELY(!rxe)) {
 		efa_base_ep_write_eq_error(&pkt_entry->ep->base_ep, FI_ENOBUFS, FI_EFA_ERR_RXE_POOL_EXHAUSTED);
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return -FI_ENOBUFS;
 	}
 
-	rxe->tx_id = efa_rdm_pke_get_rta_hdr(pkt_entry)->recv_id;
+	rxe->tx_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
 	op = rxe->atomic_hdr.atomic_op;
 	dt = rxe->atomic_hdr.datatype;
-	err = efa_rdm_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_COMPARE_ATOMIC);
+	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_COMPARE_ATOMIC);
 	if (OFI_UNLIKELY(err))
 		return err;
 
 	dtsize = ofi_datatype_size(rxe->atomic_hdr.datatype);
 	if (OFI_UNLIKELY(!dtsize))
-		return efa_rdm_pke_rta_handle_error(
+		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, -FI_EINVAL, FI_EFA_ERR_INVALID_DATATYPE);
 
-	err = efa_rdm_pke_prepare_atomic_response_rxe(
+	err = efa_proto_pke_prepare_atomic_response_rxe(
 		pkt_entry, rxe, FI_REMOTE_READ | FI_REMOTE_WRITE);
 	if (OFI_UNLIKELY(err))
-		return efa_rdm_pke_rta_handle_error(
+		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, err, err == -FI_ENOBUFS ? FI_EFA_ERR_RXE_POOL_EXHAUSTED : FI_EFA_ERR_RMA_ADDR);
 
-	src_data = pkt_entry->wiredata + efa_rdm_pke_get_req_hdr_size(pkt_entry);
+	src_data = pkt_entry->wiredata + efa_proto_pke_get_req_hdr_size(pkt_entry);
 	cmp_data = src_data + rxe->total_len;
 	offset = 0;
 	for (i = 0; i < rxe->iov_count; ++i) {
@@ -664,21 +664,21 @@ ssize_t efa_rdm_pke_proc_compare_rta(struct efa_rdm_pke *pkt_entry)
 			                        rxe->atomrsp_data + offset,
 			                        rxe->iov[i].iov_len / dtsize);
 		} else {
-			err = efa_rdm_compare_atomic_hmem(efa_mr, &rxe->iov[i], src_data + offset,
+			err = efa_proto_compare_atomic_hmem(efa_mr, &rxe->iov[i], src_data + offset,
 							  rxe->atomrsp_data + offset, cmp_data + offset,
 							  dtsize, op, dt);
 			if (OFI_UNLIKELY(err))
-				return efa_rdm_pke_rta_handle_error(
+				return efa_proto_pke_rta_handle_error(
 					pkt_entry, rxe, err, FI_EFA_ERR_RXE_COPY);
 		}
 		offset += rxe->iov[i].iov_len;
 	}
 
-	err = efa_rdm_ope_post_send_or_queue(rxe, EFA_RDM_ATOMRSP_PKT);
+	err = efa_proto_ope_post_send_or_queue(rxe, EFA_RDM_ATOMRSP_PKT);
 	if (OFI_UNLIKELY(err))
-		return efa_rdm_pke_rta_handle_error(
+		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, err,FI_EFA_ERR_PKT_POST);
 
-	efa_rdm_pke_release_rx(pkt_entry);
+	efa_proto_pke_release_rx(pkt_entry);
 	return 0;
 }

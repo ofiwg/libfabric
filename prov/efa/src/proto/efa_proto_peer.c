@@ -15,13 +15,13 @@
  *
  * @param[in,out]	peer	rdm peer
  * @param[in]		ep	rdm endpoint
- * @param[in]		av_entry	efa_rdm_av_entry backing the peer
- * @relates efa_rdm_peer
+ * @param[in]		av_entry	efa_proto_av_entry backing the peer
+ * @relates efa_proto_peer
  */
-int efa_rdm_peer_construct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep, struct efa_rdm_av_entry *av_entry)
+int efa_proto_peer_construct(struct efa_proto_peer *peer, struct efa_proto_ep *ep, struct efa_proto_av_entry *av_entry)
 {
 	int ret;
-	memset(peer, 0, sizeof(struct efa_rdm_peer));
+	memset(peer, 0, sizeof(struct efa_proto_peer));
 
 	peer->ep = ep;
 	peer->ah = av_entry->efa_av_entry.ah;
@@ -60,7 +60,7 @@ int efa_rdm_peer_construct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep, str
 		peer->is_local = 1;
 	}
 
-	efa_rdm_rxe_map_construct(&peer->rxe_map);
+	efa_proto_rxe_map_construct(&peer->rxe_map);
 	return 0;
 }
 
@@ -78,12 +78,12 @@ int efa_rdm_peer_construct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep, str
  * calls are safe.
  *
  * @param[in,out]	peer	rdm peer whose reorder window to drain
- * @relates efa_rdm_peer
+ * @relates efa_proto_peer
  */
-void efa_rdm_peer_release_pending_items_in_robuf(struct efa_rdm_peer *peer)
+void efa_proto_peer_release_pending_items_in_robuf(struct efa_proto_peer *peer)
 {
 	struct recvwin_cirq *pending = peer->robuf.pending;
-	struct efa_rdm_pke **slot;
+	struct efa_proto_pke **slot;
 	size_t i;
 
 	if (!pending)
@@ -92,7 +92,7 @@ void efa_rdm_peer_release_pending_items_in_robuf(struct efa_rdm_peer *peer)
 	for (i = 0; i < pending->size; i++) {
 		slot = &pending->buf[i];
 		if (*slot && (*slot)->alloc_type == EFA_RDM_PKE_FROM_OOO_POOL) {
-			efa_rdm_pke_release_rx_list(*slot);
+			efa_proto_pke_release_rx_list(*slot);
 			*slot = NULL;
 		}
 	}
@@ -104,18 +104,18 @@ void efa_rdm_peer_release_pending_items_in_robuf(struct efa_rdm_peer *peer)
  * release reorder buffer, txe list and rxe list of a peer
  *
  * @param[in,out]	peer 	rdm peer
- * @relates efa_rdm_peer
+ * @relates efa_proto_peer
  */
-void efa_rdm_peer_destruct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep)
+void efa_proto_peer_destruct(struct efa_proto_peer *peer, struct efa_proto_ep *ep)
 {
 	struct dlist_entry *tmp;
-	struct efa_rdm_ope *txe;
-	struct efa_rdm_ope *rxe;
-	struct efa_rdm_pke *pkt_entry;
-	struct efa_rdm_peer_overflow_pke_list_entry *overflow_pke_list_entry;
+	struct efa_proto_ope *txe;
+	struct efa_proto_ope *rxe;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_peer_overflow_pke_list_entry *overflow_pke_list_entry;
 
 	if (peer->robuf.pending) {
-		efa_rdm_peer_release_pending_items_in_robuf(peer);
+		efa_proto_peer_release_pending_items_in_robuf(peer);
 		efa_recvwin_free(&peer->robuf, true);
 	}
 
@@ -137,13 +137,13 @@ void efa_rdm_peer_destruct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep)
 	 * the peer so a later (ignored) completion does not try to reset
 	 * backoff on a freed peer. Do NOT touch the RNR queued-packet
 	 * counters here: a packet sitting in outstanding_tx_pkts has already
-	 * been reposted out of the RNR queue by efa_rdm_ep_post_queued_pkts(),
+	 * been reposted out of the RNR queue by efa_proto_ep_post_queued_pkts(),
 	 * which decremented the counters, so decrementing again would double
 	 * count. Packets still in an ope's queued_pkts list are accounted for
-	 * when those opes are released below (efa_rdm_pke_release_tx()).
+	 * when those opes are released below (efa_proto_pke_release_tx()).
 	 */
 	dlist_foreach_container(&peer->outstanding_tx_pkts,
-				struct efa_rdm_pke,
+				struct efa_proto_pke,
 				pkt_entry, entry) {
 		pkt_entry->flags &= ~EFA_RDM_PKE_RNR_RETRANSMIT;
 		pkt_entry->peer = NULL;
@@ -151,41 +151,41 @@ void efa_rdm_peer_destruct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep)
 	}
 
 	dlist_foreach_container_safe(&peer->overflow_pke_list,
-				     struct efa_rdm_peer_overflow_pke_list_entry,
+				     struct efa_proto_peer_overflow_pke_list_entry,
 				     overflow_pke_list_entry, entry, tmp) {
 		dlist_remove(&overflow_pke_list_entry->entry);
-		efa_rdm_pke_release_rx_list(overflow_pke_list_entry->pkt_entry);
+		efa_proto_pke_release_rx_list(overflow_pke_list_entry->pkt_entry);
 		ofi_buf_free(overflow_pke_list_entry);
 	}
 
 	dlist_foreach_container_safe(&peer->txe_list,
-				     struct efa_rdm_ope,
+				     struct efa_proto_ope,
 				     txe, peer_entry, tmp) {
-		efa_rdm_txe_release(txe);
+		efa_proto_txe_release(txe);
 	}
 
 	dlist_foreach_container_safe(&peer->rxe_list,
-				     struct efa_rdm_ope,
+				     struct efa_proto_ope,
 				     rxe, peer_entry, tmp) {
 		/* An unexpected rxe still owns the packets it was queued with,
 		 * and nothing else releases them once the peer is gone.
-		 * efa_rdm_rxe_release() then unlinks its util_srx entry.
+		 * efa_proto_rxe_release() then unlinks its util_srx entry.
 		 *
 		 * This only does work for fi_av_remove. At endpoint close
 		 * every rxe is gone from peer->rxe_list before any peer is
 		 * destroyed, so the debug rx_pkt_list sweep and this loop
 		 * never release the same packet:
-		 * 1. efa_rdm_ep_close releases the non-UNEXP rxes, and
+		 * 1. efa_proto_ep_close releases the non-UNEXP rxes, and
 		 *    util_srx_close discards the UNEXP ones through
-		 *    efa_rdm_srx_discard, which releases unexp_pkt.
-		 * 2. efa_rdm_ep_destroy_buffer_pools sweeps rx_pkt_list
+		 *    efa_proto_srx_discard, which releases unexp_pkt.
+		 * 2. efa_proto_ep_destroy_buffer_pools sweeps rx_pkt_list
 		 *    (debug only), then releases every rxe left on ope_list.
 		 * 3. Only then does it destroy the peers. */
 		if (rxe->state == EFA_RDM_RXE_UNEXP && rxe->unexp_pkt) {
-			efa_rdm_pke_release_rx_list(rxe->unexp_pkt);
+			efa_proto_pke_release_rx_list(rxe->unexp_pkt);
 			rxe->unexp_pkt = NULL;
 		}
-		efa_rdm_rxe_release(rxe);
+		efa_proto_rxe_release(rxe);
 	}
 
 	if (peer->flags & EFA_RDM_PEER_HANDSHAKE_QUEUED)
@@ -195,7 +195,7 @@ void efa_rdm_peer_destruct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep)
 		dlist_remove(&peer->rnr_backoff_entry);
 
 #ifdef ENABLE_EFA_POISONING
-	efa_rdm_poison_mem_region(peer, sizeof(struct efa_rdm_peer));
+	efa_proto_poison_mem_region(peer, sizeof(struct efa_proto_peer));
 #endif
 }
 
@@ -213,18 +213,18 @@ void efa_rdm_peer_destruct(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep)
  * -FI_EALREADY if `msg_id` of `pkt_entry` is smaller than expected.
  * -FI_ENOMEM if queuing the out-of-order packet entry failed due to allocation failure.
  */
-int efa_rdm_peer_reorder_msg(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep,
-			     struct efa_rdm_pke *pkt_entry)
+int efa_proto_peer_reorder_msg(struct efa_proto_peer *peer, struct efa_proto_ep *ep,
+			     struct efa_proto_pke *pkt_entry)
 {
-	struct efa_rdm_robuf *robuf;
-	struct efa_rdm_rtm_base_hdr *rtm_hdr;
-	struct efa_rdm_pke *ooo_entry;
+	struct efa_proto_robuf *robuf;
+	struct efa_proto_rtm_base_hdr *rtm_hdr;
+	struct efa_proto_pke *ooo_entry;
 	uint32_t msg_id;
 	int ret;
 
-	assert(efa_rdm_pke_get_base_hdr(pkt_entry)->type >= EFA_RDM_REQ_PKT_BEGIN);
+	assert(efa_proto_pke_get_base_hdr(pkt_entry)->type >= EFA_RDM_REQ_PKT_BEGIN);
 
-	rtm_hdr = (struct efa_rdm_rtm_base_hdr *)pkt_entry->wiredata;
+	rtm_hdr = (struct efa_proto_rtm_base_hdr *)pkt_entry->wiredata;
 	if (rtm_hdr->flags & EFA_RDM_REQ_READ_NACK) {
 		/* This is the long CTS RTM packet sent after the long read
 		 * protocol failed. The message ID was reordered and processed
@@ -234,7 +234,7 @@ int efa_rdm_peer_reorder_msg(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep,
 		return 0;
 	}
 
-	msg_id = efa_rdm_pke_get_rtm_msg_id(pkt_entry);
+	msg_id = efa_proto_pke_get_rtm_msg_id(pkt_entry);
 	robuf = &peer->robuf;
 #if ENABLE_DEBUG
 	if (msg_id != ofi_recvwin_next_exp_id(robuf))
@@ -257,7 +257,7 @@ int efa_rdm_peer_reorder_msg(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep,
 			         "  pkt_entry=%p gen=%u\n"
 			         "  Debug info history:\n",
 			         pkt_entry, pkt_entry->gen);
-			efa_rdm_pke_print_debug_info(pkt_entry);
+			efa_proto_pke_print_debug_info(pkt_entry);
 #endif
 			efa_base_ep_write_eq_error(&ep->base_ep, -FI_EALREADY, FI_EFA_ERR_PKT_ALREADY_PROCESSED);
 			ret = -FI_EALREADY;
@@ -267,7 +267,7 @@ int efa_rdm_peer_reorder_msg(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep,
 			 * Store the overflow messages in a double linked list, and move it
 			 * back to receive window later.
 			 */
-			struct efa_rdm_peer_overflow_pke_list_entry *overflow_pke_list_entry;
+			struct efa_proto_peer_overflow_pke_list_entry *overflow_pke_list_entry;
 
 			overflow_pke_list_entry = ofi_buf_alloc(ep->overflow_pke_pool);
 			if (OFI_UNLIKELY(!overflow_pke_list_entry)) {
@@ -277,7 +277,7 @@ int efa_rdm_peer_reorder_msg(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep,
 				goto out;
 			}
 
-			ooo_entry = efa_rdm_pke_get_ooo_pke(pkt_entry);
+			ooo_entry = efa_proto_pke_get_ooo_pke(pkt_entry);
 			if (!ooo_entry) {
 				ofi_buf_free(overflow_pke_list_entry);
 				ret = -FI_ENOMEM;
@@ -298,13 +298,13 @@ int efa_rdm_peer_reorder_msg(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep,
 		}
 	}
 
-	ooo_entry = efa_rdm_pke_get_ooo_pke(pkt_entry);
+	ooo_entry = efa_proto_pke_get_ooo_pke(pkt_entry);
 	if (!ooo_entry) {
 		ret = -FI_ENOMEM;
 		goto out;
 	}
 
-	ret = efa_rdm_peer_recvwin_queue_or_append_pke(ooo_entry, msg_id, robuf);
+	ret = efa_proto_peer_recvwin_queue_or_append_pke(ooo_entry, msg_id, robuf);
 	assert(ret == 1);
 out:
 	assert(ret >= 0 || ret == -FI_EALREADY || ret == -FI_ENOMEM);
@@ -324,18 +324,18 @@ out:
  * @returns
  * 1 when the packet entry is queued successfully.
  */
-int efa_rdm_peer_recvwin_queue_or_append_pke(struct efa_rdm_pke *ooo_entry,
+int efa_proto_peer_recvwin_queue_or_append_pke(struct efa_proto_pke *ooo_entry,
 					     uint32_t msg_id,
-					     struct efa_rdm_robuf *robuf)
+					     struct efa_proto_robuf *robuf)
 {
-	struct efa_rdm_pke *cur_ooo_entry;
+	struct efa_proto_pke *cur_ooo_entry;
 
 	cur_ooo_entry = *ofi_recvwin_get_msg(robuf, msg_id);
 	if (cur_ooo_entry) {
-		assert(efa_rdm_pkt_type_is_mulreq(efa_rdm_pke_get_base_hdr(cur_ooo_entry)->type));
-		assert(efa_rdm_pke_get_rtm_msg_id(cur_ooo_entry) == msg_id);
-		assert(efa_rdm_pke_get_rtm_msg_length(cur_ooo_entry) == efa_rdm_pke_get_rtm_msg_length(ooo_entry));
-		efa_rdm_pke_append(cur_ooo_entry, ooo_entry);
+		assert(efa_proto_pkt_type_is_mulreq(efa_proto_pke_get_base_hdr(cur_ooo_entry)->type));
+		assert(efa_proto_pke_get_rtm_msg_id(cur_ooo_entry) == msg_id);
+		assert(efa_proto_pke_get_rtm_msg_length(cur_ooo_entry) == efa_proto_pke_get_rtm_msg_length(ooo_entry));
+		efa_proto_pke_append(cur_ooo_entry, ooo_entry);
 	} else {
 		ofi_recvwin_queue_msg(robuf, &ooo_entry, msg_id);
 	}
@@ -350,10 +350,10 @@ int efa_rdm_peer_recvwin_queue_or_append_pke(struct efa_rdm_pke *ooo_entry,
  * @param[in,out]	peer 		peer
  *
  */
-void efa_rdm_peer_move_overflow_pke_to_recvwin(struct efa_rdm_peer *peer)
+void efa_proto_peer_move_overflow_pke_to_recvwin(struct efa_proto_peer *peer)
 {
-	struct efa_rdm_peer_overflow_pke_list_entry *overflow_pke_list_entry;
-	struct efa_rdm_pke *overflow_pkt_entry;
+	struct efa_proto_peer_overflow_pke_list_entry *overflow_pke_list_entry;
+	struct efa_proto_pke *overflow_pkt_entry;
 	struct dlist_entry *tmp;
 	uint32_t msg_id;
 
@@ -363,13 +363,13 @@ void efa_rdm_peer_move_overflow_pke_to_recvwin(struct efa_rdm_peer *peer)
 
 	dlist_foreach_container_safe (
 		&peer->overflow_pke_list,
-		struct efa_rdm_peer_overflow_pke_list_entry,
+		struct efa_proto_peer_overflow_pke_list_entry,
 		overflow_pke_list_entry, entry, tmp) {
 		overflow_pkt_entry = overflow_pke_list_entry->pkt_entry;
-		msg_id = efa_rdm_pke_get_rtm_msg_id(overflow_pkt_entry);
+		msg_id = efa_proto_pke_get_rtm_msg_id(overflow_pkt_entry);
 
 		if (ofi_recvwin_id_valid((&peer->robuf), msg_id)) {
-			efa_rdm_peer_recvwin_queue_or_append_pke(
+			efa_proto_peer_recvwin_queue_or_append_pke(
 				overflow_pkt_entry, msg_id, (&peer->robuf));
 
 			dlist_remove(&overflow_pke_list_entry->entry);
@@ -399,17 +399,17 @@ void efa_rdm_peer_move_overflow_pke_to_recvwin(struct efa_rdm_peer *peer)
  * @param[in]     msg_id  the aborted message's per-peer msg_id
  * @return true if an OOO entry was found and aborted
  */
-bool efa_rdm_peer_abort_ooo_msg(struct efa_rdm_peer *peer, uint32_t msg_id)
+bool efa_proto_peer_abort_ooo_msg(struct efa_proto_peer *peer, uint32_t msg_id)
 {
-	struct efa_rdm_peer_overflow_pke_list_entry *overflow_entry;
-	struct efa_rdm_pke *pke;
+	struct efa_proto_peer_overflow_pke_list_entry *overflow_entry;
+	struct efa_proto_pke *pke;
 	uint32_t entry_msg_id;
 	bool aborted = false;
 
 	/* Check recvwin (abort marker, do not NULL the slot). */
 	if (ofi_recvwin_id_valid(&peer->robuf, msg_id)) {
 		pke = *ofi_recvwin_get_msg(&peer->robuf, msg_id);
-		if (pke && efa_rdm_pke_get_rtm_msg_id(pke) == msg_id) {
+		if (pke && efa_proto_pke_get_rtm_msg_id(pke) == msg_id) {
 			pke->flags |= EFA_RDM_PKE_ABORTED;
 			return true;
 		}
@@ -423,12 +423,12 @@ bool efa_rdm_peer_abort_ooo_msg(struct efa_rdm_peer *peer, uint32_t msg_id)
 	 * medium message has multiple overflow entries for the same msg_id.
 	 * Mark ALL of them -- when promoted they chain onto the same recvwin
 	 * slot, and the drain releases the whole chain
-	 * (efa_rdm_pke_release_rx_list walks pke->next).
+	 * (efa_proto_pke_release_rx_list walks pke->next).
 	 */
 	dlist_foreach_container(&peer->overflow_pke_list,
-				struct efa_rdm_peer_overflow_pke_list_entry,
+				struct efa_proto_peer_overflow_pke_list_entry,
 				overflow_entry, entry) {
-		entry_msg_id = efa_rdm_pke_get_rtm_msg_id(overflow_entry->pkt_entry);
+		entry_msg_id = efa_proto_pke_get_rtm_msg_id(overflow_entry->pkt_entry);
 		if (entry_msg_id == msg_id) {
 			overflow_entry->pkt_entry->flags |= EFA_RDM_PKE_ABORTED;
 			aborted = true;
@@ -449,7 +449,7 @@ bool efa_rdm_peer_abort_ooo_msg(struct efa_rdm_peer *peer, uint32_t msg_id)
  * will be) parked on msg_id. Three cases:
  *  1. Already processed: nothing to do.
  *  2. A segment was already buffered: mark it aborted in place
- *     (efa_rdm_peer_abort_ooo_msg); this packet is not needed.
+ *     (efa_proto_peer_abort_ooo_msg); this packet is not needed.
  *  3. Never arrived: hold this packet, stamp it as the abort marker, and
  *     queue it in the recvwin (or the overflow list).
  *
@@ -462,18 +462,18 @@ bool efa_rdm_peer_abort_ooo_msg(struct efa_rdm_peer *peer, uint32_t msg_id)
  * @return 1 if queued as an abort marker, 0 if not needed (released), or a
  *         negative errno on allocation failure.
  */
-int efa_rdm_peer_queue_aborted_msg_marker(struct efa_rdm_peer *peer,
-					     struct efa_rdm_ep *ep,
-					     struct efa_rdm_pke *pkt_entry,
+int efa_proto_peer_queue_aborted_msg_marker(struct efa_proto_peer *peer,
+					     struct efa_proto_ep *ep,
+					     struct efa_proto_pke *pkt_entry,
 					     uint32_t msg_id)
 {
-	struct efa_rdm_robuf *robuf = &peer->robuf;
-	struct efa_rdm_pke *ooo_entry;
-	struct efa_rdm_rtm_base_hdr *rtm_hdr;
+	struct efa_proto_robuf *robuf = &peer->robuf;
+	struct efa_proto_pke *ooo_entry;
+	struct efa_proto_rtm_base_hdr *rtm_hdr;
 
 	/* Case 1: window already advanced past this id -- clean drop. */
 	if (ofi_recvwin_id_processed(robuf, msg_id)) {
-		efa_rdm_pke_release_rx(pkt_entry);
+		efa_proto_pke_release_rx(pkt_entry);
 		return 0;
 	}
 
@@ -481,15 +481,15 @@ int efa_rdm_peer_queue_aborted_msg_marker(struct efa_rdm_peer *peer,
 	 * Case 2: a segment was already buffered; mark it aborted in place and
 	 * drop this control packet.
 	 */
-	if (efa_rdm_peer_abort_ooo_msg(peer, msg_id)) {
-		efa_rdm_pke_release_rx(pkt_entry);
+	if (efa_proto_peer_abort_ooo_msg(peer, msg_id)) {
+		efa_proto_pke_release_rx(pkt_entry);
 	} else {
 		/*
 		 * Case 3: never arrived. Hold this packet for the reorder window
-		 * (efa_rdm_pke_get_ooo_pke does the rx-pool accounting / clone, and
+		 * (efa_proto_pke_get_ooo_pke does the rx-pool accounting / clone, and
 		 * consumes pkt_entry), then stamp it as the abort marker.
 		 */
-		ooo_entry = efa_rdm_pke_get_ooo_pke(pkt_entry);
+		ooo_entry = efa_proto_pke_get_ooo_pke(pkt_entry);
 		if (OFI_UNLIKELY(!ooo_entry)) {
 			/*
 			 * Clone failed (rx_copy_ooo path): get_ooo_pke wrote an EQ
@@ -497,38 +497,38 @@ int efa_rdm_peer_queue_aborted_msg_marker(struct efa_rdm_peer *peer,
 			 * the return value, so release the inbound packet here to
 			 * avoid leaking an rx pkt on the abort path.
 			 */
-			efa_rdm_pke_release_rx(pkt_entry);
+			efa_proto_pke_release_rx(pkt_entry);
 			return -FI_ENOMEM;
 		}
 
 		/*
 		 * This PEER_ERROR non-req packet masquerades as an RTM so it can sit in
-		 * the msg_id-keyed reorder window: efa_rdm_pke_get_rtm_msg_id() reads
+		 * the msg_id-keyed reorder window: efa_proto_pke_get_rtm_msg_id() reads
 		 * rtm_hdr->msg_id and asserts REQ_MSG/REQ_ATOMIC, so set msg_id and
 		 * REQ_MSG. EFA_RDM_PKE_ABORTED makes the drain loop cleanly drop the
 		 * packet when processed, unblocking the reorder window; set it last,
 		 * as the get_ooo_pke clone path resets pke->flags.
 		 */
-		rtm_hdr = efa_rdm_pke_get_rtm_base_hdr(ooo_entry);
+		rtm_hdr = efa_proto_pke_get_rtm_base_hdr(ooo_entry);
 		rtm_hdr->msg_id = msg_id;
 		rtm_hdr->flags |= EFA_RDM_REQ_MSG;
 		ooo_entry->flags |= EFA_RDM_PKE_ABORTED;
 
 		if (ofi_recvwin_id_valid(robuf, msg_id)) {
-			efa_rdm_peer_recvwin_queue_or_append_pke(ooo_entry, msg_id, robuf);
+			efa_proto_peer_recvwin_queue_or_append_pke(ooo_entry, msg_id, robuf);
 		} else {
 			/*
 			 * Out of window: stash in the overflow list, promoted into the
-			 * recvwin later by efa_rdm_peer_move_overflow_pke_to_recvwin.
+			 * recvwin later by efa_proto_peer_move_overflow_pke_to_recvwin.
 			 */
-			struct efa_rdm_peer_overflow_pke_list_entry *overflow_entry;
+			struct efa_proto_peer_overflow_pke_list_entry *overflow_entry;
 
 			overflow_entry = ofi_buf_alloc(ep->overflow_pke_pool);
 			if (OFI_UNLIKELY(!overflow_entry)) {
 				EFA_WARN(FI_LOG_EP_CTRL,
 					 "Unable to allocate overflow entry for "
 					 "aborted msg_id %u abort marker\n", msg_id);
-				efa_rdm_pke_release_rx(ooo_entry);
+				efa_proto_pke_release_rx(ooo_entry);
 				return -FI_ENOMEM;
 			}
 			overflow_entry->pkt_entry = ooo_entry;
@@ -537,7 +537,7 @@ int efa_rdm_peer_queue_aborted_msg_marker(struct efa_rdm_peer *peer,
 	}
 
 	/* Advance the window now in case msg_id was the head slot. */
-	efa_rdm_peer_proc_pending_items_in_robuf(peer, ep);
+	efa_proto_peer_proc_pending_items_in_robuf(peer, ep);
 	return 1;
 }
 
@@ -548,9 +548,9 @@ int efa_rdm_peer_queue_aborted_msg_marker(struct efa_rdm_peer *peer,
  * @param[in,out]	peer 		peer
  * @param[in,out]	ep		end point
  */
-void efa_rdm_peer_proc_pending_items_in_robuf(struct efa_rdm_peer *peer, struct efa_rdm_ep *ep)
+void efa_proto_peer_proc_pending_items_in_robuf(struct efa_proto_peer *peer, struct efa_proto_ep *ep)
 {
-	struct efa_rdm_pke *pending_pkt;
+	struct efa_proto_pke *pending_pkt;
 	int ret = 0;
 	uint32_t msg_id = 0, exp_msg_id = 0;
 
@@ -568,9 +568,9 @@ void efa_rdm_peer_proc_pending_items_in_robuf(struct efa_rdm_peer *peer, struct 
 		 * the slot is then cleared and the window advanced below.
 		 */
 		if (pending_pkt->flags & EFA_RDM_PKE_ABORTED) {
-			efa_rdm_pke_release_rx_list(pending_pkt);
+			efa_proto_pke_release_rx_list(pending_pkt);
 		} else {
-			msg_id = efa_rdm_pke_get_rtm_msg_id(pending_pkt);
+			msg_id = efa_proto_pke_get_rtm_msg_id(pending_pkt);
 			EFA_DBG(FI_LOG_EP_CTRL,
 			       "Processing msg_id %d from robuf\n", msg_id);
 			assert(pending_pkt->handle_pke);
@@ -580,7 +580,7 @@ void efa_rdm_peer_proc_pending_items_in_robuf(struct efa_rdm_peer *peer, struct 
 		*ofi_recvwin_get_next_msg((&peer->robuf)) = NULL;
 		exp_msg_id = ofi_recvwin_next_exp_id((&peer->robuf));
 		if (exp_msg_id % efa_env.recvwin_size == 0)
-			efa_rdm_peer_move_overflow_pke_to_recvwin(peer);
+			efa_proto_peer_move_overflow_pke_to_recvwin(peer);
 
 		if (OFI_UNLIKELY(ret)) {
 			EFA_WARN(FI_LOG_CQ,
@@ -599,8 +599,8 @@ void efa_rdm_peer_proc_pending_items_in_robuf(struct efa_rdm_peer *peer, struct 
  * @param ope efa rdm ope
  * @return size_t the number of bytes that can be runt
  */
-size_t efa_rdm_peer_get_runt_size(struct efa_rdm_peer *peer,
-				  struct efa_rdm_ep *ep, struct efa_rdm_ope *ope)
+size_t efa_proto_peer_get_runt_size(struct efa_proto_peer *peer,
+				  struct efa_proto_ep *ep, struct efa_proto_ope *ope)
 {
 	size_t runt_size;
 	size_t memory_alignment;
@@ -612,7 +612,7 @@ size_t efa_rdm_peer_get_runt_size(struct efa_rdm_peer *peer,
 		return 0;
 
 	runt_size = MIN(g_efa_hmem_info[iface].runt_size - peer->num_runt_bytes_in_flight, ope->total_len);
-	memory_alignment = efa_rdm_ep_get_memory_alignment(ep, iface);
+	memory_alignment = efa_proto_ep_get_memory_alignment(ep, iface);
 	/*
 	 * runt size must be aligned because:
 	 * 1. For LL128 protocol, the size to be copied on the receiver side must be 128-multiple,

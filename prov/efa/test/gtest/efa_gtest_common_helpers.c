@@ -64,9 +64,9 @@ fi_addr_t efa_test_av_insert_new_ah(struct fid_ep *ep, struct fid_av *av)
 	efa_test_fabricate_addr(ep, &raw_addr);
 
 	ofi_genlock_lock(&efa_av->domain->util_domain.lock);
-	ofi_genlock_lock(&((struct efa_rdm_av *) efa_av)->util_av_implicit.lock);
-	err = efa_rdm_av_insert_one_implicit(efa_av, &raw_addr, &fi_addr, 0, NULL);
-	ofi_genlock_unlock(&((struct efa_rdm_av *) efa_av)->util_av_implicit.lock);
+	ofi_genlock_lock(&((struct efa_proto_av *) efa_av)->util_av_implicit.lock);
+	err = efa_proto_av_insert_one_implicit(efa_av, &raw_addr, &fi_addr, 0, NULL);
+	ofi_genlock_unlock(&((struct efa_proto_av *) efa_av)->util_av_implicit.lock);
 	ofi_genlock_unlock(&efa_av->domain->util_domain.lock);
 
 	if (err)
@@ -199,17 +199,17 @@ struct ibv_ah *efa_test_implicit_addr_to_ibv_ah(struct fid_av *av,
 {
 	struct efa_av *efa_av =
 		container_of(av, struct efa_av, util_av.av_fid);
-	struct efa_rdm_av_entry *av_entry = efa_rdm_av_addr_to_entry_implicit(efa_av, fi_addr);
+	struct efa_proto_av_entry *av_entry = efa_proto_av_addr_to_entry_implicit(efa_av, fi_addr);
 
 	return av_entry ? av_entry->efa_av_entry.ah->ibv_ah : NULL;
 }
 
-static struct efa_rdm_domain *efa_test_rdm_domain(struct fid_domain *domain)
+static struct efa_proto_domain *efa_test_rdm_domain(struct fid_domain *domain)
 {
 	struct efa_domain *efa_domain = container_of(
 		domain, struct efa_domain, util_domain.domain_fid);
 
-	return container_of(efa_domain, struct efa_rdm_domain, efa_domain);
+	return container_of(efa_domain, struct efa_proto_domain, efa_domain);
 }
 
 struct fid_domain *efa_test_get_shm_domain(struct fid_domain *domain)
@@ -263,7 +263,7 @@ uint64_t efa_test_ofi_hmem_data_dev_reg_handle(void)
 
 uint64_t efa_test_rdm_mr_shm_flags(uint64_t mr_flags, enum fi_hmem_iface iface)
 {
-	return efa_rdm_mr_shm_flags(mr_flags, iface);
+	return efa_proto_mr_shm_flags(mr_flags, iface);
 }
 
 uint64_t efa_test_get_info_domain_caps(struct fid_domain *domain)
@@ -302,11 +302,11 @@ int efa_test_rdm_rma_verified_copy_iov(struct fid_ep *ep_fid, uint64_t addr,
 				       size_t len, uint64_t key, uint32_t flags,
 				       struct iovec *iov, void **desc)
 {
-	struct efa_rdm_ep *ep = container_of(ep_fid, struct efa_rdm_ep,
+	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
 	struct efa_rma_iov rma = {.addr = addr, .len = len, .key = key};
 
-	return efa_rdm_rma_verified_copy_iov(ep, &rma, 1, flags, iov, desc);
+	return efa_proto_rma_verified_copy_iov(ep, &rma, 1, flags, iov, desc);
 }
 
 int efa_test_device_probe(void)
@@ -334,7 +334,7 @@ size_t efa_test_device_max_rx_size(void)
 
 size_t efa_test_rdm_ep_min_rx_size(void)
 {
-	return efa_rdm_ep_get_min_rx_size();
+	return efa_proto_ep_get_min_rx_size();
 }
 
 int efa_test_device_supports_wide_wqe(void)

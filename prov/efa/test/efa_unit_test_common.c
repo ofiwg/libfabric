@@ -344,30 +344,30 @@ void efa_unit_test_buff_destruct(struct efa_unit_test_buff *buff)
  * @param[in] pkt_entry Packet entry. Must be non-NULL.
  * @param[in] attr Packet attributes.
  */
-void efa_unit_test_eager_msgrtm_pkt_construct(struct efa_rdm_pke *pkt_entry, struct efa_unit_test_eager_rtm_pkt_attr *attr)
+void efa_unit_test_eager_msgrtm_pkt_construct(struct efa_proto_pke *pkt_entry, struct efa_unit_test_eager_rtm_pkt_attr *attr)
 {
-	struct efa_rdm_eager_msgrtm_hdr base_hdr = {0};
-	struct efa_rdm_req_opt_connid_hdr opt_connid_hdr = {0};
+	struct efa_proto_eager_msgrtm_hdr base_hdr = {0};
+	struct efa_proto_req_opt_connid_hdr opt_connid_hdr = {0};
 	uint32_t *connid = NULL;
 
 	base_hdr.hdr.version = EFA_RDM_PROTOCOL_VERSION;
 	base_hdr.hdr.type = EFA_RDM_EAGER_MSGRTM_PKT;
 	base_hdr.hdr.flags |= EFA_RDM_PKT_CONNID_HDR | EFA_RDM_REQ_MSG;
 	base_hdr.hdr.msg_id = attr->msg_id;
-	memcpy(pkt_entry->wiredata, &base_hdr, sizeof(struct efa_rdm_eager_msgrtm_hdr));
-	assert_int_equal(efa_rdm_pke_get_base_hdr(pkt_entry)->type, EFA_RDM_EAGER_MSGRTM_PKT);
-	assert_int_equal(efa_rdm_pke_get_req_base_hdr_size(pkt_entry), sizeof(struct efa_rdm_eager_msgrtm_hdr));
+	memcpy(pkt_entry->wiredata, &base_hdr, sizeof(struct efa_proto_eager_msgrtm_hdr));
+	assert_int_equal(efa_proto_pke_get_base_hdr(pkt_entry)->type, EFA_RDM_EAGER_MSGRTM_PKT);
+	assert_int_equal(efa_proto_pke_get_req_base_hdr_size(pkt_entry), sizeof(struct efa_proto_eager_msgrtm_hdr));
 	opt_connid_hdr.connid = attr->connid;
-	memcpy(pkt_entry->wiredata + sizeof(struct efa_rdm_eager_msgrtm_hdr), &opt_connid_hdr, sizeof(struct efa_rdm_req_opt_connid_hdr));
-	connid = efa_rdm_pke_connid_ptr(pkt_entry);
+	memcpy(pkt_entry->wiredata + sizeof(struct efa_proto_eager_msgrtm_hdr), &opt_connid_hdr, sizeof(struct efa_proto_req_opt_connid_hdr));
+	connid = efa_proto_pke_connid_ptr(pkt_entry);
 	assert_int_equal(*connid, attr->connid);
 	pkt_entry->pkt_size = sizeof(base_hdr) + sizeof(opt_connid_hdr);
 }
 
-void efa_unit_test_eager_tagrtm_pkt_construct(struct efa_rdm_pke *pkt_entry, struct efa_unit_test_eager_rtm_pkt_attr *attr)
+void efa_unit_test_eager_tagrtm_pkt_construct(struct efa_proto_pke *pkt_entry, struct efa_unit_test_eager_rtm_pkt_attr *attr)
 {
-	struct efa_rdm_eager_tagrtm_hdr base_hdr = {0};
-	struct efa_rdm_req_opt_connid_hdr opt_connid_hdr = {0};
+	struct efa_proto_eager_tagrtm_hdr base_hdr = {0};
+	struct efa_proto_req_opt_connid_hdr opt_connid_hdr = {0};
 	uint32_t *connid = NULL;
 
 	base_hdr.hdr.version = EFA_RDM_PROTOCOL_VERSION;
@@ -377,20 +377,20 @@ void efa_unit_test_eager_tagrtm_pkt_construct(struct efa_rdm_pke *pkt_entry, str
 			      EFA_RDM_REQ_TAGGED;
 	base_hdr.hdr.msg_id = attr->msg_id;
 	base_hdr.tag = attr->tag;
-	memcpy(pkt_entry->wiredata, &base_hdr, sizeof(struct efa_rdm_eager_tagrtm_hdr));
-	assert_int_equal(efa_rdm_pke_get_base_hdr(pkt_entry)->type, EFA_RDM_EAGER_TAGRTM_PKT);
-	assert_int_equal(efa_rdm_pke_get_req_base_hdr_size(pkt_entry), sizeof(struct efa_rdm_eager_tagrtm_hdr));
+	memcpy(pkt_entry->wiredata, &base_hdr, sizeof(struct efa_proto_eager_tagrtm_hdr));
+	assert_int_equal(efa_proto_pke_get_base_hdr(pkt_entry)->type, EFA_RDM_EAGER_TAGRTM_PKT);
+	assert_int_equal(efa_proto_pke_get_req_base_hdr_size(pkt_entry), sizeof(struct efa_proto_eager_tagrtm_hdr));
 	opt_connid_hdr.connid = attr->connid;
-	memcpy(pkt_entry->wiredata + sizeof(struct efa_rdm_eager_tagrtm_hdr), &opt_connid_hdr, sizeof(struct efa_rdm_req_opt_connid_hdr));
-	connid = efa_rdm_pke_connid_ptr(pkt_entry);
+	memcpy(pkt_entry->wiredata + sizeof(struct efa_proto_eager_tagrtm_hdr), &opt_connid_hdr, sizeof(struct efa_proto_req_opt_connid_hdr));
+	connid = efa_proto_pke_connid_ptr(pkt_entry);
 	assert_int_equal(*connid, attr->connid);
 	pkt_entry->pkt_size = sizeof(base_hdr) + sizeof(opt_connid_hdr);
 }
 
 #define APPEND_OPT_HANDSHAKE_FIELD(field, opt_flag)			\
         if (attr->field) {						\
-                struct efa_rdm_handshake_opt_##field##_hdr *_hdr =	\
-			(struct efa_rdm_handshake_opt_##field##_hdr *)	\
+                struct efa_proto_handshake_opt_##field##_hdr *_hdr =	\
+			(struct efa_proto_handshake_opt_##field##_hdr *)	\
 			(pkt_entry->wiredata + pkt_entry->pkt_size);	\
                 _hdr->field = attr->field;				\
                 handshake_hdr->flags |= opt_flag;			\
@@ -407,11 +407,11 @@ void efa_unit_test_eager_tagrtm_pkt_construct(struct efa_rdm_pke *pkt_entry, str
  * @param[in,out]	pkt_entry	Packet entry. Must be non-NULL.
  * @param[in]		attr		Packet attributes.
  */
-void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_rdm_pke *pkt_entry, struct efa_unit_test_handshake_pkt_attr *attr)
+void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_proto_pke *pkt_entry, struct efa_unit_test_handshake_pkt_attr *attr)
 {
 
 	int nex = (EFA_RDM_NUM_EXTRA_FEATURE_OR_REQUEST - 1) / 64 + 1;
-	struct efa_rdm_handshake_hdr *handshake_hdr = (struct efa_rdm_handshake_hdr *)pkt_entry->wiredata;
+	struct efa_proto_handshake_hdr *handshake_hdr = (struct efa_proto_handshake_hdr *)pkt_entry->wiredata;
 
 	handshake_hdr->type = EFA_RDM_HANDSHAKE_PKT;
 	handshake_hdr->version = EFA_RDM_PROTOCOL_VERSION;
@@ -419,7 +419,7 @@ void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_rdm_pke *pkt_e
 	handshake_hdr->flags = 0;
 	memset(handshake_hdr->extra_info, 0, nex * sizeof(uint64_t));
 
-	pkt_entry->pkt_size = sizeof(struct efa_rdm_handshake_hdr) + nex * sizeof(uint64_t);
+	pkt_entry->pkt_size = sizeof(struct efa_proto_handshake_hdr) + nex * sizeof(uint64_t);
 
 	APPEND_OPT_HANDSHAKE_FIELD(connid,		EFA_RDM_PKT_CONNID_HDR);
         APPEND_OPT_HANDSHAKE_FIELD(host_id,		EFA_RDM_HANDSHAKE_HOST_ID_HDR);
@@ -427,8 +427,8 @@ void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_rdm_pke *pkt_e
 
 	/* Include HMEM cap header only if requested */
 	if (attr->include_hmem_p2p) {
-		struct efa_rdm_handshake_opt_hmem_cap_hdr *_hdr =
-			(struct efa_rdm_handshake_opt_hmem_cap_hdr *)
+		struct efa_proto_handshake_opt_hmem_cap_hdr *_hdr =
+			(struct efa_proto_handshake_opt_hmem_cap_hdr *)
 			(pkt_entry->wiredata + pkt_entry->pkt_size);
 		_hdr->p2p_supported = attr->p2p_supported ? 1 : 0;
 		handshake_hdr->flags |= EFA_RDM_HANDSHAKE_HMEM_P2P_HDR;
@@ -437,17 +437,17 @@ void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_rdm_pke *pkt_e
 }
 
 
-struct efa_rdm_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint32_t op)
+struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint32_t op)
 {
 	fi_addr_t peer_addr = 0;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
-	struct efa_rdm_peer *peer;
+	struct efa_proto_peer *peer;
 	struct fi_msg msg = {0};
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_ope *txe;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_ope *txe;
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/* Create and register a fake peer */
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
@@ -456,24 +456,24 @@ struct efa_rdm_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint3
 
 	assert_int_equal(fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL), 1);
 
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, peer_addr);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
 
-	txe = ofi_buf_alloc(efa_rdm_ep->base_ep.txe_pool);
+	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	if (!txe)
 		return NULL;
 
-	efa_rdm_txe_construct(txe, efa_rdm_ep, peer, &msg, op, 0, 0);
+	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, 0, 0);
 	return txe;
 }
 
-struct efa_rdm_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uint32_t op)
+struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uint32_t op)
 {
 	fi_addr_t peer_addr = 0;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/* Create and register a fake peer */
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
@@ -482,10 +482,10 @@ struct efa_rdm_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uint3
 
 	assert_int_equal(fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL), 1);
 
-	struct efa_rdm_peer *peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, 0);
+	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, 0);
 
 	/* TODO - peer struct might need more info */
-	return efa_rdm_ep_alloc_rxe(efa_rdm_ep, peer, op);
+	return efa_proto_ep_alloc_rxe(efa_proto_ep, peer, op);
 }
 
 
@@ -493,8 +493,8 @@ void efa_unit_test_rdm_0byte_prep(struct efa_resource *resource, fi_addr_t *addr
 {
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
-	struct efa_rdm_ep *efa_rdm_ep;
-	struct efa_rdm_peer *peer;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_peer *peer;
 	int ret;
 
 	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
@@ -508,8 +508,8 @@ void efa_unit_test_rdm_0byte_prep(struct efa_resource *resource, fi_addr_t *addr
 	assert_int_equal(ret, 1);
 
 	/* Mark peer as handshake received and enable RDMA write/read */
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
-	peer = efa_rdm_ep_get_peer_explicit(efa_rdm_ep, *addr);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, *addr);
 	peer->flags |= EFA_RDM_PEER_HANDSHAKE_RECEIVED;
 	peer->extra_info[0] |= EFA_RDM_EXTRA_FEATURE_RDMA_WRITE | EFA_RDM_EXTRA_FEATURE_RDMA_READ | EFA_RDM_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
 }
@@ -518,68 +518,68 @@ void efa_unit_test_rdm_0byte_prep(struct efa_resource *resource, fi_addr_t *addr
  * @brief Set the send completion handler for a hand-built TX packet, the
  * 	      same one the packet's protocol or init function would set
  */
-void efa_unit_test_set_pke_handler(struct efa_rdm_pke *pkt_entry) {
-	struct efa_rdm_base_hdr *base_hdr;
+void efa_unit_test_set_pke_handler(struct efa_proto_pke *pkt_entry) {
+	struct efa_proto_base_hdr *base_hdr;
 
-	base_hdr = efa_rdm_pke_get_base_hdr(pkt_entry);
+	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 
 	switch (base_hdr->type) {
 		case EFA_RDM_EAGER_MSGRTM_PKT:
 		case EFA_RDM_EAGER_TAGRTM_PKT:
 		case EFA_RDM_DC_EAGER_MSGRTM_PKT:
 		case EFA_RDM_DC_EAGER_TAGRTM_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_eager_handle_rtm_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_eager_handle_rtm_send_completion;
 			break;
 		case EFA_RDM_LONGREAD_MSGRTM_PKT:
 		case EFA_RDM_LONGREAD_TAGRTM_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_longread_handle_rtm_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_longread_handle_rtm_send_completion;
 			break;
 		case EFA_RDM_EAGER_RTW_PKT:
 		case EFA_RDM_DC_EAGER_RTW_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_eager_write_handle_rtw_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_eager_write_handle_rtw_send_completion;
 			break;
 		case EFA_RDM_SHORT_RTR_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_short_rtr_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_short_rtr_handle_send_completion;
 			break;
 		case EFA_RDM_LONGCTS_RTR_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_longcts_rtr_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_longcts_rtr_handle_send_completion;
 			break;
 		case EFA_RDM_LONGREAD_RTW_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_longread_write_handle_rtw_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_longread_write_handle_rtw_send_completion;
 			break;
 		case EFA_RDM_LONGCTS_RTW_PKT:
 		case EFA_RDM_DC_LONGCTS_RTW_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_longcts_write_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_longcts_write_handle_send_completion;
 			break;
 		case EFA_RDM_CTSDATA_PKT:
-			pkt_entry->handle_pke = &efa_rdm_proto_ctsdata_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_ctsdata_handle_send_completion;
 			break;
 		case EFA_RDM_RMA_CONTEXT_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_rma_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_rma_completion;
 			break;
 		case EFA_RDM_HANDSHAKE_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_handshake_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_handshake_send_completion;
 			break;
 		case EFA_RDM_CTS_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_cts_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_cts_send_completion;
 			break;
 		case EFA_RDM_READRSP_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_readrsp_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_readrsp_send_completion;
 			break;
 		case EFA_RDM_EOR_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_eor_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_eor_send_completion;
 			break;
 		case EFA_RDM_ATOMRSP_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_atomrsp_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_atomrsp_send_completion;
 			break;
 		case EFA_RDM_RECEIPT_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_receipt_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_receipt_send_completion;
 			break;
 		case EFA_RDM_READ_NACK_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_read_nack_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_read_nack_send_completion;
 			break;
 		case EFA_RDM_PEER_ERROR_PKT:
-			pkt_entry->handle_pke = &efa_rdm_pke_handle_peer_error_send_completion;
+			pkt_entry->handle_pke = &efa_proto_pke_handle_peer_error_send_completion;
 			break;
 		default:
 			pkt_entry->handle_pke = NULL;

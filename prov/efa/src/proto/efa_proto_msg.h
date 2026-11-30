@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-struct efa_rdm_proto;
+struct efa_proto_proto;
 static inline
-void efa_rdm_msg_construct(struct fi_msg *msg, const struct iovec *iov, void **desc,
+void efa_proto_msg_construct(struct fi_msg *msg, const struct iovec *iov, void **desc,
 		       size_t count, fi_addr_t addr, void *context, uint64_t data)
 {
 	msg->msg_iov = iov;
@@ -17,18 +17,18 @@ void efa_rdm_msg_construct(struct fi_msg *msg, const struct iovec *iov, void **d
 /**
  * functions to allocate rxe for two sided operations
  */
-struct efa_rdm_ope *
-efa_rdm_msg_alloc_rxe_for_msgrtm(struct efa_rdm_ep *ep,
-				 struct efa_rdm_pke **pkt_entry_ptr);
+struct efa_proto_ope *
+efa_proto_msg_alloc_rxe_for_msgrtm(struct efa_proto_ep *ep,
+				 struct efa_proto_pke **pkt_entry_ptr);
 
-struct efa_rdm_ope *
-efa_rdm_msg_alloc_rxe_for_tagrtm(struct efa_rdm_ep *ep,
-				 struct efa_rdm_pke **pkt_entry_ptr);
+struct efa_proto_ope *
+efa_proto_msg_alloc_rxe_for_tagrtm(struct efa_proto_ep *ep,
+				 struct efa_proto_pke **pkt_entry_ptr);
 
-struct efa_rdm_ope *efa_rdm_msg_split_rxe(struct efa_rdm_ep *ep,
-					    struct efa_rdm_ope *posted_entry,
-					    struct efa_rdm_ope *consumer_entry,
-					    struct efa_rdm_pke *pkt_entry);
+struct efa_proto_ope *efa_proto_msg_split_rxe(struct efa_proto_ep *ep,
+					    struct efa_proto_ope *posted_entry,
+					    struct efa_proto_ope *consumer_entry,
+					    struct efa_proto_pke *pkt_entry);
 
 /**
  * @brief Compute the effective fi_flags for a TX operation.
@@ -41,7 +41,7 @@ struct efa_rdm_ope *efa_rdm_msg_split_rxe(struct efa_rdm_ep *ep,
  * @return              Merged flags to use for the TX operation
  */
 static inline
-uint64_t efa_rdm_msg_get_tx_flags(struct efa_rdm_ep *ep, uint64_t fi_flags)
+uint64_t efa_proto_msg_get_tx_flags(struct efa_proto_ep *ep, uint64_t fi_flags)
 {
 	uint64_t tx_op_flags;
 
@@ -53,15 +53,15 @@ uint64_t efa_rdm_msg_get_tx_flags(struct efa_rdm_ep *ep, uint64_t fi_flags)
 	return fi_flags | tx_op_flags;
 }
 
-ssize_t efa_rdm_msg_post_rtm_proto(struct efa_rdm_ep *ep, struct efa_rdm_ope *txe,
-				    struct efa_rdm_proto *proto);
+ssize_t efa_proto_msg_post_rtm_proto(struct efa_proto_ep *ep, struct efa_proto_ope *txe,
+				    struct efa_proto_proto *proto);
 
-ssize_t efa_rdm_msg_repost_rtm_proto(struct efa_rdm_ep *ep,
-				     struct efa_rdm_ope *txe);
+ssize_t efa_proto_msg_repost_rtm_proto(struct efa_proto_ep *ep,
+				     struct efa_proto_ope *txe);
 /*
  * The following 2 OP structures are defined in efa_proto_msg.c and is
- * used by #efa_rdm_ep_open()
+ * used by #efa_proto_ep_open()
  */
-extern struct fi_ops_msg efa_rdm_msg_ops;
+extern struct fi_ops_msg efa_proto_msg_ops;
 
-extern struct fi_ops_tagged efa_rdm_msg_tagged_ops;
+extern struct fi_ops_tagged efa_proto_msg_tagged_ops;

@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 struct efa_ibv_cq;
-struct efa_rdm_pke;
+struct efa_proto_pke;
 
 /* extra_info[0] of the fabricated handshake packet. Uses a bit above every
  * EFA_RDM_EXTRA_FEATURE_* so the handler's feature checks are unaffected. */
@@ -33,7 +33,7 @@ struct efa_test_rdm_cq_race_ctx {
 	struct fid_ep *ep;
 	struct fid_av *av;
 	struct fid_cq *cq;
-	struct efa_rdm_pke *pke;
+	struct efa_proto_pke *pke;
 	/* wr_id of the fabricated CQE */
 	uint64_t wr_id;
 	size_t pkt_size;
@@ -76,7 +76,7 @@ int efa_test_rdm_cq_race_setup(struct fid_ep *ep, struct fid_av *av,
 fi_addr_t efa_test_rdm_cq_race_insert(struct efa_test_rdm_cq_race_ctx *ctx);
 
 /**
- * @brief Drive the fabricated completion through efa_rdm_cq_poll_ibv_cq,
+ * @brief Drive the fabricated completion through efa_proto_cq_poll_ibv_cq,
  * holding the ep_list_lock it requires.
  */
 int efa_test_rdm_cq_race_poll(struct efa_test_rdm_cq_race_ctx *ctx);
@@ -105,11 +105,11 @@ void efa_test_rdm_cq_peer_state(struct fid_ep *ep, fi_addr_t addr,
 
 size_t efa_test_rdm_cq_implicit_av_count(struct fid_av *av);
 
-struct efa_rdm_pke *efa_test_rdm_cq_alloc_rx_pke(struct fid_ep *ep,
+struct efa_proto_pke *efa_test_rdm_cq_alloc_rx_pke(struct fid_ep *ep,
 						 uint64_t *wr_id);
-void efa_test_rdm_cq_bump_pke_gen(struct efa_rdm_pke *pke);
-struct efa_rdm_pke *efa_test_rdm_cq_lookup_wr_id(uint64_t wr_id);
-void efa_test_rdm_cq_release_rx_pke(struct efa_rdm_pke *pke);
+void efa_test_rdm_cq_bump_pke_gen(struct efa_proto_pke *pke);
+struct efa_proto_pke *efa_test_rdm_cq_lookup_wr_id(uint64_t wr_id);
+void efa_test_rdm_cq_release_rx_pke(struct efa_proto_pke *pke);
 
 #ifdef __cplusplus
 }

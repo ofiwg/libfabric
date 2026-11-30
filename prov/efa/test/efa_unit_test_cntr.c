@@ -59,7 +59,7 @@ void test_efa_cntr_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state)
 	fi_close(&cntr->fid);
 }
 
-void test_efa_rdm_cntr_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state)
+void test_efa_proto_cntr_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fid_cntr *cntr;
@@ -76,7 +76,7 @@ void test_efa_rdm_cntr_ibv_cq_poll_list_same_tx_rx_cq_single_ep(void **state)
 
 	/* efa_unit_test_resource_construct binds single OFI CQ as both tx/rx cq of ep */
 	assert_int_equal(efa_unit_test_get_dlist_length(
-		&container_of(cntr, struct efa_rdm_cntr, efa_cntr.util_cntr.cntr_fid)->efa_cntr.ibv_cq_poll_list), 1);
+		&container_of(cntr, struct efa_proto_cntr, efa_cntr.util_cntr.cntr_fid)->efa_cntr.ibv_cq_poll_list), 1);
 
 	/* ep must be closed before cq/av/eq... */
 	fi_close(&resource->ep->fid);
@@ -126,7 +126,7 @@ void test_efa_cntr_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state)
 	fi_close(&cntr->fid);
 }
 
-void test_efa_rdm_cntr_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state)
+void test_efa_proto_cntr_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fid_cq *txcq, *rxcq;
@@ -152,7 +152,7 @@ void test_efa_rdm_cntr_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state
 	assert_int_equal(fi_enable(resource->ep), 0);
 
 	assert_int_equal(efa_unit_test_get_dlist_length(
-		&container_of(cntr, struct efa_rdm_cntr, efa_cntr.util_cntr.cntr_fid)->efa_cntr.ibv_cq_poll_list), 2);
+		&container_of(cntr, struct efa_proto_cntr, efa_cntr.util_cntr.cntr_fid)->efa_cntr.ibv_cq_poll_list), 2);
 
 	/* ep must be closed before cq/av/eq... */
 	fi_close(&resource->ep->fid);
@@ -162,22 +162,22 @@ void test_efa_rdm_cntr_ibv_cq_poll_list_separate_tx_rx_cq_single_ep(void **state
 	fi_close(&cntr->fid);
 }
 
-void test_efa_rdm_cntr_post_initial_rx_pkts(void **state)
+void test_efa_proto_cntr_post_initial_rx_pkts(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_rdm_ep *efa_rdm_ep;
+	struct efa_proto_ep *efa_proto_ep;
 	struct fid_cntr *cntr;
 	struct fi_cntr_attr cntr_attr = {0};
-	struct efa_rdm_cntr *efa_rdm_cntr;
+	struct efa_proto_cntr *efa_proto_cntr;
 	uint64_t cnt;
 
 	efa_unit_test_resource_construct_ep_not_enabled(resource, FI_EP_RDM, EFA_FABRIC_NAME);
-	efa_rdm_ep = container_of(resource->ep, struct efa_rdm_ep, base_ep.util_ep.ep_fid);
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	/* At this time, rx pkts are not growed and posted */
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_to_post, 0);
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_posted, 0);
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_held, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_to_post, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_posted, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_held, 0);
 
 	assert_int_equal(fi_cntr_open(resource->domain, &cntr_attr, &cntr, NULL), 0);
 
@@ -186,22 +186,22 @@ void test_efa_rdm_cntr_post_initial_rx_pkts(void **state)
 
 	assert_int_equal(fi_enable(resource->ep), 0);
 
-	efa_rdm_cntr = container_of(cntr, struct efa_rdm_cntr, efa_cntr.util_cntr.cntr_fid);
+	efa_proto_cntr = container_of(cntr, struct efa_proto_cntr, efa_cntr.util_cntr.cntr_fid);
 
 	/* cntr read need to scan the ep list since a ep is bind */
-	assert_true(efa_rdm_cntr->need_to_scan_ep_list);
+	assert_true(efa_proto_cntr->need_to_scan_ep_list);
 
 	cnt = fi_cntr_read(cntr);
 	/* No completion should be read */
 	assert_int_equal(cnt, 0);
 
 	/* At this time, rx pool size number of rx pkts are posted */
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_posted, efa_base_ep_get_rx_pool_size(&efa_rdm_ep->base_ep));
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_to_post, 0);
-	assert_int_equal(efa_rdm_ep->efa_rx_pkts_held, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_posted, efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep));
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_to_post, 0);
+	assert_int_equal(efa_proto_ep->efa_rx_pkts_held, 0);
 
 	/* scan is done */
-	assert_false(efa_rdm_cntr->need_to_scan_ep_list);
+	assert_false(efa_proto_cntr->need_to_scan_ep_list);
 	/* ep must be closed before cq/av/eq... */
 	fi_close(&resource->ep->fid);
 	resource->ep = NULL;
@@ -209,7 +209,7 @@ void test_efa_rdm_cntr_post_initial_rx_pkts(void **state)
 	fi_close(&cntr->fid);
 }
 
-void test_efa_rdm_cntr_read_before_ep_enable(void **state)
+void test_efa_proto_cntr_read_before_ep_enable(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct fid_cntr *cntr;

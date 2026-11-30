@@ -6,13 +6,13 @@
 
 #include "efa_proto_proto.h"
 
-extern struct efa_rdm_proto efa_rdm_proto_short_rtr;
+extern struct efa_proto_proto efa_proto_proto_short_rtr;
 
-int efa_rdm_proto_short_rtr_construct_tx_pkes(struct efa_rdm_ep *ep,
-					      struct efa_rdm_ope *txe,
+int efa_proto_proto_short_rtr_construct_tx_pkes(struct efa_proto_ep *ep,
+					      struct efa_proto_ope *txe,
 					      uint64_t *pke_send_flags);
 
-ssize_t efa_rdm_proto_short_rtr_handle_send_completion(
-	struct efa_rdm_pke *pkt_entry);
+ssize_t efa_proto_proto_short_rtr_handle_send_completion(
+	struct efa_proto_pke *pkt_entry);
 
 #endif /* _EFA_RDM_PROTO_SHORT_RTR_H */

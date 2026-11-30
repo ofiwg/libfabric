@@ -147,5 +147,5 @@ int efa_fabric(struct fi_fabric_attr *attr, struct fid_fabric **fabric_fid,
 	if (attr->name &&
 	    strcasecmp(attr->name, EFA_DIRECT_FABRIC_NAME) == 0)
 		return efa_fabric_open_base(attr, fabric_fid, context);
-	return efa_rdm_fabric_open(attr, fabric_fid, context);
+	return efa_proto_fabric_open(attr, fabric_fid, context);
 }

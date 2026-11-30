@@ -29,8 +29,8 @@
  * controls source-buffer reuse, while delivery complete controls when the
  * outcome is reported.
  */
-static int efa_rdm_proto_atomic_req_pkt_type(struct efa_rdm_ope *txe){
-	const struct efa_rdm_atomic_proto *proto = txe->atomic_proto;
+static int efa_proto_proto_atomic_req_pkt_type(struct efa_proto_ope *txe){
+	const struct efa_proto_atomic_proto *proto = txe->atomic_proto;
 	return (txe->fi_flags & FI_DELIVERY_COMPLETE) ? proto->req_pkt_type_dc :
 							proto->req_pkt_type;
 }
@@ -41,77 +41,77 @@ static int efa_rdm_proto_atomic_req_pkt_type(struct efa_rdm_ope *txe){
  * @param[in,out]	pkt_entry	request packet entry
  * @returns		FI_SUCCESS
  */
-static ssize_t efa_rdm_proto_atomic_write_handle_send_completion(struct efa_rdm_pke *pkt_entry){
-	struct efa_rdm_ope *txe = pkt_entry->ope;
+static ssize_t efa_proto_proto_atomic_write_handle_send_completion(struct efa_proto_pke *pkt_entry){
+	struct efa_proto_ope *txe = pkt_entry->ope;
 
 	if (txe->internal_flags & EFA_RDM_TXE_DELIVERY_COMPLETE_REQUESTED) {
 		/* RECEIPT reports completion. Send completion gates TXE
 		 * release. */
-		if (efa_rdm_txe_with_remote_ack_ready_for_release(txe))
-			efa_rdm_txe_release(txe);
+		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+			efa_proto_txe_release(txe);
 	} else {
-		efa_rdm_ope_handle_send_completed(txe);
+		efa_proto_ope_handle_send_completed(txe);
 	}
 
-	efa_rdm_pke_release_tx(pkt_entry);
+	efa_proto_pke_release_tx(pkt_entry);
 	return FI_SUCCESS;
 }
 
-static int efa_rdm_proto_atomic_write_get_req_data_size(struct efa_rdm_ope *txe, size_t *data_size) {
+static int efa_proto_proto_atomic_write_get_req_data_size(struct efa_proto_ope *txe, size_t *data_size) {
 	*data_size = txe->total_len;
 	return FI_SUCCESS;
 }
 
-static ssize_t efa_rdm_proto_atomic_write_init_req_pke(struct efa_rdm_pke *pkt_entry,
-					struct efa_rdm_ope *txe){
+static ssize_t efa_proto_proto_atomic_write_init_req_pke(struct efa_proto_pke *pkt_entry,
+					struct efa_proto_ope *txe){
 	if (txe->req_pkt_type == EFA_RDM_DC_WRITE_RTA_PKT)
-		return efa_rdm_pke_init_dc_write_rta(pkt_entry, txe);
+		return efa_proto_pke_init_dc_write_rta(pkt_entry, txe);
 
 	assert(txe->req_pkt_type == EFA_RDM_WRITE_RTA_PKT);
-	return efa_rdm_pke_init_write_rta(pkt_entry, txe);
+	return efa_proto_pke_init_write_rta(pkt_entry, txe);
 }
 
-const struct efa_rdm_atomic_proto efa_rdm_atomic_write_proto = {
+const struct efa_proto_atomic_proto efa_proto_atomic_write_proto = {
 	.req_pkt_type = EFA_RDM_WRITE_RTA_PKT,
 	.req_pkt_type_dc = EFA_RDM_DC_WRITE_RTA_PKT,
-	.get_req_data_size = &efa_rdm_proto_atomic_write_get_req_data_size,
-	.init_req_pke = &efa_rdm_proto_atomic_write_init_req_pke,
+	.get_req_data_size = &efa_proto_proto_atomic_write_get_req_data_size,
+	.init_req_pke = &efa_proto_proto_atomic_write_init_req_pke,
 	.handle_send_completion =
-		&efa_rdm_proto_atomic_write_handle_send_completion,
+		&efa_proto_proto_atomic_write_handle_send_completion,
 };
 
-static ssize_t efa_rdm_proto_atomic_response_handle_send_completion(
-	struct efa_rdm_pke *pkt_entry) {
-	struct efa_rdm_ope *txe = pkt_entry->ope;
+static ssize_t efa_proto_proto_atomic_response_handle_send_completion(
+	struct efa_proto_pke *pkt_entry) {
+	struct efa_proto_ope *txe = pkt_entry->ope;
 	bool release_txe;
 
-	release_txe = efa_rdm_txe_with_remote_ack_ready_for_release(txe);
-	efa_rdm_pke_release_tx(pkt_entry);
+	release_txe = efa_proto_txe_with_remote_ack_ready_for_release(txe);
+	efa_proto_pke_release_tx(pkt_entry);
 	if (release_txe)
-		efa_rdm_txe_release(txe);
+		efa_proto_txe_release(txe);
 	return FI_SUCCESS;
 }
 
-static int efa_rdm_proto_atomic_fetch_get_req_data_size(
-	struct efa_rdm_ope *txe, size_t *data_size) {
+static int efa_proto_proto_atomic_fetch_get_req_data_size(
+	struct efa_proto_ope *txe, size_t *data_size) {
 	*data_size = txe->total_len;
 	return FI_SUCCESS;
 }
 
-static ssize_t efa_rdm_proto_atomic_fetch_init_req_pke(
-	struct efa_rdm_pke *pkt_entry, struct efa_rdm_ope *txe) {
-	return efa_rdm_pke_init_fetch_rta(pkt_entry, txe);
+static ssize_t efa_proto_proto_atomic_fetch_init_req_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe) {
+	return efa_proto_pke_init_fetch_rta(pkt_entry, txe);
 }
 
-const struct efa_rdm_atomic_proto efa_rdm_atomic_fetch_proto = {
+const struct efa_proto_atomic_proto efa_proto_atomic_fetch_proto = {
 	.req_pkt_type = EFA_RDM_FETCH_RTA_PKT,
 	.req_pkt_type_dc = EFA_RDM_FETCH_RTA_PKT,
-	.get_req_data_size = &efa_rdm_proto_atomic_fetch_get_req_data_size,
-	.init_req_pke = &efa_rdm_proto_atomic_fetch_init_req_pke,
-	.handle_send_completion = &efa_rdm_proto_atomic_response_handle_send_completion,
+	.get_req_data_size = &efa_proto_proto_atomic_fetch_get_req_data_size,
+	.init_req_pke = &efa_proto_proto_atomic_fetch_init_req_pke,
+	.handle_send_completion = &efa_proto_proto_atomic_response_handle_send_completion,
 };
 
-static int efa_rdm_proto_atomic_iov_size(
+static int efa_proto_proto_atomic_iov_size(
 	const struct iovec *iov, size_t iov_count, size_t *size) {
 	size_t i;
 
@@ -124,12 +124,12 @@ static int efa_rdm_proto_atomic_iov_size(
 	return FI_SUCCESS;
 }
 
-static int efa_rdm_proto_atomic_compare_get_req_data_size(
-	struct efa_rdm_ope *txe, size_t *data_size) {
+static int efa_proto_proto_atomic_compare_get_req_data_size(
+	struct efa_proto_ope *txe, size_t *data_size) {
 	size_t compare_size;
 	int err;
 
-	err = efa_rdm_proto_atomic_iov_size(
+	err = efa_proto_proto_atomic_iov_size(
 		txe->atomic_ex.comp_iov, txe->atomic_ex.comp_iov_count, &compare_size);
 	if (err)
 		return err;
@@ -141,27 +141,27 @@ static int efa_rdm_proto_atomic_compare_get_req_data_size(
 	return FI_SUCCESS;
 }
 
-static ssize_t efa_rdm_proto_atomic_compare_init_req_pke(
-	struct efa_rdm_pke *pkt_entry, struct efa_rdm_ope *txe) {
-	return efa_rdm_pke_init_compare_rta(pkt_entry, txe);
+static ssize_t efa_proto_proto_atomic_compare_init_req_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe) {
+	return efa_proto_pke_init_compare_rta(pkt_entry, txe);
 }
 
-const struct efa_rdm_atomic_proto efa_rdm_atomic_compare_proto = {
+const struct efa_proto_atomic_proto efa_proto_atomic_compare_proto = {
 	.req_pkt_type = EFA_RDM_COMPARE_RTA_PKT,
 	.req_pkt_type_dc = EFA_RDM_COMPARE_RTA_PKT,
-	.get_req_data_size = &efa_rdm_proto_atomic_compare_get_req_data_size,
-	.init_req_pke = &efa_rdm_proto_atomic_compare_init_req_pke,
-	.handle_send_completion = &efa_rdm_proto_atomic_response_handle_send_completion,
+	.get_req_data_size = &efa_proto_proto_atomic_compare_get_req_data_size,
+	.init_req_pke = &efa_proto_proto_atomic_compare_init_req_pke,
+	.handle_send_completion = &efa_proto_proto_atomic_response_handle_send_completion,
 };
 
-const struct efa_rdm_atomic_proto *efa_rdm_proto_atomic_select(uint32_t op) {
+const struct efa_proto_atomic_proto *efa_proto_proto_atomic_select(uint32_t op) {
 	switch (op) {
 	case ofi_op_atomic:
-		return &efa_rdm_atomic_write_proto;
+		return &efa_proto_atomic_write_proto;
 	case ofi_op_atomic_fetch:
-		return &efa_rdm_atomic_fetch_proto;
+		return &efa_proto_atomic_fetch_proto;
 	case ofi_op_atomic_compare:
-		return &efa_rdm_atomic_compare_proto;
+		return &efa_proto_atomic_compare_proto;
 	default:
 		return NULL;
 	}
@@ -180,9 +180,9 @@ const struct efa_rdm_atomic_proto *efa_rdm_proto_atomic_select(uint32_t op) {
  * -FI_EAGAIN if no TX packet is available
  * other negative libfabric error code if the PKE initialization fails
  */
-static ssize_t efa_rdm_proto_atomic_construct_tx_pke(struct efa_rdm_ope *txe){
-	struct efa_rdm_ep *ep = txe->ep;
-	struct efa_rdm_pke *pkt_entry;
+static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe){
+	struct efa_proto_ep *ep = txe->ep;
+	struct efa_proto_pke *pkt_entry;
 	size_t max_payload;
 	size_t req_data_size;
 	ssize_t err;
@@ -198,10 +198,10 @@ static ssize_t efa_rdm_proto_atomic_construct_tx_pke(struct efa_rdm_ope *txe){
 			 txe->op, fi_strerror((int) -err));
 		return err;
 	}
-	max_payload = efa_rdm_proto_max_req_data_capacity(
-		ep, efa_rdm_pkt_type_get_req_hdr_size(
+	max_payload = efa_proto_proto_max_req_data_capacity(
+		ep, efa_proto_pkt_type_get_req_hdr_size(
 			    txe->req_pkt_type,
-			    efa_rdm_proto_req_header_flags(txe->peer, txe->fi_flags),
+			    efa_proto_proto_req_header_flags(txe->peer, txe->fi_flags),
 			    txe->rma_iov_count));
 	if (OFI_UNLIKELY(req_data_size > max_payload)) {
 		EFA_WARN(FI_LOG_EP_DATA,
@@ -210,24 +210,24 @@ static ssize_t efa_rdm_proto_atomic_construct_tx_pke(struct efa_rdm_ope *txe){
 		return -FI_EMSGSIZE;
 	}
 	if (txe->op != ofi_op_atomic &&
-	    OFI_UNLIKELY(txe->total_len > ep->mtu_size - sizeof(struct efa_rdm_atomrsp_hdr))) {
+	    OFI_UNLIKELY(txe->total_len > ep->mtu_size - sizeof(struct efa_proto_atomrsp_hdr))) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "atomic op %u: response size %" PRIu64 " exceeds what one ATOMRSP can carry\n",
 			 txe->op, txe->total_len);
 		return -FI_EMSGSIZE;
 	}
 
-	if (efa_rdm_ep_get_available_tx_pkts(ep) == 0)
+	if (efa_proto_ep_get_available_tx_pkts(ep) == 0)
 		return -FI_EAGAIN;
 
-	pkt_entry = efa_rdm_pke_alloc(ep, ep->efa_tx_pkt_pool,
+	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
 				      EFA_RDM_PKE_FROM_EFA_TX_POOL);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
 	err = txe->atomic_proto->init_req_pke(pkt_entry, txe);
 	if (OFI_UNLIKELY(err)) {
-		efa_rdm_pke_release_tx(pkt_entry);
+		efa_proto_pke_release_tx(pkt_entry);
 		return err;
 	}
 
@@ -239,9 +239,9 @@ static ssize_t efa_rdm_proto_atomic_construct_tx_pke(struct efa_rdm_ope *txe){
 	return FI_SUCCESS;
 }
 
-ssize_t efa_rdm_proto_atomic_post(struct efa_rdm_ope *txe)
+ssize_t efa_proto_proto_atomic_post(struct efa_proto_ope *txe)
 {
-	struct efa_rdm_ep *ep = txe->ep;
+	struct efa_proto_ep *ep = txe->ep;
 	ssize_t err;
 
 	assert(txe->atomic_proto);
@@ -249,12 +249,12 @@ ssize_t efa_rdm_proto_atomic_post(struct efa_rdm_ope *txe)
 	assert(txe->op == ofi_op_atomic || txe->op == ofi_op_atomic_fetch ||
 	       txe->op == ofi_op_atomic_compare);
 
-	txe->req_pkt_type = efa_rdm_proto_atomic_req_pkt_type(txe);
-	err = efa_rdm_proto_atomic_construct_tx_pke(txe);
+	txe->req_pkt_type = efa_proto_proto_atomic_req_pkt_type(txe);
+	err = efa_proto_proto_atomic_construct_tx_pke(txe);
 	if (err)
 		return err;
 
-	err = efa_rdm_pke_sendv(ep->send_pkt_entry_vec,
+	err = efa_proto_pke_sendv(ep->send_pkt_entry_vec,
 				ep->send_pkt_entry_vec_size, 0);
 	if (OFI_UNLIKELY(err)) {
 		if (err != -FI_EAGAIN)
@@ -264,7 +264,7 @@ ssize_t efa_rdm_proto_atomic_post(struct efa_rdm_ope *txe)
 				 fi_strerror((int) -err));
 		/* No completion follows a failed post, so release the unposted
 		 * PKE here. */
-		efa_rdm_pke_release_tx(ep->send_pkt_entry_vec[0]);
+		efa_proto_pke_release_tx(ep->send_pkt_entry_vec[0]);
 		return err;
 	}
 

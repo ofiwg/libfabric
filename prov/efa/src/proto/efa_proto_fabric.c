@@ -24,12 +24,12 @@ static const char *efa_perf_counters_str[] = {
 };
 #endif
 
-static int efa_rdm_fabric_close(fid_t fid)
+static int efa_proto_fabric_close(fid_t fid)
 {
-	struct efa_rdm_fabric *rdm_fabric;
+	struct efa_proto_fabric *rdm_fabric;
 	int ret;
 
-	rdm_fabric = container_of(fid, struct efa_rdm_fabric,
+	rdm_fabric = container_of(fid, struct efa_proto_fabric,
 				  efa_fabric.util_fabric.fabric_fid.fid);
 
 	ret = efa_fabric_destruct_base(&rdm_fabric->efa_fabric);
@@ -55,10 +55,10 @@ static int efa_rdm_fabric_close(fid_t fid)
 	return 0;
 }
 
-static const char * const efa_rdm_features[] = {
+static const char * const efa_proto_features[] = {
 	/*
 	 * "mixed_hmem_iov" is not advertised on the efa (RDM) fabric:
-	 * efa_rdm_pke_copy_payload_to_ope() still dispatches copy
+	 * efa_proto_pke_copy_payload_to_ope() still dispatches copy
 	 * methods based on desc[0] only, so a multi-iov request mixing
 	 * host and HMEM descriptors can still misbehave even after the
 	 * send-path descriptor scans are in place.
@@ -70,21 +70,21 @@ static const char * const efa_rdm_features[] = {
 	NULL,
 };
 
-static bool efa_rdm_fabric_feature_query(const char *feature)
+static bool efa_proto_fabric_feature_query(const char *feature)
 {
-	return efa_feature_in(efa_rdm_features,
-			      ARRAY_SIZE(efa_rdm_features), feature);
+	return efa_feature_in(efa_proto_features,
+			      ARRAY_SIZE(efa_proto_features), feature);
 }
 
-static struct fi_efa_feature_ops efa_rdm_feature_ops = {
-	.query = efa_rdm_fabric_feature_query
+static struct fi_efa_feature_ops efa_proto_feature_ops = {
+	.query = efa_proto_fabric_feature_query
 };
 
-static int efa_rdm_fabric_ops_open(struct fid *fid, const char *ops_name,
+static int efa_proto_fabric_ops_open(struct fid *fid, const char *ops_name,
 				   uint64_t flags, void **ops, void *context)
 {
 	if (strcmp(ops_name, FI_EFA_FEATURE_OPS) == 0) {
-		*ops = &efa_rdm_feature_ops;
+		*ops = &efa_proto_feature_ops;
 		return FI_SUCCESS;
 	}
 
@@ -92,15 +92,15 @@ static int efa_rdm_fabric_ops_open(struct fid *fid, const char *ops_name,
 	return -FI_EINVAL;
 }
 
-static struct fi_ops efa_rdm_fi_ops = {
+static struct fi_ops efa_proto_fi_ops = {
 	.size = sizeof(struct fi_ops),
-	.close = efa_rdm_fabric_close,
+	.close = efa_proto_fabric_close,
 	.bind = fi_no_bind,
 	.control = fi_no_control,
-	.ops_open = efa_rdm_fabric_ops_open
+	.ops_open = efa_proto_fabric_ops_open
 };
 
-static int efa_rdm_trywait(struct fid_fabric *fabric, struct fid **fids, int count)
+static int efa_proto_trywait(struct fid_fabric *fabric, struct fid **fids, int count)
 {
 	struct efa_cq *efa_cq;
 	int ret, i;
@@ -111,8 +111,8 @@ static int efa_rdm_trywait(struct fid_fabric *fabric, struct fid **fids, int cou
 			if (!efa_cq->util_cq.wait)
 				return -FI_EINVAL;
 			ret = efa_cq->util_cq.wait->wait_try(efa_cq->util_cq.wait);
-			if (!ret && efa_rdm_cq_has_queued_work(
-					container_of(efa_cq, struct efa_rdm_cq, efa_cq)))
+			if (!ret && efa_proto_cq_has_queued_work(
+					container_of(efa_cq, struct efa_proto_cq, efa_cq)))
 				ret = -FI_EAGAIN;
 		} else {
 			ret = efa_non_cq_trywait(fids[i]);
@@ -123,19 +123,19 @@ static int efa_rdm_trywait(struct fid_fabric *fabric, struct fid **fids, int cou
 	return FI_SUCCESS;
 }
 
-static struct fi_ops_fabric efa_rdm_ops_fabric = {
+static struct fi_ops_fabric efa_proto_ops_fabric = {
 	.size = sizeof(struct fi_ops_fabric),
-	.domain = efa_rdm_domain_open,
+	.domain = efa_proto_domain_open,
 	.passive_ep = fi_no_passive_ep,
 	.eq_open = ofi_eq_create,
 	.wait_open = ofi_wait_fd_open,
-	.trywait = efa_rdm_trywait
+	.trywait = efa_proto_trywait
 };
 
-int efa_rdm_fabric_open(struct fi_fabric_attr *attr,
+int efa_proto_fabric_open(struct fi_fabric_attr *attr,
 			struct fid_fabric **fabric_fid, void *context)
 {
-	struct efa_rdm_fabric *rdm_fabric;
+	struct efa_proto_fabric *rdm_fabric;
 	int ret;
 
 	if (!attr || !attr->name) {
@@ -164,8 +164,8 @@ int efa_rdm_fabric_open(struct fi_fabric_attr *attr,
 
 	*fabric_fid = &rdm_fabric->efa_fabric.util_fabric.fabric_fid;
 	(*fabric_fid)->fid.fclass = FI_CLASS_FABRIC;
-	(*fabric_fid)->fid.ops = &efa_rdm_fi_ops;
-	(*fabric_fid)->ops = &efa_rdm_ops_fabric;
+	(*fabric_fid)->fid.ops = &efa_proto_fi_ops;
+	(*fabric_fid)->ops = &efa_proto_ops_fabric;
 	(*fabric_fid)->api_version = attr->api_version;
 
 	return 0;

@@ -18,38 +18,38 @@
 #include "efa_proto_fabric.h"
 #include "efa_proto_mr.h"
 
-static int efa_rdm_domain_close(fid_t fid);
+static int efa_proto_domain_close(fid_t fid);
 
-static int efa_rdm_domain_ops_open(struct fid *fid, const char *ops_name,
+static int efa_proto_domain_ops_open(struct fid *fid, const char *ops_name,
 				uint64_t flags, void **ops, void *context);
 
 static struct fi_ops efa_ops_domain_fid_rdm = {
 	.size = sizeof(struct fi_ops),
-	.close = efa_rdm_domain_close,
+	.close = efa_proto_domain_close,
 	.bind = fi_no_bind,
 	.control = fi_no_control,
-	.ops_open = efa_rdm_domain_ops_open,
+	.ops_open = efa_proto_domain_ops_open,
 };
 
 static struct fi_ops_domain efa_domain_ops_rdm = {
 	.size = sizeof(struct fi_ops_domain),
-	.av_open = efa_rdm_av_open,
-	.cq_open = efa_rdm_cq_open,
-	.endpoint = efa_rdm_ep_open,
+	.av_open = efa_proto_av_open,
+	.cq_open = efa_proto_cq_open,
+	.endpoint = efa_proto_ep_open,
 	.scalable_ep = fi_no_scalable_ep,
-	.cntr_open = efa_rdm_cntr_open,
+	.cntr_open = efa_proto_cntr_open,
 	.poll_open = fi_poll_create,
 	.stx_ctx = fi_no_stx_context,
 	.srx_ctx = fi_no_srx_context,
-	.query_atomic = efa_rdm_atomic_query,
+	.query_atomic = efa_proto_atomic_query,
 	.query_collective = fi_no_query_collective,
 	.xpu_ctx = efa_xpu_ctx_open,
 };
 
-static int efa_rdm_domain_init(struct efa_rdm_domain *rdm_domain, struct fi_info *info)
+static int efa_proto_domain_init(struct efa_proto_domain *rdm_domain, struct fi_info *info)
 {
 	struct efa_domain *efa_domain = &rdm_domain->efa_domain;
-	struct efa_rdm_fabric *rdm_fabric = (struct efa_rdm_fabric *) efa_domain->fabric;
+	struct efa_proto_fabric *rdm_fabric = (struct efa_proto_fabric *) efa_domain->fabric;
 	struct fi_info *shm_info = NULL;
 	int err;
 
@@ -64,12 +64,12 @@ static int efa_rdm_domain_init(struct efa_rdm_domain *rdm_domain, struct fi_info
 	 */
 	rdm_domain->cache = NULL;
 	if (!efa_domain->mr_local && efa_mr_cache_enable) {
-		err = efa_rdm_mr_cache_open(&rdm_domain->cache,
+		err = efa_proto_mr_cache_open(&rdm_domain->cache,
 						    efa_domain);
 		if (err)
 			return err;
 	}
-	efa_domain->util_domain.domain_fid.mr = &efa_rdm_domain_mr_ops;
+	efa_domain->util_domain.domain_fid.mr = &efa_proto_domain_mr_ops;
 
 	efa_shm_info_create(info, &shm_info);
 	if (shm_info && !rdm_fabric->shm_fabric) {
@@ -109,7 +109,7 @@ static int efa_rdm_domain_init(struct efa_rdm_domain *rdm_domain, struct fi_info
  *
  * This function creates a domain and uses the info struct to configure
  * the domain based on what capabilities are set. Allocates the extended
- * struct efa_rdm_domain (MR cache, SHM, peer tracking, op-entry lists).
+ * struct efa_proto_domain (MR cache, SHM, peer tracking, op-entry lists).
  * The "efa" fabric also serves DGRAM, which uses the base struct;
  * DGRAM requests are forwarded to efa_domain_open. Fork support is
  * checked here and the MR cache is also set up here.
@@ -120,10 +120,10 @@ static int efa_rdm_domain_init(struct efa_rdm_domain *rdm_domain, struct fi_info
  * @param context void pointer stored with the domain fid
  * @return 0 on success, fi_errno on error
  */
-int efa_rdm_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
+int efa_proto_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 			struct fid_domain **domain_fid, void *context)
 {
-	struct efa_rdm_domain *rdm_domain;
+	struct efa_proto_domain *rdm_domain;
 	struct efa_domain *efa_domain;
 	int ret = 0, err;
 
@@ -135,12 +135,12 @@ int efa_rdm_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 
 	if (!info->domain_attr) {
 		EFA_WARN(FI_LOG_DOMAIN,
-			 "efa_rdm_domain_open called without domain_attr\n");
+			 "efa_proto_domain_open called without domain_attr\n");
 		*domain_fid = NULL;
 		return -FI_EINVAL;
 	}
 
-	rdm_domain = calloc(1, sizeof(struct efa_rdm_domain));
+	rdm_domain = calloc(1, sizeof(struct efa_proto_domain));
 	if (!rdm_domain) {
 		*domain_fid = NULL;
 		return -FI_ENOMEM;
@@ -149,7 +149,7 @@ int efa_rdm_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 
 	if (!EFA_INFO_TYPE_IS_RDM(info)) {
 		EFA_WARN(FI_LOG_DOMAIN,
-			 "efa_rdm_domain_open called with non-rdm info\n");
+			 "efa_proto_domain_open called with non-rdm info\n");
 		free(rdm_domain);
 		*domain_fid = NULL;
 		return -FI_EINVAL;
@@ -162,7 +162,7 @@ int efa_rdm_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 		goto err_free;
 	}
 
-	err = efa_mr_pool_create(efa_domain, sizeof(struct efa_rdm_mr));
+	err = efa_mr_pool_create(efa_domain, sizeof(struct efa_proto_mr));
 	if (err) {
 		ret = err;
 		goto err_free;
@@ -172,10 +172,10 @@ int efa_rdm_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 
 	efa_domain->util_domain.domain_fid.fid.ops = &efa_ops_domain_fid_rdm;
 
-	err = efa_rdm_domain_init(rdm_domain, info);
+	err = efa_proto_domain_init(rdm_domain, info);
 	if (err) {
 		EFA_WARN(FI_LOG_DOMAIN,
-			 "efa_rdm_domain_init failed. err: %d\n",
+			 "efa_proto_domain_init failed. err: %d\n",
 			 -err);
 		ret = err;
 		goto err_free;
@@ -192,13 +192,13 @@ int efa_rdm_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 
 err_free:
 	assert(efa_domain);
-	/* TODO: efa_rdm_domain_close called here on a partially-constructed domain
+	/* TODO: efa_proto_domain_close called here on a partially-constructed domain
 	 * is unsafe when ofi_domain_init or ofi_genlock_init failed since
-	 * efa_rdm_domain_close takes the possibly uninitialized lock. The proper
+	 * efa_proto_domain_close takes the possibly uninitialized lock. The proper
 	 * fix will involve fixing ofi_domain_init() to clean up properly
 	 * on failure path
 	 */
-	err = efa_rdm_domain_close(&efa_domain->util_domain.domain_fid.fid);
+	err = efa_proto_domain_close(&efa_domain->util_domain.domain_fid.fid);
 	if (err) {
 		EFA_WARN(FI_LOG_DOMAIN, "When handling error (%d), domain resource was being released. "
 			 "During the release process, an additional error (%d) was encountered\n",
@@ -209,15 +209,15 @@ err_free:
 	return ret;
 }
 
-static int efa_rdm_domain_close(fid_t fid)
+static int efa_proto_domain_close(fid_t fid)
 {
 	struct efa_domain *efa_domain;
-	struct efa_rdm_domain *rdm_domain;
+	struct efa_proto_domain *rdm_domain;
 	int ret;
 
 	efa_domain = container_of(fid, struct efa_domain,
 				  util_domain.domain_fid.fid);
-	rdm_domain = (struct efa_rdm_domain *) efa_domain;
+	rdm_domain = (struct efa_proto_domain *) efa_domain;
 
 	// MR cache holds a util_domain.ref, but not user's responsibility to free
 	int internal_refs = efa_is_cache_available(rdm_domain) ? 1 : 0;
@@ -250,7 +250,7 @@ static int efa_rdm_domain_close(fid_t fid)
 }
 
 static int
-efa_rdm_domain_ops_open(struct fid *fid, const char *ops_name, uint64_t flags,
+efa_proto_domain_ops_open(struct fid *fid, const char *ops_name, uint64_t flags,
 			void **ops, void *context)
 {
 	int ret = FI_SUCCESS;

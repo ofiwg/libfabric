@@ -58,7 +58,7 @@ bool efa_feature_in(const char * const *list, size_t n, const char *feature)
  * Walk efa_util_prov.info, calling ofi_fabric_init for each entry until
  * something other than -FI_ENODATA is returned. The first matching info
  * configures @p efa_fabric->util_fabric. Shared by efa_fabric_open_base
- * and efa_rdm_fabric_open.
+ * and efa_proto_fabric_open.
  */
 int efa_fabric_init_base(struct efa_fabric *efa_fabric,
 			 struct fi_fabric_attr *attr,
