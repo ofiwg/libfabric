@@ -6,7 +6,7 @@
 #include "efa_gtest_xpu_addr_utils.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_xpu.h>
-#include <rdma/fi_xpu_device_efa.h>
+#include "fi_xpu_device_efa.h"
 #include <cstring>
 #include <vector>
 

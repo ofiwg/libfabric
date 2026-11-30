@@ -9,7 +9,7 @@
 #include "proto/efa_proto_ep.h"
 #include "proto/efa_proto_ope.h"
 #include <rdma/fi_xpu.h>
-#include <rdma/fi_xpu_device_efa.h>
+#include "fi_xpu_device_efa.h"
 #if HAVE_CUDA
 #include <cuda.h>
 #endif

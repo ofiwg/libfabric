@@ -5,7 +5,7 @@
 #include "efa_gtest_common_resource.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_xpu.h>
-#include <rdma/fi_xpu_device_efa.h>
+#include "fi_xpu_device_efa.h"
 
 using testing::Test;
 

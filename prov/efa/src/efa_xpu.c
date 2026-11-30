@@ -4,7 +4,7 @@
 #include "config.h"
 
 #include <ofi_util.h>
-#include <rdma/fi_xpu_device_efa.h>
+#include "fi_xpu_device_efa.h"
 
 #include "efa.h"
 #include "efa_domain.h"
