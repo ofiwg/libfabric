@@ -937,6 +937,7 @@ int cxip_free_endpoint(struct cxip_ep *ep)
 
 	ofi_atomic_dec32(&ep_obj->domain->ref);
 	ofi_genlock_destroy(&ep_obj->lock);
+	ofi_genlock_destroy(&ep_obj->coll.prod_trace_lock);
 
 	cxip_txc_free(ep_obj->txc);
 	cxip_rxc_free(ep_obj->rxc);
