@@ -5,6 +5,8 @@
 This document describes version 4 of the Elastic Fabric Adapter (EFA) Reliable Datagram (RDM) communication protocol (protocol v4),
 which is adopted by libfabric EFA provider's RDM endpoint since libfabric 1.10.0 release.
 
+The protocol is built for the RDM endpoint type (`FI_EP_RDM`), which is connectionless.
+
 The purpose of this document is to provide a definition of the protocol that is
 not tied to a specific implementation. It is useful to distinguish protocol and
 implementation since protocol change can cause backward compatibility issues
@@ -12,9 +14,9 @@ and needs to be handled with extra care.
 
 It is organized as the following:
 
-Chapter 1 "Basics" introduces some basic facts/concepts of the EFA RDM protocol, including:
+Chapter 1 "Basics" introduces some basic facts/concepts of the EFA protocol, including:
 
- * Section 1.1 Why is the EFA RDM protocol needed?
+ * Section 1.1 Why is the EFA protocol needed?
 
  * Section 1.2 A list of features/subprotocols.
 
@@ -81,12 +83,12 @@ this document because they are considered "implementation details".
 
 ## 1. Basics
 
-The EFA RDM communication protocol is for two lifabric endpoints to use an EFA device to
+The EFA communication protocol is for two lifabric endpoints to use an EFA device to
 communicate with each other.
 
-### 1.1 Why is the EFA RDM communication protocol needed?
+### 1.1 Why is the EFA communication protocol needed?
 
-The reason we need an EFA RDM communication protocol is to support features that the
+The reason we need an EFA communication protocol is to support features that the
 EFA device does not directly support. Currently, the latest EFA device supports the following
 two types of communication:
 
@@ -205,10 +207,10 @@ Table: 1.2 A list of packet type IDs
 | 140             | `DC_LONGCTS_RTW`    | DC long-CTS Request To Write              | REQ  | DC emulated long-CTS write |
 | 141             | `DC_WRITE_RTA`      | DC Write Request To Atomic                | REQ  | DC emulated write atomic |
 
-The packet type ID is included in the 4 byte EFA RDM base header, which every packet must start
-with. The format of the EFA RDM base header is listed in table 1.3:
+The packet type ID is included in the 4 byte EFA proto base header, which every packet must start
+with. The format of the EFA proto base header is listed in table 1.3:
 
-Table: 1.3 Format of the EFA RDM base header
+Table: 1.3 Format of the EFA proto base header
 
 | Name | Length (bytes) | Type | C language type |
 |---|---|---|---|
@@ -218,7 +220,7 @@ Table: 1.3 Format of the EFA RDM base header
 
 In the table, `type` is the packet type ID.
 
-`version` is the EFA RDM protocol version, which is 4 for protocol v4.
+`version` is the EFA protocol version, which is 4 for protocol v4.
 
 `flags` is a set of flags each packet type uses to customize its behavior. Typically, it is used
 to indicate the existence of optional header(s) in the packet header. Each packet type defines its own flags.
@@ -240,7 +242,7 @@ The format of each packet type is introduced in the sections where the subprotoc
 
 ### 1.4 The raw address
 
-The raw address is the ID of an EFA RDM endpoint.
+The raw address is the ID of an EFA proto endpoint.
 
 To send a message to an EFA endpoint, the sender needs to know the remote endpoint's raw address.
 The sender will call `fi_av_insert` to insert the raw address to the sender's address vector.
@@ -250,10 +252,10 @@ The sender will call `fi_av_insert` to insert the raw address to the sender's ad
 Interestingly, to receive a message from an EFA endpoint, the receiver does not need to know
 the sender's raw address. See section 2.2 for more discussion on this topic.
 
-Each provider defines its own address format. The raw address of the EFA RDM endpoint uses the
+Each provider defines its own address format. The raw address of the EFA proto endpoint uses the
 format described in the following table 1.5.
 
-Table: 1.5 Binary format of the EFA RDM raw address
+Table: 1.5 Binary format of the EFA proto raw address
 
 | Name | Lengths (bytes) | Type | C language type | Notes |
 |---|---|---|---|---|
@@ -440,7 +442,7 @@ Table: 2.2 binary format of the HANDSHAKE packet
 | `p2p_supported`  | 1                     | integer       | `uint8_t`    | `HANDSHAKE_HMEM_P2P_HDR`     |
 | _reserved_       | 7                     | _N/A_         | _N/A_        | `HANDSHAKE_HMEM_P2P_HDR`     |
 
-The first 4 bytes (3 fields: `type`, `version`, `flags`) is the EFA RDM base header (section 1.3).
+The first 4 bytes (3 fields: `type`, `version`, `flags`) is the EFA proto base header (section 1.3).
 
 Immediately after the base header, there are 2 fields `nextra_p3` and `extra_info`.
 
@@ -602,7 +604,7 @@ Regardless, all REQ packets are consisted of 3 parts: REQ mandatory header, REQ 
 application data (optional).
 
 **REQ mandatory header** is unique for each individual REQ packet type. However, they all must start with
-the same 4 bytes EFA RDM base header (section 1.3). Recall that a base header consists of 3 fields:
+the same 4 bytes EFA proto base header (section 1.3). Recall that a base header consists of 3 fields:
 `type`, `version` and `flags`. Among them, `flags` warrants more discussion here, as all REQ packets share
 the same set of flags, which is listed in table 3.1:
 
@@ -1487,7 +1489,7 @@ by the endpoint itself during its initialization.
 
 Because of that, it is possible for an endpoint to receive packets from a destroyed QP, which was used
 by a previous process that used the same QPN. As can be seen throughout the document, each packet in the
-EFA RDM communication protocol is not independent. The correct processing of a packet needs prior knowledge.
+EFA communication protocol is not independent. The correct processing of a packet needs prior knowledge.
 
 For example, there is a `recv_id` in the header of a CTSDATA packet (section 3.2) which assumes that
 the receiver maintains a list of receive operations and can find the operation corresponding to

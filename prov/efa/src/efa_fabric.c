@@ -61,7 +61,7 @@ static int efa_trywait(struct fid_fabric *fabric, struct fid **fids, int count)
  * Feature strings advertised by the efa-direct fabric.
  *
  * Features are runtime-discoverable flags whose answer may differ
- * between efa-direct and efa (efa-rdm) because the two fabrics
+ * between efa-direct and efa (efa-proto) because the two fabrics
  * exercise different code paths. A string absent from this list
  * returns false.
  *

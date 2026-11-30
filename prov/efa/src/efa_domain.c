@@ -94,7 +94,7 @@ int efa_domain_init_device_and_pd(struct efa_domain *efa_domain,
 
 /* @brief Allocate a zero byte bounce buf for efa-direct
  *
- * TODO: enable 0-byte bounce buffer usage on efa-RDM path
+ * TODO: enable 0-byte bounce buffer usage on efa-proto path
  *
  * @param efa_domain struct representing the domain to create the buffer for
  * @param info info struct that was validated and returned by fi_getinfo
@@ -996,7 +996,7 @@ static struct fi_efa_ops_gda efa_ops_gda = {
 /**
  * @brief Modify attributes of an enabled endpoint
  *
- * Only the efa-direct path is supported. On efa-rdm the QKEY doubles as the
+ * Only the efa-direct path is supported. On efa-proto the QKEY doubles as the
  * connection ID that is embedded in every packet header and cached by peers,
  * so it cannot be changed once the endpoint is enabled.
  *

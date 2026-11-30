@@ -38,10 +38,10 @@ EFA-direct provides a straightforward, direct mapping to hardware operations:
 EFA fabric implements a more complex, layered approach with protocol emulation:
 
 **Tx Post:**
-- Allocates internal data structure called `efa_proto_ope` (EFA-RDM operational entry)
+- Allocates internal data structure called `efa_proto_ope` (EFA-PROTO operational entry)
 - Maintains 1-to-1 mapping between `efa_proto_ope` and libfabric call (`fi_*` functions)
 - Chooses appropriate protocol based on operation type, message size, and EFA NIC capabilities
-- Allocates `efa_proto_pke` (EFA-RDM packet entry) structures from buffer pool
+- Allocates `efa_proto_pke` (EFA-PROTO packet entry) structures from buffer pool
 - Each packet entry is a 128-byte data structure allocated from ~8KB buffers (comparable to device MTU size) to support staging wiredata from application when
 necessary.
 
@@ -224,7 +224,7 @@ Feature comparison:
 - **FI_CONTEXT2**: The requirement depends on the libfabric API version passed
 to `fi_getinfo`:
 
-  | API version | efa RDM | efa-direct RDM | DGRAM |
+  | API version | efa-proto RDM | efa-direct RDM | DGRAM |
   | ----------- | :-----: | :------------: | :---: |
   | < 2.7       |         | Required       | Required |
   | >= 2.7      |         | Optional       | Optional |
@@ -233,7 +233,7 @@ to `fi_getinfo`:
   endpoints when non-NULL hints do not advertise `FI_CONTEXT2`. With API
   version 2.7 and later, omitting the mode selects operation without an
   application context buffer; `fi_inject`, `FI_SELECTIVE_COMPLETION`, and
-  `FI_EFA_TRACK_MR` are then unavailable. The efa RDM endpoint does not use
+  `FI_EFA_TRACK_MR` are then unavailable. The efa-proto RDM endpoint does not use
   `FI_CONTEXT2`. DGRAM is listed separately because it belongs to the efa
   fabric but uses the same base endpoint implementation and version-dependent
   requirement as efa-direct.

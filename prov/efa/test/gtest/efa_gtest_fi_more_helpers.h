@@ -116,7 +116,7 @@ void efa_test_dp_probe_set_submit_error(struct efa_test_dp_probe *p, int err);
 int efa_test_ep_is_wr_started(struct fid_ep *ep);
 
 /* ---------------------------------------------------------------------------
- * efa-rdm
+ * efa-proto
  * ------------------------------------------------------------------------ */
 
 /**
@@ -129,7 +129,7 @@ int efa_test_proto_setup_peer(struct fid_ep *ep, struct fid_av *av,
 
 /**
  * @brief Replace the endpoint's tx_op_flags and return the previous value.
- * efa-rdm rejects FI_MORE in tx_attr->op_flags, so a test that needs it there
+ * efa-proto rejects FI_MORE in tx_attr->op_flags, so a test that needs it there
  * has to set it directly.
  */
 uint64_t efa_test_proto_ep_swap_tx_op_flags(struct fid_ep *ep, uint64_t flags);

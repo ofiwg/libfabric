@@ -7,7 +7,7 @@
 #include "proto/efa_proto_atomic.h"
 
 /**
- * @brief Verify the info type in struct efa_domain for efa RDM path
+ * @brief Verify the info type in struct efa_domain for efa-proto RDM path
  *
  * @param[in]	state		struct efa_resource that is managed by the framework
  */
@@ -21,7 +21,7 @@ void test_efa_domain_info_type_efa_proto(void **state)
 	assert_true(efa_domain->info_type == EFA_INFO_RDM);
 }
 /**
- * @brief Verify bounce buffer is NOT allocated for efa RDM domain
+ * @brief Verify bounce buffer is NOT allocated for efa-proto RDM domain
  *
  * @param[in]	state		struct efa_resource that is managed by the framework
  */
@@ -36,7 +36,7 @@ void test_efa_domain_rdm_no_bounce_buffer(void **state)
 	assert_null(efa_domain->zero_byte_bounce_buf_mr);
 }
 /**
- * @brief Verify FI_MR_ALLOCATED is set for efa rdm path
+ * @brief Verify FI_MR_ALLOCATED is set for efa proto path
  *
  * @param[in]	state		struct efa_resource that is managed by the framework
  */
@@ -50,7 +50,7 @@ void test_efa_domain_rdm_attr_mr_allocated(void **state)
 	assert_true(efa_domain->device->rdm_info->domain_attr->mr_mode & FI_MR_ALLOCATED);
 }
 /**
- * @brief Verify that EFA RDM domains use the correct MR operations
+ * @brief Verify that EFA proto domains use the correct MR operations
  *
  * @param[in]	state		struct efa_resource that is managed by the framework
  */
@@ -69,7 +69,7 @@ void test_efa_domain_rdm_mr_ops(void **state)
 /**
  * @brief Common helper function to validate MR cache configuration for RDM domains
  *
- * @param efa_domain EFA RDM domain to test
+ * @param efa_domain EFA proto domain to test
  * @param cache_expected Whether MR cache should be enabled
  */
 static void test_efa_proto_domain_mr_cache_common(struct efa_proto_domain *proto_domain, bool cache_expected)
@@ -161,7 +161,7 @@ void test_efa_domain_mr_cache_disabled_with_mr_local(void **state)
 }
 
 /**
- * @brief Verify EFA RDM domains install RDM-specific domain ops
+ * @brief Verify EFA proto domains install RDM-specific domain ops
  *
  * After the domain split, struct efa_proto_domain installs efa_domain_ops_rdm
  * which routes av/cq/endpoint/cntr operations to RDM-specific functions.

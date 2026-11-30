@@ -2268,7 +2268,7 @@ bool efa_proto_ope_is_internal_atomic_response(const struct efa_proto_ope *ope, 
 /**
  * @brief Repost the ope that was queued before a handshake is made with peer
  *
- * @param ope efa rdm ope
+ * @param ope efa proto ope
  * @return ssize_t 0 on success, negative integer on failure.
  */
 ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *ope)

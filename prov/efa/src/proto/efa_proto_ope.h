@@ -13,7 +13,7 @@
 struct efa_proto_atomic_proto;
 
 /**
- * @brief EFA RDM operation entry (ope) type
+ * @brief EFA proto operation entry (ope) type
  */
 enum efa_proto_ope_type {
 	EFA_PROTO_TXE = 1, /**< this ope is for an TX operation */
@@ -28,7 +28,7 @@ static_assert(EFA_PROTO_TXE == 1 && EFA_PROTO_RXE == 2,
 	      "efa_proto_ope_type values are serialized in efa_proto_peer_error_hdr");
 
 /**
- * @brief EFA RDM operation entry (ope)'s state
+ * @brief EFA proto operation entry (ope)'s state
  */
 enum efa_proto_ope_state {
 	EFA_PROTO_TXE_REQ = 1,	/**< txe sending REQ packet */
@@ -75,7 +75,7 @@ enum efa_proto_cuda_copy_method {
 };
 
 /**
- * @brief EFA RDM operation entry (ope)
+ * @brief EFA proto operation entry (ope)
  *
  */
 struct efa_proto_ope {

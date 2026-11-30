@@ -134,7 +134,7 @@ int efa_proto_ep_create_pke_pool(struct efa_proto_ep *ep,
 	return ofi_bufpool_create_attr(&wiredata_attr, pke_pool);
 }
 
-/** @brief initializes the various buffer pools of EFA RDM endpoint.
+/** @brief initializes the various buffer pools of EFA proto endpoint.
  * Grow the pools to avoid memory allocations during the first communication
  * that add latency overhead to the fast path. RX pools growth is delayed until
  * the first fi_cq_read call in efa_proto_ep_grow_rx_pools.
@@ -403,8 +403,8 @@ err_free:
 }
 
 /**
- * @brief Initialize the various linked lists in an EFA RDM endpoint
- * @param[in,out] ep EFA RDM endpoint
+ * @brief Initialize the various linked lists in an EFA proto endpoint
+ * @param[in,out] ep EFA proto endpoint
  * @related #efa_proto_ep
  */
 void efa_proto_ep_init_linked_lists(struct efa_proto_ep *ep)
@@ -485,7 +485,7 @@ static struct fi_ops efa_proto_ep_base_ops = {
 };
 
 /**
- * @brief progress engine for the EFA RDM endpoint
+ * @brief progress engine for the EFA proto endpoint
  *
  * This function now a no-op.
  *
@@ -498,7 +498,7 @@ void efa_proto_ep_progress_no_op(struct util_ep *util_ep)
 }
 
 /**
- * @brief implement the fi_endpoint() API for EFA RDM endpoint
+ * @brief implement the fi_endpoint() API for EFA proto endpoint
  *
  * @param[in,out] domain The domain this endpoint belongs to
  * @param[in] info The info struct used to create this endpoint
@@ -584,8 +584,8 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 
 	/**
 	 * These fields are set as efa device's default limit in base_ep
-	 * Override the them to the values that are supported by efa-rdm.
-	 * The info->ep_attr->max_msg_size is UINT64_MAX for efa-rdm because
+	 * Override the them to the values that are supported by efa-proto.
+	 * The info->ep_attr->max_msg_size is UINT64_MAX for efa-proto because
 	 * it supports segmentation of a large message into small pieces that
 	 * fit into the device limit. The info->tx_attr->inject_size is currently
 	 * the MIN(efa_mtu_size - max_hdr_size, shm_inject_size)
@@ -745,7 +745,7 @@ err_free_ep:
 }
 
 /**
- * @brief implement the fi_ep_bind API for EFA RDM endpoint
+ * @brief implement the fi_ep_bind API for EFA proto endpoint
  * Currently supported objects are: AV, CQ, CNTR, EQ
  * @param ep_fid - endpoint fid
  * @param bfid - fid of the object to be binded with the endpoint
@@ -826,8 +826,8 @@ static int efa_proto_ep_bind(struct fid *ep_fid, struct fid *bfid, uint64_t flag
 }
 
 /**
- * @brief destroy the various buffer pools of an EFA RDM endpoint
- * @param[in,out] efa_proto_ep  EFA RDM endpoint
+ * @brief destroy the various buffer pools of an EFA proto endpoint
+ * @param[in,out] efa_proto_ep  EFA proto endpoint
  * @related #efa_proto_ep
  */
 static int efa_proto_ep_release_peer_overflow_pke(struct efa_av_array *arr,
@@ -1160,7 +1160,7 @@ void efa_proto_ep_deregister_ibv_cqs(struct efa_proto_ep *ep)
 /**
  * @brief Clean efa_proto_ep's shm ep level resources as the best effort
  *
- * @param efa_proto_ep pointer to efa rdm ep
+ * @param efa_proto_ep pointer to efa proto ep
  * @return int FI_SUCCESS on success, negative integer on failure
  */
 static int efa_proto_ep_close_shm_ep_resources(struct efa_proto_ep *efa_proto_ep)
@@ -1199,7 +1199,7 @@ static int efa_proto_ep_close_shm_ep_resources(struct efa_proto_ep *efa_proto_ep
 }
 
 /**
- * @brief implement the fi_close() API for the EFA RDM endpoint
+ * @brief implement the fi_close() API for the EFA proto endpoint
  * @param[in,out]	fid		Endpoint to close
  */
 static int efa_proto_ep_close(struct fid *fid)
@@ -1319,7 +1319,7 @@ static int efa_proto_ep_close(struct fid *fid)
 }
 
 /**
- * @brief set the "extra_info" field of an EFA RDM endpoint
+ * @brief set the "extra_info" field of an EFA proto endpoint
  * "extra_info" is a bitfield that indicates which extra features
  * are supported. Extra features are defined in the EFA protocol.
  * This functions is called by efa_proto_ep_ctrl() when user call
@@ -1502,7 +1502,7 @@ int efa_proto_ep_create_self_ah(struct efa_proto_ep *rdm_ep)
 }
 
 /**
- * @brief implement the fi_enable() API for EFA RDM endpoint
+ * @brief implement the fi_enable() API for EFA proto endpoint
  * @param[in,out]	fid	Endpoint to enable
  * @param[in]		flags	Flags
  * @return 0 on success, negative libfabric error code otherwise
@@ -1544,7 +1544,7 @@ static int efa_proto_ep_ctrl(struct fid *fid, int command, void *arg)
 		EFA_GENLOCK_UNLOCK(&ep->base_ep.domain->util_domain.lock, efa_util_domain_lock_sym);            
 		if (ret) {
 			EFA_WARN(FI_LOG_EP_CTRL,
-			 "EFA RDM endpoint cannot create ah for its own address\n");
+			 "EFA proto endpoint cannot create ah for its own address\n");
 			efa_base_ep_destruct_qp(&ep->base_ep);
 			return ret;
 		}
@@ -1626,7 +1626,7 @@ err_destroy_qp:
 
 /**
  * @brief implement the fi_cancel API
- * @param[in]	fid_ep	EFA RDM endpoint to perform the cancel operation
+ * @param[in]	fid_ep	EFA proto endpoint to perform the cancel operation
  * @param[in]	context	pointer to the context to be cancelled
  */
 static
@@ -1644,7 +1644,7 @@ ssize_t efa_proto_ep_cancel(fid_t fid_ep, void *context)
  * Validate p2p opt passed by the user and set the endpoint option if it is
  * valid. If the option chosen is invalid or not supported, return an error.
  *
- * @param[in]	efa_proto_ep	EFA RDM endpoint
+ * @param[in]	efa_proto_ep	EFA proto endpoint
  * @return 	0 on success, negative errno on error
  */
 static int efa_proto_ep_set_fi_hmem_p2p_opt(struct efa_proto_ep *efa_proto_ep, int opt)
@@ -1815,7 +1815,7 @@ static int efa_proto_ep_set_use_device_rdma(struct efa_proto_ep *ep, bool use_de
 }
 
 /**
- * @brief implement the fi_setopt() API for EFA RDM endpoint
+ * @brief implement the fi_setopt() API for EFA proto endpoint
  * @param[in]	fid		fid to endpoint
  * @param[in]	level		level of the option
  * @param[in]	optname		name of the option
@@ -1963,7 +1963,7 @@ static int efa_proto_ep_setopt(fid_t fid, int level, int optname,
 }
 
 /**
- * @brief implement the fi_getopt() API for EFA RDM endpoint
+ * @brief implement the fi_getopt() API for EFA proto endpoint
  * @param[in]	fid		fid to endpoint
  * @param[in]	level		level of the option
  * @param[in]	optname		name of the option

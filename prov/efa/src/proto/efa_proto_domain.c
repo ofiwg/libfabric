@@ -105,7 +105,7 @@ static int efa_proto_domain_init(struct efa_proto_domain *proto_domain, struct f
 	return 0;
 }
 
-/* @brief Allocate an efa-rdm domain.
+/* @brief Allocate an efa-proto domain.
  *
  * This function creates a domain and uses the info struct to configure
  * the domain based on what capabilities are set. Allocates the extended
@@ -265,7 +265,7 @@ efa_proto_domain_ops_open(struct fid *fid, const char *ops_name, uint64_t flags,
 	}
 	if (strcmp(ops_name, FI_EFA_MODIFY_EP_OPS) == 0) {
 		/*
-		 * On efa-rdm the QKEY doubles as the connection ID that is
+		 * On efa-proto the QKEY doubles as the connection ID that is
 		 * embedded in every packet header and cached by peers, so it
 		 * cannot be modified after the endpoint is enabled.
 		 */

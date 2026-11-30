@@ -111,7 +111,7 @@ int efa_test_ctrl_expected_pkt_type(int which);
 /** @brief sizeof() the header struct a case's packet type uses. */
 size_t efa_test_ctrl_expected_hdr_size(int which);
 
-/** @brief The protocol version every EFA RDM packet carries. */
+/** @brief The protocol version every EFA proto packet carries. */
 int efa_test_ctrl_protocol_version(void);
 
 /** @brief The EFA_PROTO_PKT_CONNID_HDR flag bit. */

@@ -144,7 +144,7 @@ static ssize_t efa_proto_rma_post_read_proto(struct efa_proto_ep *ep,
 /**
  * @brief Post an rma read request for a given ep and tx entry
  *
- * @param ep efa rdm ep
+ * @param ep efa proto ep
  * @param txe tx entry
  * @return int 0 on success, negative integer on failure.
  */

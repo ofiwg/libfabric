@@ -17,7 +17,7 @@
  * The shm peer cntr is opened with the efa cntr and stays open after endpoints
  * disable shm, so polling it is only useful while a shm endpoint is bound.
  *
- * @param[in]	cntr	efa rdm counter
+ * @param[in]	cntr	efa proto counter
  * @return	true if shm progress is needed, false otherwise
  */
 static inline bool efa_proto_cntr_shm_active(struct efa_proto_cntr *cntr)
@@ -182,7 +182,7 @@ free:
 }
 
 /**
- * @brief Insert tx/rx cq into the cntr ibv_cq_poll_list for efa-rdm EP
+ * @brief Insert tx/rx cq into the cntr ibv_cq_poll_list for efa-proto EP
  *
  * Reuses efa_base_ep_insert_cntr_ibv_cq_poll_list for the common logic,
  * then sets need_to_scan_ep_list on each bound efa_proto_cntr.
@@ -214,7 +214,7 @@ int efa_proto_ep_insert_cntr_ibv_cq_poll_list(struct efa_base_ep *ep)
 }
 
 /**
- * @brief Remove tx/rx cq from the cntr ibv_cq_poll_list for efa-rdm EP
+ * @brief Remove tx/rx cq from the cntr ibv_cq_poll_list for efa-proto EP
  *
  * @param ep efa_base_ep
  */

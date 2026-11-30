@@ -595,8 +595,8 @@ void efa_proto_peer_proc_pending_items_in_robuf(struct efa_proto_peer *peer, str
  * @brief Get the runt size for a given peer and ope
  *
  * @param peer rdm peer
- * @param ep efa rdm ep
- * @param ope efa rdm ope
+ * @param ep efa proto ep
+ * @param ope efa proto ope
  * @return size_t the number of bytes that can be runt
  */
 size_t efa_proto_peer_get_runt_size(struct efa_proto_peer *peer,

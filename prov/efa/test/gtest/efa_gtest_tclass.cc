@@ -310,7 +310,7 @@ TEST_P(EfaTclassQpTest, resolves_qp_service_level)
 }
 
 /*
- * efa-rdm reaches the same resolution through its own ep implementation, so
+ * efa-proto reaches the same resolution through its own ep implementation, so
  * confirm the resolution still lands on the QP there.
  */
 TEST_P(EfaTclassQpTest, resolves_qp_service_level_rdm)

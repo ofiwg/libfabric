@@ -77,7 +77,7 @@ shared_av
 # Remove this once ubertest supports setting MR modes
 ubertest
 
-# Not useful on efa rdm ep
+# Not useful on efa proto ep
 pd_test
 
 # fail on timeout - cannot be supported

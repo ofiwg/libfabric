@@ -300,11 +300,11 @@ INSTANTIATE_TEST_SUITE_P(Ops, EfaFiMoreTest,
 			 efa_test_param_name);
 
 /* -------------------------------------------------------------------------
- * efa-rdm: which operations FI_MORE survives
+ * efa-proto: which operations FI_MORE survives
  * ---------------------------------------------------------------------- */
 
 /**
- * @brief efa-rdm does not forward FI_MORE unconditionally, and the consequence
+ * @brief efa-proto does not forward FI_MORE unconditionally, and the consequence
  * of dropping it is observable in the same place as everything above: whether
  * the operation was handed to the device or is still waiting.
  *
@@ -326,7 +326,7 @@ class EfaFiMoreRdmTest : public TestWithParam<int>
 	void *desc = nullptr;
 
 	/* Small enough to be an eager RTM, which is the only packet type
-	 * efa-rdm honors FI_MORE for. */
+	 * efa-proto honors FI_MORE for. */
 	static constexpr size_t kEagerLen = 32;
 	/*
 	 * Above any plausible MTU so the message needs a medium RTM, and below

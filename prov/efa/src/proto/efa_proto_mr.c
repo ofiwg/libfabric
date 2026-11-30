@@ -613,7 +613,7 @@ static int efa_proto_mr_reg_impl(struct efa_proto_mr *efa_proto_mr, uint64_t fla
 }
 
 /**
- * @brief Check all in-flight operations for references to a closing EFA RDM MR
+ * @brief Check all in-flight operations for references to a closing EFA proto MR
  *
  * Iterates across all endpoints in the domain and warns about any
  * in-flight operations that still reference the MR being closed.
