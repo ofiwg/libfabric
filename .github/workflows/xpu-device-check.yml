@@ -26,50 +26,61 @@ env:
     xpu_device_check(struct fid_xpu_ep *ep, struct fid_xpu_cq *cq,
     		 struct fid_xpu_cntr *cntr, void *buf, void *desc, void *addr,
     		 fi_wr wr, const struct fi_wr_attr *attr, int scope,
-    		 int64_t *out)
+    		 int sharing_mode, int64_t *out)
     {
     	size_t wr_len = 0;
     	int64_t r = 0;
 
-    	r += fi_xpu_send(ep, buf, 64, desc, 0, addr, NULL, 0, scope);
-    	r += fi_xpu_recv(ep, buf, 64, desc, addr, NULL, 0, scope);
-    	r += fi_xpu_write(ep, buf, 64, desc, 0, addr, 0, 0, NULL, 0, scope);
-    	r += fi_xpu_read(ep, buf, 64, desc, addr, 0, 0, NULL, 0, scope);
-    	r += fi_xpu_tsend(ep, buf, 64, desc, 0, addr, 0, NULL, 0, scope);
-    	r += fi_xpu_trecv(ep, buf, 64, desc, addr, 0, 0, NULL, 0, scope);
-    	r += fi_xpu_atomic(ep, buf, 1, desc, addr, 0, 0, 0, 0, NULL, 0, scope);
+    	r += fi_xpu_send(ep, buf, 64, desc, 0, addr, NULL, 0, scope,
+    			 sharing_mode);
+    	r += fi_xpu_recv(ep, buf, 64, desc, addr, NULL, 0, scope, sharing_mode);
+    	r += fi_xpu_write(ep, buf, 64, desc, 0, addr, 0, 0, NULL, 0, scope,
+    			  sharing_mode);
+    	r += fi_xpu_read(ep, buf, 64, desc, addr, 0, 0, NULL, 0, scope,
+    			 sharing_mode);
+    	r += fi_xpu_tsend(ep, buf, 64, desc, 0, addr, 0, NULL, 0, scope,
+    			  sharing_mode);
+    	r += fi_xpu_trecv(ep, buf, 64, desc, addr, 0, 0, NULL, 0, scope,
+    			  sharing_mode);
+    	r += fi_xpu_atomic(ep, buf, 1, desc, addr, 0, 0, 0, 0, NULL, 0, scope,
+    			   sharing_mode);
     	r += fi_xpu_fetch_atomic(ep, buf, 1, desc, buf, desc, addr, 0, 0, 0, 0,
-    				 NULL, 0, scope);
+    				 NULL, 0, scope, sharing_mode);
     	r += fi_xpu_compare_atomic(ep, buf, 1, desc, buf, desc, buf, desc,
-    				   addr, 0, 0, 0, 0, NULL, 0, scope);
+    				   addr, 0, 0, 0, 0, NULL, 0, scope,
+    				   sharing_mode);
 
-    	r += fi_xpu_wr_prepare(ep, attr, wr, &wr_len, scope);
-    	r += fi_xpu_wr_queue_tx(ep, wr, NULL, scope);
-    	r += fi_xpu_wr_queue_recv(ep, wr, NULL, scope);
-    	r += fi_xpu_wr_queue_trecv(ep, wr, NULL, scope);
-    	r += fi_xpu_tx_flush(ep, 0, scope);
-    	r += fi_xpu_recv_flush(ep, 0, scope);
-    	r += fi_xpu_trecv_flush(ep, 0, scope);
-    	r += fi_xpu_wr_modify_addr(ep, wr, FI_OP_SEND, addr, scope);
-    	r += fi_xpu_wr_modify_iov(ep, wr, FI_OP_SEND, NULL, desc, 0, scope);
-    	r += fi_xpu_wr_modify_rma_iov(ep, wr, FI_OP_WRITE, NULL, 0, scope);
-    	r += fi_xpu_wr_modify_tag(ep, wr, FI_OP_TSEND, 0, 0, scope);
-    	r += fi_xpu_wr_modify_data(ep, wr, FI_OP_SEND, 0, scope);
-    	r += fi_xpu_wr_modify_flags(ep, wr, FI_OP_SEND, 0, scope);
+    	r += fi_xpu_wr_prepare(ep, attr, wr, &wr_len, scope, sharing_mode);
+    	r += fi_xpu_wr_queue_tx(ep, wr, NULL, scope, sharing_mode);
+    	r += fi_xpu_wr_queue_recv(ep, wr, NULL, scope, sharing_mode);
+    	r += fi_xpu_wr_queue_trecv(ep, wr, NULL, scope, sharing_mode);
+    	r += fi_xpu_tx_flush(ep, 0, scope, sharing_mode);
+    	r += fi_xpu_recv_flush(ep, 0, scope, sharing_mode);
+    	r += fi_xpu_trecv_flush(ep, 0, scope, sharing_mode);
+    	r += fi_xpu_wr_modify_addr(ep, wr, FI_OP_SEND, addr, scope,
+    				   sharing_mode);
+    	r += fi_xpu_wr_modify_iov(ep, wr, FI_OP_SEND, NULL, desc, 0, scope,
+    				  sharing_mode);
+    	r += fi_xpu_wr_modify_rma_iov(ep, wr, FI_OP_WRITE, NULL, 0, scope,
+    				      sharing_mode);
+    	r += fi_xpu_wr_modify_tag(ep, wr, FI_OP_TSEND, 0, 0, scope,
+    				  sharing_mode);
+    	r += fi_xpu_wr_modify_data(ep, wr, FI_OP_SEND, 0, scope, sharing_mode);
+    	r += fi_xpu_wr_modify_flags(ep, wr, FI_OP_SEND, 0, scope, sharing_mode);
 
-    	r += (int64_t) fi_xpu_cntr_read(cntr, scope);
-    	r += (int64_t) fi_xpu_cntr_readerr(cntr, scope);
-    	fi_xpu_cntr_wait(cntr, 1, -1, scope);
-    	r += fi_xpu_cntr_add(cntr, 1, scope);
-    	r += fi_xpu_cntr_set(cntr, 1, scope);
-    	r += fi_xpu_cntr_adderr(cntr, 1, scope);
-    	r += fi_xpu_cntr_seterr(cntr, 1, scope);
+    	r += (int64_t) fi_xpu_cntr_read(cntr, scope, sharing_mode);
+    	r += (int64_t) fi_xpu_cntr_readerr(cntr, scope, sharing_mode);
+    	fi_xpu_cntr_wait(cntr, 1, -1, scope, sharing_mode);
+    	r += fi_xpu_cntr_add(cntr, 1, scope, sharing_mode);
+    	r += fi_xpu_cntr_set(cntr, 1, scope, sharing_mode);
+    	r += fi_xpu_cntr_adderr(cntr, 1, scope, sharing_mode);
+    	r += fi_xpu_cntr_seterr(cntr, 1, scope, sharing_mode);
 
-    	r += fi_xpu_cq_read(cq, buf, 1, scope);
-    	r += fi_xpu_cq_readfrom(cq, buf, 1, NULL, scope);
-    	r += fi_xpu_cq_readerr(cq, buf, 0, scope);
-    	r += fi_xpu_cq_sread(cq, buf, 1, 1, scope);
-    	r += fi_xpu_cq_sreadfrom(cq, buf, 1, NULL, 1, scope);
+    	r += fi_xpu_cq_read(cq, buf, 1, scope, sharing_mode);
+    	r += fi_xpu_cq_readfrom(cq, buf, 1, NULL, scope, sharing_mode);
+    	r += fi_xpu_cq_readerr(cq, buf, 0, scope, sharing_mode);
+    	r += fi_xpu_cq_sread(cq, buf, 1, 1, scope, sharing_mode);
+    	r += fi_xpu_cq_sreadfrom(cq, buf, 1, NULL, 1, scope, sharing_mode);
 
     	*out = r + (int64_t) wr_len;
     }
@@ -82,11 +93,11 @@ env:
     			     struct fid_xpu_cq *cq, struct fid_xpu_cntr *cntr,
     			     void *buf, void *desc, void *addr, fi_wr wr,
     			     const struct fi_wr_attr *attr, int scope,
-    			     int64_t *out)
+    			     int sharing_mode, int64_t *out)
     {
     	q.single_task([=]() {
     		xpu_device_check(ep, cq, cntr, buf, desc, addr, wr, attr,
-    				 scope, out);
+    				 scope, sharing_mode, out);
     	});
     }
     #endif

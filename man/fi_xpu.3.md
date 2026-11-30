@@ -481,6 +481,32 @@ described in Scope.
 | fi_xpu_cntr_wait | Work item | One thread | Its own counter and threshold | One wait for the thread | None |
 | fi_xpu_cntr_wait | Group | Every thread of the scope | Identical in every thread of the scope | One wait for the scope; every thread returns once the threshold is reached | None |
 
+## Sharing Mode
+
+The sharing_mode parameter states which threads may call on the same EP, CQ,
+or counter at the same time, so the provider can use cheaper synchronization on
+the object's state. It is separate from scope, which states which threads make
+one call together.
+
+*FI_XPU_SHARE_SAFE*
+: Any thread of the XPU. Any scope is valid.
+
+*FI_XPU_SHARE_GROUP*
+: The threads of one work group. Scopes FI_XPU_WORK_ITEM, FI_XPU_SUBGROUP,
+  and FI_XPU_WORK_GROUP are valid, provided all threads taking part in the call
+  belong to that group.
+
+*FI_XPU_SHARE_SINGLE*
+: One work item. Only FI_XPU_WORK_ITEM is valid.
+
+The caller guarantees the mode holds for how the object is used at that
+moment. Calls may use different modes if the application orders them so they do
+not overlap. Calls that can overlap must use one mode that covers all of their
+threads, including calls on an EP and on the CQ or counter bound to it.
+
+The provider may ignore the mode or treat it as a wider one, and cannot verify
+it. Breaking it will lead to undefined behavior.
+
 ## Data Transfer Operations
 
 Device-side data transfer operations correspond to the standard libfabric
@@ -508,36 +534,39 @@ is subsequently modified and queued from device code.
 ```c
 FI_XPU_FUNC int fi_xpu_wr_prepare(struct fid_xpu_ep *ep,
     const struct fi_wr_attr *attr, fi_wr wr, size_t *wr_len,
-    int scope);
+    int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_wr_queue_tx(struct fid_xpu_ep *ep,
-    const fi_wr wr, void *context, int scope);
+    const fi_wr wr, void *context, int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_wr_queue_recv(struct fid_xpu_ep *ep,
-    const fi_wr wr, void *context, int scope);
+    const fi_wr wr, void *context, int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_wr_queue_trecv(struct fid_xpu_ep *ep,
-    const fi_wr wr, void *context, int scope);
+    const fi_wr wr, void *context, int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_tx_flush(struct fid_xpu_ep *ep, uint64_t flags,
-    int scope);
+    int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_recv_flush(struct fid_xpu_ep *ep, uint64_t flags,
-    int scope);
+    int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_trecv_flush(struct fid_xpu_ep *ep, uint64_t flags,
-    int scope);
+    int scope, int sharing_mode);
 
 FI_XPU_FUNC int fi_xpu_wr_modify_addr(struct fid_xpu_ep *ep,
     fi_wr wr, enum fi_op_type op_type, const void *xpu_addr,
-    int scope);
+    int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_wr_modify_iov(struct fid_xpu_ep *ep,
     fi_wr wr, enum fi_op_type op_type, const struct iovec *iov,
-    const void *desc, size_t count, int scope);
+    const void *desc, size_t count, int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_wr_modify_rma_iov(struct fid_xpu_ep *ep,
     fi_wr wr, enum fi_op_type op_type,
-    const struct fi_rma_iov *rma_iov, size_t count, int scope);
+    const struct fi_rma_iov *rma_iov, size_t count,
+    int scope, int sharing_mode)
 FI_XPU_FUNC int fi_xpu_wr_modify_tag(struct fid_xpu_ep *ep,
     fi_wr wr, enum fi_op_type op_type, uint64_t tag,
-    uint64_t ignore, int scope);
+    uint64_t ignore, int scope, int sharing_mode);
 FI_XPU_FUNC int fi_xpu_wr_modify_data(struct fid_xpu_ep *ep,
-    fi_wr wr, enum fi_op_type op_type, uint64_t data, int scope);
+    fi_wr wr, enum fi_op_type op_type, uint64_t data,
+    int scope, int sharing_mode)
 FI_XPU_FUNC int fi_xpu_wr_modify_flags(struct fid_xpu_ep *ep,
-    fi_wr wr, enum fi_op_type op_type, uint64_t flags, int scope);
+    fi_wr wr, enum fi_op_type op_type, uint64_t flags,
+    int scope, int sharing_mode)
 ```
 
 
