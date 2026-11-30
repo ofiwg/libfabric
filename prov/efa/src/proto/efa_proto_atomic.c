@@ -585,7 +585,7 @@ int efa_proto_atomic_query(struct fid_domain *domain,
 			 struct fi_atomic_attr *attr, uint64_t flags)
 {
 	struct efa_domain *efa_domain;
-	struct efa_proto_domain *rdm_domain;
+	struct efa_proto_domain *proto_domain;
 	int ret;
 	size_t max_atomic_size;
 
@@ -607,10 +607,10 @@ int efa_proto_atomic_query(struct fid_domain *domain,
 
 	efa_domain = container_of(domain, struct efa_domain,
 				  util_domain.domain_fid);
-	rdm_domain = (struct efa_proto_domain *) efa_domain;
+	proto_domain = (struct efa_proto_domain *) efa_domain;
 
-	max_atomic_size = rdm_domain->mtu_size - sizeof(struct efa_proto_rta_hdr)
-			  - rdm_domain->addrlen
+	max_atomic_size = proto_domain->mtu_size - sizeof(struct efa_proto_rta_hdr)
+			  - proto_domain->addrlen
 			  - EFA_PROTO_IOV_LIMIT * sizeof(struct fi_rma_iov);
 
 	if (flags & FI_COMPARE_ATOMIC)

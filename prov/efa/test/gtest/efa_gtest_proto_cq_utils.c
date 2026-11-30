@@ -177,11 +177,11 @@ void efa_test_proto_cq_peer_state(struct fid_ep *ep, fi_addr_t addr,
 
 size_t efa_test_proto_cq_implicit_av_count(struct fid_av *av)
 {
-	struct efa_proto_av *rdm_av =
+	struct efa_proto_av *proto_av =
 		(struct efa_proto_av *) efa_test_proto_cq_av(av);
 
 	/* implicit_av_size is the configured capacity, not the entry count */
-	return HASH_CNT(hh, rdm_av->util_av_implicit.hash);
+	return HASH_CNT(hh, proto_av->util_av_implicit.hash);
 }
 
 struct efa_proto_pke *efa_test_proto_cq_alloc_rx_pke(struct fid_ep *ep_fid,

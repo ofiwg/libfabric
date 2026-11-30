@@ -161,7 +161,7 @@ static void efa_proto_proto_longcts_write_handle_tx_pkes_posted(struct efa_proto
 
 	txe->bytes_sent += pkt_entry->payload_size;
 	assert(txe->bytes_sent < txe->total_len);
-	if (efa_is_cache_available(efa_proto_ep_rdm_domain(ep)))
+	if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
 		efa_proto_ope_try_fill_desc(txe, 0, FI_SEND);
 }
 

@@ -246,9 +246,9 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa
 	}
 
 	rxe->ep = ep;
-	efa_proto_domain_ope_list_lock(efa_proto_ep_rdm_domain(ep));
+	efa_proto_domain_ope_list_lock(efa_proto_ep_proto_domain(ep));
 	dlist_insert_tail(&rxe->ep_entry, &ep->base_ep.ope_list);
-	efa_proto_domain_ope_list_unlock(efa_proto_ep_rdm_domain(ep));
+	efa_proto_domain_ope_list_unlock(efa_proto_ep_proto_domain(ep));
 	rxe->type = EFA_PROTO_RXE;
 	rxe->internal_flags = 0;
 	rxe->req_pkt_type = 0;

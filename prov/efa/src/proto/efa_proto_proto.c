@@ -327,7 +327,7 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 
 	/* Synapse AI only supports long read */
 	if (iface == FI_HMEM_SYNAPSEAI) {
-		if (efa_is_cache_available(efa_proto_ep_rdm_domain(ep)))
+		if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
 			efa_proto_ope_try_fill_desc(txe, 0, mr_access_flags);
 
 		*proto = &efa_proto_proto_longread;
@@ -355,7 +355,7 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 		 */
 		if (!mr_attempted && selected_proto->wants_mr) {
 
-			if (efa_is_cache_available(efa_proto_ep_rdm_domain(ep)))
+			if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
 				efa_proto_ope_try_fill_desc(txe, 0, mr_access_flags);
 			mr_attempted = true;
 		}
@@ -500,7 +500,7 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 			uint64_t access = FI_SEND |
 					  (use_p2p ? FI_REMOTE_READ : 0);
 
-			if (efa_is_cache_available(efa_proto_ep_rdm_domain(ep)))
+			if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
 				efa_proto_ope_try_fill_desc(txe, 0, access);
 			mr_attempted = true;
 		}

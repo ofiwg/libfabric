@@ -185,7 +185,7 @@ void efa_proto_proto_longcts_handle_req_posted(
 	assert(txe->bytes_sent < txe->total_len);
 
 	/* Retry registering the source buffer so CTSDATA can send from it. */
-	if (efa_is_cache_available(efa_proto_ep_rdm_domain(ep)))
+	if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
 		efa_proto_ope_try_fill_desc(txe, 0, FI_SEND);
 }
 

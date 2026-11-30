@@ -575,7 +575,7 @@ err_free:
  * @return		0 on success
  * 			-FI_ENOMEM if memory allocation failed.
  */
-int efa_prov_info_alloc_for_rdm(struct fi_info **prov_info_rdm_ptr,
+int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 				struct efa_device *device)
 {
 	uint64_t efa_proto_added_tx_caps = FI_TAGGED | OFI_TX_RMA_CAPS | FI_ATOMIC;

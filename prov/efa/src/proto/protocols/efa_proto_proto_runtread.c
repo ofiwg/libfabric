@@ -116,7 +116,7 @@ static bool efa_proto_proto_runtread_can_use_for_send(struct efa_proto_proto *pr
 	 * that the receiver's reads are not competing for device read bandwidth.
 	 */
 	if (ofi_atomic_get64(
-		    &efa_proto_ep_rdm_domain(txe->ep)->num_read_msg_in_flight))
+		    &efa_proto_ep_proto_domain(txe->ep)->num_read_msg_in_flight))
 		return false;
 
 	/*
@@ -196,7 +196,7 @@ void efa_proto_proto_runtread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 	if (txe->total_len > txe->bytes_runt &&
 	    !(txe->internal_flags & EFA_PROTO_TXE_READ_MSG_COUNTED)) {
 		ofi_atomic_inc64(
-			&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
+			&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight);
 		txe->internal_flags |= EFA_PROTO_TXE_READ_MSG_COUNTED;
 	}
 }

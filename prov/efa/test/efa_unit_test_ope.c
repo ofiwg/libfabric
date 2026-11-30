@@ -3915,8 +3915,8 @@ void test_efa_proto_pke_handle_peer_error_recv_longread_fails_txe(void **state)
 	 * EFA_PROTO_TXE_READ_MSG_COUNTED when it sent the LONGREAD/RUNTREAD
 	 * RTM (flag and bump are set together). Simulate both. */
 	txe->internal_flags |= EFA_PROTO_TXE_READ_MSG_COUNTED;
-	ofi_atomic_set64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight, 1);
-	in_flight_before = ofi_atomic_get64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
+	ofi_atomic_set64(&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight, 1);
+	in_flight_before = ofi_atomic_get64(&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight);
 
 	/* Build the inbound PEER_ERROR_PKT pointing at our txe via send_id. */
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
@@ -3938,7 +3938,7 @@ void test_efa_proto_pke_handle_peer_error_recv_longread_fails_txe(void **state)
 	efa_proto_pke_handle_peer_error_recv(pkt_entry);
 
 	/* num_read_msg_in_flight decremented. */
-	assert_int_equal(ofi_atomic_get64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight),
+	assert_int_equal(ofi_atomic_get64(&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight),
 			 in_flight_before - 1);
 
 	/* User must see a TX CQ error with the clean, dedicated
@@ -4374,7 +4374,7 @@ void test_efa_proto_pke_handle_peer_error_recv_invalid_op_id_dropped(void **stat
 
 	/* No txe/rxe allocated; num_read_msg_in_flight stays 0 so an
 	 * unguarded decrement would wrap it. */
-	assert_int_equal(ofi_atomic_get64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight), 0);
+	assert_int_equal(ofi_atomic_get64(&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight), 0);
 
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
 				      EFA_PROTO_PKE_FROM_EFA_RX_POOL);
@@ -4395,7 +4395,7 @@ void test_efa_proto_pke_handle_peer_error_recv_invalid_op_id_dropped(void **stat
 	efa_proto_pke_handle_peer_error_recv(pkt_entry);
 
 	/* Counter not touched (no underflow). */
-	assert_int_equal(ofi_atomic_get64(&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight), 0);
+	assert_int_equal(ofi_atomic_get64(&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight), 0);
 
 	/* No user CQ error written. */
 	ret = fi_cq_readerr(resource->cq, &err_entry, 0);

@@ -666,7 +666,7 @@ void test_info_hmem_supported_with_null_hints(void **state)
 	 * Set FI_HMEM on the prov_info list entries that fi_getinfo uses as
 	 * source for fi_dupinfo. ofi_alter_info intersects info->caps with
 	 * tx/rx attr->caps, so the attrs must also have FI_HMEM. This
-	 * simulates what efa_prov_info_alloc_for_rdm would have done if
+	 * simulates what efa_prov_info_alloc_for_proto would have done if
 	 * the HMEM library had been available at provider init time.
 	 */
 	for (prov = (struct fi_info *)efa_util_prov.info; prov; prov = prov->next) {

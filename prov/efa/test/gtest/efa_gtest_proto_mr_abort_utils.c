@@ -187,7 +187,7 @@ int efa_test_mr_abort_complete_ctsdata(void)
 void efa_test_mr_abort_set_read_msg_in_flight(int64_t count)
 {
 	ofi_atomic_set64(
-		&efa_proto_ep_rdm_domain(g_mr_abort.ep)->num_read_msg_in_flight,
+		&efa_proto_ep_proto_domain(g_mr_abort.ep)->num_read_msg_in_flight,
 		count);
 }
 
@@ -195,7 +195,7 @@ void efa_test_mr_abort_count_read_msg(void)
 {
 	g_mr_abort.txe->internal_flags |= EFA_PROTO_TXE_READ_MSG_COUNTED;
 	ofi_atomic_set64(
-		&efa_proto_ep_rdm_domain(g_mr_abort.ep)->num_read_msg_in_flight,
+		&efa_proto_ep_proto_domain(g_mr_abort.ep)->num_read_msg_in_flight,
 		1);
 }
 
@@ -254,7 +254,7 @@ void efa_test_mr_abort_snapshot(struct efa_test_mr_abort_state *out)
 	out->handshake_queued_peers =
 		efa_test_mr_abort_list_len(&ep->handshake_queued_peer_list);
 	out->read_msg_in_flight = ofi_atomic_get64(
-		&efa_proto_ep_rdm_domain(ep)->num_read_msg_in_flight);
+		&efa_proto_ep_proto_domain(ep)->num_read_msg_in_flight);
 
 	out->alive = efa_test_mr_abort_txe_alive();
 	if (!out->alive)
