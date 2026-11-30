@@ -34,12 +34,12 @@ void efa_proto_pke_print_handshake(char *prefix,
 			         struct efa_proto_handshake_hdr *handshake_hdr)
 {
 	EFA_DBG(FI_LOG_EP_DATA,
-	       "%s EFA RDM HANDSHAKE packet - version: %" PRIu8
+	       "%s EFA proto HANDSHAKE packet - version: %" PRIu8
 	       " flags: %x\n", prefix, handshake_hdr->version,
 	       handshake_hdr->flags);
 
 	EFA_DBG(FI_LOG_EP_DATA,
-	       "%s EFA RDM HANDSHAKE packet, nextra_p3: %d\n",
+	       "%s EFA proto HANDSHAKE packet, nextra_p3: %d\n",
 	       prefix, handshake_hdr->nextra_p3);
 }
 
@@ -47,7 +47,7 @@ static
 void efa_proto_pke_print_cts(char *prefix, struct efa_proto_cts_hdr *cts_hdr)
 {
 	EFA_DBG(FI_LOG_EP_DATA,
-	       "%s EFA RDM CTS packet - version: %"	PRIu8
+	       "%s EFA proto CTS packet - version: %"	PRIu8
 	       " flags: %x tx_id: %" PRIu32
 	       " rx_id: %"	   PRIu32
 	       " window: %"	   PRIu64
@@ -69,7 +69,7 @@ void efa_proto_pke_print_data(char *prefix, struct efa_proto_pke *pkt_entry)
 	data_hdr = efa_proto_pke_get_ctsdata_hdr(pkt_entry);
 
 	EFA_DBG(FI_LOG_EP_DATA,
-	       "%s EFA RDM CTSDATA packet -  version: %" PRIu8
+	       "%s EFA proto CTSDATA packet -  version: %" PRIu8
 	       " flags: %x rx_id: %" PRIu32
 	       " seg_size: %"	     PRIu64
 	       " seg_offset: %"	     PRIu64
@@ -157,7 +157,7 @@ static void efa_proto_pke_print_eager_tag_rtm(char *prefix,
 		fi_addr = efa_proto_peer_av_index(pkt_entry->peer);
 
 	EFA_DBG(FI_LOG_EP_DATA,
-		"%s EFA RDM RTM packet - type: %" PRIu32 "  version: %" PRIu8
+		"%s EFA proto RTM packet - type: %" PRIu32 "  version: %" PRIu8
 		" flags: %x peer: %" PRIu64 " msg_id: %" PRIu32 " tag: %" PRIu64
 		"\n",
 		prefix, base_hdr->type, base_hdr->version, base_hdr->flags,
@@ -189,7 +189,7 @@ static void efa_proto_pke_print_longread_rtw(char *prefix,
 	rtw_hdr = (struct efa_proto_longread_rtw_hdr *) pkt_entry->wiredata;
 
 	EFA_DBG(FI_LOG_EP_DATA,
-		"%s EFA RDM longread RTW packet - type: %" PRIu32
+		"%s EFA proto longread RTW packet - type: %" PRIu32
 		"  version: %" PRIu8 " flags: %x peer: %" PRIu64
 		" msg_id: %" PRIu32 " rma_iov_count: %" PRIu32
 		" msg_length: %" PRIu64 " send_id: %" PRIu32

@@ -10,7 +10,7 @@
 #include "efa_proto_pkt_type.h"
 
 /**
- * @brief Interface for EFA RDM protocols.
+ * @brief Interface for EFA proto protocols.
  *
  * Each protocol (eager, medium, long CTS, long read, runt read)
  * implements this interface to define how it handles TX and RX operations.

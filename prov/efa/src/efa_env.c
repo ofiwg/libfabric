@@ -287,7 +287,7 @@ void efa_env_define()
 			"The threshold that EFA provider will refill the internal rx pkt pool. (Default: %zu)", efa_env.internal_rx_refill_threshold);
 
 	fi_param_define(&efa_prov, "rdm_txe_pool_size", FI_PARAM_SIZE_T,
-			"Maximum number of concurrent efa-rdm tx operations. A value that cannot back the endpoint's tx size, or that exceeds what a txe id can index, is adjusted with a warning. (Default: %zu)",
+			"Maximum number of concurrent efa-proto tx operations. A value that cannot back the endpoint's tx size, or that exceeds what a txe id can index, is adjusted with a warning. (Default: %zu)",
 			efa_env.rdm_txe_pool_size);
 	fi_param_define(
 		&efa_prov, "use_data_path_direct", FI_PARAM_BOOL,

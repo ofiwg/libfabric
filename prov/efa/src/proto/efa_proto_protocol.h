@@ -6,12 +6,12 @@
 
 /*
  * This header file contains constants, flags and data structures
- * that are defined in EFA RDM protocol v4. Any change to this
+ * that are defined in EFA proto protocol v4. Any change to this
  * header file can potentially break backward compatibility, thus
  * need to be reviewed with extra care.
  *
  * The section number in this file refers to the sections
- * in EFA RDM protocol version 4.
+ * in EFA proto protocol version 4.
  */
 
 #define EFA_PROTO_PROTOCOL_VERSION	(4)

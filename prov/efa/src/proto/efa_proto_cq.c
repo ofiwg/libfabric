@@ -78,7 +78,7 @@ static void efa_proto_cq_wait_del_signal(struct efa_proto_cq *cq)
 }
 
 /**
- * @brief close a CQ of EFA RDM endpoint
+ * @brief close a CQ of EFA proto endpoint
  *
  * @param[in,out]	fid	fid of the CQ to be closed
  * @returns		0 on success,
@@ -762,7 +762,7 @@ static inline struct efa_proto_ep *efa_proto_cq_get_proto_ep(struct efa_ibv_cq *
  * queued to be reposted.
  *
  * @param[in]	cq	IBV CQ
- * @param[in]	ep	EFA RDM endpoint (to be closed)
+ * @param[in]	ep	EFA proto endpoint (to be closed)
  * @return	Status code for the work completion
  */
 static inline
@@ -839,7 +839,7 @@ enum ibv_wc_status efa_proto_cq_process_wc_closing_ep(struct efa_ibv_cq *cq, str
  * @brief Process work completions
  *
  * @param[in]	cq	IBV CQ
- * @param[in]	ep	EFA RDM endpoint
+ * @param[in]	ep	EFA proto endpoint
  * @return	Status code for the work completion
  */
 static inline
@@ -891,7 +891,7 @@ enum ibv_wc_status efa_proto_cq_process_wc(struct efa_ibv_cq *cq, struct efa_pro
 			if (efa_cq_wc_is_unsolicited(cq)) {
 				/*
 				 * libfabric allows NULL op_context for target-side CQ events from RMA writes with CQ data.
-				 * EFA-RDM does not require FI_RX_CQ_DATA, so NULL context is safe here.
+				 * EFA-PROTO does not require FI_RX_CQ_DATA, so NULL context is safe here.
 				 */
 				struct fi_cq_err_entry err_entry = {0};
 
@@ -1084,7 +1084,7 @@ int efa_proto_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq)
  * The shm peer cq is opened with the efa cq and stays open after endpoints
  * disable shm, so polling it is only useful while a shm endpoint is bound.
  *
- * @param[in]	cq	efa rdm cq
+ * @param[in]	cq	efa proto cq
  * @return	true if shm progress is needed, false otherwise
  */
 static inline bool efa_proto_cq_shm_active(struct efa_proto_cq *cq)
@@ -1271,7 +1271,7 @@ static ssize_t efa_proto_cq_sreadfrom(struct fid_cq *cq_fid, void *buf, size_t c
 }
 
 /**
- * @brief Blocking CQ read for EFA RDM
+ * @brief Blocking CQ read for EFA proto
  *
  * @param[in]     cq_fid     CQ file descriptor
  * @param[out]    buf        Buffer for completion entries
@@ -1352,7 +1352,7 @@ static void efa_proto_cq_progress(struct util_cq *cq)
 }
 
 /**
- * @brief Configure wait object for EFA RDM CQ with SHM-aware restrictions
+ * @brief Configure wait object for EFA proto CQ with SHM-aware restrictions
  *
  * When SHM is enabled:
  *   - Only FI_WAIT_UNSPEC is supported (no wait object retrieval)
@@ -1441,9 +1441,9 @@ static int efa_proto_cq_init_entry_size(struct efa_proto_cq *cq,
 }
 
 /**
- * @brief create a CQ for EFA RDM provider
+ * @brief create a CQ for EFA proto provider
  *
- * Note that EFA RDM provider used the util_cq as its CQ
+ * Note that EFA proto provider used the util_cq as its CQ
  *
  * @param[in]		domain		efa domain
  * @param[in]		attr		cq attribuite

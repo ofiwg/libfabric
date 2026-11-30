@@ -516,10 +516,10 @@ static int efa_base_ep_create_qp(struct efa_base_ep *base_ep,
 	/*
 	 * Unsolicited write recv requires hardware support
 	 * (unsolicited_write_recv_enabled) and that the endpoint opted into it
-	 * (use_unsolicited_write_recv, true by default, cleared by efa-rdm via
+	 * (use_unsolicited_write_recv, true by default, cleared by efa-proto via
 	 * FI_OPT_EFA_USE_UNSOLICITED_WRITE_RECV). It must also be disabled when
 	 * the user intends to post rx buffers for cq data (FI_RX_CQ_DATA); the
-	 * efa-rdm full protocol does not set FI_RX_CQ_DATA in its mode.
+	 * efa-proto full protocol does not set FI_RX_CQ_DATA in its mode.
 	 */
 	use_unsolicited_write_recv = tx_cq->unsolicited_write_recv_enabled &&
 				     base_ep->use_unsolicited_write_recv &&

@@ -121,7 +121,7 @@ static int rnr_read_cq_error(void)
 	 *
 	 * Strategy: Send more messages than available receive buffers to force RNR.
 	 *
-	 * For efa-rdm: Provider pre-posts fi->rx_attr->size receive buffers automatically
+	 * For efa-proto: Provider pre-posts fi->rx_attr->size receive buffers automatically
 	 *              Total sends = normal sends + excess sends to trigger RNR
 	 *
 	 * For efa-direct: Only application-posted receives available (ft_enable_ep_recv posts 1)

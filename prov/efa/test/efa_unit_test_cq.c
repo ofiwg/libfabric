@@ -503,7 +503,7 @@ void test_ibv_cq_ex_read_bad_recv_status(void **state)
  * recv rdma with imm.
  *
  * libfabric allows NULL op_context for target-side CQ events from RMA writes with CQ data.
- * EFA-RDM does not require FI_RX_CQ_DATA, so NULL context is safe here.
+ * EFA-PROTO does not require FI_RX_CQ_DATA, so NULL context is safe here.
  *
  * @param[in]	state					struct efa_resource that is managed by the framework
  * @param[in]	use_unsolicited_recv	whether to use unsolicited write recv

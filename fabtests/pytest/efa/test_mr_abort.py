@@ -364,7 +364,7 @@ def test_mr_abort_incast_efa(cmdline_args, rma_fabric, rma_op, cancel_order,
 
 def determine_settings_for_proto(protocol, memory_type, fabric):
     """
-    Return the (env, message_size) needed to exercise a specific EFA RDM
+    Return the (env, message_size) needed to exercise a specific EFA proto
     two-sided wire protocol with fi_mr_abort.
 
     Deterministic protocol pinning via env vars only applies to the
@@ -420,7 +420,7 @@ def determine_settings_for_proto(protocol, memory_type, fabric):
     # Host + efa: pin the protocol deterministically via env-var thresholds.
     # The selected protocol can be confirmed manually by running with
     # FI_LOG_LEVEL=debug and looking for the provider's
-    # "efa-rdm selecting transfer protocol ..." log line.
+    # "efa-proto selecting transfer protocol ..." log line.
     if protocol == "EAGER":
         # 4 KB is below eager_max, and below the 1 MiB host min_read
         # threshold so read-base is never considered. No threshold override.

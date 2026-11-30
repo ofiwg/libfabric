@@ -556,16 +556,16 @@ err_free:
 }
 
 /**
- * @brief allocate an prov_info object that matches the functionality of EFA RDM endpoint
+ * @brief allocate an prov_info object that matches the functionality of EFA proto endpoint
  *
- * EFA RDM endpoint implemented multiple additional functionalities over rdma-core
+ * EFA proto endpoint implemented multiple additional functionalities over rdma-core
  * SRD QP. The added functionalities
  * include:
  *
  * tag matching, ordered send/receive, message segmentation,
  * emulated RMA/atomic emulation, multi recv.
  *
- * This function allocates a prov_info object the matches EFA RDM endpoint's functionality.
+ * This function allocates a prov_info object the matches EFA proto endpoint's functionality.
  *
  * Note that this info object is not to be confused the with rdm_info in struct efa_device.
  * That info object translates the rdma-core QP's capability to libfabric's info object.
@@ -609,20 +609,20 @@ int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 
 	/* update domain_attr */
 	{
-		/* EFA RDM endpoint ensure thread safety by pthread lock */
+		/* EFA proto endpoint ensure thread safety by pthread lock */
 		prov_info_rdm->domain_attr->threading = FI_THREAD_SAFE;
-		/* EFA RDM endpoint handles Receiver Not Ready (RNR) events by queuing the send,
+		/* EFA proto endpoint handles Receiver Not Ready (RNR) events by queuing the send,
 		 * hence resource_mgmt is enabled.
 		 */
 		prov_info_rdm->domain_attr->resource_mgmt = FI_RM_ENABLED;
 		/*
 		 * The device endpoint requires a memory descriptor for any send/receive.
 		 * Therefore it set the FI_MR_LOCAL mode.
-		 * buffer. EFA RDM endpoint does not have this requirement, hence unset the flag
+		 * buffer. EFA proto endpoint does not have this requirement, hence unset the flag
 		 */
 		prov_info_rdm->domain_attr->mr_mode &= ~FI_MR_LOCAL;
 		/*
-		 * EFA RDM path requires manual progress for connection management
+		 * EFA proto path requires manual progress for connection management
 		 * and data transfers
 		 */
 		prov_info_rdm->domain_attr->control_progress = FI_PROGRESS_MANUAL;
@@ -637,12 +637,12 @@ int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 		prov_info_rdm->ep_attr->mem_tag_format = FI_TAG_GENERIC;
 		prov_info_rdm->ep_attr->protocol_version = EFA_PROTO_PROTOCOL_VERSION;
 		/*
-		 * EFA RDM endpoint support message segmentation, hence increase the max_msg_size
+		 * EFA proto endpoint support message segmentation, hence increase the max_msg_size
 		 */
 		prov_info_rdm->ep_attr->max_msg_size = UINT64_MAX;
 
 		/*
-		 * EFA RDM endpoint implemented emulated atomic, hence set atomic size
+		 * EFA proto endpoint implemented emulated atomic, hence set atomic size
 		 */
 		max_atomic_size = device->ibv_port_attr.max_msg_sz
 					- sizeof(struct efa_proto_rta_hdr)
@@ -657,7 +657,7 @@ int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 	{
 		int min_pkt_size;
 		/*
-		 * EFA RDM endpoint supports ordered two-sided/atomic by putting messages by
+		 * EFA proto endpoint supports ordered two-sided/atomic by putting messages by
 		 * software reorder buffer, hence set tx_attr->message order accordingly.
 		 */
 		prov_info_rdm->tx_attr->caps |= efa_proto_added_tx_caps;
@@ -665,13 +665,13 @@ int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 						    FI_ORDER_ATOMIC_WAR | FI_ORDER_ATOMIC_WAW;
 
 		/*
-		 * EFA RDM endpoint supports injection by software emulation.
-		 * EFA RDM endpoint supports delivery complete by using DC capable protocols.
+		 * EFA proto endpoint supports injection by software emulation.
+		 * EFA proto endpoint supports delivery complete by using DC capable protocols.
 		 * Therefore changing the default op_flags
 		 */
 		prov_info_rdm->tx_attr->op_flags |= EFA_PROTO_TX_OP_FLAGS;
 
-		/* Here we calculate the max msg size for emulated injection of EFA RDM endpoint.
+		/* Here we calculate the max msg size for emulated injection of EFA proto endpoint.
 		 * The requirement for inject is: upon return, the user buffer can be reused immediately.
 		 *
 		 * For EFA, inject is implement as: construct a packet entry, copy user data to packet entry
@@ -691,7 +691,7 @@ int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 		}
 
 		/*
-		 * EFA RDM endpoint support multiple IOV by segmentation.
+		 * EFA proto endpoint support multiple IOV by segmentation.
 		 */
 		prov_info_rdm->tx_attr->iov_limit = EFA_PROTO_IOV_LIMIT;
 	}
@@ -710,7 +710,7 @@ int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 			break;
 		}
 	}
-	/* EFA RDM can support HMEM even if p2p support is not available */
+	/* EFA proto can support HMEM even if p2p support is not available */
 	if (any_hmem_initialized) {
 		prov_info_rdm->caps |= FI_HMEM;
 		prov_info_rdm->tx_attr->caps |= FI_HMEM;

@@ -50,7 +50,7 @@ void test_info_open_ep_with_wrong_info(void **state)
 }
 
 /**
- * @brief Verify that efa rdm path fi_info objects have some expected values
+ * @brief Verify that efa proto path fi_info objects have some expected values
  */
 void test_info_rdm_attributes(void **state)
 {

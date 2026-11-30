@@ -400,7 +400,7 @@ void efa_unit_test_eager_tagrtm_pkt_construct(struct efa_proto_pke *pkt_entry, s
 /**
  * @brief Construct EFA_PROTO_HANDSHAKE_PKT
  *
- * This will append any optional handshake packet fields (see EFA RDM protocol
+ * This will append any optional handshake packet fields (see EFA proto protocol
  * spec) if they are non-zero in attr. This function is used to create a mock
  * handshake packet to test the receive path handling of the packet.
  *

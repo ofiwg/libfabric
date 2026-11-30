@@ -94,7 +94,7 @@ static int efa_util_prov_initialize()
 
 	/*
 	* EFA direct provider is more performant if the application can use it
-	* Therefore, the efa-direct info objects should be returned _before_ efa rdm or dgram
+	* Therefore, the efa-direct info objects should be returned _before_ efa proto or dgram
 	* So we populate the efa-direct info objects first
 	*/
 	for (i = 0; i < g_efa_selected_device_cnt; ++i) {

@@ -101,7 +101,7 @@ void efa_proto_get_desc_for_shm(int numdesc, void **efa_desc, void **shm_desc)
  * @brief Construct a message that contains the local and peer information,
  * including the efa address and the host id.
  *
- * @param ep		EFA RDM endpoint
+ * @param ep		EFA proto endpoint
  * @param addr		Remote peer fi_addr_t
  * @param msg		the ptr of the msg to be constructed (needs to be allocated already!)
  * @param base_msg	ptr to the base msg that will show at the beginning of msg
@@ -145,7 +145,7 @@ int efa_proto_construct_msg_with_local_and_peer_information(struct efa_proto_ep 
 
 /**
  * @brief Write the error message and return its byte length
- * @param[in]    ep          EFA RDM endpoint
+ * @param[in]    ep          EFA proto endpoint
  * @param[in]    addr        Remote peer fi_addr_t
  * @param[in]    prov_errno  EFA provider * error code(must be positive)
  * @param[out]   err_msg         Pointer to the address of error message written by this function

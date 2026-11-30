@@ -8,7 +8,7 @@
 #include "efa_data_path_direct_entry.h"
 
 /**
- * @brief Verify the EFA RDM endpoint correctly parses the host id string
+ * @brief Verify the EFA proto endpoint correctly parses the host id string
  * @param[in]	state		cmocka state variable
  * @param[in]	file_exists	Toggle whether the host id file exists
  * @param[in]	raw_id		The host id string that is written in the host id file.
@@ -53,7 +53,7 @@ void test_efa_proto_ep_host_id(void **state, bool file_exists, char *raw_id, uin
 }
 
 /**
- * @brief Verify the EFA RDM endpoint ignores non-existent host id file
+ * @brief Verify the EFA proto endpoint ignores non-existent host id file
  */
 void test_efa_proto_ep_ignore_missing_host_id_file(void **state)
 {
@@ -61,7 +61,7 @@ void test_efa_proto_ep_ignore_missing_host_id_file(void **state)
 }
 
 /**
- * @brief Verify the EFA RDM endpoint correctly parses a valid host id string
+ * @brief Verify the EFA proto endpoint correctly parses a valid host id string
  */
 void test_efa_proto_ep_has_valid_host_id(void **state)
 {
@@ -69,7 +69,7 @@ void test_efa_proto_ep_has_valid_host_id(void **state)
 }
 
 /**
- * @brief Verify the EFA RDM endpoint ignores a short (<16 char) host id string
+ * @brief Verify the EFA proto endpoint ignores a short (<16 char) host id string
  */
 void test_efa_proto_ep_ignore_short_host_id(void **state)
 {
@@ -77,7 +77,7 @@ void test_efa_proto_ep_ignore_short_host_id(void **state)
 }
 
 /**
- * @brief Verify the EFA RDM endpoint ignores a malformatted host id string
+ * @brief Verify the EFA proto endpoint ignores a malformatted host id string
  */
 void test_efa_proto_ep_ignore_non_hex_host_id(void **state)
 {
@@ -86,7 +86,7 @@ void test_efa_proto_ep_ignore_non_hex_host_id(void **state)
 
 #if HAVE_EFADV_CQ_EX
 /**
- * @brief Verify the EFA RDM endpoint correctly processes and responds to a handshake packet
+ * @brief Verify the EFA proto endpoint correctly processes and responds to a handshake packet
  *	Upon receiving a handshake packet from a new remote peer, the endpoint should inspect
  *	the packet header and set the peer host id if HOST_ID_HDR is turned on.
  *	Then the endpoint should respond with a handshake packet, and include the local host id
@@ -2084,7 +2084,7 @@ void test_efa_ep_lock_type_mutex(void **state)
 }
 
 /**
- * @brief Test that EFA RDM endpoints created with same domain but different info
+ * @brief Test that EFA proto endpoints created with same domain but different info
  * have different shm_ep atrributes
  *
  * @param[in] state struct efa_resource managed by the framework

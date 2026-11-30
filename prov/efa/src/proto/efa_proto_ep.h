@@ -416,7 +416,7 @@ ssize_t efa_proto_ep_post_queued_pkts(struct efa_proto_ep *ep,
 /**
  * @brief Get memory alignment for given ep and hmem iface
  *
- * @param ep efa rdm ep
+ * @param ep efa proto ep
  * @param iface hmem iface
  * @return size_t the memory alignment
  */
@@ -686,7 +686,7 @@ static inline int efa_proto_ep_cap_check_atomic(struct efa_proto_ep *ep) {
 /**
  * @brief Get the peer_srx from ep
  *
- * @param ep efa rdm endpoint
+ * @param ep efa proto endpoint
  * @return struct fid_peer_srx* a ptr to the peer srx
  */
 static inline struct fid_peer_srx *efa_proto_ep_get_peer_srx(struct efa_proto_ep *ep)

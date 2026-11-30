@@ -24,7 +24,7 @@
  * supplied by the application must stay below it. */
 #define EFA_QKEY_PRIVILEGED_MASK 0x80000000
 
-/* Default rnr_retry for efa-rdm ep.
+/* Default rnr_retry for efa-proto ep.
  * If first attempt to send a packet failed,
  * this value controls how many times firmware
  * retries the send before it report an RNR error
@@ -165,7 +165,7 @@ struct efa_base_ep {
 
 	/* Pools and list for outstanding operation entries, one pool per
 	 * direction. Each endpoint type fills them with its own entry
-	 * type, efa_direct_ope for efa-direct and efa_proto_ope for efa-rdm.
+	 * type, efa_direct_ope for efa-direct and efa_proto_ope for efa-proto.
 	 * Entries from both are linked via ope_list and used to warn on MR
 	 * close while an operation that still references the MR is in flight. */
 	struct ofi_bufpool *txe_pool;

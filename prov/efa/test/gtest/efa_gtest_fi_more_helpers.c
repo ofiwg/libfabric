@@ -326,7 +326,7 @@ void efa_test_dp_probe_set_submit_error(struct efa_test_dp_probe *p, int err)
 }
 
 /* ---------------------------------------------------------------------------
- * efa-rdm
+ * efa-proto
  * ------------------------------------------------------------------------ */
 
 int efa_test_proto_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,

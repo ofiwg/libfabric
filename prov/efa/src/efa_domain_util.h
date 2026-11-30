@@ -10,7 +10,7 @@
  * @brief Run the shared base-domain initialization steps.
  *
  * Used by both efa_domain_open (efa-direct, dgram) and efa_proto_domain_open
- * (efa-rdm) for setup that doesn't depend on which extended struct embeds
+ * (efa-proto) for setup that doesn't depend on which extended struct embeds
  * the base efa_domain.
  *
  * Caller must allocate efa_domain and validate the
@@ -34,7 +34,7 @@ int efa_domain_init_base(struct efa_domain *efa_domain,
  *
  * Each path passes its own entry size: efa_domain_open uses
  * sizeof(struct efa_mr) (efa-direct, dgram); efa_proto_domain_open uses
- * sizeof(struct efa_proto_mr) (efa-rdm). The pool is destroyed in
+ * sizeof(struct efa_proto_mr) (efa-proto). The pool is destroyed in
  * efa_domain_destruct via the type-agnostic efa_mr_pool_destroy.
  *
  * @return 0 on success, negative errno on failure.

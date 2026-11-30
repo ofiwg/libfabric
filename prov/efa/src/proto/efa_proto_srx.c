@@ -160,7 +160,7 @@ static void efa_proto_srx_update_mr(struct util_srx_ctx *srx, struct util_rx_ent
 /**
  * @brief Construct peer srx
  *
- * @param[in] ep The EFA RDM endpoint whose peer SRX is being constructed.
+ * @param[in] ep The EFA proto endpoint whose peer SRX is being constructed.
  */
 int efa_proto_peer_srx_construct(struct efa_proto_ep *ep)
 {

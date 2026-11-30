@@ -759,7 +759,7 @@ int efa_av_open_prepare_attr(struct fid_domain *domain_fid,
 		return -FI_ENOSYS;
 
 	/*
-	 * TODO: remove me once EFA RDM endpoint supports resizing members tied to the AV
+	 * TODO: remove me once EFA proto endpoint supports resizing members tied to the AV
 	 * size.
 	 */
 	if (!attr->count)
