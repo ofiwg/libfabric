@@ -15,6 +15,11 @@ int efa_test_xpu_device_support(void)
 	return efa_device_support_data_path_direct(&g_efa_selected_device_list[0]);
 }
 
+int efa_test_xpu_cntr_support(void)
+{
+	return HAVE_EFADV_CREATE_COMP_CNTR && efa_env.use_hw_cntr;
+}
+
 static struct efa_device *faked_device;
 static uint64_t saved_comp_max, saved_err_max;
 

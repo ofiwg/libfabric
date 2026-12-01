@@ -36,6 +36,11 @@ static int efa_xpu_ctx_query(struct fid_xpu_ctx *ctx,
 	xctx = container_of(ctx, struct efa_xpu_ctx, ctx);
 	attr->caps = efa_device_support_data_path_direct(xctx->domain->device) ?
 		     FI_XPU_CAP_EP : 0;
+#if HAVE_EFADV_CREATE_COMP_CNTR
+	/* An FI_XPU counter is a hardware counter. */
+	if (attr->caps && efa_env.use_hw_cntr)
+		attr->caps |= FI_XPU_CAP_CNTR;
+#endif
 	attr->av_addr_size = sizeof(struct efa_xpu_peer);
 	attr->mr_desc_size = sizeof(struct efa_xpu_desc);
 	return 0;
