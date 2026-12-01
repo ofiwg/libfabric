@@ -881,6 +881,30 @@ TEST_F(EfaXpuDeviceTest, a_post_to_a_slot_still_outstanding_returns_eagain)
 	EXPECT_EQ(sq_ctx[0], 0x1234u);
 }
 
+/* A receive is refused the same way once its queue is full. */
+TEST_F(EfaXpuDeviceTest, a_receive_to_a_full_queue_returns_eagain)
+{
+	std::vector<uint64_t> rq_ctx(XPU_TEST_RQ_ENTRIES, 0);
+	std::vector<uint32_t> rq_done(XPU_TEST_RQ_ENTRIES, 0);
+	uint32_t done = 0;
+
+	dev_ep.rq.ctx = rq_ctx.data();
+	dev_ep.rq.slot_done = rq_done.data();
+	dev_ep.rq.done = &done;
+	dev_ep.rq.depth = 1;
+
+	ASSERT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, (void *) (uintptr_t) 1, 0,
+			       FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE),
+		  0);
+	EXPECT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, (void *) (uintptr_t) 2, 0,
+			       FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_ep.rq.pc, 1u);
+	EXPECT_EQ(rq_ctx[1], 0u);
+}
+
 /* While the cache shows room, the cursor itself is not read at all. */
 TEST_F(EfaXpuDeviceTest, a_post_with_room_in_its_cache_leaves_the_cursor_alone)
 {
@@ -1115,6 +1139,55 @@ TEST_F(EfaXpuDeviceTest, a_batch_posts_one_receive_descriptor_per_thread)
 	EXPECT_EQ(dev_ep.rq.released, (uint32_t) size);
 }
 
+TEST_F(EfaXpuDeviceTest, send_posts_one_descriptor_to_the_send_queue)
+{
+	peer.ahn = 3;
+	peer.remote_qpn = 5;
+	peer.remote_qkey = 7;
+	desc.lkey = 0xabc;
+
+	EXPECT_EQ(efa_xpu_send(&ep_handle, data_buf, sizeof(data_buf), &desc, 0,
+			       &peer, NULL, 0, FI_XPU_WORK_ITEM,
+			       FI_XPU_SHARE_SAFE),
+		  0);
+
+	EXPECT_EQ(dev_ep.sq.pc, 1u);
+	EXPECT_EQ(sq_db, 1u);
+	EXPECT_EQ(wqe_at(0).meta.ctrl1 & EFA_IO_TX_META_DESC_OP_TYPE_MASK,
+		  EFA_IO_SEND);
+	EXPECT_EQ(wqe_at(0).meta.ctrl1 & EFA_IO_TX_META_DESC_HAS_IMM_MASK, 0);
+	EXPECT_EQ(wqe_at(0).meta.ah, 3);
+	EXPECT_EQ(wqe_at(0).meta.dest_qp_num, 5);
+	EXPECT_EQ(wqe_at(0).meta.qkey, 7u);
+	EXPECT_EQ(wqe_at(0).meta.req_id, 0);
+	EXPECT_EQ(wqe_at(0).data.sgl[0].lkey, 0xabcu);
+	EXPECT_EQ(wqe_at(0).data.sgl[0].length, 64u);
+	EXPECT_EQ(wqe_at(0).data.sgl[0].buf_addr_lo,
+		  (uint32_t) ((uintptr_t) data_buf & 0xFFFFFFFF));
+}
+
+/*
+ * A call at any scope is one operation for whoever makes it: at a group scope
+ * the leader posts the group's one descriptor. A host build is a group of one,
+ * so what this pins is that no scope turns a call into more than one post.
+ */
+TEST_F(EfaXpuDeviceTest, a_call_at_any_scope_posts_one_descriptor)
+{
+	uint32_t posted = 0;
+
+	for (int scope : { FI_XPU_WORK_ITEM, FI_XPU_SUBGROUP,
+			   FI_XPU_WORK_GROUP }) {
+		SCOPED_TRACE(scope);
+		EXPECT_EQ(efa_xpu_send(&ep_handle, data_buf, sizeof(data_buf),
+				       &desc, 0, &peer, NULL, 0, scope,
+				       FI_XPU_SHARE_SAFE),
+			  0);
+		posted++;
+		EXPECT_EQ(dev_ep.sq.pc, posted);
+		EXPECT_EQ(sq_db, posted);
+	}
+}
+
 /*
  * Work item posts that coalesce share one doorbell, so the batch may only leave
  * the ring to a later post if every lane in it asked to.
@@ -1129,6 +1202,85 @@ TEST_F(EfaXpuDeviceTest, a_batch_defers_only_if_every_lane_passed_fi_more)
 	EXPECT_TRUE(g.leader);
 	EXPECT_TRUE(efa_xpu_group_all(&g, 1));
 	EXPECT_FALSE(efa_xpu_group_all(&g, 0));
+}
+
+TEST_F(EfaXpuDeviceTest, send_with_remote_cq_data_carries_the_immediate)
+{
+	EXPECT_EQ(efa_xpu_send(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       0x12345678, &peer, NULL, FI_REMOTE_CQ_DATA,
+			       FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE),
+		  0);
+
+	/* Byte swapped, as efa_send_wr_set_imm_data() stores it on the host. */
+	EXPECT_TRUE(wqe_at(0).meta.ctrl1 & EFA_IO_TX_META_DESC_HAS_IMM_MASK);
+	EXPECT_EQ(wqe_at(0).meta.immediate_data, 0x78563412u);
+}
+
+TEST_F(EfaXpuDeviceTest, write_describes_both_ends_of_the_transfer)
+{
+	desc.lkey = 0xabc;
+
+	EXPECT_EQ(efa_xpu_write(&ep_handle, data_buf, sizeof(data_buf), &desc, 0,
+				&peer, 0x1000, 0xdef, NULL, 0,
+				FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE),
+		  0);
+
+	EXPECT_EQ(wqe_at(0).meta.ctrl1 & EFA_IO_TX_META_DESC_OP_TYPE_MASK,
+		  EFA_IO_RDMA_WRITE);
+	EXPECT_EQ(wqe_at(0).data.rdma_req.remote_mem.rkey, 0xdefu);
+	EXPECT_EQ(wqe_at(0).data.rdma_req.remote_mem.buf_addr_lo, 0x1000u);
+	EXPECT_EQ(wqe_at(0).data.rdma_req.local_mem[0].lkey, 0xabcu);
+	EXPECT_EQ(wqe_at(0).data.rdma_req.local_mem[0].length, 64u);
+}
+
+TEST_F(EfaXpuDeviceTest, read_posts_an_rdma_read_descriptor)
+{
+	EXPECT_EQ(efa_xpu_read(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       &peer, 0x1000, 0xdef, NULL, 0,
+			       FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE),
+		  0);
+
+	EXPECT_EQ(wqe_at(0).meta.ctrl1 & EFA_IO_TX_META_DESC_OP_TYPE_MASK,
+		  EFA_IO_RDMA_READ);
+	EXPECT_EQ(wqe_at(0).data.rdma_req.remote_mem.buf_addr_lo, 0x1000u);
+}
+
+TEST_F(EfaXpuDeviceTest, recv_posts_to_the_receive_queue_and_rings_its_doorbell)
+{
+	desc.lkey = 0xabc;
+
+	EXPECT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, NULL, 0, FI_XPU_WORK_ITEM,
+			       FI_XPU_SHARE_SAFE),
+		  0);
+
+	EXPECT_EQ(dev_ep.rq.pc, 1u);
+	EXPECT_EQ(dev_ep.rq.released, 1u);
+	EXPECT_EQ(rq_db, 1u);
+	EXPECT_EQ(sq_db, 0u);
+	EXPECT_EQ(rqe_at(0).req_id, 0);
+	EXPECT_EQ(rqe_at(0).length, 64u);
+	EXPECT_EQ(rqe_at(0).lkey_ctrl,
+		  0xabcu | EFA_IO_RX_DESC_FIRST_MASK | EFA_IO_RX_DESC_LAST_MASK);
+	/* The send queue's doorbell must stay untouched by a receive. */
+	EXPECT_EQ(sq_db, 0u);
+	EXPECT_EQ(dev_ep.sq.db_rung, 0u);
+}
+
+TEST_F(EfaXpuDeviceTest, recv_holds_the_doorbell_back_for_fi_more)
+{
+	EXPECT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, NULL, FI_MORE, FI_XPU_WORK_ITEM,
+			       FI_XPU_SHARE_SAFE),
+		  0);
+	EXPECT_EQ(rq_db, 0u);
+	EXPECT_EQ(dev_ep.rq.released, 1u);
+
+	EXPECT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, NULL, 0, FI_XPU_WORK_ITEM,
+			       FI_XPU_SHARE_SAFE),
+		  0);
+	EXPECT_EQ(rq_db, 2u);
 }
 
 /*

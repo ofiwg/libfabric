@@ -1182,6 +1182,124 @@ efa_xpu_wqe_send(struct efa_io_tx_wqe_128 *wqe, struct efa_xpu_peer *peer,
 	wqe->meta.length = 1;
 }
 
+/*
+ * Device-side data transfer operations. EFA does not use the sharing mode
+ * yet: every call is safe for FI_XPU_SHARE_SAFE.
+ */
+FI_XPU_FUNC int
+efa_xpu_write(void *ep, const void *buf, size_t len, void *desc,
+		 uint64_t data, void *dest_addr, uint64_t addr,
+		 uint64_t key, void *context, uint64_t flags, int scope,
+		 int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_desc *d = (struct efa_xpu_desc *)desc;
+	struct efa_xpu_peer *p = (struct efa_xpu_peer *)dest_addr;
+	struct efa_xpu_group g;
+	struct efa_io_tx_wqe_128 wqe;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	/*
+	 * A group-scope call is one operation, so only the leader posts it; at
+	 * work item scope every thread is its own leader.
+	 */
+	if (g.leader) {
+		efa_xpu_wqe_write(&wqe, p, buf, len, d->lkey, addr, key, data,
+				  flags);
+		ret = efa_xpu_post_wqe(e, &wqe, context, flags);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_read(void *ep, void *buf, size_t len, void *desc,
+		void *src_addr, uint64_t addr, uint64_t key,
+		void *context, uint64_t flags, int scope, int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_desc *d = (struct efa_xpu_desc *)desc;
+	struct efa_xpu_peer *p = (struct efa_xpu_peer *)src_addr;
+	struct efa_xpu_group g;
+	struct efa_io_tx_wqe_128 wqe;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	/* The group's one operation, as for efa_xpu_write(). */
+	if (g.leader) {
+		efa_xpu_wqe_read(&wqe, p, buf, len, d->lkey, addr, key);
+		ret = efa_xpu_post_wqe(e, &wqe, context, flags);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_send(void *ep, const void *buf, size_t len, void *desc,
+		uint64_t data, void *dest_addr, void *context,
+		uint64_t flags, int scope, int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_desc *d = (struct efa_xpu_desc *)desc;
+	struct efa_xpu_peer *p = (struct efa_xpu_peer *)dest_addr;
+	struct efa_xpu_group g;
+	struct efa_io_tx_wqe_128 wqe;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	/* The group's one operation, as for efa_xpu_write(). */
+	if (g.leader) {
+		efa_xpu_wqe_send(&wqe, p, buf, len, d->lkey, data, flags);
+		ret = efa_xpu_post_wqe(e, &wqe, context, flags);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_recv(void *ep, void *buf, size_t len, void *desc,
+		void *src_addr, void *context, uint64_t flags, int scope,
+		int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_desc *d = (struct efa_xpu_desc *)desc;
+	struct efa_xpu_group g;
+	int ret;
+
+	(void)src_addr;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	/* The group's one receive, as on the send queue. */
+	if (g.leader)
+		ret = efa_xpu_post_rqe(e, buf, len, d->lkey, context, flags);
+
+	return efa_xpu_group_leave(&g, ret);
+}
 #include "fi_xpu_device_efa_wr.h"
 
 #endif /* FI_XPU_HAVE_EFA */
