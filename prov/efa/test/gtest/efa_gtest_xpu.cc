@@ -200,8 +200,9 @@ struct fi_xpu_ops g_xpu_ops = { sizeof(struct fi_xpu_ops), xpu_test_alloc,
 				xpu_test_free };
 
 /*
- * Whether the device can expose its queues to an XPU. That is only readable
- * once the provider has initialized, which the first fi_getinfo() does.
+ * Whether the provider advertises FI_XPU, i.e. whether the device can expose
+ * its queues. That is only readable once the provider has initialized, which
+ * the first fi_getinfo() does.
  */
 bool xpu_available()
 {
@@ -224,6 +225,271 @@ bool xpu_available()
 } /* namespace */
 
 /*
+ * fi_getinfo negotiation: FI_XPU is an opt-in capability of the efa-direct
+ * fabric that the provider only returns when the application asked for it and
+ * the device can support it.
+ */
+class EfaXpuInfoTest : public Test
+{
+	protected:
+	struct fi_info *hints = nullptr;
+	struct fi_info *info = nullptr;
+
+	void TearDown() override
+	{
+		if (info)
+			fi_freeinfo(info);
+		if (hints)
+			fi_freeinfo(hints);
+	}
+
+	/**
+	 * @brief Run fi_getinfo for the given fabric with the given caps hints.
+	 *
+	 * @param fabric_name	fabric to request, or NULL for any
+	 * @param caps		hints->caps
+	 * @param domain_caps	hints->domain_attr->caps
+	 * @return the fi_getinfo return code
+	 */
+	int getinfo(const char *fabric_name, uint64_t caps, uint64_t domain_caps)
+	{
+		hints = efa_test_alloc_default_hints(FI_EP_RDM, fabric_name);
+		if (!hints)
+			return -FI_ENOMEM;
+		hints->caps = caps;
+		hints->domain_attr->caps = domain_caps;
+		/* The provider only offers FI_XPU to an application that
+		 * accepts FI_MR_XPU_DESC, because the device path reads the
+		 * memory key out of a descriptor. */
+		if (caps & FI_XPU)
+			hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+
+		return fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints,
+				  &info);
+	}
+};
+
+/*
+ * A device that cannot expose its queues must not be offered FI_XPU, so assert
+ * the correspondence in both directions rather than only the supported path.
+ */
+TEST_F(EfaXpuInfoTest, advertisement_follows_device_support)
+{
+	bool expect_xpu;
+
+	/* Reads device state, so the provider must be initialized first. */
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, 0, 0), 0);
+	expect_xpu = efa_test_xpu_device_support();
+
+	fi_freeinfo(info);
+	info = nullptr;
+	fi_freeinfo(hints);
+	hints = nullptr;
+
+	if (expect_xpu)
+		EXPECT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), 0);
+	else
+		EXPECT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0),
+			  -FI_ENODATA);
+}
+
+TEST_F(EfaXpuInfoTest, direct_without_hint_reports_no_xpu)
+{
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, 0, 0), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_FALSE(cur->caps & FI_XPU);
+		EXPECT_FALSE(cur->domain_attr->caps & FI_XPU);
+		EXPECT_EQ(cur->domain_attr->max_xpu_ctx_cnt, 0u);
+	}
+}
+
+/* The XPU data path bypasses the rdm protocol layer, so efa cannot offer it. */
+TEST_F(EfaXpuInfoTest, rdm_fabric_rejects_xpu_hint)
+{
+	EXPECT_EQ(getinfo(EFA_FABRIC_NAME, FI_XPU, 0), -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+TEST_F(EfaXpuInfoTest, requested_xpu_is_reported_on_direct)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_TRUE(cur->caps & FI_XPU);
+		/* One XPU context per domain, i.e. per NIC. */
+		EXPECT_EQ(cur->domain_attr->max_xpu_ctx_cnt, 1u);
+	}
+}
+
+/*
+ * A kernel takes the memory key from a descriptor, so an XPU-capable info has
+ * to say so in mr_mode - and an info without FI_XPU must not, or every
+ * application would be told it needs XPU descriptors.
+ */
+TEST_F(EfaXpuInfoTest, xpu_info_reports_mr_xpu_desc)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), 0);
+	for (struct fi_info *cur = info; cur; cur = cur->next)
+		EXPECT_TRUE(cur->domain_attr->mr_mode & FI_MR_XPU_DESC);
+
+	fi_freeinfo(info);
+	info = nullptr;
+	fi_freeinfo(hints);
+	hints = nullptr;
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, 0, 0), 0);
+	for (struct fi_info *cur = info; cur; cur = cur->next)
+		EXPECT_FALSE(cur->domain_attr->mr_mode & FI_MR_XPU_DESC);
+}
+
+/*
+ * An application that does not accept FI_MR_XPU_DESC cannot pass a descriptor
+ * to a kernel, so it must not be handed a device data path at all.
+ */
+TEST_F(EfaXpuInfoTest, xpu_without_mr_xpu_desc_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU;
+	hints->domain_attr->mr_mode &= ~FI_MR_XPU_DESC;
+
+	EXPECT_EQ(fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints, &info),
+		  -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * FI_SOURCE needs a completion's address handle index turned back into an
+ * fi_addr_t, which the host does by a reverse lookup the AV does not export to
+ * a device. It is out of scope for the XPU data path, so asking for both is an
+ * error rather than a silently source-less endpoint.
+ */
+TEST_F(EfaXpuInfoTest, xpu_with_fi_source_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU | FI_SOURCE;
+	hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+
+	EXPECT_EQ(fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints, &info),
+		  -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * A kernel posting into the NIC rings is the direct data path extended to
+ * the device, so with that path turned off at runtime the capability is not
+ * offered at all: the host half of the endpoint would be posting through
+ * rdma-core while the device half wrote the rings.
+ */
+TEST_F(EfaXpuInfoTest, xpu_without_direct_data_path_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	int saved = efa_test_xpu_set_use_data_path_direct(0);
+
+	EXPECT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), -FI_ENODATA);
+	efa_test_xpu_set_use_data_path_direct(saved);
+
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * FI_XPU is only offered from the 2.7 API on. An info carrying it says the
+ * endpoint does not require FI_CONTEXT2 - a kernel puts the context in the
+ * descriptor's 64-bit request ID - and reports inject unavailable, neither of
+ * which an older API can state, since below 2.7 efa-direct still requires
+ * FI_CONTEXT2.
+ */
+TEST_F(EfaXpuInfoTest, xpu_before_api_2_7_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU;
+	hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+
+	EXPECT_EQ(fi_getinfo(FI_VERSION(2, 6), NULL, NULL, 0ULL, hints, &info),
+		  -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * And at 2.7 the info states that contract, even for an application that
+ * offered FI_CONTEXT2: an XPU endpoint does not hold it to one.
+ */
+TEST_F(EfaXpuInfoTest, xpu_info_requires_no_context2_and_disables_inject)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU;
+	hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+	hints->mode |= FI_CONTEXT2;
+
+	ASSERT_EQ(fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints, &info),
+		  0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_FALSE(cur->mode & FI_CONTEXT2);
+		EXPECT_FALSE(cur->tx_attr->mode & FI_CONTEXT2);
+		EXPECT_FALSE(cur->rx_attr->mode & FI_CONTEXT2);
+		EXPECT_EQ(cur->tx_attr->inject_size, 0u);
+	}
+}
+
+/* FI_XPU in hints must select the fabric that implements it. */
+TEST_F(EfaXpuInfoTest, xpu_hint_selects_direct_fabric_only)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(NULL, FI_XPU, 0), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_STREQ(cur->fabric_attr->name, EFA_DIRECT_FABRIC_NAME);
+		EXPECT_TRUE(cur->caps & FI_XPU);
+	}
+}
+
+/*
+ * An application that asks for FI_XPU at domain level must get it back there,
+ * because that is where it binds the XPU context.
+ */
+TEST_F(EfaXpuInfoTest, domain_caps_hint_is_reported)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, FI_XPU), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_TRUE(cur->domain_attr->caps & FI_XPU);
+		EXPECT_EQ(cur->domain_attr->max_xpu_ctx_cnt, 1u);
+	}
+}
 
 /*
  * Export tests.
@@ -261,7 +527,7 @@ class EfaXpuExportTest : public Test
 		memset(&resource, 0, sizeof(resource));
 
 		if (!xpu_available())
-			GTEST_SKIP() << "device cannot export its queues";
+			GTEST_SKIP() << "provider does not advertise FI_XPU";
 
 		g_xpu.reset();
 		ASSERT_NO_FATAL_FAILURE(construct());
@@ -315,13 +581,14 @@ class EfaXpuExportTest : public Test
 		hints = efa_test_alloc_default_hints(FI_EP_RDM,
 						     EFA_DIRECT_FABRIC_NAME);
 		ASSERT_NE(hints, nullptr);
+		hints->caps |= FI_XPU;
+		hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
 		resource.hints = hints;
 
 		ret = fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints,
 				 &resource.info);
 		ASSERT_EQ(ret, 0) << "fi_getinfo failed: " << fi_strerror(-ret);
-		/* efa-direct does not negotiate FI_XPU yet: the endpoint gets it
-		 * from the fi_endpoint2() flags alone. */
+		ASSERT_TRUE(resource.info->caps & FI_XPU);
 
 		ret = fi_fabric(resource.info->fabric_attr, &resource.fabric,
 				NULL);
