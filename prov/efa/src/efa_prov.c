@@ -118,6 +118,29 @@ static int efa_util_prov_initialize()
 			prov_info_direct->tx_attr->caps |= FI_WR;
 			prov_info_direct->rx_attr->caps |= FI_WR;
 		}
+		/*
+		 * Advertise FI_XPU (GPU-initiated communication) for efa-direct
+		 * on a device that runs the direct data path (no sub CQs,
+		 * path not turned off), since a kernel drives the same rings.
+		 * Whether device and firmware actually support it is answered
+		 * by the queue geometry queries at export, which fails then.
+		 * FI_XPU is in neither capability mask, so only applications
+		 * that ask get it (see efa_user_info.c).
+		 */
+#if HAVE_EFA_DATA_PATH_DIRECT
+		if (efa_device_support_data_path_direct(&g_efa_selected_device_list[i])) {
+			prov_info_direct->caps |= FI_XPU;
+			prov_info_direct->domain_attr->caps |= FI_XPU;
+			/*
+			 * One XPU context per domain, the 1:1 domain-to-XPU
+			 * mapping fi_domain(3) defines (0 means no XPU
+			 * support). Several GPUs per domain would need a
+			 * per-context home for exported state: each device
+			 * has its own allocator and address space.
+			 */
+			prov_info_direct->domain_attr->max_xpu_ctx_cnt = 1;
+		}
+#endif
 
 		if (!head) {
 			head = prov_info_direct;
