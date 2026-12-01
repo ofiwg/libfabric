@@ -344,6 +344,14 @@ efa_xpu_cq_resolve(void *cq)
 	return (struct efa_xpu_cq *)(uintptr_t)fid->prov_ctx;
 }
 
+FI_XPU_FUNC struct efa_xpu_cntr *
+efa_xpu_cntr_resolve(void *cntr)
+{
+	struct fid_xpu *fid = (struct fid_xpu *)cntr;
+
+	return (struct efa_xpu_cntr *)(uintptr_t)fid->prov_ctx;
+}
+
 /*
  * Host/device version compatibility.
  *
@@ -1359,6 +1367,64 @@ efa_xpu_recv(void *ep, void *buf, size_t len, void *desc,
 		ret = efa_xpu_post_rqe(e, buf, len, d->lkey, context, flags);
 
 	return efa_xpu_group_leave(&g, ret);
+}
+
+/*
+ * Counter operations
+ *
+ * Counters are only read here, never advanced. A read is one load of a word
+ * the NIC writes and every thread sees the same value, so no counter call is
+ * collective: the scope is ignored and there is no barrier, which lets a
+ * thread call them from divergent code. efa_xpu_cntr_read and
+ * efa_xpu_cntr_readerr return the value itself and cannot report an
+ * incompatible handle; a kernel reaches them only after its endpoint or CQ
+ * passed efa_xpu_ep_compat / efa_xpu_cq_compat.
+ */
+FI_XPU_FUNC uint64_t
+efa_xpu_cntr_read(void *cntr, int scope, int sharing_mode)
+{
+	struct efa_xpu_cntr *c = efa_xpu_cntr_resolve(cntr);
+
+	(void)scope;
+	return *c->value;
+}
+
+FI_XPU_FUNC uint64_t
+efa_xpu_cntr_readerr(void *cntr, int scope, int sharing_mode)
+{
+	struct efa_xpu_cntr *c = efa_xpu_cntr_resolve(cntr);
+
+	(void)scope;
+	if (!c->err_value)
+		return 0;
+	return *c->err_value;
+}
+
+FI_XPU_FUNC int
+efa_xpu_cntr_wait(void *cntr, uint64_t threshold,
+		     int timeout, int scope, int sharing_mode)
+{
+	struct efa_xpu_cntr *c = efa_xpu_cntr_resolve(cntr);
+	uint64_t err;
+
+	(void)timeout;
+	(void)scope;
+
+	/* Never spin on a handle whose layout this kernel cannot interpret. */
+	if (!FI_VERSION_GE(c->version, EFA_XPU_VERSION_MIN))
+		return -FI_EOPNOTSUPP;
+
+	/*
+	 * As fi_cntr_wait(): done at the threshold, -FI_EAVAIL once an error
+	 * is counted. No group needed: each thread spins for itself, and a
+	 * kernel wanting its group in step meets at its next group call.
+	 */
+	err = c->err_value ? *c->err_value : 0;
+	while (*c->value < threshold) {
+		if (c->err_value && *c->err_value != err)
+			return -FI_EAVAIL;
+	}
+	return 0;
 }
 
 /*

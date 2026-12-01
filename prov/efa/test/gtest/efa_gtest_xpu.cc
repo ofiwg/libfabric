@@ -2952,6 +2952,51 @@ TEST_F(EfaXpuDeviceTest, one_error_read_takes_a_failure_every_reader_sees)
 	EXPECT_EQ(dev_cq.cc, 2u);
 }
 
+TEST_F(EfaXpuDeviceTest, counter_calls_ignore_the_scope)
+{
+	volatile uint64_t value = 42, err_value = 3;
+	struct efa_xpu_cntr cntr = {};
+	struct fid_xpu_cntr handle = {};
+
+	cntr.version = fi_version();
+	cntr.value = &value;
+	cntr.err_value = &err_value;
+	handle.fid.prov_ctx = (uint64_t) (uintptr_t) &cntr;
+
+	for (int scope : { FI_XPU_WORK_ITEM, FI_XPU_SUBGROUP,
+			   FI_XPU_WORK_GROUP }) {
+		SCOPED_TRACE(scope);
+		EXPECT_EQ(efa_xpu_cntr_read(&handle, scope,
+					    FI_XPU_SHARE_SAFE), 42u);
+		EXPECT_EQ(efa_xpu_cntr_readerr(&handle, scope,
+					       FI_XPU_SHARE_SAFE), 3u);
+		EXPECT_EQ(efa_xpu_cntr_wait(&handle, 42, -1, scope,
+					    FI_XPU_SHARE_SAFE), 0);
+	}
+}
+
+/* As fi_cntr_wait(), an error counted during the wait ends it. */
+TEST_F(EfaXpuDeviceTest, counter_wait_returns_eavail_when_an_error_is_counted)
+{
+	volatile uint64_t value = 0, err_value = 3;
+	struct efa_xpu_cntr cntr = {};
+	struct fid_xpu_cntr handle = {};
+
+	cntr.version = fi_version();
+	cntr.value = &value;
+	cntr.err_value = &err_value;
+	handle.fid.prov_ctx = (uint64_t) (uintptr_t) &cntr;
+
+	std::thread nic([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		err_value = 4;
+	});
+	EXPECT_EQ(efa_xpu_cntr_wait(&handle, 1, -1, FI_XPU_WORK_ITEM,
+				    FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	nic.join();
+}
+
 /*
  * Lanes that post at the work item scope may each name an endpoint of their
  * own, so a batch is the lanes that name the same one. A host build has one
@@ -3035,4 +3080,42 @@ TEST_F(EfaXpuDeviceTest, a_value_that_is_not_a_scope_is_refused_without_posting)
 	EXPECT_EQ(sq_db, 0u);
 	EXPECT_EQ(rq_db, 0u);
 	EXPECT_EQ(dev_cq.cc, 0u);
+}
+
+/*
+ * A handle exported by a library older than the layouts this header describes
+ * cannot be interpreted, so it is refused rather than misread.
+ */
+TEST_F(EfaXpuDeviceTest, a_handle_from_an_older_library_is_refused)
+{
+	dev_ep.version = FI_VERSION(2, 6);
+	dev_cq.version = FI_VERSION(2, 6);
+
+	EXPECT_EQ(efa_xpu_send(&ep_handle, data_buf, sizeof(data_buf), &desc, 0,
+			       &peer, NULL, 0, FI_XPU_WORK_ITEM,
+			       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, NULL, 0, FI_XPU_WORK_ITEM,
+			       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, NULL, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_cq_readerr(&cq_handle, NULL, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(dev_ep.sq.pc, 0u);
+	EXPECT_EQ(dev_cq.cc, 0u);
+
+	volatile uint64_t value = 0;
+	struct efa_xpu_cntr cntr = {};
+	struct fid_xpu_cntr cntr_handle = {};
+
+	cntr.version = FI_VERSION(2, 6);
+	cntr.value = &value;
+	cntr_handle.fid.prov_ctx = (uint64_t) (uintptr_t) &cntr;
+	EXPECT_EQ(efa_xpu_cntr_wait(&cntr_handle, 1, -1, FI_XPU_WORK_ITEM,
+				    FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
 }
