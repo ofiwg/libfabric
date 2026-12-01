@@ -416,6 +416,10 @@ fi_xpu_cq_read(struct fid_xpu_cq *cq, void *buf, size_t count,
 	       int scope, int sharing_mode)
 {
 	switch (cq->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_cq_read(cq, buf, count, scope, sharing_mode);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
@@ -436,6 +440,10 @@ fi_xpu_cq_readerr(struct fid_xpu_cq *cq, void *buf, uint64_t flags,
 		  int scope, int sharing_mode)
 {
 	switch (cq->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_cq_readerr(cq, buf, flags, scope, sharing_mode);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
