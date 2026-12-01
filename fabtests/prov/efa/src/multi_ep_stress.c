@@ -1644,6 +1644,12 @@ int main(int argc, char **argv)
 		ret = -1;
 		goto out;
 	}
+	/*
+	 * Keep FI_RX_CQ_DATA clear to allow unsolicited write recv on
+	 * efa-direct. This test posts no receives for writedata.
+	 */
+	if (topts.op_type == OP_RMA_WRITEDATA)
+		allow_rx_cq_data = false;
 	hints->caps = FI_MSG | FI_RMA;
 	hints->mode = FI_CONTEXT | FI_CONTEXT2;
 	hints->domain_attr->mr_mode = FI_MR_ALLOCATED | FI_MR_LOCAL |
