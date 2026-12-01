@@ -191,6 +191,10 @@ static int vrb_domain_close(fid_t fid)
 		container_of(fid, struct vrb_domain,
 			     util_domain.domain_fid.fid);
 
+	if (ofi_atomic_get32(&domain->util_domain.ref) >
+	    (domain->cache.domain ? 1 : 0))
+		return -FI_EBUSY;
+
 	vrb_close_progress(&domain->progress);
 
 	if (domain->profile)
@@ -319,12 +323,16 @@ vrb_check_verbs_info(struct fid_fabric *fabric, struct fi_info *info)
 	const struct fi_info *fi;
 	int ret = -FI_ENODATA;
 
+	if (!info || !info->domain_attr || !info->domain_attr->name)
+		return -FI_EINVAL;
+
 	ofi_mutex_lock(&vrb_info_mutex);
 	for (fi = vrb_util_prov.info; fi; fi = fi->next) {
 		if (!strcmp(fi->domain_attr->name, info->domain_attr->name)) {
 			ret = ofi_check_domain_attr(&vrb_prov, fabric->api_version,
 						    fi->domain_attr, info);
-			break;
+			if (!ret)
+				break;
 		}
 	}
 	ofi_mutex_unlock(&vrb_info_mutex);
@@ -362,8 +370,10 @@ vrb_domain(struct fid_fabric *fabric, struct fi_info *info,
 		goto err1;
 
 	_domain->info = fi_dupinfo(info);
-	if (!_domain->info)
+	if (!_domain->info) {
+		ret = -FI_ENOMEM;
 		goto err2;
+	}
 
 	_domain->ep_type = VRB_EP_TYPE(info);
 	_domain->ext_flags |= vrb_is_xrc_info(info) ? VRB_USE_XRC : 0;
@@ -526,7 +536,7 @@ int vrb_fabric(struct fi_fabric_attr *attr, struct fid_fabric **fabric,
 {
 	struct vrb_fabric *fab;
 	const struct fi_info *cur, *info;
-	int ret = FI_SUCCESS;
+	int ret = -FI_ENODATA;
 
 	fab = calloc(1, sizeof(*fab));
 	if (!fab)
@@ -548,6 +558,11 @@ int vrb_fabric(struct fi_fabric_attr *attr, struct fid_fabric **fabric,
 
 	fab->info = fi_dupinfo(cur);
 	ofi_mutex_unlock(&vrb_info_mutex);
+	if (!fab->info) {
+		ofi_fabric_close(&fab->util_fabric);
+		free(fab);
+		return -FI_ENOMEM;
+	}
 
 	*fabric = &fab->util_fabric.fabric_fid;
 	(*fabric)->fid.fclass = FI_CLASS_FABRIC;
