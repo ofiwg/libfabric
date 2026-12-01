@@ -38,7 +38,7 @@ static int efa_xpu_ctx_query(struct fid_xpu_ctx *ctx,
 #if HAVE_EFA_DATA_PATH_DIRECT
 	if (efa_env.use_data_path_direct &&
 	    efa_device_support_data_path_direct(xctx->domain->device))
-		attr->caps = FI_XPU_CAP_EP | FI_XPU_CAP_CQ;
+		attr->caps = FI_XPU_CAP_EP | FI_XPU_CAP_CQ | FI_XPU_CAP_CNTR;
 #else
 	(void) xctx;
 #endif
