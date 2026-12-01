@@ -291,6 +291,13 @@ struct efa_xpu_cq {
 	struct efa_xpu_cq_qp	*qp_map;
 };
 
+struct efa_xpu_cntr {
+	uint32_t		version;	/* FI_VERSION() of the exporter */
+	uint32_t		pad0;
+	volatile uint64_t	*value;
+	volatile uint64_t	*err_value;
+};
+
 /*
  * A peer, as fi_av_lookup2() with FI_XPU returns it: the address handle
  * number and the remote QP number and QKEY an EFA send queue descriptor
