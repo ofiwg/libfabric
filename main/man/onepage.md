@@ -5854,6 +5854,24 @@ fi_cntr_wait
 fi_cntr_export_xpu
 :   Export a counter for XPU device-side access.
 
+fi_xpu_cntr_read
+:   Read the current value of a counter from an XPU.
+
+fi_xpu_cntr_readerr
+:   Read the number of operations which have completed in error from an
+    XPU.
+
+fi_xpu_cntr_add / fi_xpu_cntr_adderr
+:   Increment a counter or its error value by a specified value from an
+    XPU.
+
+fi_xpu_cntr_set / fi_xpu_cntr_seterr
+:   Set a counter or its error value to a specified value from an XPU.
+
+fi_xpu_cntr_wait
+:   Wait from an XPU for a counter to be greater or equal to a threshold
+    value.
+
 # SYNOPSIS
 
 ``` c
@@ -5881,6 +5899,29 @@ int fi_cntr_wait(struct fid_cntr *cntr, uint64_t threshold,
 
 int fi_cntr_export_xpu(struct fid_cntr *cntr, uint64_t flags,
     struct fid_xpu_cntr *xpu_cntr);
+
+#include <rdma/fi_xpu_device.h>
+
+uint64_t fi_xpu_cntr_read(struct fid_xpu_cntr *cntr, int scope,
+    int sharing_mode);
+
+uint64_t fi_xpu_cntr_readerr(struct fid_xpu_cntr *cntr, int scope,
+    int sharing_mode);
+
+int fi_xpu_cntr_add(struct fid_xpu_cntr *cntr, uint64_t value,
+    int scope, int sharing_mode);
+
+int fi_xpu_cntr_adderr(struct fid_xpu_cntr *cntr, uint64_t value,
+    int scope, int sharing_mode);
+
+int fi_xpu_cntr_set(struct fid_xpu_cntr *cntr, uint64_t value,
+    int scope, int sharing_mode);
+
+int fi_xpu_cntr_seterr(struct fid_xpu_cntr *cntr, uint64_t value,
+    int scope, int sharing_mode);
+
+int fi_xpu_cntr_wait(struct fid_xpu_cntr *cntr, uint64_t threshold,
+    int timeout, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -5906,6 +5947,16 @@ int fi_cntr_export_xpu(struct fid_cntr *cntr, uint64_t flags,
 *timeout*
 :   Time in milliseconds to wait. A negative value indicates infinite
     timeout.
+
+*scope*
+:   Cooperative threading scope for device-side calls. Specifies the set
+    of threads that make the call together. Only used by the fi_xpu_cntr
+    calls. See [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+:   Sharing mode for device-side calls. Specifies which threads may call
+    on the counter at the same time. Only used by the fi_xpu_cntr calls.
+    See [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 # DESCRIPTION
 
@@ -6142,7 +6193,29 @@ The caller provides a struct fid_xpu_cntr which the provider fills with
 fclass, prov_id, and prov_ctx (see [`fi_xpu`(3)](fi_xpu.3.html) for
 provider dispatch details). The application must copy the structure to
 device-accessible memory before passing it to device-side counter
-functions (fi_xpu_cntr_read, fi_xpu_cntr_wait).
+functions (fi_xpu_cntr_read, fi_xpu_cntr_readerr, fi_xpu_cntr_add,
+fi_xpu_cntr_adderr, fi_xpu_cntr_set, fi_xpu_cntr_seterr,
+fi_xpu_cntr_wait).
+
+## fi_xpu_cntr_read / fi_xpu_cntr_readerr
+
+The fi_xpu_cntr_read and fi_xpu_cntr_readerr calls are device-side
+equivalents of fi_cntr_read and fi_cntr_readerr. They operate on an
+exported counter handle.
+
+## fi_xpu_cntr_add / fi_xpu_cntr_adderr / fi_xpu_cntr_set / fi_xpu_cntr_seterr
+
+These calls are device-side equivalents of fi_cntr_add, fi_cntr_adderr,
+fi_cntr_set and fi_cntr_seterr.
+
+## fi_xpu_cntr_wait
+
+The fi_xpu_cntr_wait call is the device-side equivalent of fi_cntr_wait.
+It does not return until the counter is greater than or equal to
+*threshold*, the error value changes, or *timeout* expires.
+
+What each device-side call does at each scope is described under Scope
+in [`fi_xpu`(3)](fi_xpu.3.html).
 
 # RETURN VALUES
 
@@ -6157,6 +6230,18 @@ fi_cntr_export_xpu
     Returns -FI_ENOSYS if the provider does not support exporting the
     counter for XPU access. Returns -FI_EINVAL if the counter was not
     created with an XPU context.
+
+fi_xpu_cntr_read / fi_xpu_cntr_readerr
+:   Returns the current value of the counter.
+
+fi_xpu_cntr_add / fi_xpu_cntr_adderr / fi_xpu_cntr_set / fi_xpu_cntr_seterr
+:   Returns 0 on success. On error, returns a negative fabric errno.
+
+fi_xpu_cntr_wait
+:   Returns 0 once the counter is greater than or equal to the
+    threshold. On error, returns a negative fabric errno. Returns
+    -FI_ETIMEDOUT if the timeout expires, and -FI_EAVAIL if the error
+    value of the counter changed.
 
 Fabric errno values are defined in `rdma/fi_errno.h`.
 
@@ -6815,6 +6900,15 @@ fi_cq_strerror
 fi_cq_export_xpu
 :   Export a completion queue for XPU device-side access.
 
+fi_xpu_cq_read / fi_xpu_cq_readfrom
+:   Read completions from an XPU.
+
+fi_xpu_cq_readerr
+:   Read an error completion from an XPU.
+
+fi_xpu_cq_sread / fi_xpu_cq_sreadfrom
+:   A synchronous (blocking) read of completions from an XPU.
+
 # SYNOPSIS
 
 ``` c
@@ -6848,6 +6942,23 @@ const char * fi_cq_strerror(struct fid_cq *cq, int prov_errno,
 
 int fi_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
     struct fid_xpu_cq *xpu_cq);
+
+#include <rdma/fi_xpu_device.h>
+
+int64_t fi_xpu_cq_read(struct fid_xpu_cq *cq, void *buf, size_t count,
+    int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_readfrom(struct fid_xpu_cq *cq, void *buf, size_t count,
+    void *src_addr, int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_readerr(struct fid_xpu_cq *cq, void *buf, uint64_t flags,
+    int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_sread(struct fid_xpu_cq *cq, void *buf, size_t count,
+    uint64_t threshold, int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_sreadfrom(struct fid_xpu_cq *cq, void *buf, size_t count,
+    void *src_addr, uint64_t threshold, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -6894,6 +7005,20 @@ int fi_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
 *timeout*
 :   Time in milliseconds to wait. A negative value indicates infinite
     timeout.
+
+*threshold*
+:   For fi_xpu_cq_sread and fi_xpu_cq_sreadfrom, the number of
+    completions to wait for before the call returns.
+
+*scope*
+:   Cooperative threading scope for device-side calls. Specifies the set
+    of threads that make the call together. Only used by the fi_xpu_cq
+    calls. See [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+:   Sharing mode for device-side calls. Specifies which threads may call
+    on the completion queue at the same time. Only used by the fi_xpu_cq
+    calls. See [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 *prov_errno*
 :   Provider specific error value
@@ -7289,7 +7414,31 @@ fills with fclass, prov_id, and prov_ctx (see
 [`fi_xpu`(3)](fi_xpu.3.html) for provider dispatch details). The
 application must copy the structure to device-accessible memory before
 passing it to device-side completion functions (fi_xpu_cq_read,
-fi_xpu_cq_readerr).
+fi_xpu_cq_readfrom, fi_xpu_cq_readerr, fi_xpu_cq_sread,
+fi_xpu_cq_sreadfrom).
+
+## fi_xpu_cq_read / fi_xpu_cq_readfrom
+
+The fi_xpu_cq_read and fi_xpu_cq_readfrom calls are device-side
+equivalents of fi_cq_read and fi_cq_readfrom. They operate on an
+exported completion queue handle. The *buf* parameter must be memory the
+calling thread, or at a group scope every thread of the scope, can
+access. The *src_addr* parameter of fi_xpu_cq_readfrom receives the
+source address of a completed receive.
+
+## fi_xpu_cq_readerr
+
+The fi_xpu_cq_readerr call is the device-side equivalent of
+fi_cq_readerr. It reads one error completion into *buf*.
+
+## fi_xpu_cq_sread / fi_xpu_cq_sreadfrom
+
+The fi_xpu_cq_sread and fi_xpu_cq_sreadfrom calls are the blocking
+equivalents of fi_xpu_cq_read and fi_xpu_cq_readfrom. They do not return
+until *threshold* completions are available or an error occurs.
+
+What each device-side call does at each scope, and their return values,
+are described under Scope in [`fi_xpu`(3)](fi_xpu.3.html).
 
 # COMPLETION FIELDS
 
@@ -7866,6 +8015,18 @@ error returned with a completion.
 Returns -FI_ENOSYS if the provider does not support exporting the CQ for
 XPU access. Returns -FI_EINVAL if the CQ was not created with an XPU
 context.
+
+## fi_xpu_cq_read / fi_xpu_cq_readfrom / fi_xpu_cq_sread / fi_xpu_cq_sreadfrom
+
+: On success, returns the number of completions retrieved from the
+completion queue. On error, returns a negative fabric errno, with the
+same errors as fi_cq_read identified: -FI_EAGAIN if no completions are
+available and -FI_EAVAIL if the topmost completion is an error entry.
+
+## fi_xpu_cq_readerr
+
+: On success, returns the positive value 1. On error, returns a negative
+fabric errno. Returns -FI_EAGAIN if no error completions are available.
 
 Fabric errno values are defined in `rdma/fi_errno.h`.
 

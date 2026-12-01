@@ -478,8 +478,8 @@ described in Scope.
 | fi_xpu_cq_read, fi_xpu_cq_readerr | Group | Every thread of the scope | Identical in every thread of the scope; the buffer is shared by the scope, and every thread of it can access it | Reads up to count completions for the scope into the one buffer | The scope's, the same in every thread of that scope; other scopes get their own |
 | fi_xpu_cntr_read, fi_xpu_cntr_readerr | Work item | One thread | Its own counter | One read of the counter for the thread | The thread's own |
 | fi_xpu_cntr_read, fi_xpu_cntr_readerr | Group | Every thread of the scope | Identical in every thread of the scope | One read of the counter for the scope | The scope's, the same in every thread of that scope; other scopes get their own |
-| fi_xpu_cntr_wait | Work item | One thread | Its own counter and threshold | One wait for the thread | None |
-| fi_xpu_cntr_wait | Group | Every thread of the scope | Identical in every thread of the scope | One wait for the scope; every thread returns once the threshold is reached | None |
+| fi_xpu_cntr_wait | Work item | One thread | Its own counter and threshold | One wait for the thread | The thread's own |
+| fi_xpu_cntr_wait | Group | Every thread of the scope | Identical in every thread of the scope | One wait for the scope; every thread returns once the threshold is reached, times out or sees an error | The scope's, the same in every thread of that scope |
 
 ## Sharing Mode
 
