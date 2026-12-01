@@ -20,16 +20,27 @@
  * entry point below reports no XPU support.
  */
 /*
- * No resource is reported until its device calls exist. The sizes are those
- * of fi_av_lookup2() and fi_mr_get_xpu_desc() results.
+ * The resources whose device calls exist, where the direct data path they run
+ * on is in use. The sizes are those of fi_av_lookup2() and
+ * fi_mr_get_xpu_desc() results.
  */
 static int efa_xpu_ctx_query(struct fid_xpu_ctx *ctx,
 			     struct fi_xpu_ctx_attr *attr)
 {
+	struct efa_xpu_ctx *xctx;
+
 	if (!ctx || !attr)
 		return -FI_EINVAL;
 
+	xctx = container_of(ctx, struct efa_xpu_ctx, ctx);
 	attr->caps = 0;
+#if HAVE_EFA_DATA_PATH_DIRECT
+	if (efa_env.use_data_path_direct &&
+	    efa_device_support_data_path_direct(xctx->domain->device))
+		attr->caps = FI_XPU_CAP_EP;
+#else
+	(void) xctx;
+#endif
 	attr->av_addr_size = sizeof(struct efa_xpu_peer);
 	attr->mr_desc_size = sizeof(struct efa_xpu_desc);
 	return 0;
