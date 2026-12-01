@@ -37,7 +37,7 @@ static int efa_xpu_ctx_query(struct fid_xpu_ctx *ctx,
 #if HAVE_EFA_DATA_PATH_DIRECT
 	if (efa_env.use_data_path_direct &&
 	    efa_device_support_data_path_direct(xctx->domain->device))
-		attr->caps = FI_XPU_CAP_EP;
+		attr->caps = FI_XPU_CAP_EP | FI_XPU_CAP_CQ;
 #else
 	(void) xctx;
 #endif
@@ -395,7 +395,15 @@ void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state)
 			efa_xpu_unimport(xctx, state->ctx_host[i]);
 			free(state->ctx_host[i]);
 		}
+		if (state->ctx_dev[i])
+			efa_xpu_free(xctx, state->ctx_dev[i]);
+		if (state->slot_dev[i])
+			efa_xpu_free(xctx, state->slot_dev[i]);
 		free(state->slot_cnt[i]);
+	}
+	for (i = 0; i < EFA_XPU_DONE_CNT; i++) {
+		if (state->ddone_dev[i])
+			efa_xpu_free(xctx, state->ddone_dev[i]);
 	}
 
 	free(state);
@@ -538,16 +546,16 @@ static struct efa_cq *efa_xpu_host_cq(struct util_cq *util_cq)
 	return cq->xpu_state ? NULL : cq;
 }
 
-/*
- * A queue whose CQ was opened with FI_XPU is read on the device, which this
- * provider does not support yet: refuse to export it.
- */
-static int efa_xpu_dev_cq_refused(int queue)
+/* The CQ a queue's completions go to, if the device reads it. */
+static struct efa_cq *efa_xpu_dev_cq(struct util_cq *util_cq)
 {
-	EFA_WARN(FI_LOG_EP_CTRL,
-		 "XPU endpoint queue %d reports to a CQ read on the device, "
-		 "which is not supported\n", queue);
-	return -FI_EOPNOTSUPP;
+	struct efa_cq *cq;
+
+	if (!util_cq)
+		return NULL;
+
+	cq = container_of(util_cq, struct efa_cq, util_cq);
+	return cq->xpu_state ? cq : NULL;
 }
 
 /* Point the host poll of the QP's @queue at a context table, or at none. */
@@ -590,11 +598,15 @@ static struct util_cq *efa_xpu_queue_cq(struct efa_base_ep *base_ep, int queue)
  * completion takes it back out. One 8-byte entry per ring slot; the 16-bit
  * request ID limits the ring to 64Ki entries.
  *
- * The table is a host page mapped for the device, where the host CQ read
- * finds it (device stores are posted PCIe writes, coherent for the host poll).
- * Completions can return out of order, so a poster also checks a per-slot
- * count of consumed completions before reusing an entry
- * (efa_xpu_wq_slot_free()); the counts share the done cursors' memory
+ * Each table has one copy, where the completions are read. For a host-read
+ * CQ it is a host page mapped for the device (device stores are posted PCIe
+ * writes, coherent for the host poll); for a device-read CQ it is device
+ * memory, found through the CQ's QP map.
+ *
+ * Completions can return out of order, so a poster checks a per-slot count of
+ * consumed completions before reusing an entry (efa_xpu_wq_slot_free()). For
+ * a device-read CQ the counts are allocated here and advanced by the device
+ * CQ read; for a host-read CQ they share the done cursors' memory
  * (efa_xpu_ep_done_setup()).
  */
 static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
@@ -610,6 +622,9 @@ static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
 	bool need[EFA_XPU_DONE_CNT] = { !sq_req_id_64, h_ep->rq.buf != NULL };
 	size_t page = ofi_get_page_size();
 	int i, ret;
+
+	for (i = 0; i < EFA_XPU_DONE_CNT; i++)
+		state->queue_mask[i] = wq[i]->queue_mask;
 
 	for (i = 0; i < EFA_XPU_DONE_CNT; i++) {
 		uint32_t entries = wq[i]->queue_mask + 1;
@@ -628,24 +643,47 @@ static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
 			return -FI_EOPNOTSUPP;
 		}
 
-		cq = efa_xpu_host_cq(ucq[i]);
-		if (!cq)
-			return efa_xpu_dev_cq_refused(i);
-		size = ofi_get_aligned_size(size, page);
-		ret = ofi_memalign(&state->ctx_host[i], page, size);
-		if (ret)
-			return -FI_ENOMEM;
-		memset(state->ctx_host[i], 0, size);
-		ret = efa_xpu_import(xctx, state->ctx_host[i], size,
-				     FI_XPU_IMPORT_DEVICEMAP, &dev);
-		if (ret) {
-			free(state->ctx_host[i]);
-			state->ctx_host[i] = NULL;
-			return ret;
+		cq = container_of(ucq[i], struct efa_cq, util_cq);
+		if (!cq->xpu_state) {
+			size = ofi_get_aligned_size(size, page);
+			ret = ofi_memalign(&state->ctx_host[i], page, size);
+			if (ret)
+				return -FI_ENOMEM;
+			memset(state->ctx_host[i], 0, size);
+			ret = efa_xpu_import(xctx, state->ctx_host[i], size,
+					     FI_XPU_IMPORT_DEVICEMAP, &dev);
+			if (ret) {
+				free(state->ctx_host[i]);
+				state->ctx_host[i] = NULL;
+				return ret;
+			}
+			state->ctx_host_cq[i] = cq;
+			efa_xpu_qp_set_ctx(base_ep, cq, i, state->ctx_host[i],
+					   wq[i]->queue_mask);
+		} else {
+			size_t slot_size = (size_t) entries * sizeof(uint32_t);
+			uint32_t *zero;
+
+			ret = efa_xpu_alloc(xctx, size, 64, 0, &dev, NULL, NULL);
+			if (ret)
+				return ret;
+			state->ctx_dev[i] = dev;
+
+			zero = calloc(1, slot_size);
+			if (!zero)
+				return -FI_ENOMEM;
+			ret = efa_xpu_alloc(xctx, slot_size, 64, 0,
+					    &state->slot_dev[i], NULL, NULL);
+			if (!ret)
+				ret = ofi_copy_to_hmem(xctx->attr.iface,
+						       xctx->attr.device,
+						       state->slot_dev[i], zero,
+						       slot_size);
+			free(zero);
+			if (ret)
+				return ret;
+			wq[i]->slot_done = state->slot_dev[i];
 		}
-		state->ctx_host_cq[i] = cq;
-		efa_xpu_qp_set_ctx(base_ep, cq, i, state->ctx_host[i],
-				   wq[i]->queue_mask);
 		wq[i]->ctx = dev;
 	}
 
@@ -653,11 +691,14 @@ static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
 }
 
 /*
- * Give the endpoint's queues done cursors, which the host CQ read publishes:
- * device memory registered for host stores (gdrcopy for CUDA), so waiting
- * posters read locally; failing that, a host page mapped for the device, read
- * by a poster only when its cached view says the queue is full. If neither
- * works the export fails: every exported queue has a done cursor.
+ * Give the endpoint's queues done cursors.
+ *
+ * Device-read CQ: plain device memory, advanced by the device CQ read through
+ * the CQ's QP map (efa_xpu_cq_map_insert()). Host-read CQ: device memory
+ * registered for host stores (gdrcopy for CUDA), so waiting posters read
+ * locally; failing that, a host page mapped for the device, read by a poster
+ * only when its cached view says the queue is full. If neither works the
+ * export fails: every exported queue has a done cursor.
  *
  * Depths are the endpoint's advertised ones, so a CQ sized for tx + rx depth
  * cannot overflow. A post gets -FI_EAGAIN until descriptors older than the
@@ -665,8 +706,8 @@ static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
  * be rung (efa_xpu_wq_room()), so a staging limit not below the depth is
  * lowered to half the depth.
  *
- * Queues with a context table also get per-slot completion counts here,
- * after the cursors, so a late completion's context is not overwritten.
+ * Host-read queues with a context table also get per-slot completion counts
+ * here, after the cursors, so a late completion's context is not overwritten.
  */
 static int efa_xpu_ep_done_setup(struct efa_xpu_ctx *xctx,
 				 struct efa_base_ep *base_ep,
@@ -682,12 +723,15 @@ static int efa_xpu_ep_done_setup(struct efa_xpu_ctx *xctx,
 	void *dev = NULL, *zero;
 	int i, ret;
 
+	struct efa_cq *dcq[EFA_XPU_DONE_CNT];
+	bool dbound[EFA_XPU_DONE_CNT];
+
 	for (i = 0; i < EFA_XPU_DONE_CNT; i++) {
 		struct util_cq *ucq = efa_xpu_queue_cq(base_ep, i);
 
 		/* The receive queue may not exist; the send queue always does. */
 		if (i == EFA_XPU_RQ_DONE && !h_ep->rq.buf) {
-			cq[i] = NULL;
+			cq[i] = dcq[i] = NULL;
 			continue;
 		}
 		if (!ucq) {
@@ -696,8 +740,7 @@ static int efa_xpu_ep_done_setup(struct efa_xpu_ctx *xctx,
 			return -FI_ENOCQ;
 		}
 		cq[i] = efa_xpu_host_cq(ucq);
-		if (!cq[i])
-			return efa_xpu_dev_cq_refused(i);
+		dcq[i] = efa_xpu_dev_cq(ucq);
 	}
 	/*
 	 * Use the advertised depths (what the QP was created with and what
@@ -714,9 +757,10 @@ static int efa_xpu_ep_done_setup(struct efa_xpu_ctx *xctx,
 	 * staging limit (max_batch) rings at least every half queue.
 	 */
 	for (i = 0; i < EFA_XPU_DONE_CNT; i++) {
-		if (cq[i] && depth[i] <= wq[i]->max_batch)
+		if ((cq[i] || dcq[i]) && depth[i] <= wq[i]->max_batch)
 			wq[i]->max_batch = depth[i] / 2;
 		bound[i] = cq[i] != NULL;
+		dbound[i] = dcq[i] != NULL;
 
 		if (state->ctx_host[i]) {
 			uint32_t entries = wq[i]->queue_mask + 1;
@@ -734,6 +778,33 @@ static int efa_xpu_ep_done_setup(struct efa_xpu_ctx *xctx,
 			cq[i] = NULL;
 		}
 	}
+	for (i = 0; i < EFA_XPU_DONE_CNT; i++) {
+		uint32_t dzero = 0;
+
+		if (!dbound[i])
+			continue;
+		ret = efa_xpu_alloc(xctx, 64, 64, 0, &state->ddone_dev[i],
+				    NULL, NULL);
+		if (!ret)
+			ret = ofi_copy_to_hmem(xctx->attr.iface,
+					       xctx->attr.device,
+					       state->ddone_dev[i], &dzero,
+					       sizeof(dzero));
+		if (ret) {
+			EFA_WARN(FI_LOG_EP_CTRL,
+				 "no device memory for the XPU done cursors: "
+				 "%d\n", ret);
+			return ret;
+		}
+		wq[i]->done = state->ddone_dev[i];
+		wq[i]->depth = depth[i];
+		wq[i]->done_seen = 0;
+		state->dev_cq[i] = dcq[i];
+	}
+
+	if (!cq[EFA_XPU_SQ_DONE] && !cq[EFA_XPU_RQ_DONE])
+		return 0;
+
 	zero = calloc(1, size);
 	if (!zero)
 		return -FI_ENOMEM;
@@ -798,6 +869,196 @@ static int efa_xpu_ep_done_setup(struct efa_xpu_ctx *xctx,
 	return 0;
 }
 
+/* ----------------------------------------------------------------
+ * XPU CQ QP map
+ * ---------------------------------------------------------------- */
+
+/*
+ * The XPU CQ's QP map is live (struct efa_xpu_cq_qp). A row is inserted when
+ * an endpoint with a queue on this CQ is exported, before or after the CQ
+ * export, and removed when the endpoint closes. A row is written with its
+ * state empty, then made live and later cleared by a store of the state
+ * alone, so a kernel sees it whole or not at all. Memory a cleared row names
+ * is kept until the CQ closes (efa_xpu_cq_retire()), so a reader that found
+ * the row earlier finishes safely.
+ *
+ * The map and its host copy are allocated by the first endpoint or CQ export.
+ * Called with the CQ's ep_list_lock held.
+ */
+static int efa_xpu_cq_map_get(struct efa_xpu_ctx *xctx,
+			      struct efa_xpu_cq_state *cs)
+{
+	size_t size = ((size_t) xctx->domain->device->qp_table_sz_m1 + 1) *
+		      sizeof(struct efa_xpu_cq_qp);
+	void *dev = NULL;
+	int ret;
+
+	if (cs->qp_map_dev)
+		return 0;
+
+	cs->qp_map_host = calloc(1, size);
+	if (!cs->qp_map_host)
+		return -FI_ENOMEM;
+	ret = efa_xpu_alloc(xctx, size, 64, 0, &dev, NULL, NULL);
+	if (!ret)
+		ret = ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device,
+				       dev, cs->qp_map_host, size);
+	if (ret) {
+		EFA_WARN(FI_LOG_CQ,
+			 "no device memory for the XPU CQ's QP map: %d\n", ret);
+		if (dev)
+			efa_xpu_free(xctx, dev);
+		free(cs->qp_map_host);
+		cs->qp_map_host = NULL;
+		return ret;
+	}
+	cs->qp_map_dev = dev;
+	return 0;
+}
+
+/* Store the state of row @idx on the device, alone. */
+static int efa_xpu_cq_row_state(struct efa_xpu_ctx *xctx,
+				struct efa_xpu_cq_state *cs, uint32_t idx,
+				uint32_t val)
+{
+	struct efa_xpu_cq_qp *row = (struct efa_xpu_cq_qp *) cs->qp_map_host +
+				    idx;
+	struct efa_xpu_cq_qp *dev = (struct efa_xpu_cq_qp *) cs->qp_map_dev +
+				    idx;
+
+	row->state = val;
+	return ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device,
+				&dev->state, &row->state, sizeof(row->state));
+}
+
+/*
+ * Insert the endpoint QP's row in @efa_cq's map: the done cursor of each
+ * queue reporting to the CQ, plus the context table, slot counts and QP
+ * generation where the queue has a table.
+ */
+static int efa_xpu_cq_map_insert(struct efa_cq *efa_cq,
+				 struct efa_base_ep *base_ep,
+				 struct efa_xpu_ep_state *state)
+	/* No lock analysis: the CQ's ep_list_lock is taken by hand. */
+	OFI_TSA_NO_ANALYSIS
+{
+	struct efa_xpu_cq_state *cs = efa_cq->xpu_state;
+	struct efa_xpu_ctx *xctx = container_of(cs->xpu_ctx, struct efa_xpu_ctx,
+						ctx);
+	struct efa_data_path_direct_qp *dqp = &base_ep->qp->data_path_direct_qp;
+	struct util_cq *ucq[EFA_XPU_DONE_CNT] = { base_ep->util_ep.tx_cq,
+						  base_ep->util_ep.rx_cq };
+	struct efa_xpu_cq_qp tmp = { 0 }, *row, *dev;
+	uint32_t idx;
+	int q, ret;
+
+	ofi_genlock_lock(&efa_cq->util_cq.ep_list_lock);
+	ret = efa_xpu_cq_map_get(xctx, cs);
+	if (ret)
+		goto out;
+
+	idx = state->qpn & xctx->domain->device->qp_table_sz_m1;
+	row = (struct efa_xpu_cq_qp *) cs->qp_map_host + idx;
+	dev = (struct efa_xpu_cq_qp *) cs->qp_map_dev + idx;
+	if (row->state == EFA_XPU_CQ_QP_LIVE && row->qpn != state->qpn) {
+		EFA_WARN(FI_LOG_CQ, "QP %u and QP %u share an XPU CQ map row\n",
+			 row->qpn, state->qpn);
+		ret = -FI_EBUSY;
+		goto out;
+	}
+
+	tmp.qpn = state->qpn;
+	tmp.state = EFA_XPU_CQ_QP_EMPTY;
+	for (q = 0; q < EFA_XPU_DONE_CNT; q++) {
+		uint32_t *done = NULL;
+
+		if (ucq[q] != &efa_cq->util_cq)
+			continue;
+		if (state->dev_cq[q] == efa_cq)
+			done = state->ddone_dev[q];
+		if (q == EFA_XPU_SQ_DONE) {
+			tmp.sq_done = done;
+			tmp.sq_ctx = state->ctx_dev[q];
+			tmp.sq_slot_done = state->slot_dev[q];
+			tmp.sq_mask = state->queue_mask[q];
+			tmp.sq_gen = dqp->sq.wq.shifted_gen;
+		} else {
+			tmp.rq_done = done;
+			tmp.rq_ctx = state->ctx_dev[q];
+			tmp.rq_slot_done = state->slot_dev[q];
+			tmp.rq_mask = state->queue_mask[q];
+			tmp.rq_gen = dqp->rq.wq.shifted_gen;
+		}
+	}
+	*row = tmp;
+	ret = ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device, dev, row,
+			       sizeof(*row));
+	if (!ret)
+		ret = efa_xpu_cq_row_state(xctx, cs, idx, EFA_XPU_CQ_QP_LIVE);
+	if (ret)
+		EFA_WARN(FI_LOG_CQ,
+			 "could not publish QP %u to the XPU CQ: %d\n",
+			 state->qpn, ret);
+out:
+	ofi_genlock_unlock(&efa_cq->util_cq.ep_list_lock);
+	return ret;
+}
+
+/* Take the row of QP @qpn out of the map of @efa_cq, if it is there. */
+static void efa_xpu_cq_map_remove(struct efa_cq *efa_cq, uint32_t qpn)
+	/* No lock analysis: the CQ's ep_list_lock is taken by hand. */
+	OFI_TSA_NO_ANALYSIS
+{
+	struct efa_xpu_cq_state *cs = efa_cq->xpu_state;
+	struct efa_xpu_ctx *xctx = container_of(cs->xpu_ctx, struct efa_xpu_ctx,
+						ctx);
+	struct efa_xpu_cq_qp *row;
+	uint32_t idx;
+
+	ofi_genlock_lock(&efa_cq->util_cq.ep_list_lock);
+	if (cs->qp_map_host) {
+		idx = qpn & xctx->domain->device->qp_table_sz_m1;
+		row = (struct efa_xpu_cq_qp *) cs->qp_map_host + idx;
+		if (row->state == EFA_XPU_CQ_QP_LIVE && row->qpn == qpn &&
+		    efa_xpu_cq_row_state(xctx, cs, idx, EFA_XPU_CQ_QP_EMPTY))
+			EFA_WARN(FI_LOG_CQ,
+				 "could not clear QP %u from the XPU CQ\n", qpn);
+	}
+	ofi_genlock_unlock(&efa_cq->util_cq.ep_list_lock);
+}
+
+/*
+ * Hand @addr, device memory a kernel may still reach through a cleared row,
+ * to @efa_cq to free at close. If the list cannot grow, leak it rather than
+ * free it under a reader.
+ */
+static void efa_xpu_cq_retire(struct efa_cq *efa_cq, void *addr)
+	/* No lock analysis: the CQ's ep_list_lock is taken by hand. */
+	OFI_TSA_NO_ANALYSIS
+{
+	struct efa_xpu_cq_state *cs = efa_cq->xpu_state;
+
+	if (!addr)
+		return;
+
+	ofi_genlock_lock(&efa_cq->util_cq.ep_list_lock);
+	if (cs->retired_cnt == cs->retired_cap) {
+		size_t cap = cs->retired_cap ? cs->retired_cap * 2 : 8;
+		void **r = realloc(cs->retired, cap * sizeof(*r));
+
+		if (!r) {
+			EFA_WARN(FI_LOG_CQ, "leaking %p, still reachable from "
+				 "the XPU CQ\n", addr);
+			goto out;
+		}
+		cs->retired = r;
+		cs->retired_cap = cap;
+	}
+	cs->retired[cs->retired_cnt++] = addr;
+out:
+	ofi_genlock_unlock(&efa_cq->util_cq.ep_list_lock);
+}
+
 /*
  * Release the endpoint's XPU state, first taking it out of reach of a host CQ
  * read that may be publishing through it.
@@ -829,6 +1090,25 @@ void efa_xpu_ep_detach(struct efa_base_ep *base_ep)
 					   NULL, 0);
 	}
 
+	/*
+	 * Clear the endpoint's rows from device-read CQ maps and hand those
+	 * CQs the memory the rows name: a kernel that found a row earlier may
+	 * still be using it.
+	 */
+	for (i = 0; i < EFA_XPU_DONE_CNT; i++) {
+		struct efa_cq *dcq = state->dev_cq[i];
+
+		if (!dcq)
+			continue;
+		efa_xpu_cq_map_remove(dcq, state->qpn);
+		efa_xpu_cq_retire(dcq, state->ctx_dev[i]);
+		efa_xpu_cq_retire(dcq, state->slot_dev[i]);
+		efa_xpu_cq_retire(dcq, state->ddone_dev[i]);
+		state->ctx_dev[i] = NULL;
+		state->slot_dev[i] = NULL;
+		state->ddone_dev[i] = NULL;
+	}
+
 	efa_xpu_ep_state_destroy(state);
 }
 
@@ -847,6 +1127,13 @@ void efa_xpu_cq_state_destroy(struct efa_xpu_cq_state *state)
 	if (state->cq_buf_dev)
 		efa_xpu_free(xctx, state->cq_buf_dev);
 
+	if (state->qp_map_dev)
+		efa_xpu_free(xctx, state->qp_map_dev);
+	free(state->qp_map_host);
+
+	for (size_t i = 0; i < state->retired_cnt; i++)
+		efa_xpu_free(xctx, state->retired[i]);
+	free(state->retired);
 
 	ofi_atomic_dec32(&xctx->ref);
 	free(state);
@@ -1087,6 +1374,21 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 		if (ret)
 			goto err_destroy_state;
 
+		/*
+		 * A device-side CQ read finds this QP through its CQ's map, so
+		 * put it there now, whether the CQ has been exported or not.
+		 */
+		state->qpn = base_ep->qp->qp_num;
+		for (int q = 0; q < EFA_XPU_DONE_CNT; q++) {
+			struct efa_cq *dcq = state->dev_cq[q];
+
+			if (!dcq || (q && dcq == state->dev_cq[0]))
+				continue;
+			ret = efa_xpu_cq_map_insert(dcq, base_ep, state);
+			if (ret)
+				goto err_destroy_state;
+		}
+
 		/* Transfer the fully-populated host struct to device memory. */
 		ret = ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device,
 				       dev_ep, &h_ep, sizeof(h_ep));
@@ -1193,6 +1495,20 @@ int efa_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
 		 */
 		h_cq.format = efa_cq->format;
 		h_cq.user_entry_size = efa_cq->entry_size;
+		/*
+		 * Get the QP map; it holds the endpoints exported so far and
+		 * takes later ones (efa_xpu_cq_map_insert()).
+		 */
+		ofi_genlock_lock(&efa_cq->util_cq.ep_list_lock);
+		ret = efa_xpu_cq_map_get(xctx, efa_cq->xpu_state);
+		ofi_genlock_unlock(&efa_cq->util_cq.ep_list_lock);
+		if (ret) {
+			efa_xpu_free(xctx, dev_buf);
+			efa_cq->xpu_state->dev_cq = NULL;
+			return ret;
+		}
+		h_cq.qp_map = efa_cq->xpu_state->qp_map_dev;
+		h_cq.qp_map_mask = xctx->domain->device->qp_table_sz_m1;
 
 		ret = ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device,
 				       dev_cq, &h_cq, sizeof(h_cq));

@@ -20,10 +20,14 @@ static uint32_t efa_test_bcast(struct efa_xpu_group *g, uint32_t val);
 #include "fi_xpu_device_efa.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <fcntl.h>
 #include <unistd.h>
+
+/* The provider's own message for an EFA error code (prov/efa/src/efa_errno.h). */
+extern "C" const char *efa_strerror(enum efa_errno err);
 #include <cstring>
 #include <map>
 #include <set>
@@ -666,6 +670,103 @@ TEST_F(EfaXpuExportTest, ep_export_twice_returns_the_same_handle)
 	EXPECT_EQ(efa_test_xpu_cq_publishers(resource.cq), 2);
 }
 
+/*
+ * A CQ opened for an XPU is read on the device, which advances the queues'
+ * cursors itself, so they live in plain device memory and nothing on the host
+ * publishes them.
+ */
+TEST_F(EfaXpuExportTest, ep_export_with_an_xpu_cq_bounds_queues_on_the_device)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct efa_xpu_ep *dev_ep;
+	void *cq_buf;
+
+	cq_buf = xpu_test_device_alloc(XPU_TEST_CQ_ENTRIES *
+				       XPU_TEST_CQ_ENTRY_SIZE);
+	ASSERT_NE(cq_buf, nullptr);
+	ASSERT_EQ(efa_test_xpu_install_cq_state(resource.cq, xpu_ctx, cq_buf),
+		  0);
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	ASSERT_NE(dev_ep->sq.done, nullptr);
+	ASSERT_NE(dev_ep->rq.done, nullptr);
+	EXPECT_NE(dev_ep->rq.done, dev_ep->sq.done);
+	EXPECT_EQ(*dev_ep->sq.done, 0u);
+	EXPECT_EQ(*dev_ep->rq.done, 0u);
+	EXPECT_EQ(dev_ep->sq.depth, XPU_TEST_SQ_ENTRIES);
+	EXPECT_EQ(efa_test_xpu_cq_publishers(resource.cq), 0);
+	/*
+	 * The device struct, a cursor per queue, the receive context table and
+	 * its slot counts, all device memory, and the CQ's QP map, which the
+	 * endpoint's row goes into although the CQ is not exported yet.
+	 */
+	EXPECT_EQ(g_xpu.alloc_calls, 6u);
+	EXPECT_NE(dev_ep->rq.ctx, nullptr);
+	EXPECT_NE(dev_ep->rq.slot_done, nullptr);
+	EXPECT_EQ(efa_test_xpu_qp_ctx(resource.ep, true), nullptr);
+}
+
+/*
+ * An endpoint exported before its CQ is in the CQ's QP map once the CQ is
+ * exported: the QP's row points at the cursors and the context tables the
+ * endpoint export placed for the device.
+ */
+TEST_F(EfaXpuExportTest, cq_export_maps_the_exported_endpoints_bound_to_it)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct fid_xpu_cq xpu_cq = {};
+	struct efa_xpu_ep *dev_ep;
+	struct efa_xpu_cq *dev_cq;
+	const struct efa_xpu_cq_qp *row = nullptr;
+	void *cq_buf;
+	int live = 0;
+
+	cq_buf = xpu_test_device_alloc(XPU_TEST_CQ_ENTRIES *
+				       XPU_TEST_CQ_ENTRY_SIZE);
+	ASSERT_NE(cq_buf, nullptr);
+	ASSERT_EQ(efa_test_xpu_install_cq_state(resource.cq, xpu_ctx, cq_buf),
+		  0);
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	EFA_EXPECT_CALL(mock_efa, efadv_query_cq)
+		.WillOnce(Invoke([](struct ibv_cq *cq,
+				    struct efadv_cq_attr *attr, uint32_t inlen) {
+			return efa_test_xpu_fill_cq_attr(attr,
+							 XPU_TEST_CQ_ENTRIES,
+							 XPU_TEST_CQ_ENTRY_SIZE,
+							 nullptr);
+		}));
+	ASSERT_EQ(fi_cq_export_xpu(resource.cq, 0, &xpu_cq), 0);
+	dev_cq = (struct efa_xpu_cq *) (uintptr_t) xpu_cq.fid.prov_ctx;
+	ASSERT_NE(dev_cq->qp_map, nullptr);
+
+	for (uint32_t i = 0; i <= dev_cq->qp_map_mask; i++) {
+		if (dev_cq->qp_map[i].state == EFA_XPU_CQ_QP_LIVE) {
+			row = &dev_cq->qp_map[i];
+			live++;
+		}
+	}
+	ASSERT_EQ(live, 1);
+	EXPECT_EQ(row - dev_cq->qp_map,
+		  (ptrdiff_t) (row->qpn & dev_cq->qp_map_mask));
+	EXPECT_EQ(row->sq_done, dev_ep->sq.done);
+	EXPECT_EQ(row->rq_done, dev_ep->rq.done);
+	EXPECT_EQ((const void *) row->rq_ctx, (const void *) dev_ep->rq.ctx);
+	EXPECT_EQ((const void *) row->rq_slot_done,
+		  (const void *) dev_ep->rq.slot_done);
+	EXPECT_EQ(row->rq_mask, dev_ep->rq.queue_mask);
+	/* 64-bit request IDs: the send queue carries its contexts itself. */
+	EXPECT_EQ(row->sq_ctx, nullptr);
+}
+
 TEST_F(EfaXpuExportTest, ep_export_without_rq_leaves_rq_empty)
 {
 	struct fid_xpu_ep xpu_ep = {};
@@ -764,6 +865,173 @@ TEST_F(EfaXpuExportTest, endpoint2_rejects_unsupported_flags)
 	EXPECT_EQ(ep, nullptr);
 }
 
+
+
+/* The row of the only live QP in an exported CQ's map, or NULL. */
+static const struct efa_xpu_cq_qp *xpu_test_only_row(struct efa_xpu_cq *dev_cq,
+						    int *live)
+{
+	const struct efa_xpu_cq_qp *row = nullptr;
+
+	*live = 0;
+	for (uint32_t i = 0; i <= dev_cq->qp_map_mask; i++) {
+		if (dev_cq->qp_map[i].state == EFA_XPU_CQ_QP_LIVE) {
+			row = &dev_cq->qp_map[i];
+			(*live)++;
+		}
+	}
+	return row;
+}
+
+/*
+ * The map is live, so the order of the exports does not matter: an endpoint
+ * exported after its CQ is in the map the CQ already published, and a second
+ * export of the CQ returns the same handle without rebuilding anything.
+ */
+TEST_F(EfaXpuExportTest, an_endpoint_exported_after_its_cq_is_in_the_map)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct fid_xpu_cq xpu_cq = {}, again = {};
+	struct efa_xpu_ep *dev_ep;
+	struct efa_xpu_cq *dev_cq;
+	const struct efa_xpu_cq_qp *row;
+	void *cq_buf;
+	unsigned allocs;
+	int live;
+
+	cq_buf = xpu_test_device_alloc(XPU_TEST_CQ_ENTRIES *
+				       XPU_TEST_CQ_ENTRY_SIZE);
+	ASSERT_NE(cq_buf, nullptr);
+	ASSERT_EQ(efa_test_xpu_install_cq_state(resource.cq, xpu_ctx, cq_buf),
+		  0);
+
+	MockEfa::set(&mock_efa);
+	EFA_EXPECT_CALL(mock_efa, efadv_query_cq)
+		.WillOnce(Invoke([](struct ibv_cq *cq,
+				    struct efadv_cq_attr *attr, uint32_t inlen) {
+			return efa_test_xpu_fill_cq_attr(attr,
+							 XPU_TEST_CQ_ENTRIES,
+							 XPU_TEST_CQ_ENTRY_SIZE,
+							 nullptr);
+		}));
+	ASSERT_EQ(fi_cq_export_xpu(resource.cq, 0, &xpu_cq), 0);
+	dev_cq = (struct efa_xpu_cq *) (uintptr_t) xpu_cq.fid.prov_ctx;
+	ASSERT_NE(dev_cq->qp_map, nullptr);
+	xpu_test_only_row(dev_cq, &live);
+	EXPECT_EQ(live, 0);
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	row = xpu_test_only_row(dev_cq, &live);
+	ASSERT_EQ(live, 1);
+	EXPECT_EQ(row->sq_done, dev_ep->sq.done);
+	EXPECT_EQ(row->rq_done, dev_ep->rq.done);
+	EXPECT_EQ((const void *) row->rq_ctx, (const void *) dev_ep->rq.ctx);
+
+	/* The strict mock fails the test if the CQ is queried again. */
+	allocs = g_xpu.alloc_calls;
+	ASSERT_EQ(fi_cq_export_xpu(resource.cq, 0, &again), 0);
+	EXPECT_EQ(again.fid.prov_ctx, xpu_cq.fid.prov_ctx);
+	EXPECT_EQ(g_xpu.alloc_calls, allocs);
+}
+
+/*
+ * Closing an endpoint takes its row out of the map, and leaves the memory the
+ * row pointed at to the CQ, since a kernel that found the row before it was
+ * cleared may still be advancing through it.
+ */
+TEST_F(EfaXpuExportTest, closing_an_endpoint_clears_its_row_and_keeps_its_memory)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct fid_xpu_cq xpu_cq = {};
+	struct efa_xpu_cq *dev_cq;
+	void *cq_buf;
+	unsigned frees;
+	int live;
+
+	cq_buf = xpu_test_device_alloc(XPU_TEST_CQ_ENTRIES *
+				       XPU_TEST_CQ_ENTRY_SIZE);
+	ASSERT_NE(cq_buf, nullptr);
+	ASSERT_EQ(efa_test_xpu_install_cq_state(resource.cq, xpu_ctx, cq_buf),
+		  0);
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+
+	EFA_EXPECT_CALL(mock_efa, efadv_query_cq)
+		.WillOnce(Invoke([](struct ibv_cq *cq,
+				    struct efadv_cq_attr *attr, uint32_t inlen) {
+			return efa_test_xpu_fill_cq_attr(attr,
+							 XPU_TEST_CQ_ENTRIES,
+							 XPU_TEST_CQ_ENTRY_SIZE,
+							 nullptr);
+		}));
+	ASSERT_EQ(fi_cq_export_xpu(resource.cq, 0, &xpu_cq), 0);
+	dev_cq = (struct efa_xpu_cq *) (uintptr_t) xpu_cq.fid.prov_ctx;
+	xpu_test_only_row(dev_cq, &live);
+	ASSERT_EQ(live, 1);
+
+	frees = g_xpu.free_calls;
+	EXPECT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+
+	xpu_test_only_row(dev_cq, &live);
+	EXPECT_EQ(live, 0);
+	/*
+	 * The device struct is freed; a cursor per queue and the receive
+	 * context table and its slot counts are the CQ's now.
+	 */
+	EXPECT_EQ(g_xpu.free_calls, frees + 1);
+	EXPECT_EQ(efa_test_xpu_cq_retired(resource.cq), 4u);
+}
+
+TEST_F(EfaXpuExportTest, cq_export_publishes_ring_geometry)
+{
+	struct fid_xpu_cq xpu_cq = {};
+	struct efa_xpu_cq *dev_cq;
+	void *cq_buf;
+
+	cq_buf = xpu_test_device_alloc(XPU_TEST_CQ_ENTRIES *
+				       XPU_TEST_CQ_ENTRY_SIZE);
+	ASSERT_NE(cq_buf, nullptr);
+	ASSERT_EQ(efa_test_xpu_install_cq_state(resource.cq, xpu_ctx, cq_buf),
+		  0);
+
+	MockEfa::set(&mock_efa);
+	EFA_EXPECT_CALL(mock_efa, efadv_query_cq)
+		.WillOnce(Invoke([](struct ibv_cq *cq,
+				    struct efadv_cq_attr *attr, uint32_t inlen) {
+			return efa_test_xpu_fill_cq_attr(attr,
+							 XPU_TEST_CQ_ENTRIES,
+							 XPU_TEST_CQ_ENTRY_SIZE,
+							 nullptr);
+		}));
+
+	ASSERT_EQ(fi_cq_export_xpu(resource.cq, 0, &xpu_cq), 0);
+
+	EXPECT_EQ(xpu_cq.fid.fclass, (uint32_t) FI_CLASS_CQ);
+	EXPECT_EQ(xpu_cq.fid.prov_id, (uint32_t) FI_XPU_PROV_EFA);
+	ASSERT_NE(xpu_cq.fid.prov_ctx, 0u);
+
+	dev_cq = (struct efa_xpu_cq *) (uintptr_t) xpu_cq.fid.prov_ctx;
+	EXPECT_EQ(dev_cq->version, fi_version());
+	EXPECT_TRUE(efa_xpu_cq_compat(dev_cq));
+
+	/* The kernel polls the ring the CQ was opened with, not the one the
+	 * query reports, which is the host mapping. */
+	EXPECT_EQ(dev_cq->buf, cq_buf);
+	EXPECT_EQ(dev_cq->entry_size, XPU_TEST_CQ_ENTRY_SIZE);
+	EXPECT_EQ(dev_cq->queue_mask, XPU_TEST_CQ_ENTRIES - 1);
+	EXPECT_EQ(dev_cq->queue_size_shift, (uint32_t) XPU_TEST_CQ_SHIFT);
+	EXPECT_EQ(dev_cq->cc, 0u);
+	/* Completions start in phase 1, so an untouched ring reads as empty. */
+	EXPECT_EQ(dev_cq->init_phase, 1);
+}
+
 TEST_F(EfaXpuExportTest, xpu_cq_open_without_context_returns_einval)
 {
 	struct fi_cq_attr attr = {};
@@ -814,6 +1082,165 @@ TEST_F(EfaXpuExportTest, xpu_cq_open_failures_release_the_ring)
 	resource.ep = nullptr;
 	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
 	xpu_ctx = nullptr;
+}
+
+/*
+ * Endpoints are exported and closed while another thread reads the CQ, as a
+ * kernel would, first with 64-bit send request IDs and then with a send
+ * context table. The reader never reaches freed memory, since the CQ keeps
+ * what a closed endpoint's row named; it reports a completion only with the
+ * context posted for it, even when the row clears after the claim; and once
+ * every endpoint is closed, it drops what is left for them.
+ */
+TEST_F(EfaXpuExportTest, endpoints_come_and_go_while_the_cq_is_read)
+{
+	constexpr int eps_cnt = 4, rounds = 64;
+	struct Rec {
+		uint32_t qpn;
+		uint16_t gen;
+		uint64_t tag;	/* in the context table at slot 0, or 0 */
+	};
+	std::vector<Rec> recs(2 * rounds);
+	struct fid_xpu_cq xpu_cq = {};
+	struct fid_ep *eps[eps_cnt] = {};
+	std::atomic<int> cur[eps_cnt];
+	std::atomic<bool> stop{false};
+	std::atomic<unsigned> reported{0}, bad{0};
+	struct efa_xpu_cq *dev_cq;
+	std::thread reader;
+	void *cq_buf;
+
+	for (auto &c : cur)
+		c = -1;
+
+	cq_buf = xpu_test_device_alloc(XPU_TEST_CQ_ENTRIES *
+				       XPU_TEST_CQ_ENTRY_SIZE);
+	ASSERT_NE(cq_buf, nullptr);
+	ASSERT_EQ(efa_test_xpu_install_cq_state(resource.cq, xpu_ctx, cq_buf),
+		  0);
+	MockEfa::set(&mock_efa);
+	EFA_EXPECT_CALL(mock_efa, efadv_query_cq)
+		.WillOnce(Invoke([](struct ibv_cq *cq,
+				    struct efadv_cq_attr *attr, uint32_t inlen) {
+			return efa_test_xpu_fill_cq_attr(attr,
+							 XPU_TEST_CQ_ENTRIES,
+							 XPU_TEST_CQ_ENTRY_SIZE,
+							 nullptr);
+		}));
+	ASSERT_EQ(fi_cq_export_xpu(resource.cq, 0, &xpu_cq), 0);
+	dev_cq = (struct efa_xpu_cq *) (uintptr_t) xpu_cq.fid.prov_ctx;
+
+	/* What the NIC would write for a send of @qpn. */
+	auto post_cqe = [dev_cq](uint32_t qpn, uint64_t req_id) {
+		uint32_t cc = dev_cq->cc;
+		struct efa_io_tx_cdesc tx = {};
+		int phase = dev_cq->init_phase ^
+			    ((cc >> dev_cq->queue_size_shift) & 1);
+
+		tx.common.req_id = (uint16_t) req_id;
+		tx.common.qp_num = (uint16_t) qpn;
+		tx.common.flags =
+			(uint8_t) ((phase ? EFA_IO_CDESC_COMMON_PHASE_MASK : 0) |
+				   (EFA_IO_SEND_QUEUE << 1) | (EFA_IO_SEND << 4));
+		tx.req_id_ex.w[0] = (uint16_t) (req_id >> 16);
+		tx.req_id_ex.w[1] = (uint16_t) (req_id >> 32);
+		tx.req_id_ex.w[2] = (uint16_t) (req_id >> 48);
+		memcpy(dev_cq->buf + (cc & dev_cq->queue_mask) *
+					     dev_cq->entry_size,
+		       &tx, sizeof(tx));
+	};
+	/*
+	 * A completion is either reported with its context or dropped. With a
+	 * context table it names slot 0 in its queue's generation; with 64-bit
+	 * IDs the ID is the context.
+	 */
+	auto read_one = [&](const Rec &r, uint64_t id) {
+		uint64_t want = r.tag ? r.tag : id;
+		struct fi_cq_data_entry e;
+		int64_t ret;
+
+		post_cqe(r.qpn, r.tag ? r.gen : id);
+		ret = efa_xpu_cq_read(&xpu_cq, &e, 1, FI_XPU_WORK_ITEM,
+				      FI_XPU_SHARE_SAFE);
+		if (ret == 1 && (uint64_t) (uintptr_t) e.op_context == want)
+			reported++;
+		else if (ret != -FI_EAGAIN)
+			bad++;
+		return ret;
+	};
+
+	reader = std::thread([&] {
+		for (uint64_t n = 0; !stop; n++) {
+			int idx = cur[n % eps_cnt];
+
+			if (idx >= 0)
+				read_one(recs[idx], (n << 8) | 0x5a);
+		}
+	});
+	struct Join {
+		std::thread &t;
+		std::atomic<bool> &stop;
+		~Join()
+		{
+			stop = true;
+			if (t.joinable())
+				t.join();
+		}
+	} join{reader, stop};
+
+	for (int ctx_table = 0; ctx_table < 2; ctx_table++) {
+		sq_has_req_id_64_bit = !ctx_table;
+		for (int round = 0; round < rounds; round++) {
+			int i = round % eps_cnt, idx = ctx_table * rounds + round;
+			struct fid_xpu_ep xpu_ep = {};
+			struct efa_xpu_ep *dev_ep;
+
+			/* The reader keeps writing for the closed QP. */
+			if (eps[i]) {
+				ASSERT_EQ(fi_close(&eps[i]->fid), 0);
+				eps[i] = nullptr;
+			}
+			/* Opening the QP queries its queues too: not the
+			 * mock's. */
+			MockEfa::set(nullptr);
+			ASSERT_EQ(fi_endpoint2(resource.domain, resource.info,
+					       &eps[i], FI_XPU, NULL),
+				  0);
+			ASSERT_EQ(fi_ep_bind(eps[i], &resource.av->fid, 0), 0);
+			ASSERT_EQ(fi_ep_bind(eps[i], &resource.cq->fid,
+					     FI_SEND | FI_RECV),
+				  0);
+			ASSERT_EQ(fi_enable(eps[i]), 0);
+			expect_qp_wqs_query(true);
+			ASSERT_EQ(fi_ep_export_xpu(eps[i], 0, &xpu_ep), 0);
+			dev_ep = device_ep(xpu_ep);
+			ASSERT_EQ(!dev_ep->sq.ctx, !ctx_table);
+
+			recs[idx].qpn = efa_test_xpu_ep_qpn(eps[i]);
+			recs[idx].gen = (uint16_t) dev_ep->sq.shifted_gen;
+			if (ctx_table) {
+				recs[idx].tag = 0xc0de0000u + (uint64_t) idx;
+				dev_ep->sq.ctx[0] = recs[idx].tag;
+			}
+			cur[i] = idx;
+		}
+		/* The next phase's reads start from its own endpoints. */
+		for (int i = 0; i < eps_cnt; i++) {
+			cur[i] = -1;
+			ASSERT_EQ(fi_close(&eps[i]->fid), 0);
+			eps[i] = nullptr;
+		}
+	}
+	stop = true;
+	reader.join();
+
+	EXPECT_EQ(bad, 0u);
+	EXPECT_GT(reported, 0u);
+	EXPECT_GT(efa_test_xpu_cq_retired(resource.cq), 0u);
+
+	/* With every endpoint closed, their completions are dropped. */
+	for (const Rec &r : recs)
+		EXPECT_EQ(read_one(r, 0x5a), -FI_EAGAIN);
 }
 
 /*
@@ -1310,6 +1737,153 @@ TEST_F(EfaXpuDeviceTest, a_post_with_room_in_its_cache_leaves_the_cursor_alone)
 	EXPECT_EQ(dev_ep.sq.done_seen, 0u);
 }
 
+/*
+ * Without 64-bit request IDs a send's context goes in the queue's context
+ * table at its slot, and the slot goes in the request ID; a device-side read
+ * finds the table through the CQ's QP map, hands the context back and counts
+ * the completion against the slot. The post is on the ring's second pass, so
+ * it needs the slot's first occupant to have been completed.
+ */
+TEST_F(EfaXpuDeviceTest, a_send_context_goes_through_the_send_context_table)
+{
+	std::vector<uint64_t> sq_ctx(XPU_TEST_SQ_ENTRIES, 0);
+	std::vector<uint32_t> sq_done(XPU_TEST_SQ_ENTRIES, 0);
+	std::vector<struct efa_xpu_cq_qp> map(XPU_TEST_QP_MAP_ROWS);
+	struct fi_cq_data_entry e = {};
+	struct fi_cq_err_entry err = {};
+	const uint16_t qpn = 7;
+
+	fill_sq();
+	dev_ep.sq.ctx = sq_ctx.data();
+	dev_ep.sq.slot_done = sq_done.data();
+	/* A generation of 5 in the bits above the slot index. */
+	dev_ep.sq.shifted_gen = 5u << XPU_TEST_SQ_SHIFT;
+	sq_done[0] = 1;	/* the first pass's occupant has completed */
+	ASSERT_EQ(post_one(0, 0xfeedbeefcafe0001ull), 0);
+
+	/*
+	 * The slot index, not the context, is the request ID, with the QP
+	 * generation above it: the second pass's first post is slot 0.
+	 */
+	EXPECT_EQ(wqe_at(XPU_TEST_SQ_ENTRIES).meta.req_id,
+		  (uint16_t) dev_ep.sq.shifted_gen);
+	EXPECT_EQ(wqe_at(XPU_TEST_SQ_ENTRIES).meta.req_id_ex.w[0], 0);
+	EXPECT_EQ(sq_ctx[XPU_TEST_SQ_ENTRIES & dev_ep.sq.queue_mask],
+		  0xfeedbeefcafe0001ull);
+
+	uint32_t cursor = 0;
+
+	memset(map.data(), 0, map.size() * sizeof(map[0]));
+	map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)].qpn = qpn;
+	map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)].state = EFA_XPU_CQ_QP_LIVE;
+	map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)].sq_done = &cursor;
+	map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)].sq_ctx = sq_ctx.data();
+	map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)].sq_slot_done = sq_done.data();
+	map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)].sq_mask = dev_ep.sq.queue_mask;
+	map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)].sq_gen =
+		(uint16_t) dev_ep.sq.shifted_gen;
+	dev_cq.qp_map = map.data();
+	dev_cq.qp_map_mask = XPU_TEST_QP_MAP_ROWS - 1;
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, dev_ep.sq.shifted_gen);
+	((struct efa_io_cdesc_common *) cqe_at(0))->qp_num = qpn;
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) e.op_context, 0xfeedbeefcafe0001ull);
+	EXPECT_EQ(sq_done[0], 2u);
+	EXPECT_EQ(sq_done[1], 0u);
+	/* The read also advanced the queue's done cursor. */
+	EXPECT_EQ(cursor, 1u);
+
+	/*
+	 * A completion from an earlier life of the QP number, generation 4, is
+	 * dropped: neither reported nor counted, and the read goes on to the
+	 * completion behind it.
+	 */
+	write_tx_cqe(1, 1, EFA_IO_SEND, (4u << XPU_TEST_SQ_SHIFT) | 1u);
+	((struct efa_io_cdesc_common *) cqe_at(1))->qp_num = qpn;
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_cq.cc, 2u);
+	EXPECT_EQ(sq_done[1], 0u);
+	EXPECT_EQ(cursor, 1u);
+
+	/* A failed one is dropped too, not reported as an error. */
+	write_tx_cqe(2, 1, EFA_IO_SEND, (4u << XPU_TEST_SQ_SHIFT) | 2u, 1);
+	((struct efa_io_cdesc_common *) cqe_at(2))->qp_num = qpn;
+	EXPECT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_cq.cc, 3u);
+	EXPECT_EQ(cursor, 1u);
+}
+
+/* A receive's context always goes through the receive context table. */
+TEST_F(EfaXpuDeviceTest, a_receive_context_goes_through_the_receive_context_table)
+{
+	std::vector<uint64_t> rq_ctx(XPU_TEST_RQ_ENTRIES, 0);
+	std::vector<uint32_t> rq_done(XPU_TEST_RQ_ENTRIES, 0);
+	std::vector<struct efa_xpu_cq_qp> map(XPU_TEST_QP_MAP_ROWS);
+	struct fi_cq_data_entry e = {};
+	const uint16_t qpn = 9;
+
+	dev_ep.rq.ctx = rq_ctx.data();
+	dev_ep.rq.slot_done = rq_done.data();
+	dev_ep.rq.shifted_gen = 1u << XPU_TEST_RQ_SHIFT;
+	ASSERT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, (void *) (uintptr_t) 0x5150ull, 0,
+			       FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE),
+		  0);
+	EXPECT_EQ(rqe_at(0).req_id, (uint16_t) dev_ep.rq.shifted_gen);
+	EXPECT_EQ(rq_ctx[0], 0x5150ull);
+
+	uint32_t cursor = 0;
+	struct efa_xpu_cq_qp *row = &map[qpn & (XPU_TEST_QP_MAP_ROWS - 1)];
+
+	memset(map.data(), 0, map.size() * sizeof(map[0]));
+	row->qpn = qpn;
+	row->state = EFA_XPU_CQ_QP_LIVE;
+	row->rq_done = &cursor;
+	row->rq_ctx = rq_ctx.data();
+	row->rq_slot_done = rq_done.data();
+	row->rq_mask = dev_ep.rq.queue_mask;
+	row->rq_gen = (uint16_t) dev_ep.rq.shifted_gen;
+	dev_cq.qp_map = map.data();
+	dev_cq.qp_map_mask = XPU_TEST_QP_MAP_ROWS - 1;
+
+	write_rx_cqe(0, 1, EFA_IO_SEND, dev_ep.rq.shifted_gen,
+		     sizeof(data_buf));
+	((struct efa_io_cdesc_common *) cqe_at(0))->qp_num = qpn;
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) e.op_context, 0x5150ull);
+	EXPECT_EQ(rq_done[0], 1u);
+	EXPECT_EQ(cursor, 1u);
+
+	/*
+	 * A completion for a QP the map has no row for is dropped, as the host
+	 * drops one for a QP it has no entry for.
+	 */
+	write_rx_cqe(1, 1, EFA_IO_SEND, 1, sizeof(data_buf));
+	((struct efa_io_cdesc_common *) cqe_at(1))->qp_num = qpn + 1;
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_cq.cc, 2u);
+	EXPECT_EQ(cursor, 1u);
+
+	/* So is one from an earlier life of the queue, generation 0. */
+	write_rx_cqe(2, 1, EFA_IO_SEND, 2, sizeof(data_buf));
+	((struct efa_io_cdesc_common *) cqe_at(2))->qp_num = qpn;
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_cq.cc, 3u);
+	EXPECT_EQ(rq_done[2], 0u);
+	EXPECT_EQ(cursor, 1u);
+}
+
 TEST_F(EfaXpuDeviceTest, posting_hands_out_successive_slots)
 {
 	for (uint32_t i = 0; i < 3; i++)
@@ -1677,6 +2251,561 @@ TEST_F(EfaXpuDeviceTest, recv_holds_the_doorbell_back_for_fi_more)
 }
 
 /*
+ * Rows are found by QP number masked to the map's size, so a completion of a
+ * QP whose number shares a row with a live QP is dropped, not reported for it.
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_drops_a_completion_of_a_qp_sharing_a_row)
+{
+	struct fi_cq_data_entry e;
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1234);
+	((struct efa_io_cdesc_common *) cqe_at(0))->qp_num =
+		XPU_TEST_QP_MAP_ROWS;
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_cq.cc, 1u);
+}
+
+/*
+ * The host may clear a row between a read's claim and its read-out. The
+ * memory the row names outlives the row, so the completion is still read out
+ * with its context and released into its queue; a row taken over by a later
+ * life of the QP number is not used.
+ */
+TEST_F(EfaXpuDeviceTest, a_completion_claimed_before_its_row_clears_keeps_its_context)
+{
+	std::vector<struct efa_xpu_cq_qp> map(XPU_TEST_QP_MAP_ROWS);
+	std::vector<uint64_t> sq_ctx(XPU_TEST_SQ_ENTRIES, 0);
+	std::vector<uint32_t> sq_slot(XPU_TEST_SQ_ENTRIES, 0);
+	const uint16_t qpn = 7, gen = 5u << XPU_TEST_SQ_SHIFT;
+	const struct efa_io_cdesc_common *cqe;
+	const struct efa_xpu_cq_qp *qp;
+	struct efa_io_rx_cdesc_ex copy;
+	struct fi_cq_data_entry e;
+	uint32_t cursor = 0, base = 0;
+	int head_failed = 0;
+
+	map[qpn].qpn = qpn;
+	map[qpn].state = EFA_XPU_CQ_QP_LIVE;
+	map[qpn].sq_done = &cursor;
+	map[qpn].sq_ctx = sq_ctx.data();
+	map[qpn].sq_slot_done = sq_slot.data();
+	map[qpn].sq_mask = XPU_TEST_SQ_ENTRIES - 1;
+	map[qpn].sq_gen = gen;
+	dev_cq.qp_map = map.data();
+	sq_ctx[3] = 0xfeed;
+	write_tx_cqe(0, 1, EFA_IO_SEND, gen | 3u);
+	((struct efa_io_cdesc_common *) cqe_at(0))->qp_num = qpn;
+
+	ASSERT_EQ(efa_xpu_cq_claim(&dev_cq, 1, &base, &head_failed), 1u);
+	map[qpn].state = EFA_XPU_CQ_QP_EMPTY;
+
+	efa_xpu_cq_fetch(&dev_cq, base, &copy);
+	cqe = (const struct efa_io_cdesc_common *) &copy;
+	qp = efa_xpu_cq_claimed_qp(&dev_cq, cqe);
+	ASSERT_EQ(qp, &map[qpn]);
+	efa_xpu_cq_fill(&dev_cq, qp, cqe, &e);
+	efa_xpu_cq_release(qp, cqe);
+	EXPECT_EQ((uint64_t) (uintptr_t) e.op_context, 0xfeedu);
+	EXPECT_EQ(sq_slot[3], 1u);
+	EXPECT_EQ(cursor, 1u);
+
+	map[qpn].sq_gen = gen + (1u << XPU_TEST_SQ_SHIFT);
+	EXPECT_EQ(efa_xpu_cq_claimed_qp(&dev_cq, cqe), nullptr);
+}
+
+TEST_F(EfaXpuDeviceTest, cq_read_reports_eagain_on_an_untouched_ring)
+{
+	struct fi_cq_data_entry e;
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_cq.cc, 0u);
+}
+
+TEST_F(EfaXpuDeviceTest, cq_read_takes_one_completion_and_advances_the_cursor)
+{
+	struct fi_cq_data_entry e;
+
+	write_cqe(0, 1);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(dev_cq.cc, 1u);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(dev_cq.cc, 1u);
+}
+
+/*
+ * The expected phase follows from the cursor, so a slot left behind by the
+ * previous pass must not be reported again.
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_expects_the_opposite_phase_after_a_wrap)
+{
+	struct fi_cq_data_entry e;
+
+	dev_cq.cc = XPU_TEST_CQ_ENTRIES;
+	write_cqe(0, 1);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+
+	write_cqe(0, 0);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &e, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(dev_cq.cc, XPU_TEST_CQ_ENTRIES + 1);
+}
+
+/*
+ * A poll fills the caller's buffer in the format the CQ was opened with, so a
+ * kernel reads the same entry out of fi_xpu_cq_read() that a host thread reads
+ * out of fi_cq_read() on the same CQ.
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_fills_a_send_completion_from_its_request_id)
+{
+	struct fi_cq_data_entry entry = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0xfeedfacecafebeefULL);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry.op_context,
+		  0xfeedfacecafebeefULL);
+	EXPECT_EQ(entry.flags, (uint64_t) (FI_MSG | FI_SEND));
+	EXPECT_EQ(entry.len, 0u);
+}
+
+TEST_F(EfaXpuDeviceTest, cq_read_reports_the_rma_direction_of_a_completion)
+{
+	struct fi_cq_data_entry entry[2] = {};
+
+	write_tx_cqe(0, 1, EFA_IO_RDMA_WRITE, 0x1111);
+	write_tx_cqe(1, 1, EFA_IO_RDMA_READ, 0x2222);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, entry, 2, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 2);
+	EXPECT_EQ(entry[0].flags, (uint64_t) (FI_RMA | FI_WRITE));
+	EXPECT_EQ(entry[1].flags, (uint64_t) (FI_RMA | FI_READ));
+}
+
+/*
+ * A receive completion reports what arrived. Its length has 16 more bits in the
+ * extended completion, which is the only way a write of more than 64KiB reports
+ * its true length.
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_fills_a_receive_completion_with_its_length)
+{
+	struct fi_cq_data_entry entry = {};
+
+	write_rx_cqe(0, 1, EFA_IO_SEND, 9, 4096);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry.op_context, 9u);
+	EXPECT_EQ(entry.flags, (uint64_t) (FI_MSG | FI_RECV));
+	EXPECT_EQ(entry.len, 4096u);
+}
+
+TEST_F(EfaXpuDeviceTest, cq_read_reports_a_remote_write_with_its_immediate)
+{
+	struct fi_cq_data_entry entry = {};
+
+	write_rx_cqe(0, 1, EFA_IO_RDMA_WRITE, 0, 0x30000, 0xabcd, true);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(entry.flags, (uint64_t) (FI_RMA | FI_REMOTE_WRITE |
+					   FI_REMOTE_CQ_DATA));
+	EXPECT_EQ(entry.len, 0x30000u);
+	EXPECT_EQ(entry.data, 0xabcdu);
+	/* Nothing was posted for it, so there is no context to report. */
+	EXPECT_EQ(entry.op_context, nullptr);
+}
+
+TEST_F(EfaXpuDeviceTest, cq_read_stops_at_the_count_it_was_given)
+{
+	struct fi_cq_data_entry entry[4] = {};
+
+	for (uint32_t i = 0; i < 4; i++)
+		write_tx_cqe(i, 1, EFA_IO_SEND, 0x100 + i);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, entry, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 3);
+	EXPECT_EQ(dev_cq.cc, 3u);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry[0].op_context, 0x100u);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry[2].op_context, 0x102u);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, entry, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry[0].op_context, 0x103u);
+	EXPECT_EQ(dev_cq.cc, 4u);
+}
+
+TEST_F(EfaXpuDeviceTest, cq_read_reports_what_is_ready_rather_than_the_count)
+{
+	struct fi_cq_data_entry entry[4] = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, entry, 4, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 2);
+	EXPECT_EQ(dev_cq.cc, 2u);
+}
+
+/*
+ * A narrower format is a prefix of a wider one, so a poll of a CONTEXT or MSG
+ * format CQ must write only that prefix - anything beyond the entry belongs to
+ * the caller.
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_writes_only_as_much_as_the_format_asks_for)
+{
+	struct {
+		struct fi_cq_entry entry;
+		uint64_t guard;
+	} context_buf = { {}, 0x5a5a5a5a5a5a5a5aULL };
+	struct {
+		struct fi_cq_msg_entry entry;
+		uint64_t guard;
+	} msg_buf = { {}, 0x5a5a5a5a5a5a5a5aULL };
+
+	dev_cq.format = FI_CQ_FORMAT_CONTEXT;
+	dev_cq.user_entry_size = sizeof(struct fi_cq_entry);
+	write_rx_cqe(0, 1, EFA_IO_SEND, 3, 64);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &context_buf, 1,
+				  FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) context_buf.entry.op_context, 3u);
+	EXPECT_EQ(context_buf.guard, 0x5a5a5a5a5a5a5a5aULL);
+
+	dev_cq.format = FI_CQ_FORMAT_MSG;
+	dev_cq.user_entry_size = sizeof(struct fi_cq_msg_entry);
+	write_rx_cqe(1, 1, EFA_IO_SEND, 4, 128);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &msg_buf, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  1);
+	EXPECT_EQ((uint64_t) (uintptr_t) msg_buf.entry.op_context, 4u);
+	EXPECT_EQ(msg_buf.entry.len, 128u);
+	EXPECT_EQ(msg_buf.guard, 0x5a5a5a5a5a5a5a5aULL);
+}
+
+/*
+ * A read never consumes a failing completion: it stays at the head of the
+ * queue, the read says so with -FI_EAVAIL, as a host fi_cq_read() does, and
+ * fi_xpu_cq_readerr() is what takes it.
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_leaves_a_failing_completion_for_readerr)
+{
+	struct fi_cq_data_entry entry = {};
+	struct fi_cq_err_entry err = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x77, 8 /* some error status */);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	EXPECT_EQ(entry.op_context, nullptr);
+	EXPECT_EQ(dev_cq.cc, 0u);
+	/* Every read that reaches it sees the same. */
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(dev_cq.cc, 1u);
+	EXPECT_EQ((uint64_t) (uintptr_t) err.op_context, 0x77u);
+	EXPECT_EQ(err.flags, (uint64_t) (FI_MSG | FI_SEND));
+	EXPECT_EQ(err.err, FI_EIO);
+	EXPECT_EQ(err.prov_errno, 8);
+
+	/* The error is taken, and polling resumes. */
+	EXPECT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+}
+
+/*
+ * fi_xpu_cq_readerr() returns err_data as fi_cq_readerr() does: copied into a
+ * buffer the caller passed with a non-zero err_data_size, truncated to it, or
+ * else as the provider's own string. Either way it is the message efa_strerror()
+ * gives the host for the same status.
+ */
+TEST_F(EfaXpuDeviceTest, cq_readerr_reports_err_data_as_the_host_does)
+{
+	struct fi_cq_err_entry err = {};
+	char buf[128], small[8];
+	const char *want = efa_strerror((enum efa_errno) 8);
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x77, 8);
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	ASSERT_NE(err.err_data, nullptr);
+	EXPECT_STREQ((const char *) err.err_data, want);
+	EXPECT_EQ(err.err_data_size, strlen(want) + 1);
+
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x78, 8);
+	memset(&err, 0, sizeof(err));
+	err.err_data = buf;
+	err.err_data_size = sizeof(buf);
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(err.err_data, (void *) buf);
+	EXPECT_STREQ(buf, want);
+	EXPECT_EQ(err.err_data_size, strlen(want) + 1);
+
+	write_tx_cqe(2, 1, EFA_IO_SEND, 0x79, 8);
+	memset(&err, 0, sizeof(err));
+	err.err_data = small;
+	err.err_data_size = sizeof(small);
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(err.err_data, (void *) small);
+	EXPECT_EQ(err.err_data_size, sizeof(small));
+	EXPECT_EQ(memcmp(small, want, sizeof(small)), 0);
+}
+
+/* Completions that did succeed are reported before the error behind them. */
+TEST_F(EfaXpuDeviceTest, cq_read_reports_successes_ahead_of_an_error)
+{
+	struct fi_cq_data_entry entry[4] = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2, 8);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, entry, 4, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry[0].op_context, 0x1u);
+	/* The run stopped before the failure, which is left in place. */
+	EXPECT_EQ(dev_cq.cc, 1u);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, entry, 4, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+}
+
+/*
+ * A read claims every completion already written, up to its count, with one
+ * move of the consumer cursor, and leaves the rest for the next read.
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_claims_the_written_run_at_once)
+{
+	struct fi_cq_data_entry entry[8] = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2);
+	write_tx_cqe(2, 1, EFA_IO_SEND, 0x3);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, entry, 2, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 2);
+	EXPECT_EQ(dev_cq.cc, 2u);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry[0].op_context, 0x1u);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry[1].op_context, 0x2u);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, entry, 8, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(dev_cq.cc, 3u);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry[0].op_context, 0x3u);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, entry, 8, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+}
+
+/*
+ * Failures are taken one at a time, in order, by fi_xpu_cq_readerr(), so two in
+ * a row are both reported and neither is lost.
+ */
+TEST_F(EfaXpuDeviceTest, consecutive_failures_are_each_taken_by_readerr)
+{
+	struct fi_cq_data_entry entry = {};
+	struct fi_cq_err_entry err = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1, 8);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2, 9);
+	write_tx_cqe(2, 1, EFA_IO_SEND, 0x3);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(err.prov_errno, 8);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ(err.prov_errno, 9);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &entry, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uint64_t) (uintptr_t) entry.op_context, 0x3u);
+}
+
+/*
+ * A read with no buffer is refused without polling: a completion it consumed
+ * could not be reported, so its context would be lost. The completions stay
+ * for a read that has somewhere to put them, and the same holds for a failed
+ * one and fi_xpu_cq_readerr().
+ */
+TEST_F(EfaXpuDeviceTest, cq_read_without_a_buffer_is_refused_and_consumes_nothing)
+{
+	struct fi_cq_data_entry e[2];
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, NULL, 8, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EINVAL);
+	EXPECT_EQ(dev_cq.cc, 0u);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, e, 2, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 2);
+	EXPECT_EQ(dev_cq.cc, 2u);
+
+	write_tx_cqe(2, 1, EFA_IO_SEND, 0x3, 8);
+	EXPECT_EQ(efa_xpu_cq_readerr(&cq_handle, NULL, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE),
+		  -FI_EINVAL);
+	EXPECT_EQ(dev_cq.cc, 2u);
+}
+
+TEST_F(EfaXpuDeviceTest, cq_readerr_reports_eagain_when_nothing_has_failed)
+{
+	struct fi_cq_err_entry err = {};
+
+	EXPECT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+}
+
+/*
+ * A read is one poll for its group at every scope, and at the work item scope
+ * that group is the calling thread: it polls with its own buffer and count,
+ * with no thread to agree with and nothing to pass on. Two threads reading one
+ * queue that way take different completions, as two groups would.
+ */
+TEST_F(EfaXpuDeviceTest, a_work_item_read_is_a_group_of_one_thread)
+{
+	struct fi_cq_data_entry first = {}, second = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1111ull);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2222ull);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &first, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, &second, 1, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uintptr_t) first.op_context, 0x1111ull);
+	EXPECT_EQ((uintptr_t) second.op_context, 0x2222ull);
+	EXPECT_EQ(dev_cq.cc, 2u);
+}
+
+/*
+ * A read returns the successes ahead of a failure and stops there; the failure
+ * stays at the head, reported by every read, until readerr takes it, and the
+ * completions behind it are read only after that.
+ */
+TEST_F(EfaXpuDeviceTest, a_failure_is_reported_once_and_in_order)
+{
+	struct fi_cq_data_entry e[3] = {};
+	struct fi_cq_err_entry err = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1111ull);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2222ull, 1);
+	write_tx_cqe(2, 1, EFA_IO_SEND, 0x3333ull);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, e, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uintptr_t) e[0].op_context, 0x1111ull);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, e, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, e, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uintptr_t) err.op_context, 0x2222ull);
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, e, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uintptr_t) e[0].op_context, 0x3333ull);
+	EXPECT_EQ(dev_cq.cc, 3u);
+}
+
+/*
+ * Reads may overlap: each claims its own run with a compare and swap on the
+ * consumer cursor, so readers with buffers and counts of their own take
+ * disjoint completions, in queue order, and the cursor only moves forward. A
+ * host build has one thread, so the readers here take turns, which is what
+ * the claim makes overlapping ones equivalent to.
+ */
+TEST_F(EfaXpuDeviceTest, readers_with_their_own_buffers_take_disjoint_runs)
+{
+	struct fi_cq_data_entry a[4] = {}, b[3] = {};
+
+	for (uint32_t i = 0; i < 6; i++)
+		write_tx_cqe(i, 1, EFA_IO_SEND, 0x1000ull + i);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, a, 4, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 4);
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, b, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 2);
+	for (uint32_t i = 0; i < 4; i++)
+		EXPECT_EQ((uintptr_t) a[i].op_context, 0x1000ull + i);
+	for (uint32_t i = 0; i < 2; i++)
+		EXPECT_EQ((uintptr_t) b[i].op_context, 0x1004ull + i);
+	EXPECT_EQ(dev_cq.cc, 6u);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, b, 3, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+}
+
+/*
+ * A failure is never taken by a read, so every reader stops before it and
+ * reports it; exactly one error read takes it, and an error read that finds
+ * no failure at the head takes nothing.
+ */
+TEST_F(EfaXpuDeviceTest, one_error_read_takes_a_failure_every_reader_sees)
+{
+	struct fi_cq_data_entry e[4] = {};
+	struct fi_cq_err_entry err = {};
+
+	write_tx_cqe(0, 1, EFA_IO_SEND, 0x1111ull, 1);
+	write_tx_cqe(1, 1, EFA_IO_SEND, 0x2222ull);
+
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, e, 4, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, e, 2, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	EXPECT_EQ(dev_cq.cc, 0u);
+
+	ASSERT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uintptr_t) err.op_context, 0x1111ull);
+	EXPECT_EQ(efa_xpu_cq_readerr(&cq_handle, &err, 0, FI_XPU_WORK_ITEM,
+				     FI_XPU_SHARE_SAFE),
+		  -FI_EAGAIN);
+
+	ASSERT_EQ(efa_xpu_cq_read(&cq_handle, e, 4, FI_XPU_WORK_ITEM,
+				  FI_XPU_SHARE_SAFE), 1);
+	EXPECT_EQ((uintptr_t) e[0].op_context, 0x2222ull);
+	EXPECT_EQ(dev_cq.cc, 2u);
+}
+
+/*
  * Lanes that post at the work item scope may each name an endpoint of their
  * own, so a batch is the lanes that name the same one. A host build has one
  * lane, which is a batch of one whatever it names, and match finds it alone;
@@ -1725,4 +2854,38 @@ TEST_F(EfaXpuDeviceTest, group_enter_refuses_a_value_that_is_not_a_scope)
 
 	EXPECT_EQ(efa_xpu_group_enter(&g, 0x7fff), -FI_EOPNOTSUPP);
 	EXPECT_FALSE(g.leader);
+}
+
+/*
+ * A value that is not a scope has to be refused before anything is claimed, or
+ * a kernel would leave a hole in the queue behind.
+ */
+TEST_F(EfaXpuDeviceTest, a_value_that_is_not_a_scope_is_refused_without_posting)
+{
+	EXPECT_EQ(efa_xpu_send(&ep_handle, data_buf, sizeof(data_buf), &desc, 0,
+			       &peer, NULL, 0, 0x7fff, FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_recv(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       NULL, NULL, 0, 0x7fff, FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_write(&ep_handle, data_buf, sizeof(data_buf), &desc, 0,
+				&peer, 0x1000, 0xdef, NULL, 0, 0x7fff,
+				FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_read(&ep_handle, data_buf, sizeof(data_buf), &desc,
+			       &peer, 0x1000, 0xdef, NULL, 0, 0x7fff,
+			       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_cq_read(&cq_handle, NULL, 1, 0x7fff,
+				  FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+	EXPECT_EQ(efa_xpu_cq_readerr(&cq_handle, NULL, 0, 0x7fff,
+				     FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+
+	EXPECT_EQ(dev_ep.sq.pc, 0u);
+	EXPECT_EQ(dev_ep.rq.pc, 0u);
+	EXPECT_EQ(sq_db, 0u);
+	EXPECT_EQ(rq_db, 0u);
+	EXPECT_EQ(dev_cq.cc, 0u);
 }
