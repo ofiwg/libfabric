@@ -457,9 +457,15 @@ prov_efa_test_gtest_efa_gtest_LDFLAGS = \
 	-Wl,--wrap=ofi_copy_to_hmem_iov \
 	-Wl,--wrap=malloc
 
+# Each query is mocked only where rdma-core has it (see
+# efa_gtest_common_mocks.h), so it is wrapped under the same condition.
 if HAVE_EFADV_QUERY_QP_WQS
 prov_efa_test_gtest_efa_gtest_LDFLAGS += -Wl,--wrap=efadv_query_qp_wqs
 endif HAVE_EFADV_QUERY_QP_WQS
+
+if HAVE_EFADV_QUERY_CQ
+prov_efa_test_gtest_efa_gtest_LDFLAGS += -Wl,--wrap=efadv_query_cq
+endif HAVE_EFADV_QUERY_CQ
 
 prov_efa_test_gtest_efa_gtest_LIBS = $(linkback)
 

@@ -79,6 +79,39 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 #endif
 }
 
+int efa_test_xpu_fill_cq_attr(void *cq_attr, uint32_t num_entries,
+			      uint32_t entry_size, void *buffer)
+{
+#if HAVE_EFADV_QUERY_CQ
+	struct efadv_cq_attr *attr = (struct efadv_cq_attr *) cq_attr;
+
+	memset(attr, 0, sizeof(*attr));
+	attr->num_entries = num_entries;
+	attr->entry_size = entry_size;
+	attr->buffer = (uint8_t *) buffer;
+
+	return 0;
+#else
+	return -FI_EOPNOTSUPP;
+#endif
+}
+
+int efa_test_xpu_install_cq_state(struct fid_cq *cq_fid,
+				  struct fid_xpu_ctx *ctx, void *cq_buf_dev)
+{
+	struct efa_cq *cq = container_of(cq_fid, struct efa_cq, util_cq.cq_fid);
+
+	if (cq->xpu_state)
+		return -FI_EALREADY;
+
+	cq->xpu_state = efa_xpu_cq_state_create(ctx);
+	if (!cq->xpu_state)
+		return -FI_ENOMEM;
+
+	cq->xpu_state->cq_buf_dev = cq_buf_dev;
+	return 0;
+}
+
 int efa_test_xpu_cq_publishers(struct fid_cq *cq_fid)
 {
 	return container_of(cq_fid, struct efa_cq, util_cq.cq_fid)
