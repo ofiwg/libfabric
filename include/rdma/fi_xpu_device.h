@@ -346,6 +346,10 @@ FI_XPU_FUNC uint64_t
 fi_xpu_cntr_read(struct fid_xpu_cntr *cntr, int scope, int sharing_mode)
 {
 	switch (cntr->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_cntr_read(cntr, scope, sharing_mode);
+#endif
 	default:
 		return 0;
 	}
@@ -355,6 +359,10 @@ FI_XPU_FUNC uint64_t
 fi_xpu_cntr_readerr(struct fid_xpu_cntr *cntr, int scope, int sharing_mode)
 {
 	switch (cntr->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_cntr_readerr(cntr, scope, sharing_mode);
+#endif
 	default:
 		return 0;
 	}
@@ -365,6 +373,11 @@ fi_xpu_cntr_wait(struct fid_xpu_cntr *cntr, uint64_t threshold, int timeout,
 		 int scope, int sharing_mode)
 {
 	switch (cntr->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_cntr_wait(cntr, threshold, timeout, scope,
+					 sharing_mode);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
