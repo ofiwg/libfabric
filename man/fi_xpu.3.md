@@ -65,6 +65,9 @@ pointer in their respective attribute structures (`fi_ep_attr->xpu_ctx`,
 same EP must share the same XPU context. A host CQ (without xpu_ctx set) may
 also be bound to an XPU EP for error handling.
 
+An XPU context must be closed after every EP, CQ, and counter created with it.
+Closing the context while any of them is still open fails with *-FI_EBUSY*.
+
 The XPU context is also passed to `fi_av_lookup2` and `fi_mr_get_xpu_desc` so
 that the provider can return data in the appropriate format for the target XPU.
 This allows AV and MR objects to be shared across multiple XPUs — the same AV
