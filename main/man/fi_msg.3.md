@@ -63,10 +63,10 @@ int fi_recv_flush(struct fid_ep *ep, uint64_t flags);
 
 int fi_xpu_send(struct fid_xpu_ep *ep, const void *buf, size_t len,
     void *desc, uint64_t data, void *dest_addr, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_recv(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
-    void *src_addr, void *context, uint64_t flags, int scope);
+    void *src_addr, void *context, uint64_t flags, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -122,6 +122,12 @@ int fi_xpu_recv(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
 *scope*
 : Cooperative threading scope for device-side operations. Specifies the set
   of threads issuing the same operation collectively. Only used by
+  fi_xpu_send and fi_xpu_recv. See [`fi_xpu`(3)](fi_xpu.3.html) for
+  details.
+
+*sharing_mode*
+: Sharing mode for device-side operations. Specifies which threads may call
+  on the endpoint at the same time. Only used by
   fi_xpu_send and fi_xpu_recv. See [`fi_xpu`(3)](fi_xpu.3.html) for
   details.
 

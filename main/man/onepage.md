@@ -3865,20 +3865,20 @@ int fi_query_atomic(struct fid_domain *domain,
 int fi_xpu_atomic(struct fid_xpu_ep *ep, const void *buf, size_t count,
     void *desc, void *dest_addr, uint64_t addr, uint64_t key,
     int datatype, int op, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_fetch_atomic(struct fid_xpu_ep *ep, const void *buf, size_t count,
     void *desc, void *result, void *result_desc,
     void *dest_addr, uint64_t addr, uint64_t key,
     int datatype, int op, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_compare_atomic(struct fid_xpu_ep *ep, const void *buf,
     size_t count, void *desc, const void *compare, void *compare_desc,
     void *result, void *result_desc,
     void *dest_addr, uint64_t addr, uint64_t key,
     int datatype, int op, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -3940,6 +3940,12 @@ int fi_xpu_compare_atomic(struct fid_xpu_ep *ep, const void *buf,
     the set of threads issuing the same operation collectively. Only
     used by fi_xpu_atomic, fi_xpu_fetch_atomic, and
     fi_xpu_compare_atomic. See [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+:   Sharing mode for device-side operations. Specifies which threads may
+    call on the endpoint at the same time. Only used by fi_xpu_atomic,
+    fi_xpu_fetch_atomic, and fi_xpu_compare_atomic. See
+    [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 # DESCRIPTION
 
@@ -12527,10 +12533,10 @@ int fi_recv_flush(struct fid_ep *ep, uint64_t flags);
 
 int fi_xpu_send(struct fid_xpu_ep *ep, const void *buf, size_t len,
     void *desc, uint64_t data, void *dest_addr, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_recv(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
-    void *src_addr, void *context, uint64_t flags, int scope);
+    void *src_addr, void *context, uint64_t flags, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -12593,6 +12599,11 @@ int fi_xpu_recv(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
     the set of threads issuing the same operation collectively. Only
     used by fi_xpu_send and fi_xpu_recv. See
     [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+:   Sharing mode for device-side operations. Specifies which threads may
+    call on the endpoint at the same time. Only used by fi_xpu_send and
+    fi_xpu_recv. See [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 # DESCRIPTION
 
@@ -15716,11 +15727,11 @@ ssize_t fi_inject_writedata(struct fid_ep *ep, const void *buf, size_t len,
 
 int fi_xpu_write(struct fid_xpu_ep *ep, const void *buf, size_t len,
     void *desc, uint64_t data, void *dest_addr, uint64_t addr, uint64_t key,
-    void *context, uint64_t flags, int scope);
+    void *context, uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_read(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
     void *src_addr, uint64_t addr, uint64_t key,
-    void *context, uint64_t flags, int scope);
+    void *context, uint64_t flags, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -15784,6 +15795,11 @@ int fi_xpu_read(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
     the set of threads issuing the same operation collectively. Only
     used by fi_xpu_write and fi_xpu_read. See
     [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+:   Sharing mode for device-side operations. Specifies which threads may
+    call on the endpoint at the same time. Only used by fi_xpu_write and
+    fi_xpu_read. See [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 # DESCRIPTION
 
@@ -16065,11 +16081,11 @@ int fi_trecv_flush(struct fid_ep *ep, uint64_t flags);
 
 int fi_xpu_tsend(struct fid_xpu_ep *ep, const void *buf, size_t len,
     void *desc, uint64_t data, void *dest_addr, uint64_t tag, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_trecv(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
     void *src_addr, uint64_t tag, uint64_t ignore, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -16138,6 +16154,11 @@ int fi_xpu_trecv(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
     the set of threads issuing the same operation collectively. Only
     used by fi_xpu_tsend and fi_xpu_trecv. See
     [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+:   Sharing mode for device-side operations. Specifies which threads may
+    call on the endpoint at the same time. Only used by fi_xpu_tsend and
+    fi_xpu_trecv. See [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 # DESCRIPTION
 
