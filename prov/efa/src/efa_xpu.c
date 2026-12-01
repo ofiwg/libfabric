@@ -41,6 +41,12 @@ static int efa_xpu_ctx_close(struct fid *fid)
 						ctx.fid);
 	struct efa_domain *domain = xctx->domain;
 
+	if (ofi_atomic_get32(&xctx->ref)) {
+		EFA_WARN(FI_LOG_DOMAIN,
+			 "XPU context still has objects opened with it\n");
+		return -FI_EBUSY;
+	}
+
 	ofi_atomic_dec32(&domain->xpu_ctx_cnt);
 	ofi_atomic_dec32(&domain->util_domain.ref);
 
@@ -148,6 +154,7 @@ int efa_xpu_ctx_open(struct fid_domain *domain_fid, struct fi_xpu_attr *attr,
 	xctx->ctx.ops = &efa_xpu_ctx_ops;
 	xctx->attr = *attr;
 	xctx->domain = domain;
+	ofi_atomic_initialize32(&xctx->ref, 0);
 	ofi_atomic_inc32(&domain->util_domain.ref);
 
 	*ctx = &xctx->ctx;

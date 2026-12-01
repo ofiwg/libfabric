@@ -45,6 +45,7 @@ struct efa_xpu_ctx {
 	struct fid_xpu_ctx	ctx;		/* must be first */
 	struct fi_xpu_attr	attr;		/* copy of the application's */
 	struct efa_domain	*domain;
+	ofi_atomic32_t		ref;		/* objects opened with this context */
 };
 
 /*

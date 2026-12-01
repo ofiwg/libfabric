@@ -302,6 +302,11 @@ static int efa_ep_close(fid_t fid)
 	}
 	if (efa_env.track_mr)
 		efa_direct_ope_pool_destroy(ep);
+	if (ep->util_ep.flags & FI_XPU) {
+		assert(ep->info->ep_attr->xpu_ctx);
+		ofi_atomic_dec32(&container_of(ep->info->ep_attr->xpu_ctx,
+					       struct efa_xpu_ctx, ctx)->ref);
+	}
 	fi_freeinfo(ep->info);
 	free(ep);
 
@@ -623,6 +628,9 @@ static int efa_ep_open_flags(struct fid_domain *domain_fid,
 	 * host paths know they cannot drive this endpoint.
 	 */
 	ep->util_ep.flags |= flags & FI_XPU;
+	if (xpu_ctx)
+		ofi_atomic_inc32(&container_of(xpu_ctx, struct efa_xpu_ctx,
+					       ctx)->ref);
 
 	*ep_fid = &ep->util_ep.ep_fid;
 	(*ep_fid)->fid.fclass = FI_CLASS_EP;
