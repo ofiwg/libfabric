@@ -238,6 +238,48 @@ struct efa_xpu_ep {
 	struct efa_xpu_wq	rq;
 };
 
+enum {
+	EFA_XPU_CQ_QP_EMPTY,
+	EFA_XPU_CQ_QP_LIVE,
+};
+
+struct efa_xpu_cq_qp {
+	uint32_t		qpn;
+	uint32_t		state;		/* EFA_XPU_CQ_QP_* */
+	uint32_t		*sq_done;	/* SQ's done cursor, or NULL */
+	uint32_t		*rq_done;	/* RQ's done cursor, or NULL */
+	const uint64_t		*sq_ctx;	/* or NULL: 64-bit request IDs */
+	const uint64_t		*rq_ctx;
+	uint32_t		*sq_slot_done;	/* slot_done, with sq_ctx */
+	uint32_t		*rq_slot_done;	/* slot_done, with rq_ctx */
+	uint32_t		sq_mask;
+	uint32_t		rq_mask;
+	uint16_t		sq_gen;		/* QP generation, as in req_id */
+	uint16_t		rq_gen;
+	uint32_t		pad0;
+};
+
+/*
+ * cc, the consumer cursor, is the CQ's only concurrency control: a reader
+ * claims completions by moving it with a compare and swap. format and
+ * user_entry_size describe the caller's buffer (the CQ's fi_cq_format), not
+ * the ring, so a device read fills the layout a host fi_cq_read() would.
+ */
+struct efa_xpu_cq {
+	uint32_t		version;	/* FI_VERSION() of the exporter */
+	uint32_t		pad0;
+	uint32_t		cc;
+	int32_t			init_phase;
+	uint32_t		queue_mask;
+	uint32_t		queue_size_shift;
+	uint32_t		entry_size;	/* NIC completion size */
+	uint32_t		format;		/* enum fi_cq_format */
+	uint8_t			*buf;
+	uint32_t		user_entry_size;/* one entry in that format */
+	uint32_t		qp_map_mask;	/* qp_map rows - 1 */
+	struct efa_xpu_cq_qp	*qp_map;
+};
+
 /*
  * A peer, as fi_av_lookup2() with FI_XPU returns it: the address handle
  * number and the remote QP number and QKEY an EFA send queue descriptor

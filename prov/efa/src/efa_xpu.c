@@ -310,6 +310,31 @@ void efa_xpu_put_fd(struct efa_xpu_ctx *xctx, int fd)
 			 "Failed to release dmabuf fd %d: %d\n", fd, ret);
 }
 
+/*
+ * The CQ ring and counters are allocated at open, since the NIC needs their
+ * dmabuf fd at creation; these let those paths use the context's allocator.
+ */
+int efa_xpu_mem_alloc(struct fid_xpu_ctx *ctx, uint64_t size,
+		      uint64_t alignment, uint64_t flags, void **addr, int *fd,
+		      uint64_t *offset)
+{
+	return efa_xpu_alloc(container_of(ctx, struct efa_xpu_ctx, ctx), size,
+			     alignment, flags, addr, fd, offset);
+}
+
+void efa_xpu_mem_free(struct fid_xpu_ctx *ctx, void *addr)
+{
+	efa_xpu_free(container_of(ctx, struct efa_xpu_ctx, ctx), addr);
+}
+
+void efa_xpu_mem_put_fd(struct fid_xpu_ctx *ctx, int fd)
+{
+	if (fd < 0)
+		return;
+
+	efa_xpu_put_fd(container_of(ctx, struct efa_xpu_ctx, ctx), fd);
+}
+
 /* ----------------------------------------------------------------
  * State lifecycle
  * ---------------------------------------------------------------- */
@@ -323,6 +348,19 @@ struct efa_xpu_ep_state *efa_xpu_ep_state_create(struct fid_xpu_ctx *ctx)
 		return NULL;
 
 	state->xpu_ctx = ctx;
+	return state;
+}
+
+struct efa_xpu_cq_state *efa_xpu_cq_state_create(struct fid_xpu_ctx *ctx)
+{
+	struct efa_xpu_cq_state *state;
+
+	state = calloc(1, sizeof(*state));
+	if (!state)
+		return NULL;
+
+	state->xpu_ctx = ctx;
+	ofi_atomic_inc32(&container_of(ctx, struct efa_xpu_ctx, ctx)->ref);
 	return state;
 }
 
@@ -485,6 +523,33 @@ static void efa_xpu_done_lock(struct efa_cq **cq, bool lock)
 	}
 }
 
+/*
+ * The CQ a queue reports to, if the host reads it; NULL for an XPU CQ,
+ * which only the device reads.
+ */
+static struct efa_cq *efa_xpu_host_cq(struct util_cq *util_cq)
+{
+	struct efa_cq *cq;
+
+	if (!util_cq)
+		return NULL;
+
+	cq = container_of(util_cq, struct efa_cq, util_cq);
+	return cq->xpu_state ? NULL : cq;
+}
+
+/*
+ * A queue whose CQ was opened with FI_XPU is read on the device, which this
+ * provider does not support yet: refuse to export it.
+ */
+static int efa_xpu_dev_cq_refused(int queue)
+{
+	EFA_WARN(FI_LOG_EP_CTRL,
+		 "XPU endpoint queue %d reports to a CQ read on the device, "
+		 "which is not supported\n", queue);
+	return -FI_EOPNOTSUPP;
+}
+
 /* Point the host poll of the QP's @queue at a context table, or at none. */
 static void efa_xpu_qp_set_ctx(struct efa_base_ep *base_ep, struct efa_cq *cq,
 			       int queue, const uint64_t *ctx, uint32_t mask)
@@ -563,7 +628,9 @@ static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
 			return -FI_EOPNOTSUPP;
 		}
 
-		cq = container_of(ucq[i], struct efa_cq, util_cq);
+		cq = efa_xpu_host_cq(ucq[i]);
+		if (!cq)
+			return efa_xpu_dev_cq_refused(i);
 		size = ofi_get_aligned_size(size, page);
 		ret = ofi_memalign(&state->ctx_host[i], page, size);
 		if (ret)
@@ -628,7 +695,9 @@ static int efa_xpu_ep_done_setup(struct efa_xpu_ctx *xctx,
 				 "XPU endpoint queue %d reports to no CQ\n", i);
 			return -FI_ENOCQ;
 		}
-		cq[i] = container_of(ucq, struct efa_cq, util_cq);
+		cq[i] = efa_xpu_host_cq(ucq);
+		if (!cq[i])
+			return efa_xpu_dev_cq_refused(i);
 	}
 	/*
 	 * Use the advertised depths (what the QP was created with and what
@@ -761,6 +830,26 @@ void efa_xpu_ep_detach(struct efa_base_ep *base_ep)
 	}
 
 	efa_xpu_ep_state_destroy(state);
+}
+
+void efa_xpu_cq_state_destroy(struct efa_xpu_cq_state *state)
+{
+	struct efa_xpu_ctx *xctx;
+
+	if (!state)
+		return;
+
+	xctx = container_of(state->xpu_ctx, struct efa_xpu_ctx, ctx);
+
+	if (state->dev_cq)
+		efa_xpu_free(xctx, state->dev_cq);
+
+	if (state->cq_buf_dev)
+		efa_xpu_free(xctx, state->cq_buf_dev);
+
+
+	ofi_atomic_dec32(&xctx->ref);
+	free(state);
 }
 
 /* ----------------------------------------------------------------
@@ -1029,6 +1118,104 @@ err_destroy_state:
 #endif
 }
 
+/* ----------------------------------------------------------------
+ * CQ export
+ * ---------------------------------------------------------------- */
+
+int efa_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
+		      struct fid_xpu_cq *xpu_cq)
+{
+	struct efa_cq *efa_cq;
+	struct efa_xpu_ctx *xctx;
+	struct efa_xpu_cq *dev_cq;
+	struct fid_xpu_ctx *fid_ctx;
+	void *dev_buf = NULL;
+	int ret;
+
+	if (!cq || !xpu_cq)
+		return -FI_EINVAL;
+
+	efa_cq = container_of(cq, struct efa_cq, util_cq.cq_fid);
+
+	if (!efa_cq->xpu_state)
+		return -FI_ENODATA;
+	fid_ctx = efa_cq->xpu_state->xpu_ctx;
+	if (!fid_ctx)
+		return -FI_EINVAL;
+
+	xctx = container_of(fid_ctx, struct efa_xpu_ctx, ctx);
+
+#if HAVE_EFADV_QUERY_CQ
+	{
+		struct efadv_cq_attr efadv_attr = {0};
+		struct efa_xpu_cq h_cq = {0};
+
+		if (!efa_cq->xpu_state->cq_buf_dev)
+			return -FI_ENODATA;
+
+		/* A CQ is exported once: exporting it again returns the
+		 * same handle. */
+		if (efa_cq->xpu_state->dev_cq) {
+			xpu_cq->fid.fclass = FI_CLASS_CQ;
+			xpu_cq->fid.prov_id = FI_XPU_PROV_EFA;
+			xpu_cq->fid.prov_ctx =
+				(uint64_t)(uintptr_t)efa_cq->xpu_state->dev_cq;
+			return FI_SUCCESS;
+		}
+
+		ret = efadv_query_cq(ibv_cq_ex_to_cq(efa_cq->ibv_cq.ibv_cq_ex),
+				     &efadv_attr, sizeof(efadv_attr));
+		if (ret)
+			return (ret == EOPNOTSUPP) ? -FI_EOPNOTSUPP : -FI_EINVAL;
+
+		/* Device-side CQ descriptor: plain device memory, no dmabuf. */
+		ret = efa_xpu_alloc(xctx, sizeof(struct efa_xpu_cq), 64, 0,
+				    &dev_buf, NULL, NULL);
+		if (ret)
+			return ret;
+		efa_cq->xpu_state->dev_cq = dev_buf;
+		dev_cq = (struct efa_xpu_cq *)dev_buf;
+
+		/*
+		 * Build the descriptor on the host; buf is the ring allocated
+		 * at open (EXT_MEM_DMABUF), which the kernel polls directly.
+		 */
+		h_cq.version = fi_version();
+		h_cq.buf = (uint8_t *)efa_cq->xpu_state->cq_buf_dev;
+		h_cq.entry_size = efadv_attr.entry_size;
+		h_cq.queue_mask = efadv_attr.num_entries - 1;
+		h_cq.queue_size_shift = __builtin_ctz(efadv_attr.num_entries);
+		h_cq.cc = 0;
+		h_cq.init_phase = 1;
+		/*
+		 * What a device poll writes to the caller, unlike entry_size,
+		 * the NIC's ring entry.
+		 */
+		h_cq.format = efa_cq->format;
+		h_cq.user_entry_size = efa_cq->entry_size;
+
+		ret = ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device,
+				       dev_cq, &h_cq, sizeof(h_cq));
+		if (ret) {
+			EFA_WARN(FI_LOG_CQ,
+				 "ofi_copy_to_hmem failed for XPU cq: %d\n",
+				 ret);
+			efa_xpu_free(xctx, dev_buf);
+			efa_cq->xpu_state->dev_cq = NULL;
+			return ret;
+		}
+
+		xpu_cq->fid.fclass = FI_CLASS_CQ;
+		xpu_cq->fid.prov_id = FI_XPU_PROV_EFA;
+		xpu_cq->fid.prov_ctx = (uint64_t)(uintptr_t)dev_cq;
+
+		return FI_SUCCESS;
+	}
+#else
+	return -FI_ENOSYS;
+#endif
+}
+
 #else /* !HAVE_EFA_DATA_PATH_DIRECT */
 
 int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
@@ -1037,11 +1224,37 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 	return -FI_ENOSYS;
 }
 
+int efa_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
+		      struct fid_xpu_cq *xpu_cq)
+{
+	return -FI_ENOSYS;
+}
+
+int efa_xpu_mem_alloc(struct fid_xpu_ctx *ctx, uint64_t size,
+		      uint64_t alignment, uint64_t flags, void **addr, int *fd,
+		      uint64_t *offset)
+{
+	return -FI_ENOSYS;
+}
+
+void efa_xpu_mem_free(struct fid_xpu_ctx *ctx, void *addr)
+{
+}
+
+void efa_xpu_mem_put_fd(struct fid_xpu_ctx *ctx, int fd)
+{
+}
+
 /*
  * An XPU context can never be created, so no object can ever hold XPU state:
  * the creates always fail and the destroys always get NULL.
  */
 struct efa_xpu_ep_state *efa_xpu_ep_state_create(struct fid_xpu_ctx *ctx)
+{
+	return NULL;
+}
+
+struct efa_xpu_cq_state *efa_xpu_cq_state_create(struct fid_xpu_ctx *ctx)
 {
 	return NULL;
 }
@@ -1061,6 +1274,10 @@ void efa_xpu_ep_note_done(struct efa_xpu_ep_state *state, int queue,
 }
 
 void efa_xpu_ep_publish_done(struct efa_xpu_ep_state *state, int queue)
+{
+}
+
+void efa_xpu_cq_state_destroy(struct efa_xpu_cq_state *state)
 {
 }
 

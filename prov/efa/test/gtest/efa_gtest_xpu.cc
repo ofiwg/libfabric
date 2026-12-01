@@ -22,6 +22,8 @@ static uint32_t efa_test_bcast(struct efa_xpu_group *g, uint32_t val);
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <fcntl.h>
+#include <unistd.h>
 #include <cstring>
 #include <map>
 #include <set>
@@ -81,6 +83,8 @@ struct XpuHostOps {
 	/* Handed-out address -> allocation, for an allocator told to misalign. */
 	std::map<void *, void *> shifted;
 	int alloc_error = 0;
+	/* dmabuf fd alloc hands back, -1 for none */
+	int alloc_fd = -1;
 	int import_error = 0;
 	/* Bytes to offset what alloc returns by, to break the alignment asked
 	 * for. */
@@ -102,6 +106,7 @@ struct XpuHostOps {
 	{
 		free_all();
 		alloc_error = 0;
+		alloc_fd = -1;
 		import_error = 0;
 		misalign = 0;
 		alloc_calls = 0;
@@ -145,7 +150,7 @@ int xpu_test_alloc(uint64_t device, uint64_t size, uint64_t alignment,
 		*addr = buf;
 	}
 	if (fd)
-		*fd = -1;
+		*fd = g_xpu.alloc_fd;
 	if (offset)
 		*offset = 0;
 	return 0;
@@ -759,6 +764,58 @@ TEST_F(EfaXpuExportTest, endpoint2_rejects_unsupported_flags)
 	EXPECT_EQ(ep, nullptr);
 }
 
+TEST_F(EfaXpuExportTest, xpu_cq_open_without_context_returns_einval)
+{
+	struct fi_cq_attr attr = {};
+	struct fid_cq *cq = nullptr;
+
+	attr.format = FI_CQ_FORMAT_DATA;
+	attr.flags = FI_XPU;
+	EXPECT_EQ(fi_cq_open(resource.domain, &attr, &cq, NULL), -FI_EINVAL);
+	EXPECT_EQ(cq, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 0u);
+}
+
+/*
+ * An FI_XPU CQ's ring comes from the context's allocator. However the open
+ * fails, the ring and the context reference are given back, so the context
+ * can close once the endpoint has.
+ */
+TEST_F(EfaXpuExportTest, xpu_cq_open_failures_release_the_ring)
+{
+	struct fi_cq_attr attr = {};
+	struct fid_cq *cq = nullptr;
+	int fd;
+
+	attr.format = FI_CQ_FORMAT_DATA;
+	attr.flags = FI_XPU;
+	attr.xpu_ctx = xpu_ctx;
+
+	g_xpu.alloc_error = -FI_ENOMEM;
+	EXPECT_EQ(fi_cq_open(resource.domain, &attr, &cq, NULL), -FI_ENOMEM);
+	g_xpu.alloc_error = 0;
+
+	/* Memory without the dmabuf fd the NIC needs. */
+	EXPECT_EQ(fi_cq_open(resource.domain, &attr, &cq, NULL), -FI_EINVAL);
+
+	/* An fd the NIC refuses: it is not a dmabuf. */
+	fd = open("/dev/null", O_RDONLY);
+	ASSERT_GE(fd, 0);
+	g_xpu.alloc_fd = fd;
+	EXPECT_NE(fi_cq_open(resource.domain, &attr, &cq, NULL), 0);
+	g_xpu.alloc_fd = -1;
+	close(fd);
+
+	EXPECT_EQ(cq, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 3u);
+	EXPECT_TRUE(g_xpu.live.empty());
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
+	xpu_ctx = nullptr;
+}
+
 /*
  * The device struct is allocated before the rings are mapped, so a failure to
  * map must not leak it.
@@ -875,10 +932,13 @@ INSTANTIATE_TEST_SUITE_P(
 class EfaXpuDeviceTest : public Test
 {
 	protected:
-	struct efa_xpu_ep dev_ep = {};
 	struct fid_xpu_ep ep_handle = {};
+	struct fid_xpu_cq cq_handle = {};
+	struct efa_xpu_ep dev_ep = {};
+	struct efa_xpu_cq dev_cq = {};
 	std::vector<uint8_t> sq_ring;
 	std::vector<uint8_t> rq_ring;
+	std::vector<uint8_t> cq_ring;
 	uint32_t sq_db = 0;
 	uint32_t sq_done_cnt = 0;
 	uint32_t rq_done_cnt = 0;
@@ -886,11 +946,20 @@ class EfaXpuDeviceTest : public Test
 	uint8_t data_buf[64] = {};
 	struct efa_xpu_desc desc = {};
 	struct efa_xpu_peer peer = {};
+	/*
+	 * The CQ's QP map, as fi_cq_export_xpu() builds it, with a row for
+	 * QP 0, the QP number the completions here carry unless a test sets
+	 * one. The row has no context tables and no cursors, so the reads take
+	 * the context from the request ID and advance nothing; the tests of the
+	 * tables and cursors build maps of their own.
+	 */
+	std::vector<struct efa_xpu_cq_qp> default_map;
 
 	void SetUp() override
 	{
 		sq_ring.assign(XPU_TEST_SQ_ENTRIES * XPU_TEST_SQ_ENTRY_SIZE, 0);
 		rq_ring.assign(XPU_TEST_RQ_ENTRIES * XPU_TEST_RQ_ENTRY_SIZE, 0);
+		cq_ring.assign(XPU_TEST_CQ_ENTRIES * XPU_TEST_CQ_ENTRY_SIZE, 0);
 
 		dev_ep.version = fi_version();
 		dev_ep.sq.queue_mask = XPU_TEST_SQ_ENTRIES - 1;
@@ -918,6 +987,23 @@ class EfaXpuDeviceTest : public Test
 		g_bcast_log.clear();
 		g_bcast_next = 0;
 
+		dev_cq.version = fi_version();
+		dev_cq.queue_mask = XPU_TEST_CQ_ENTRIES - 1;
+		dev_cq.queue_size_shift = XPU_TEST_CQ_SHIFT;
+		dev_cq.entry_size = XPU_TEST_CQ_ENTRY_SIZE;
+		dev_cq.init_phase = 1;
+		dev_cq.buf = cq_ring.data();
+		/*
+		 * The widest format, so one fixture can check every field a
+		 * completion carries; the narrower formats are set per test.
+		 */
+		dev_cq.format = FI_CQ_FORMAT_DATA;
+		dev_cq.user_entry_size = sizeof(struct fi_cq_data_entry);
+		default_map.assign(XPU_TEST_QP_MAP_ROWS, {});
+		default_map[0].state = EFA_XPU_CQ_QP_LIVE;
+		dev_cq.qp_map = default_map.data();
+		dev_cq.qp_map_mask = XPU_TEST_QP_MAP_ROWS - 1;
+		cq_handle.fid.prov_ctx = (uint64_t) (uintptr_t) &dev_cq;
 	}
 
 	/* The descriptor in @slot, at the queue's entry size (64 or 128). */
@@ -941,6 +1027,62 @@ class EfaXpuDeviceTest : public Test
 						sizeof(struct efa_io_rx_desc),
 		       sizeof(rqe));
 		return rqe;
+	}
+
+	void write_cqe(uint32_t slot, int phase)
+	{
+		cq_ring[(slot & dev_cq.queue_mask) * dev_cq.entry_size + 3] =
+			phase ? EFA_IO_CDESC_COMMON_PHASE_MASK : 0;
+	}
+
+	uint8_t *cqe_at(uint32_t slot)
+	{
+		return cq_ring.data() +
+		       (slot & dev_cq.queue_mask) * dev_cq.entry_size;
+	}
+
+	static uint8_t cqe_flags(int phase, enum efa_io_queue_type q_type,
+				 enum efa_io_send_op_type op_type)
+	{
+		return (uint8_t) ((phase ? EFA_IO_CDESC_COMMON_PHASE_MASK : 0) |
+				  (q_type << 1) | (op_type << 4));
+	}
+
+	/* A send-queue completion carrying a 64-bit request ID. */
+	void write_tx_cqe(uint32_t slot, int phase,
+			  enum efa_io_send_op_type op_type, uint64_t req_id,
+			  uint8_t status = 0)
+	{
+		struct efa_io_tx_cdesc tx = {};
+
+		tx.common.req_id = (uint16_t) req_id;
+		tx.common.status = status;
+		tx.common.flags = cqe_flags(phase, EFA_IO_SEND_QUEUE, op_type);
+		tx.req_id_ex.w[0] = (uint16_t) (req_id >> 16);
+		tx.req_id_ex.w[1] = (uint16_t) (req_id >> 32);
+		tx.req_id_ex.w[2] = (uint16_t) (req_id >> 48);
+		memcpy(cqe_at(slot), &tx, sizeof(tx));
+	}
+
+	void write_rx_cqe(uint32_t slot, int phase,
+			  enum efa_io_send_op_type op_type, uint16_t req_id,
+			  uint32_t length, uint32_t imm = 0,
+			  bool unsolicited = false)
+	{
+		struct efa_io_rx_cdesc_ex rx = {};
+
+		rx.base.common.req_id = req_id;
+		rx.base.common.flags =
+			cqe_flags(phase, EFA_IO_RECV_QUEUE, op_type);
+		if (imm)
+			rx.base.common.flags |= EFA_IO_CDESC_COMMON_HAS_IMM_MASK;
+		if (unsolicited)
+			rx.base.common.flags |=
+				EFA_IO_CDESC_COMMON_UNSOLICITED_MASK;
+		rx.base.length = (uint16_t) length;
+		rx.base.imm = imm;
+		rx.u.rdma_write.length_hi = (uint16_t) (length >> 16);
+		memcpy(cqe_at(slot), &rx, sizeof(rx));
 	}
 
 	/* Put the SQ where it stands after one full pass over the ring. */
