@@ -7,6 +7,9 @@
 #include "efa.h"
 
 #include "efa_data_path_direct_structs.h"
+
+struct efa_xpu_cq_state;
+
 enum ibv_cq_ex_type {
 	IBV_CQ,
 	EFADV_CQ
@@ -45,8 +48,14 @@ struct efa_xpu_ep_state;
 /* Endpoint queues one read can collect before it publishes the rest at once. */
 #define EFA_CQ_XPU_DIRTY_MAX 8
 
-/* State of a CQ that XPU queues publish their done cursors through */
+/*
+ * The XPU state of a CQ: the device ring of a CQ opened with FI_XPU, and the
+ * done cursors of XPU endpoint queues a host read of the CQ publishes.
+ */
 struct efa_cq_xpu {
+	/* The device-resident ring and its export; NULL for a host-read CQ. */
+	struct efa_xpu_cq_state *state;
+	enum fi_cq_format format;
 	/* Queues publishing through the CQ. Changed under ep_list_lock. */
 	int publishers;
 	/*
@@ -80,7 +89,10 @@ struct efa_cq {
 	ofi_atomic32_t			nevents;
 	enum fi_wait_obj		wait_obj;
 	enum fi_cq_wait_cond	wait_cond;
-	/* Set when an XPU queue first publishes here; freed at close */
+	/*
+	 * Set at open for an FI_XPU CQ, or once an XPU endpoint publishes
+	 * through the CQ; freed at close.
+	 */
 	struct efa_cq_xpu		*xpu;
 };
 

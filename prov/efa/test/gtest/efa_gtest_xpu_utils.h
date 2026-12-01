@@ -67,6 +67,26 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 			       const struct efa_test_xpu_wq_geometry *rq);
 
 /**
+ * @brief Fill a struct efadv_cq_attr from the given ring geometry.
+ *
+ * @return 0, or -FI_EOPNOTSUPP if this build has no efadv_query_cq.
+ */
+int efa_test_xpu_fill_cq_attr(void *cq_attr, uint32_t num_entries,
+			      uint32_t entry_size, void *buffer);
+
+/**
+ * @brief Attach XPU state to an open CQ, as efa_cq_open() does for a CQ opened
+ * with FI_XPU, but with a caller-provided ring buffer. Lets a test reach
+ * fi_cq_export_xpu() without the device memory allocation the real open
+ * performs, which needs an XPU runtime.
+ *
+ * The state takes ownership of cq_buf_dev: closing the CQ releases it through
+ * the XPU context's memory ops.
+ */
+int efa_test_xpu_install_cq_state(struct fid_cq *cq, struct fid_xpu_ctx *ctx,
+				  void *cq_buf_dev);
+
+/**
  * @brief How many XPU endpoint queues a read of this CQ publishes a done
  * cursor for.
  */
