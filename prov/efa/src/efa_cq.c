@@ -1056,7 +1056,33 @@ struct fi_ops_cq efa_cq_bypass_util_cq_ops = {
 	.sread = efa_cq_sread,
 	.sreadfrom = efa_cq_sreadfrom,
 	.signal = efa_cq_signal,
-	.strerror = efa_cq_strerror
+	.strerror = efa_cq_strerror,
+	.export_xpu = efa_cq_export_xpu,
+};
+
+/* An FI_XPU CQ's ring is device memory, read on the device only. */
+static ssize_t efa_cq_xpu_readfrom(struct fid_cq *cq_fid, void *buf,
+				   size_t count, fi_addr_t *src_addr)
+{
+	return -FI_EAGAIN;
+}
+
+static ssize_t efa_cq_xpu_readerr(struct fid_cq *cq_fid,
+				  struct fi_cq_err_entry *buf, uint64_t flags)
+{
+	return -FI_EAGAIN;
+}
+
+static struct fi_ops_cq efa_cq_xpu_ops = {
+	.size = sizeof(struct fi_ops_cq),
+	.read = ofi_cq_read,
+	.readfrom = efa_cq_xpu_readfrom,
+	.readerr = efa_cq_xpu_readerr,
+	.sread = fi_no_cq_sread,
+	.sreadfrom = fi_no_cq_sreadfrom,
+	.signal = efa_cq_signal,
+	.strerror = efa_cq_strerror,
+	.export_xpu = efa_cq_export_xpu,
 };
 
 /* CQ ops with util readfrom/readerr that stages cqes and increments counters during cq read */
@@ -1068,7 +1094,8 @@ struct fi_ops_cq efa_cq_ops = {
 	.sread = efa_cq_sread,
 	.sreadfrom = efa_cq_sreadfrom,
 	.signal = efa_cq_signal,
-	.strerror = efa_cq_strerror
+	.strerror = efa_cq_strerror,
+	.export_xpu = efa_cq_export_xpu,
 };
 
 void efa_cq_progress(struct util_cq *cq)
@@ -1117,6 +1144,9 @@ int efa_cq_close(fid_t fid)
 	ret = efa_cq_destroy_comp_channel(cq);
 	if (ret)
 		return ret;
+
+	if (cq->xpu && cq->xpu->state)
+		efa_xpu_cq_state_destroy(cq->xpu->state);
 
 	if (cq->err_buf)
 		free(cq->err_buf);
@@ -1326,6 +1356,20 @@ int efa_cq_open_ibv_cq(struct fi_cq_attr *attr,
 }
 #endif
 
+/*
+ * For XPU CQs the completion ring lives in device memory and is polled by the
+ * XPU kernel, so the host-side progress/poll routines are no-ops.
+ */
+static void efa_cq_xpu_progress_no_op(struct util_cq *cq)
+{
+}
+
+static int efa_cq_xpu_no_poll_ibv_cq(ssize_t cqe_to_process,
+				     struct efa_ibv_cq *ibv_cq)
+{
+	return ENOENT;
+}
+
 int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 		struct fid_cq **cq_fid, void *context)
 {
@@ -1333,6 +1377,8 @@ int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 	struct efa_domain *efa_domain;
 	struct fi_efa_cq_init_attr efa_cq_init_attr = {0};
 	struct fi_cq_attr tmp_attr;
+	/* dmabuf fd of an FI_XPU CQ ring, held until the ibv CQ is created */
+	int xpu_dmabuf_fd = -1;
 	int err, retv;
 
 	if (ofi_memalign((void **) &cq, EFA_MEM_ALIGNMENT, sizeof(*cq))) {
@@ -1343,11 +1389,69 @@ int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 
 	cq->poll_ibv_cq = efa_cq_poll_ibv_cq;
 
+	/*
+	 * FI_XPU CQ: allocate the ring in device memory and give the NIC its
+	 * dmabuf fd (EXT_MEM_DMABUF), so completions land where the kernel
+	 * polls.
+	 */
+	if (attr->flags & FI_XPU) {
+		size_t cq_size = attr->size ? attr->size : EFA_DEF_CQ_SIZE;
+		/* EFA CQE format is 32 bytes */
+		size_t buf_size = cq_size * 32;
+		void *gpu_ptr = NULL;
+		uint64_t offset = 0;
+
+		if (!attr->xpu_ctx) {
+			ofi_freealign(cq);
+			return -FI_EINVAL;
+		}
+		err = efa_xpu_mem_alloc(attr->xpu_ctx, buf_size, 0,
+					FI_XPU_ALLOC_DMABUF, &gpu_ptr,
+					&xpu_dmabuf_fd, &offset);
+		if (err) {
+			EFA_WARN(FI_LOG_CQ,
+				 "Failed to allocate device memory for XPU CQ "
+				 "buffer: %d\n", err);
+			if (gpu_ptr) {
+				efa_xpu_mem_put_fd(attr->xpu_ctx,
+						   xpu_dmabuf_fd);
+				efa_xpu_mem_free(attr->xpu_ctx, gpu_ptr);
+			}
+			ofi_freealign(cq);
+			return err;
+		}
+
+		efa_cq_init_attr.flags |= FI_EFA_CQ_INIT_FLAGS_EXT_MEM_DMABUF;
+		efa_cq_init_attr.ext_mem_dmabuf.fd = xpu_dmabuf_fd;
+		efa_cq_init_attr.ext_mem_dmabuf.offset = offset;
+		efa_cq_init_attr.ext_mem_dmabuf.length = buf_size;
+		efa_cq_init_attr.ext_mem_dmabuf.buffer = gpu_ptr;
+
+		/* Store XPU state for later fi_cq_export_xpu(). */
+		cq->xpu = calloc(1, sizeof(*cq->xpu));
+		if (cq->xpu)
+			cq->xpu->state = efa_xpu_cq_state_create(attr->xpu_ctx);
+		if (!cq->xpu || !cq->xpu->state) {
+			efa_xpu_mem_put_fd(attr->xpu_ctx, xpu_dmabuf_fd);
+			efa_xpu_mem_free(attr->xpu_ctx, gpu_ptr);
+			free(cq->xpu);
+			ofi_freealign(cq);
+			return -FI_ENOMEM;
+		}
+		cq->xpu->state->cq_buf_dev = gpu_ptr;
+
+		/* CQ ring lives in device memory - host must not poll it. */
+		cq->poll_ibv_cq = efa_cq_xpu_no_poll_ibv_cq;
+	}
+
 	/* efa uses its own implementation of wait objects for CQ */
 	tmp_attr = *attr;
 	tmp_attr.wait_obj = FI_WAIT_NONE;
+	tmp_attr.flags &= ~FI_XPU; /* FI_XPU handled above */
 	err = ofi_cq_init(&efa_prov, domain_fid, &tmp_attr, &cq->util_cq,
-					  &efa_cq_progress, context);
+			  cq->xpu ? &efa_cq_xpu_progress_no_op :
+					  &efa_cq_progress,
+			  context);
 	if (err) {
 		EFA_WARN(FI_LOG_CQ, "Unable to create UTIL_CQ\n");
 		goto err_free_cq;
@@ -1389,6 +1493,9 @@ int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 	}
 
 	cq->wait_cond = attr->wait_cond;
+	if (cq->xpu)
+		cq->xpu->format = attr->format == FI_CQ_FORMAT_UNSPEC ?
+				  FI_CQ_FORMAT_CONTEXT : attr->format;
 
 	/* A persistent error data buffer that stages the cq_err_entry.err_data */
 	cq->err_buf = malloc(EFA_ERROR_MSG_BUFFER_LENGTH);
@@ -1406,6 +1513,15 @@ int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 		goto err_destroy_channel;
 	}
 
+	/*
+	 * The ibv CQ was created over the dmabuf and holds its own reference to
+	 * it, so this copy of the fd has done its job.
+	 */
+	if (xpu_dmabuf_fd >= 0) {
+		efa_xpu_mem_put_fd(attr->xpu_ctx, xpu_dmabuf_fd);
+		xpu_dmabuf_fd = -1;
+	}
+
 	err = efa_cq_signal_init(cq);
 	if (err)
 		goto err_destroy_ibv_cq;
@@ -1415,7 +1531,8 @@ int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 	(*cq_fid)->fid.context = context;
 	(*cq_fid)->fid.ops = &efa_cq_fi_ops;
 	/* Use bypass ops by default */
-	(*cq_fid)->ops = &efa_cq_bypass_util_cq_ops;
+	(*cq_fid)->ops = cq->xpu ? &efa_cq_xpu_ops :
+					 &efa_cq_bypass_util_cq_ops;
 
 	return 0;
 
@@ -1431,6 +1548,11 @@ err_free_util_cq:
 		EFA_WARN(FI_LOG_CQ, "Unable to close util cq: %s\n",
 			 fi_strerror(-retv));
 err_free_cq:
+	if (xpu_dmabuf_fd >= 0)
+		efa_xpu_mem_put_fd(attr->xpu_ctx, xpu_dmabuf_fd);
+	if (cq->xpu && cq->xpu->state)
+		efa_xpu_cq_state_destroy(cq->xpu->state);
+	free(cq->xpu);
 	ofi_freealign(cq);
 	return err;
 }
