@@ -103,6 +103,26 @@ TEST_F(EfaXpuCtxTest, the_domain_cannot_close_under_its_context)
 	EXPECT_EQ(fi_close(&resource.domain->fid), -FI_EBUSY);
 }
 
+TEST_F(EfaXpuCtxTest, the_context_cannot_close_under_its_endpoint)
+{
+	struct fid_ep *ep = nullptr;
+
+	ASSERT_NO_FATAL_FAILURE(construct(EFA_DIRECT_FABRIC_NAME));
+	ASSERT_EQ(fi_xpu_ctx(resource.domain, &attr, &ctx, NULL), 0);
+
+	/* The endpoint open does not check info->caps for FI_XPU. */
+	resource.info->ep_attr->xpu_ctx = ctx;
+	ASSERT_EQ(fi_endpoint2(resource.domain, resource.info, &ep, FI_XPU,
+			       NULL),
+		  0);
+	resource.info->ep_attr->xpu_ctx = nullptr;
+
+	EXPECT_EQ(fi_close(&ctx->fid), -FI_EBUSY);
+	ASSERT_EQ(fi_close(&ep->fid), 0);
+	EXPECT_EQ(fi_close(&ctx->fid), 0);
+	ctx = nullptr;
+}
+
 /* Device memory goes through HMEM, so an iface it has not set up is refused. */
 TEST_F(EfaXpuCtxTest, an_iface_hmem_has_not_initialized_is_refused)
 {
