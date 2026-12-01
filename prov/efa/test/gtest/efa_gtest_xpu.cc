@@ -2056,3 +2056,101 @@ TEST_F(EfaXpuDeviceTest, group_enter_refuses_a_value_that_is_not_a_scope)
 	EXPECT_EQ(efa_xpu_group_enter(&g, 0x7fff), -FI_EOPNOTSUPP);
 	EXPECT_FALSE(g.leader);
 }
+
+class EfaXpuCntrTest : public Test
+{
+	protected:
+	volatile uint64_t value = 0, err_value = 0;
+	struct efa_xpu_cntr cntr = {};
+	struct fid_xpu_cntr handle = {};
+
+	void SetUp() override
+	{
+		cntr.version = fi_version();
+		cntr.value = &value;
+		cntr.err_value = &err_value;
+		handle.fid.prov_ctx = (uint64_t) (uintptr_t) &cntr;
+	}
+};
+
+TEST_F(EfaXpuCntrTest, counter_calls_ignore_the_scope)
+{
+	value = 42;
+	err_value = 3;
+	for (int scope : { FI_XPU_WORK_ITEM, FI_XPU_SUBGROUP,
+			   FI_XPU_WORK_GROUP }) {
+		SCOPED_TRACE(scope);
+		EXPECT_EQ(fi_xpu_cntr_read_efa(&handle, scope,
+					       FI_XPU_SHARE_SAFE), 42u);
+		EXPECT_EQ(fi_xpu_cntr_readerr_efa(&handle, scope,
+						  FI_XPU_SHARE_SAFE), 3u);
+		EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 42, -1, scope,
+					       FI_XPU_SHARE_SAFE), 0);
+	}
+}
+
+/* A wait ends at the threshold the NIC reaches while it spins. */
+TEST_F(EfaXpuCntrTest, counter_wait_returns_once_the_threshold_is_reached)
+{
+	std::thread nic([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		value = 2;
+	});
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 2, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  0);
+	nic.join();
+}
+
+/* As fi_cntr_wait(), an error counted during the wait ends it. */
+TEST_F(EfaXpuCntrTest, counter_wait_returns_eavail_when_an_error_is_counted)
+{
+	err_value = 3;
+	std::thread nic([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		err_value = 4;
+	});
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	nic.join();
+}
+
+TEST_F(EfaXpuCntrTest, counter_calls_refuse_a_value_that_is_not_a_scope)
+{
+	value = 42;
+	EXPECT_EQ(fi_xpu_cntr_read_efa(&handle, 0x7fff, FI_XPU_SHARE_SAFE), 0u);
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, 0x7fff,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+}
+
+/* As fi_cntr_wait(), a wait that the counter does not reach in time ends. */
+TEST_F(EfaXpuCntrTest, counter_wait_times_out)
+{
+	auto start = std::chrono::steady_clock::now();
+
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 20, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_ETIMEDOUT);
+	EXPECT_GE(std::chrono::steady_clock::now() - start,
+		  std::chrono::milliseconds(20));
+
+	/* A zero timeout only checks, and a reached threshold wins. */
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 0, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_ETIMEDOUT);
+	value = 1;
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 0, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  0);
+}
+
+/* A handle from a library older than this header's layouts is refused. */
+TEST_F(EfaXpuCntrTest, counter_wait_refuses_a_handle_from_an_older_library)
+{
+	cntr.version = FI_VERSION(2, 6);
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+}

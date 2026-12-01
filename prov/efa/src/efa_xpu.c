@@ -29,13 +29,28 @@ static int efa_xpu_ctx_query(struct fid_xpu_ctx *ctx,
 			     struct fi_xpu_ctx_attr *attr)
 {
 	struct efa_xpu_ctx *xctx;
+	struct efa_domain *domain;
 
 	if (!ctx || !attr)
 		return -FI_EINVAL;
 
 	xctx = container_of(ctx, struct efa_xpu_ctx, ctx);
-	attr->caps = efa_device_support_data_path_direct(xctx->domain->device) ?
+	domain = xctx->domain;
+	attr->caps = efa_device_support_data_path_direct(domain->device) ?
 		     FI_XPU_CAP_EP : 0;
+#if HAVE_EFADV_CREATE_COMP_CNTR
+	/*
+	 * An FI_XPU counter is a hardware counter, which opens only where the
+	 * domain's counter limits fit the device's (efa_hw_cntr_check_attr()).
+	 * Below API 2.5 the domain keeps UINT64_MAX, so they never fit.
+	 */
+	if (attr->caps && efa_env.use_hw_cntr &&
+	    domain->info->domain_attr->max_cntr_value <=
+		    domain->device->comp_count_max_value &&
+	    domain->info->domain_attr->max_err_cntr_value <=
+		    domain->device->err_count_max_value)
+		attr->caps |= FI_XPU_CAP_CNTR;
+#endif
 	attr->av_addr_size = sizeof(struct efa_xpu_peer);
 	attr->mr_desc_size = sizeof(struct efa_xpu_desc);
 	return 0;

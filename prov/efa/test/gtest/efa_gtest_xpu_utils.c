@@ -15,6 +15,11 @@ int efa_test_xpu_device_support(void)
 	return efa_device_support_data_path_direct(&g_efa_selected_device_list[0]);
 }
 
+int efa_test_xpu_cntr_support(void)
+{
+	return HAVE_EFADV_CREATE_COMP_CNTR && efa_env.use_hw_cntr;
+}
+
 static struct efa_device *faked_device;
 static uint64_t saved_comp_max, saved_err_max;
 
@@ -42,6 +47,12 @@ void efa_test_xpu_restore_hw_cntr_limits(void)
 	faked_device->comp_count_max_value = saved_comp_max;
 	faked_device->err_count_max_value = saved_err_max;
 	faked_device = NULL;
+}
+
+void efa_test_xpu_set_max_cntr_value(struct fid_domain *domain, uint64_t value)
+{
+	container_of(domain, struct efa_domain, util_domain.domain_fid)
+		->info->domain_attr->max_cntr_value = value;
 }
 
 int efa_test_xpu_set_use_data_path_direct(int value)
