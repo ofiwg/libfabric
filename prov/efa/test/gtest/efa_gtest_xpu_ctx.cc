@@ -4,6 +4,7 @@
 #include <config.h>
 #include "efa_gtest_common_helpers.h"
 #include "efa_gtest_common_resource.h"
+#include "efa_gtest_xpu_utils.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_xpu.h>
 #include "fi_xpu_device_efa.h"
@@ -56,8 +57,14 @@ TEST_F(EfaXpuCtxTest, opens_queries_and_closes_on_efa_direct)
 	EXPECT_EQ(ctx->fid.fclass, (size_t) FI_CLASS_XPU_CTX);
 
 	ASSERT_EQ(fi_xpu_ctx_query(ctx, &ctx_attr), 0);
-	/* No resource has its device calls yet. */
+	/* Resources whose device calls exist, where the direct data path is in
+	 * use. */
+#if HAVE_EFA_DATA_PATH_DIRECT
+	EXPECT_EQ(ctx_attr.caps, efa_test_xpu_device_support() ?
+				 (uint64_t) (FI_XPU_CAP_EP) : 0u);
+#else
 	EXPECT_EQ(ctx_attr.caps, 0u);
+#endif
 	EXPECT_EQ(ctx_attr.av_addr_size, sizeof(struct efa_xpu_peer));
 	EXPECT_EQ(ctx_attr.mr_desc_size, sizeof(struct efa_xpu_desc));
 
