@@ -659,7 +659,7 @@ Its own counter and threshold
 T}@T{
 One wait for the thread
 T}@T{
-None
+The thread\(cqs own
 T}
 T{
 fi_xpu_cntr_wait
@@ -671,9 +671,9 @@ T}@T{
 Identical in every thread of the scope
 T}@T{
 One wait for the scope; every thread returns once the threshold is
-reached
+reached, times out or sees an error
 T}@T{
-None
+The scope\(cqs, the same in every thread of that scope
 T}
 .TE
 .SS Sharing Mode
