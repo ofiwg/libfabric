@@ -61,7 +61,7 @@ TEST_F(EfaXpuCtxTest, opens_queries_and_closes_on_efa_direct)
 	 * use. */
 #if HAVE_EFA_DATA_PATH_DIRECT
 	EXPECT_EQ(ctx_attr.caps, efa_test_xpu_device_support() ?
-				 (uint64_t) (FI_XPU_CAP_EP | FI_XPU_CAP_CQ) : 0u);
+				 (uint64_t) (FI_XPU_CAP_EP | FI_XPU_CAP_CQ | FI_XPU_CAP_CNTR) : 0u);
 #else
 	EXPECT_EQ(ctx_attr.caps, 0u);
 #endif
