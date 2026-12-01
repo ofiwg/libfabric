@@ -328,13 +328,13 @@ fi_xpu_cntr_readerr(struct fid_xpu_cntr *cntr, int scope, int sharing_mode)
 	}
 }
 
-FI_XPU_FUNC void
+FI_XPU_FUNC int
 fi_xpu_cntr_wait(struct fid_xpu_cntr *cntr, uint64_t threshold, int timeout,
 		 int scope, int sharing_mode)
 {
 	switch (cntr->fid.prov_id) {
 	default:
-		return;
+		return -FI_ENOSYS;
 	}
 }
 
