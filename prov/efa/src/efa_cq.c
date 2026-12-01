@@ -11,6 +11,7 @@
 #include "efa_cntr.h"
 #include "efa_cq.h"
 #include "efa_data_path_ops.h"
+#include "efa_xpu.h"
 #include <infiniband/verbs.h>
 #include "efa_data_path_direct.h"
 
@@ -386,6 +387,71 @@ efa_cq_proc_ibv_recv_rdma_with_imm_completion(struct efa_base_ep *base_ep,
 	}
 }
 
+/* The request ID of the CQE a read is consuming. */
+static inline uint16_t efa_cq_xpu_cur_req_id(struct efa_ibv_cq *ibv_cq)
+{
+#if HAVE_EFA_DATA_PATH_DIRECT
+	return ibv_cq->data_path_direct.cur_cqe->req_id;
+#else
+	(void) ibv_cq;
+	return 0;	/* FI_XPU is only offered on the direct data path */
+#endif
+}
+
+/**
+ * @brief count a consumed CQE against the XPU endpoint queue it frees
+ *
+ * Every SQ CQE frees a SQ slot, whatever its op or status. Every RQ CQE frees
+ * a receive buffer, except an unsolicited write with immediate data.
+ *
+ * Called with the CQ's ep_list_lock held, which keeps the endpoint's XPU
+ * state from being released (see efa_xpu_ep_detach()).
+ */
+void efa_cq_xpu_note_cqe_slow(struct efa_cq *cq, struct efa_ibv_cq *ibv_cq)
+	/* No lock analysis: every caller holds the CQ's ep_list_lock. */
+	OFI_TSA_NO_ANALYSIS
+{
+	struct efa_domain *efa_domain;
+	struct efa_base_ep *base_ep;
+	uint16_t req_id;
+
+	efa_domain = container_of(cq->util_cq.domain, struct efa_domain,
+				  util_domain);
+	base_ep = efa_ibv_cq_get_base_ep_from_cur_cqe(ibv_cq, efa_domain);
+	if (!base_ep || !base_ep->xpu_state)
+		return;
+
+	req_id = efa_cq_xpu_cur_req_id(ibv_cq);
+
+	switch (efa_ibv_cq_wc_read_opcode(ibv_cq)) {
+	case IBV_WC_RECV:
+		efa_xpu_ep_note_done(base_ep->xpu_state, EFA_XPU_RQ_DONE,
+				     req_id);
+		break;
+	case IBV_WC_RECV_RDMA_WITH_IMM:
+		if (!efa_cq_wc_is_unsolicited(ibv_cq))
+			efa_xpu_ep_note_done(base_ep->xpu_state,
+					     EFA_XPU_RQ_DONE, req_id);
+		break;
+	default:
+		efa_xpu_ep_note_done(base_ep->xpu_state, EFA_XPU_SQ_DONE,
+				     req_id);
+		break;
+	}
+}
+
+void efa_cq_xpu_flush_slow(struct efa_cq *cq)
+	/* No lock analysis: every caller holds the CQ's ep_list_lock. */
+	OFI_TSA_NO_ANALYSIS
+{
+	int i;
+
+	for (i = 0; i < cq->xpu_dirty_cnt; i++)
+		efa_xpu_ep_publish_done(cq->xpu_dirty[i].state,
+					cq->xpu_dirty[i].queue);
+	cq->xpu_dirty_cnt = 0;
+}
+
 /**
  * @brief poll rdma-core cq and process the cq entry
  *
@@ -431,6 +497,8 @@ int efa_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq)
 			continue;
 		}
 		assert(base_ep);
+		/* Consumed below, on success and on error alike. */
+		efa_cq_xpu_note_cqe(cq, ibv_cq);
 		opcode = efa_ibv_cq_wc_read_opcode(ibv_cq);
 		if (ibv_cq->ibv_cq_ex->status) {
 			prov_errno = efa_ibv_cq_wc_read_vendor_err(ibv_cq);
@@ -474,6 +542,7 @@ int efa_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq)
 		efa_cq_next_poll(ibv_cq);
 	}
 	err = ibv_cq->poll_err;
+	efa_cq_xpu_flush(cq);
 	efa_cq_end_poll(ibv_cq);
 	return err;
 }
@@ -894,6 +963,12 @@ ssize_t efa_cq_readfrom(struct fid_cq *cq_fid, void *buf, size_t count,
 			goto out;
 		}
 
+		/*
+		 * Every CQE past this point is consumed, whether or not it is
+		 * reported; an error CQE is consumed by efa_cq_readerr().
+		 */
+		efa_cq_xpu_note_cqe(efa_cq, ibv_cq);
+
 		opcode = efa_ibv_cq_wc_read_opcode(ibv_cq);
 		/**
 		 * Only populate the cqes when:
@@ -920,6 +995,7 @@ ssize_t efa_cq_readfrom(struct fid_cq *cq_fid, void *buf, size_t count,
 		}
 		efa_cq_next_poll(ibv_cq);
 	}
+	efa_cq_xpu_flush(efa_cq);
 	efa_cq_end_poll(ibv_cq);
 
 out:
@@ -958,9 +1034,11 @@ ssize_t efa_cq_readerr(struct fid_cq *cq_fid, struct fi_cq_err_entry *buf,
 	 */
 	assert(ibv_cq->ibv_cq_ex->status);
 	efa_cq_fill_err_entry(ibv_cq, buf, true);
+	efa_cq_xpu_note_cqe(efa_cq, ibv_cq);
 
 	efa_cq_direct_ope_release(efa_cq, ibv_cq);
 
+	efa_cq_xpu_flush(efa_cq);
 	efa_cq_end_poll(ibv_cq);
 	ret = 1;
 
