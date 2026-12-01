@@ -7,6 +7,7 @@
 #include "efa_av.h"
 #include "efa_cq.h"
 #include "efa_wr.h"
+#include "efa_xpu.h"
 
 #include <infiniband/efadv.h>
 
@@ -266,6 +267,7 @@ static struct fi_ops_ep efa_ep_base_ops = {
 	.rx_size_left = fi_no_rx_size_left,
 	.tx_size_left = fi_no_tx_size_left,
 	.tx_flush = efa_wr_tx_flush,
+	.export_xpu = efa_ep_export_xpu,
 };
 
 static int efa_ep_close(fid_t fid)
@@ -282,7 +284,10 @@ static int efa_ep_close(fid_t fid)
 	 * completions and take that lock. efa_base_ep_destruct_qp() removes
 	 * the QP from the table and drains the CQ under the CQ locks, so no
 	 * reader can reach the work queues once it returns.
+	 *
+	 * Unmap the rings and doorbells from the XPU first, while they exist.
 	 */
+	efa_xpu_ep_detach(ep);
 	efa_base_ep_destruct_qp(ep);
 
 	/* We need to free the util_ep first to avoid race conditions
@@ -571,12 +576,30 @@ struct fi_ops_cm efa_ep_cm_ops = {
 	.join = fi_no_join,
 };
 
-int efa_ep_open(struct fid_domain *domain_fid, struct fi_info *user_info,
-		struct fid_ep **ep_fid, void *context)
+static int efa_ep_open_flags(struct fid_domain *domain_fid,
+			     struct fi_info *user_info,
+			     struct fid_ep **ep_fid, uint64_t flags,
+			     void *context)
 {
 	struct efa_base_ep *ep;
 	struct fi_info *ep_info;
+	struct fid_xpu_ctx *xpu_ctx;
 	int ret;
+
+	xpu_ctx = (user_info && user_info->ep_attr) ?
+		  user_info->ep_attr->xpu_ctx : NULL;
+
+	/*
+	 * FI_XPU and ep_attr->xpu_ctx must come together: the flag gives the
+	 * data path to an XPU, the context names which. A context exists only
+	 * where FI_XPU is supported, so it also validates the flag.
+	 */
+	if (!(flags & FI_XPU) != !xpu_ctx)
+		return -FI_EINVAL;
+	if (xpu_ctx &&
+	    !efa_xpu_ctx_of(xpu_ctx, container_of(domain_fid, struct efa_domain,
+						  util_domain.domain_fid)))
+		return -FI_EINVAL;
 
 	ep = calloc(1, sizeof(*ep));
 	if (!ep)
@@ -594,6 +617,12 @@ int efa_ep_open(struct fid_domain *domain_fid, struct fi_info *user_info,
 				    efa_ep_progress_no_op, context);
 	if (ret)
 		goto err_ep_destroy;
+
+	/*
+	 * Record that the XPU owns the data path, for the export call and so
+	 * host paths know they cannot drive this endpoint.
+	 */
+	ep->util_ep.flags |= flags & FI_XPU;
 
 	*ep_fid = &ep->util_ep.ep_fid;
 	(*ep_fid)->fid.fclass = FI_CLASS_EP;
@@ -614,4 +643,30 @@ err_ep_destroy:
 		free(ep);
 	fi_freeinfo(ep_info);
 	return ret;
+}
+
+int efa_ep_open(struct fid_domain *domain_fid, struct fi_info *user_info,
+		struct fid_ep **ep_fid, void *context)
+{
+	return efa_ep_open_flags(domain_fid, user_info, ep_fid, 0, context);
+}
+
+/**
+ * @brief Open an endpoint with flags fi_info cannot carry
+ *
+ * EFA takes one: FI_XPU, which hands the data path to the XPU context in
+ * user_info->ep_attr->xpu_ctx. Otherwise the same as fi_endpoint().
+ */
+int efa_ep_open2(struct fid_domain *domain_fid, struct fi_info *user_info,
+		 struct fid_ep **ep_fid, uint64_t flags, void *context)
+{
+	if (flags & ~FI_XPU) {
+		EFA_WARN(FI_LOG_EP_CTRL,
+			 "Unsupported endpoint flags: 0x%" PRIx64
+			 ". EFA supports FI_XPU only.\n",
+			 (uint64_t) (flags & ~FI_XPU));
+		return -FI_EBADFLAGS;
+	}
+
+	return efa_ep_open_flags(domain_fid, user_info, ep_fid, flags, context);
 }
