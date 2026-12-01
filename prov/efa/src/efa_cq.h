@@ -123,22 +123,26 @@ out:
 	return (!ret || (ret == -FI_EALREADY)) ? 0 : ret;
 }
 
+/* Caller must hold the lock that guards poll_list. */
+static inline
+void efa_ibv_cq_poll_list_remove_unsafe(struct dlist_entry *poll_list, struct efa_ibv_cq *cq)
+	OFI_TSA_REQUIRES(efa_ibv_cq_poll_list_lock_sym)
+{
+	struct dlist_entry *entry;
+
+	entry = dlist_remove_first_match(poll_list, efa_ibv_cq_poll_list_match, cq);
+	if (entry)
+		free(container_of(entry, struct efa_ibv_cq_poll_list_entry, entry));
+}
+
 static inline
 void efa_ibv_cq_poll_list_remove(struct dlist_entry *poll_list, struct ofi_genlock *lock,
 		      struct efa_ibv_cq *cq)
 	OFI_TSA_EXCLUDES(efa_ibv_cq_poll_list_lock_sym)
 {
-	struct efa_ibv_cq_poll_list_entry *item;
-	struct dlist_entry *entry;
-
 	EFA_GENLOCK_LOCK(lock, efa_ibv_cq_poll_list_lock_sym);
-	entry = dlist_remove_first_match(poll_list, efa_ibv_cq_poll_list_match, cq);
+	efa_ibv_cq_poll_list_remove_unsafe(poll_list, cq);
 	EFA_GENLOCK_UNLOCK(lock, efa_ibv_cq_poll_list_lock_sym);
-
-	if (entry) {
-		item = container_of(entry, struct efa_ibv_cq_poll_list_entry, entry);
-		free(item);
-	}
 }
 
 /**
