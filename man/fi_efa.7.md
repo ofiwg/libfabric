@@ -191,6 +191,11 @@ The following features are supported:
   make progress and free CQ space before retrying the operation, regardless of whether
   FI_SELECTIVE_COMPLETION is set. Failure to do so will result in CQ overrun.
 
+*XPU (device-initiated) operations*
+: The `efa-direct` fabric supports *FI_XPU*, which lets a kernel running on an
+  accelerator post transfers and read completions itself, with no host thread
+  on the data path. See *XPU SUPPORT* below.
+
 # COMPLETION SEMANTICS
 
 Completion ordering and data visibility are only well-defined for transfers
@@ -556,6 +561,160 @@ struct fi_efa_msg_rma emsg = {
 fi_writemsg(ep, (struct fi_msg_rma *)&emsg, FI_EFA_EXTENDED_MSG);
 ```
 
+# XPU SUPPORT
+
+On the `efa-direct` fabric the provider supports *FI_XPU*: a CUDA or HIP kernel
+posts sends, receives, RMA reads and writes, and reads completions and counters
+itself. The API is in [`fi_xpu`(3)](fi_xpu.3.html); this section covers what EFA
+requires and implements.
+
+## Requirements
+
+*FI_XPU* is opt-in: `fi_getinfo` returns it only when `hints->caps` asks for it,
+and fails with *-FI_ENODATA* unless all of the following hold:
+
+- API version 2.7 or later. An *FI_XPU* info neither requires nor reports
+  *FI_CONTEXT2* and has no inject (`tx_attr->inject_size` is 0, and a nonzero
+  hint is refused), which an earlier version cannot express.
+- The `efa-direct` fabric. The `efa` fabric's protocol layer cannot be driven
+  from a device.
+- The direct data path is in use (*FI_EFA_USE_DATA_PATH_DIRECT* is not off) on
+  a device without sub completion queues, i.e. not first generation EFA.
+- *FI_SOURCE* is not requested: the reverse address lookup it needs stays on
+  the host, so there is no device-side `fi_cq_readfrom`.
+- The hints accept *FI_MR_XPU_DESC* in `domain_attr->mr_mode`, which an
+  *FI_XPU* info always carries.
+
+An *FI_XPU* info has `domain_attr->max_xpu_ctx_cnt` 1, one context per domain;
+it is 0 otherwise. The build needs an rdma-core with `efadv_query_qp_wqs` and
+`efadv_query_cq`, and targets x86_64 or aarch64. `rdma/fi_xpu_device.h` leaves
+EFA out, so its calls return *-FI_ENOSYS*, in a SYCL device compile and when the
+libfabric it is compiled against was built without EFA.
+
+## Host side
+
+`fi_xpu_ctx` opens the context on an `efa-direct` domain (*-FI_EOPNOTSUPP*
+elsewhere or for an `iface` the HMEM layer has not initialized, *-FI_EBUSY* for
+a second one). Device memory and device mappings go
+through the `fi_xpu_ops` callbacks in `fi_xpu_attr`, or the HMEM layer for its
+`iface` and `device` when they are not given. `alloc` and `free` must be given
+together, and `unimport` only with `import`; `import` alone is accepted, and the
+application then releases those mappings itself. A table that breaks these
+rules, or is smaller than `sizeof(struct fi_xpu_ops)`, fails with *-FI_EINVAL*,
+and so does the open or export whose `alloc` returns memory without the
+requested alignment or dmabuf fd. `fi_xpu_ctx_query`, where the direct data path is in use, reports *FI_XPU_CAP_EP*,
+*FI_XPU_CAP_CQ* and *FI_XPU_CAP_CNTR*, an `av_addr_size` of
+`sizeof(struct efa_xpu_peer)` and an `mr_desc_size` of
+`sizeof(struct efa_xpu_desc)`.
+
+*Endpoint*
+: Open with *FI_XPU* in the `fi_endpoint2` flags and `ep_attr->xpu_ctx` set
+  (either alone fails with *-FI_EINVAL*). *FI_SELECTIVE_COMPLETION* is not
+  currently supported with *FI_XPU*. Bind a CQ for each queue and enable the
+  endpoint, then call `fi_ep_export_xpu`, which maps the rings and
+  doorbells for the device and publishes the handle. The export fails with
+  *-FI_EINVAL* before `fi_enable`, *-FI_ENOCQ* for a queue with no CQ, and
+  *-FI_EOPNOTSUPP* for a queue pair not on the direct data path or whose queue
+  geometry the device does not report.
+
+*Completion queue*
+: Open with *FI_XPU* in `fi_cq_attr::flags` and `fi_cq_attr::xpu_ctx` set
+  (*FI_XPU* alone fails with *-FI_EINVAL*). The ring is in device memory, so the
+  host does not read it: `fi_cq_read` and `fi_cq_readerr` return *-FI_EAGAIN*.
+  `fi_cq_export_xpu` publishes the handle for `fi_xpu_cq_read`. Endpoints can be
+  exported before or after the CQ, and closed while a kernel reads it.
+
+*Counter*
+: Open with *FI_XPU* in `fi_cntr_attr::flags` and `fi_cntr_attr::xpu_ctx` set.
+  It is a hardware counter whose value and error value are in device memory, so
+  the host does not read it (see *Completion counters* above). The open fails
+  if the hardware counter cannot be created (it needs *FI_EFA_USE_HW_CNTR*); a
+  build without rdma-core counter support opens a host counter instead, whose
+  export fails with *-FI_ENODATA*.
+
+*Address vector* and *memory region*
+: `fi_av_lookup2` with *FI_XPU* returns the address handle number, remote QP
+  number and qkey a descriptor names. `fi_mr_get_xpu_desc` returns the
+  registration's local key; device transfers need registered buffers, as
+  everywhere on `efa-direct`.
+
+Each object is exported once: a second export returns the same handle, and
+exporting a CQ or counter not opened with *FI_XPU* fails with *-FI_ENODATA*. A
+handle stays valid until its object is closed. Closing an endpoint unmaps its
+queues and frees its handle, so kernels must stop posting to it first; what a
+reader of its CQ may still reach is kept until the CQ closes.
+
+## Device side
+
+A kernel includes `rdma/fi_xpu_device.h`. EFA implements `fi_xpu_send`,
+`fi_xpu_recv`, `fi_xpu_write`, `fi_xpu_read`, `fi_xpu_cq_read`,
+`fi_xpu_cq_readerr`, `fi_xpu_cntr_read`, `fi_xpu_cntr_readerr` and
+`fi_xpu_cntr_wait`; every other device call, including the work request calls,
+returns *-FI_ENOSYS*. Message and RMA size limits are the host's
+(*FI_OPT_MAX_MSG_SIZE*, *FI_OPT_MAX_RMA_SIZE*); a receive length above 65535 is
+clamped as on the host. Posts honor *FI_MORE* and *FI_REMOTE_CQ_DATA* (32-bit
+immediate data) and always generate a completion. `fi_xpu_recv` needs an
+endpoint with a receive queue.
+
+The *FI_XPU_WORK_ITEM*, *FI_XPU_SUBGROUP* and *FI_XPU_WORK_GROUP* scopes are
+supported; any other returns *-FI_EOPNOTSUPP*. EFA does not use the
+`sharing_mode` argument yet: every call is safe for *FI_XPU_SHARE_SAFE*,
+whatever mode it is given. A group-scope call is one
+operation for the group, as `fi_xpu`(3) specifies: the group meets at a barrier,
+the leader performs it, and every thread returns the leader's result, so what
+the group wrote before the call is visible to it. At *FI_XPU_WORK_ITEM*, lanes
+of a warp that post to the same endpoint at once are batched and post together.
+*FI_MORE* defers the doorbell only if every lane of
+the batch passes it, and there is no device flush, so the last post of a series
+must not pass *FI_MORE*.
+
+A CQ read at a group scope is the group's: its threads look ahead together, the
+leader claims the completions, and each thread translates its share into the
+group's buffer, which all of them must reach; every thread returns the count. At
+*FI_XPU_WORK_ITEM* each thread reads into its own buffer. Any number of threads,
+groups and kernels may read one CQ at once; each completion goes to exactly one
+read. A failed completion stops every read with *-FI_EAVAIL* until one
+`fi_xpu_cq_readerr` takes it; an error read returns *-FI_EAGAIN* when the head
+is not a failure. Error entries have `err` *FI_EIO* and the EFA status in
+`prov_errno`. A NULL `buf` fails with *-FI_EINVAL* without consuming anything.
+Completions of an endpoint that was never exported, or has closed, are dropped.
+
+Counter calls are not collective and ignore the scope. `fi_xpu_cntr_read` and
+`fi_xpu_cntr_readerr` load a word the NIC writes; `fi_xpu_cntr_wait` spins on
+the value until the threshold is met, or returns *-FI_EAVAIL* once the error
+value changes, and ignores the timeout. Reading a
+counter is much cheaper than a CQ read.
+
+### Queue depth and operation contexts
+
+Each exported queue has a done cursor counting its completions consumed: a host
+CQ read publishes it at the end of each read, through gdrcopy or else a mapped
+host page (the export fails if neither works), and a device CQ read advances it
+itself. A post that would exceed `tx_attr->size` or `rx_attr->size` outstanding
+operations returns *-FI_EAGAIN*, so a kernel can post without counting and retry
+refused posts. Room returns only as completions are read, so something must read
+the CQ, even when the application waits on counters, and each CQ must be sized
+for all the queues bound to it.
+
+A completion reports the `op_context` the kernel posted with. A send queue with
+64-bit request IDs (device and build support, and
+*FI_EFA_USE_SQ_REQ_ID_64_BIT* not off) carries it in the descriptor. The
+receive queue, and a send queue without them, carry the queue slot and keep the
+context in a context table where the completions are read. That limits the
+queue to 65536 entries, and a post also returns *-FI_EAGAIN* while its slot's
+previous completion is unread. An unsolicited write with immediate data reports
+no context.
+
+Each handle carries the FI_VERSION of the library that exported it. Device calls
+return *-FI_EOPNOTSUPP* for a handle from a library older than the layouts the
+header describes, `fi_xpu_cntr_wait` included; the counter reads do not check.
+
+## Relation to FI_EFA_GDA_OPS
+
+*FI_XPU* is the standard form of what the `FI_EFA_GDA_OPS` function table (see
+*PROVIDER SPECIFIC OPERATION EXTENSIONS* below) exposes, which remains
+available.
+
 # LIMITATIONS
 
 ## Completion events
@@ -644,6 +803,12 @@ reaches the GPU over C2C needs no flag.
 Instance types that expose a single path from a NIC to a GPU, such as P5en
 and P6-B200, are not affected. The default mapping is correct there and
 registration by virtual address works with every EFA device.
+
+## XPU (device-initiated) operations
+
+An exported endpoint is driven by the device or by the host, not both: the
+device keeps its own producer cursors and rings the doorbell itself, so a host
+post on it corrupts the ring.
 
 # PROVIDER SPECIFIC ENDPOINT LEVEL OPTION
 
@@ -1411,4 +1576,5 @@ covers:
 
 [`fabric`(7)](fabric.7.html),
 [`fi_provider`(7)](fi_provider.7.html),
-[`fi_getinfo`(3)](fi_getinfo.3.html)
+[`fi_getinfo`(3)](fi_getinfo.3.html),
+[`fi_xpu`(3)](fi_xpu.3.html)
