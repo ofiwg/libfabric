@@ -9,6 +9,8 @@
 
 using testing::Test;
 
+extern "C" bool ofi_hmem_is_initialized(enum fi_hmem_iface iface);
+
 /* Callbacks that are never called: a context only records them. */
 static int xpu_test_alloc(uint64_t, uint64_t, uint64_t, uint64_t, void **,
 			  int *, uint64_t *)
@@ -53,7 +55,7 @@ TEST_F(EfaXpuCtxTest, opens_queries_and_closes_on_efa_direct)
 	EXPECT_EQ(ctx->fid.fclass, (size_t) FI_CLASS_XPU_CTX);
 
 	ASSERT_EQ(fi_xpu_ctx_query(ctx, &ctx_attr), 0);
-	/* No object exports yet: nothing to report among the caps. */
+	/* No resource has its device calls yet. */
 	EXPECT_EQ(ctx_attr.caps, 0u);
 	EXPECT_EQ(ctx_attr.av_addr_size, sizeof(struct efa_xpu_peer));
 	EXPECT_EQ(ctx_attr.mr_desc_size, sizeof(struct efa_xpu_desc));
@@ -98,6 +100,27 @@ TEST_F(EfaXpuCtxTest, the_domain_cannot_close_under_its_context)
 	ASSERT_EQ(fi_close(&resource.cq->fid), 0);
 	resource.cq = nullptr;
 	EXPECT_EQ(fi_close(&resource.domain->fid), -FI_EBUSY);
+}
+
+/* Device memory goes through HMEM, so an iface it has not set up is refused. */
+TEST_F(EfaXpuCtxTest, an_iface_hmem_has_not_initialized_is_refused)
+{
+	static const enum fi_hmem_iface ifaces[] = {
+		FI_HMEM_CUDA, FI_HMEM_ROCR, FI_HMEM_ZE, FI_HMEM_NEURON,
+		FI_HMEM_SYNAPSEAI,
+	};
+
+	ASSERT_NO_FATAL_FAILURE(construct(EFA_DIRECT_FABRIC_NAME));
+	for (enum fi_hmem_iface iface : ifaces) {
+		if (ofi_hmem_is_initialized(iface))
+			continue;
+		attr.iface = iface;
+		EXPECT_EQ(fi_xpu_ctx(resource.domain, &attr, &ctx, NULL),
+			  -FI_EOPNOTSUPP);
+		EXPECT_EQ(ctx, nullptr);
+		return;
+	}
+	GTEST_SKIP() << "every device iface is initialized";
 }
 
 TEST_F(EfaXpuCtxTest, incomplete_memory_callbacks_are_refused)
