@@ -31,6 +31,15 @@ fi_cq_strerror
 fi_cq_export_xpu
 :   Export a completion queue for XPU device-side access.
 
+fi_xpu_cq_read / fi_xpu_cq_readfrom
+:   Read completions from an XPU.
+
+fi_xpu_cq_readerr
+:   Read an error completion from an XPU.
+
+fi_xpu_cq_sread / fi_xpu_cq_sreadfrom
+:   A synchronous (blocking) read of completions from an XPU.
+
 # SYNOPSIS
 
 ```c
@@ -64,6 +73,23 @@ const char * fi_cq_strerror(struct fid_cq *cq, int prov_errno,
 
 int fi_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
     struct fid_xpu_cq *xpu_cq);
+
+#include <rdma/fi_xpu_device.h>
+
+int64_t fi_xpu_cq_read(struct fid_xpu_cq *cq, void *buf, size_t count,
+    int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_readfrom(struct fid_xpu_cq *cq, void *buf, size_t count,
+    void *src_addr, int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_readerr(struct fid_xpu_cq *cq, void *buf, uint64_t flags,
+    int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_sread(struct fid_xpu_cq *cq, void *buf, size_t count,
+    uint64_t threshold, int scope, int sharing_mode);
+
+int64_t fi_xpu_cq_sreadfrom(struct fid_xpu_cq *cq, void *buf, size_t count,
+    void *src_addr, uint64_t threshold, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -110,6 +136,20 @@ int fi_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
 *timeout*
 : Time in milliseconds to wait.  A negative value indicates infinite
   timeout.
+
+*threshold*
+: For fi_xpu_cq_sread and fi_xpu_cq_sreadfrom, the number of completions
+  to wait for before the call returns.
+
+*scope*
+: Cooperative threading scope for device-side calls. Specifies the set of
+  threads that make the call together. Only used by the fi_xpu_cq calls.
+  See [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+: Sharing mode for device-side calls. Specifies which threads may call on
+  the completion queue at the same time. Only used by the fi_xpu_cq calls.
+  See [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 *prov_errno*
 : Provider specific error value
@@ -495,7 +535,30 @@ fills with fclass, prov_id, and prov_ctx (see
 [`fi_xpu`(3)](fi_xpu.3.html) for provider dispatch details). The
 application must copy the structure to device-accessible memory before
 passing it to device-side completion functions (fi_xpu_cq_read,
-fi_xpu_cq_readerr).
+fi_xpu_cq_readfrom, fi_xpu_cq_readerr, fi_xpu_cq_sread,
+fi_xpu_cq_sreadfrom).
+
+## fi_xpu_cq_read / fi_xpu_cq_readfrom
+
+The fi_xpu_cq_read and fi_xpu_cq_readfrom calls are device-side equivalents
+of fi_cq_read and fi_cq_readfrom. They operate on an exported completion
+queue handle. The *buf* parameter must be memory the calling thread, or at a
+group scope every thread of the scope, can access. The *src_addr* parameter
+of fi_xpu_cq_readfrom receives the source address of a completed receive.
+
+## fi_xpu_cq_readerr
+
+The fi_xpu_cq_readerr call is the device-side equivalent of fi_cq_readerr.
+It reads one error completion into *buf*.
+
+## fi_xpu_cq_sread / fi_xpu_cq_sreadfrom
+
+The fi_xpu_cq_sread and fi_xpu_cq_sreadfrom calls are the blocking
+equivalents of fi_xpu_cq_read and fi_xpu_cq_readfrom. They do not return
+until *threshold* completions are available or an error occurs.
+
+What each device-side call does at each scope, and their return values, are
+described under Scope in [`fi_xpu`(3)](fi_xpu.3.html).
 
 # COMPLETION FIELDS
 
@@ -1051,6 +1114,16 @@ to report additional completions once the overrun occurs.
   Returns -FI_ENOSYS if the provider does not support exporting the
   CQ for XPU access. Returns -FI_EINVAL if the CQ was not created
   with an XPU context.
+
+## fi_xpu_cq_read / fi_xpu_cq_readfrom / fi_xpu_cq_sread / fi_xpu_cq_sreadfrom
+: On success, returns the number of completions retrieved from the
+  completion queue. On error, returns a negative fabric errno, with the
+  same errors as fi_cq_read identified: -FI_EAGAIN if no completions are
+  available and -FI_EAVAIL if the topmost completion is an error entry.
+
+## fi_xpu_cq_readerr
+: On success, returns the positive value 1. On error, returns a negative
+  fabric errno. Returns -FI_EAGAIN if no error completions are available.
 
 Fabric errno values are defined in
 `rdma/fi_errno.h`.
