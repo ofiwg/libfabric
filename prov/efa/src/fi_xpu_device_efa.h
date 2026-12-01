@@ -593,6 +593,523 @@ efa_xpu_set_rx_desc(struct efa_io_rx_desc *rqe, uint64_t addr, size_t len,
 			 (last ? EFA_IO_RX_DESC_LAST_MASK : 0);
 }
 
+/*
+ * Work queue production
+ *
+ * Posting is lock free. A poster claims a run of slots, one per descriptor,
+ * with a compare and swap of pc, writes its descriptors, then rings the
+ * doorbell once released reaches its first slot. Claiming keeps posters out
+ * of each other's slots; ringing in slot order keeps the doorbell from naming
+ * a descriptor still being written.
+ */
+/* The NIC stages at most max_batch descriptors between doorbells. */
+FI_XPU_FUNC uint32_t
+efa_xpu_wq_batch(struct efa_xpu_wq *wq)
+{
+	return wq->max_batch ? wq->max_batch : 1u;
+}
+
+/**
+ * Ring the doorbell up to, not including, slot @target. Only the turn holder
+ * may call this; the descriptors in [db_rung, target) were published by
+ * earlier turn holders. Each writer fenced its own descriptor before handing
+ * it on, so no fence is needed before the doorbell write: it only has to
+ * follow the read that observed the turn, which it depends on.
+ */
+FI_XPU_FUNC void
+efa_xpu_wq_ring(struct efa_xpu_wq *wq, uint32_t target)
+{
+	*wq->db = target;
+	EFA_XPU_FENCE_SYSTEM();	/* order the doorbell MMIO write */
+
+	EFA_XPU_STORE(&wq->db_rung, target);
+}
+
+/**
+ * How many of the @want slots from @base fit within the queue depth, judged
+ * against done, the CQ reader's cursor. The cached done_seen is tried first,
+ * so done, possibly host memory, is read only when the cache shows too little
+ * room. Only CQ reads (often fi_cq_read() on the host) free room, so posts
+ * return -FI_EAGAIN rather than wait, which could deadlock a kernel that also
+ * reads its own completions.
+ *
+ * @fresh is set if done was read, so the caller must order that read before
+ * its stores (see efa_xpu_wq_claim()).
+ */
+FI_XPU_FUNC uint32_t
+efa_xpu_wq_room(struct efa_xpu_wq *wq, uint32_t base, uint32_t want,
+		int *fresh)
+{
+	uint32_t seen, used;
+
+	seen = EFA_XPU_LOAD(&wq->done_seen);
+	used = base - seen;
+	if (used > wq->depth || wq->depth - used < want) {
+		*fresh = 1;
+		seen = EFA_XPU_LOAD(wq->done);
+		/*
+		 * A hint for the next poster, so a racing store of an older
+		 * value only costs it one more read of done.
+		 */
+		EFA_XPU_STORE(&wq->done_seen, seen);
+		used = base - seen;
+		if (used > wq->depth)
+			return 0;
+	}
+
+	return wq->depth - used < want ? wq->depth - used : want;
+}
+
+/**
+ * Whether @slot's context table entry is free: every earlier use of it has
+ * had its completion read. slot >> queue_size_shift counts earlier uses of
+ * entry slot & queue_mask and slot_done[entry] counts completions read there;
+ * they are compared modulo the 32 - queue_size_shift pass bits by shifting
+ * the difference left. The count only grows, so a free slot stays free for
+ * its claimer.
+ */
+FI_XPU_FUNC int
+efa_xpu_wq_slot_free(const struct efa_xpu_wq *wq, uint32_t slot)
+{
+	const uint32_t *done = &wq->slot_done[slot & wq->queue_mask];
+	uint32_t pass = slot >> wq->queue_size_shift;
+
+	return !(uint32_t)((EFA_XPU_LOAD(done) - pass) << wq->queue_size_shift);
+}
+
+/**
+ * Claim slots for batch @g; returns the count and the first slot in @base,
+ * the same in every thread. The batch gets a prefix of its ranks: those within
+ * the depth (efa_xpu_wq_room()) and, with a context table, those with free
+ * entries up to the first busy one (efa_xpu_wq_slot_free()). The rest get
+ * -FI_EAGAIN. The leader claims with a compare and swap of pc and retries if
+ * another poster claimed in between.
+ */
+FI_XPU_FUNC uint32_t
+efa_xpu_wq_claim(struct efa_xpu_wq *wq, struct efa_xpu_group *g,
+		 uint32_t *base)
+{
+	uint32_t want = (uint32_t) g->size;
+	uint32_t b = 0, n;
+	int fresh = 0;
+
+	for (;;) {
+		if (g->leader)
+			b = EFA_XPU_LOAD(&wq->pc);
+		b = efa_xpu_group_bcast_u32(g, b);
+
+		n = want;
+		if (wq->ctx)
+			n = efa_xpu_group_first(g, !efa_xpu_wq_slot_free(
+				wq, b + (uint32_t) g->rank));
+
+		if (g->leader) {
+			n = efa_xpu_wq_room(wq, b, n, &fresh);
+			/* ~0u: another poster claimed first, look again. */
+			if (n && EFA_XPU_ATOMIC_CAS(&wq->pc, b, b + n) != b)
+				n = ~0u;
+		}
+		n = efa_xpu_group_bcast_u32(g, n);
+		if (n != ~0u)
+			break;
+	}
+
+	/*
+	 * Order the reads that found the slots and entries free before the
+	 * stores that fill them. A claim the cache had room for read nothing
+	 * new: the poster that last read done fenced after it.
+	 */
+	if (n && (fresh || wq->ctx))
+		EFA_XPU_FENCE_DEVICE();
+	*base = b;
+	return n;
+}
+
+/**
+ * Wait until the @count claimed slots from @base may be written without the
+ * unrung run exceeding the NIC staging limit. This waits only for
+ * earlier posters still in their post calls, never for completions; depth was
+ * checked at claim time (efa_xpu_wq_claim()).
+ */
+FI_XPU_FUNC void
+efa_xpu_wq_wait_room(struct efa_xpu_wq *wq, uint32_t base, uint32_t count)
+{
+	uint32_t max_batch = efa_xpu_wq_batch(wq);
+	uint32_t next = base + count;
+
+	/*
+	 * Ring rather than wait to be rung: a poster that deferred its
+	 * doorbell has already handed on the turn and will not return. Only
+	 * the turn holder rings, up to its own first slot, below which every
+	 * deferred descriptor is already written.
+	 */
+	while ((next - EFA_XPU_LOAD(&wq->db_rung)) > max_batch) {
+		if (EFA_XPU_LOAD(&wq->released) == base) {
+			uint32_t db_rung = EFA_XPU_LOAD(&wq->db_rung);
+
+			if (db_rung != base)
+				efa_xpu_wq_ring(wq, base);
+		}
+	}
+}
+
+/**
+ * Pass the turn for the @count slots from @base to the next poster, ringing
+ * the doorbell first unless @defer leaves it to a later post. The descriptors
+ * must already be published, since a fence orders only its own thread's
+ * writes. The exception is @solo, a batch of one: its descriptor is the
+ * caller's, so it is published here after taking the turn, and that one fence
+ * also orders the doorbell after the observed handoff.
+ */
+FI_XPU_FUNC void
+efa_xpu_wq_handoff(struct efa_xpu_wq *wq, uint32_t base, uint32_t count,
+		   int defer, int solo)
+{
+	uint32_t next = base + count;
+	uint32_t db_rung;
+
+	/* Take the turn in slot order, which is what keeps the doorbell sane. */
+	while (EFA_XPU_LOAD(&wq->released) != base)
+		;
+
+	if (solo)
+		EFA_XPU_FENCE_SYSTEM();
+
+	db_rung = EFA_XPU_LOAD(&wq->db_rung);
+
+	/*
+	 * Ring past this run, not just the deferred ones: holding the turn
+	 * means everything below is written, so one doorbell drains it all.
+	 */
+	if (!defer || (next - db_rung) >= efa_xpu_wq_batch(wq))
+		efa_xpu_wq_ring(wq, next);
+
+	EFA_XPU_STORE(&wq->released, next);
+}
+
+/*
+ * Batch posting
+ *
+ * A batch is the work item posts that reach a queue together (see
+ * efa_xpu_group_coalesce()). The leader claims one contiguous run of slots
+ * (efa_xpu_wq_claim()) and broadcasts its base, each thread writes its own
+ * descriptor at base + rank, and the leader hands the descriptors to the NIC.
+ *
+ * The run is walked in chunks of at most max_batch, the number of
+ * descriptors the NIC stages between doorbells:
+ *
+ *	efa_xpu_post_begin(&p, wq, &g, flags);
+ *	while (efa_xpu_post_next(&p))
+ *		if (p.active)
+ *			<write this thread's descriptor into slot p.slot>
+ *
+ * efa_xpu_post_next() closes the previous chunk before opening the next, so
+ * the loop body needs no barrier. Closing a chunk is a barrier across the
+ * batch, so every thread must run the loop to completion, active or not.
+ */
+struct efa_xpu_post {
+	struct efa_xpu_wq	*wq;
+	struct efa_xpu_group	*g;
+	uint32_t		base;		/* the batch's first slot */
+	uint32_t		size;		/* ranks granted a slot */
+	uint32_t		next_rank;	/* rank the next chunk starts at */
+	uint32_t		chunk_base;	/* the open chunk's first slot */
+	uint32_t		chunk_size;
+	uint32_t		slot;		/* this thread's slot, if active */
+	int			active;		/* this thread writes this chunk */
+	int			open;		/* a chunk is open */
+	int			defer;		/* FI_MORE: leave the doorbell */
+};
+
+FI_XPU_FUNC void
+efa_xpu_post_begin(struct efa_xpu_post *p, struct efa_xpu_wq *wq,
+		   struct efa_xpu_group *g, uint64_t flags)
+{
+	uint32_t base = 0;
+
+	p->wq = wq;
+	p->g = g;
+	p->next_rank = 0;
+	p->chunk_base = 0;
+	p->chunk_size = 0;
+	p->slot = 0;
+	p->active = 0;
+	p->open = 0;
+	p->defer = efa_xpu_group_all(g, !!(flags & FI_MORE));
+
+	/* One claim for the batch, which is what makes the run contiguous. */
+	p->size = efa_xpu_wq_claim(wq, g, &base);
+	p->base = base;
+}
+
+/* What a member of the batch returns: 0 if it was granted a slot. */
+FI_XPU_FUNC int
+efa_xpu_post_result(const struct efa_xpu_post *p)
+{
+	return (uint32_t) p->g->rank < p->size ? 0 : -FI_EAGAIN;
+}
+
+FI_XPU_FUNC void
+efa_xpu_post_open(struct efa_xpu_post *p)
+{
+	struct efa_xpu_group *g = p->g;
+	uint32_t max_batch = efa_xpu_wq_batch(p->wq);
+	uint32_t first = p->next_rank;
+	uint32_t size = p->size - first;
+
+	if (size > max_batch)
+		size = max_batch;
+
+	p->chunk_base = p->base + first;
+	p->chunk_size = size;
+	p->next_rank = first + size;
+
+	/*
+	 * The leader makes room for the whole chunk before any of it is written,
+	 * so the batch waits once here instead of once per thread.
+	 */
+	if (g->leader)
+		efa_xpu_wq_wait_room(p->wq, p->chunk_base, size);
+	efa_xpu_group_sync(g);
+
+	p->active = ((uint32_t)g->rank >= first &&
+		     (uint32_t)g->rank < p->next_rank);
+	p->slot = p->active ? p->chunk_base + ((uint32_t)g->rank - first) : 0;
+	p->open = 1;
+}
+
+FI_XPU_FUNC void
+efa_xpu_post_close(struct efa_xpu_post *p)
+{
+	struct efa_xpu_group *g = p->g;
+
+	/*
+	 * A batch of one (every group-scope post, or a lone work item post) has
+	 * no other descriptor to wait for: its fence is taken after the turn
+	 * (efa_xpu_wq_handoff()), so one fence publishes the descriptor and
+	 * orders the doorbell, with no group to hold.
+	 */
+	if (g->size == 1) {
+		efa_xpu_wq_handoff(p->wq, p->chunk_base, p->chunk_size,
+				   p->defer, 1);
+		p->open = 0;
+		return;
+	}
+
+	/*
+	 * A fence orders only the issuing thread's writes, so each thread
+	 * publishes its own descriptor before the leader hands the chunk on.
+	 */
+	EFA_XPU_FENCE_SYSTEM();
+	efa_xpu_group_sync(g);
+
+	if (g->leader)
+		efa_xpu_wq_handoff(p->wq, p->chunk_base, p->chunk_size,
+				   p->defer, 0);
+
+	/*
+	 * Hold the group until the chunk is handed on, so the next chunk sees a
+	 * release cursor that covers this one. Not needed after the last chunk.
+	 */
+	if (p->next_rank < p->size)
+		efa_xpu_group_sync(g);
+	p->open = 0;
+}
+
+FI_XPU_FUNC int
+efa_xpu_post_next(struct efa_xpu_post *p)
+{
+	if (p->open)
+		efa_xpu_post_close(p);
+
+	if (p->next_rank >= p->size)
+		return 0;
+
+	efa_xpu_post_open(p);
+	return 1;
+}
+
+/*
+ * Copy @size bytes (a multiple of 8) to the MMIO ring as 64-bit stores, like
+ * the host's mmio_memcpy_x64(). @src is read with memcpy, not through a
+ * uint64_t pointer, which the compiler may assume does not alias the
+ * descriptor's field stores.
+ */
+FI_XPU_FUNC void
+efa_xpu_mmio_memcpy_x64(uint64_t *dst, const void *src, size_t size)
+{
+	size_t i;
+
+	for (i = 0; i < size / sizeof(*dst); i++) {
+		uint64_t word;
+
+		memcpy(&word, (const uint8_t *) src + i * sizeof(word),
+		       sizeof(word));
+		dst[i] = word;
+	}
+}
+
+/*
+ * Write the WQE's request ID: the application's context with 64-bit request
+ * IDs, or the slot when the context goes in the queue's context table (see
+ * efa_xpu_post_wqe_batch()).
+ */
+FI_XPU_FUNC void
+efa_xpu_set_wrid(struct efa_io_tx_meta_desc *md, void *context)
+{
+	uint64_t wr_id = (uint64_t)(uintptr_t)context;
+
+	md->req_id = (uint16_t)wr_id;
+	md->req_id_ex.w[0] = (uint16_t)(wr_id >> 16);
+	md->req_id_ex.w[1] = (uint16_t)(wr_id >> 32);
+	md->req_id_ex.w[2] = (uint16_t)(wr_id >> 48);
+}
+
+/**
+ * Post one send queue descriptor per thread of the batch @g.
+ *
+ * Each thread's WQE arrives built in the 128-byte layout, as on the host; this
+ * adds the slot-dependent parts, the phase bit and the request ID, and copies
+ * as much of it as one of the queue's entries holds (64 or 128 bytes). With
+ * 64-bit request IDs the request ID is @context; otherwise it is the slot, and
+ * @context is stored in the queue's context table before the fence that
+ * publishes the descriptor.
+ *
+ * Returns 0 if posted, or -FI_EAGAIN if the queue had no room (see
+ * efa_xpu_wq_claim()).
+ */
+FI_XPU_FUNC int
+efa_xpu_post_wqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
+		       struct efa_io_tx_wqe_128 *wqe, void *context,
+		       uint64_t flags)
+{
+	/* A queue of 128-byte entries takes the whole WQE, any other 64 bytes. */
+	int wide = ep->sq.entry_size >= (uint32_t)sizeof(*wqe);
+	struct efa_xpu_post p;
+
+	efa_xpu_post_begin(&p, &ep->sq, g, flags);
+
+	while (efa_xpu_post_next(&p)) {
+		uint32_t sq_offset;
+		uint64_t *dst;
+
+		if (!p.active)
+			continue;
+
+		/* Phase bit */
+		wqe->meta.ctrl2 &= (uint8_t)~EFA_IO_TX_META_DESC_PHASE_MASK;
+		if ((ep->sq.init_phase ^
+		     (int)(p.slot >> ep->sq.queue_size_shift)) & 1)
+			wqe->meta.ctrl2 |= EFA_IO_TX_META_DESC_PHASE_MASK;
+
+		if (ep->sq.ctx) {
+			ep->sq.ctx[p.slot & ep->sq.queue_mask] =
+				(uint64_t)(uintptr_t)context;
+			efa_xpu_set_wrid(&wqe->meta, (void *)(uintptr_t)
+					 ((p.slot & ep->sq.queue_mask) |
+					  ep->sq.shifted_gen));
+		} else {
+			efa_xpu_set_wrid(&wqe->meta, context);
+		}
+
+		/* Write the descriptor to its slot of the SQ ring (BAR MMIO). */
+		sq_offset = (p.slot & ep->sq.queue_mask) * ep->sq.entry_size;
+		dst = (uint64_t *)(ep->sq.buf + sq_offset);
+		/* Constant sizes, so each copy unrolls into its stores. */
+		if (wide)
+			efa_xpu_mmio_memcpy_x64(dst, wqe, sizeof(*wqe));
+		else
+			efa_xpu_mmio_memcpy_x64(dst, wqe,
+						sizeof(struct efa_io_tx_wqe));
+	}
+
+	return efa_xpu_post_result(&p);
+}
+
+/*
+ * Post this thread's send queue descriptor, in a batch with the converged lanes
+ * posting with it.
+ */
+FI_XPU_FUNC int
+efa_xpu_post_wqe(struct efa_xpu_ep *ep, struct efa_io_tx_wqe_128 *wqe,
+		 void *context, uint64_t flags)
+{
+	struct efa_xpu_group batch;
+
+	efa_xpu_group_coalesce(&batch, ep);
+	return efa_xpu_post_wqe_batch(ep, &batch, wqe, context, flags);
+}
+
+/**
+ * Post one receive descriptor per thread of the batch @g.
+ *
+ * Room is bounded as on the send queue (see efa_xpu_wq_claim()). A receive
+ * descriptor has no phase bit and a 16-bit request ID, which carries the
+ * slot; @context goes in the queue's context table at that slot.
+ *
+ * Returns 0 or -FI_EAGAIN per thread, as efa_xpu_post_wqe_batch() does.
+ */
+FI_XPU_FUNC int
+efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
+		       void *buf, size_t len, uint32_t lkey, void *context,
+		       uint64_t flags)
+{
+	struct efa_xpu_post p;
+
+	efa_xpu_post_begin(&p, &ep->rq, g, flags);
+
+	while (efa_xpu_post_next(&p)) {
+		struct efa_io_rx_desc rqe;
+		uint32_t rq_offset;
+		uint32_t *dst;
+		size_t i;
+
+		if (!p.active)
+			continue;
+
+		if (ep->rq.ctx) {
+			ep->rq.ctx[p.slot & ep->rq.queue_mask] =
+				(uint64_t)(uintptr_t)context;
+		}
+
+		rqe.buf_addr_lo = (uint32_t)((uint64_t)(uintptr_t)buf &
+					     0xFFFFFFFF);
+		rqe.buf_addr_hi = (uint32_t)((uint64_t)(uintptr_t)buf >> 32);
+		rqe.req_id = (uint16_t)((p.slot & ep->rq.queue_mask) |
+					ep->rq.shifted_gen);
+		rqe.length = len > UINT16_MAX ? UINT16_MAX : (uint16_t)len;
+		rqe.lkey_ctrl = (lkey & EFA_IO_RX_DESC_LKEY_MASK) |
+				EFA_IO_RX_DESC_FIRST_MASK |
+				EFA_IO_RX_DESC_LAST_MASK;
+
+		/* Gathered with memcpy for the reason given in
+		 * efa_xpu_mmio_memcpy_x64(). */
+		rq_offset = (p.slot & ep->rq.queue_mask) *
+			    (uint32_t)sizeof(rqe);
+		dst = (uint32_t *)(ep->rq.buf + rq_offset);
+		for (i = 0; i < sizeof(rqe) / sizeof(*dst); i++) {
+			uint32_t word;
+
+			memcpy(&word, (const uint8_t *)&rqe + i * sizeof(word),
+			       sizeof(word));
+			dst[i] = word;
+		}
+	}
+
+	return efa_xpu_post_result(&p);
+}
+
+/* Post this thread's receive descriptor, batched as on the send queue. */
+FI_XPU_FUNC int
+efa_xpu_post_rqe(struct efa_xpu_ep *ep, void *buf, size_t len, uint32_t lkey,
+		 void *context, uint64_t flags)
+{
+	struct efa_xpu_group batch;
+
+	efa_xpu_group_coalesce(&batch, ep);
+	return efa_xpu_post_rqe_batch(ep, &batch, buf, len, lkey, context, flags);
+}
+
 #include "fi_xpu_device_efa_wr.h"
 
 #endif /* FI_XPU_HAVE_EFA */
