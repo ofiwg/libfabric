@@ -1102,7 +1102,30 @@ int efa_base_ep_insert_cntr_ibv_cq_poll_list(struct efa_base_ep *ep)
 }
 
 /**
- * @brief Remove tx/rx cq from the cntr that ep is bind to
+ * @brief Check whether any ep bound to the cntr uses the cq as its tx or rx cq
+ * Caller must hold cntr->ep_list_lock.
+ *
+ * @param cntr util_cntr
+ * @param cq util_cq
+ * @return true if an ep in cntr->ep_list uses cq, false otherwise
+ */
+static bool efa_cntr_ep_list_uses_cq(struct util_cntr *cntr, struct util_cq *cq)
+	OFI_TSA_REQUIRES(efa_ibv_cq_poll_list_lock_sym)
+{
+	struct fid_list_entry *fid_entry;
+	struct util_ep *util_ep;
+
+	dlist_foreach_container(&cntr->ep_list, struct fid_list_entry, fid_entry, entry) {
+		util_ep = container_of(fid_entry->fid, struct util_ep, ep_fid.fid);
+		if (util_ep->tx_cq == cq || util_ep->rx_cq == cq)
+			return true;
+	}
+	return false;
+}
+
+/**
+ * @brief Remove tx/rx cq from the cntr that ep is bind to if no other ep bound
+ * to the cntr still uses it
  *
  * @param ep efa_base_ep
  */
@@ -1120,12 +1143,14 @@ void efa_base_ep_remove_cntr_ibv_cq_poll_list(struct efa_base_ep *ep)
 		util_cntr = ep->util_ep.cntrs[i];
 		if (util_cntr) {
 			efa_cntr = container_of(util_cntr, struct efa_cntr, util_cntr);
-			if (tx_cq && !ofi_atomic_get32(&tx_cq->util_cq.ref))
-				efa_ibv_cq_poll_list_remove(&efa_cntr->ibv_cq_poll_list, &efa_cntr->util_cntr.ep_list_lock, &tx_cq->ibv_cq);
+			EFA_GENLOCK_LOCK(&util_cntr->ep_list_lock, efa_ibv_cq_poll_list_lock_sym);
+			if (tx_cq && !efa_cntr_ep_list_uses_cq(util_cntr, &tx_cq->util_cq))
+				efa_ibv_cq_poll_list_remove_unsafe(&efa_cntr->ibv_cq_poll_list, &tx_cq->ibv_cq);
 
-			if (rx_cq && rx_cq != tx_cq && !ofi_atomic_get32(&rx_cq->util_cq.ref))
+			if (rx_cq && rx_cq != tx_cq && !efa_cntr_ep_list_uses_cq(util_cntr, &rx_cq->util_cq))
 				/* coverity[deref_arg : FALSE] - entry unlinked before free; tx/rx keys differ */
-				efa_ibv_cq_poll_list_remove(&efa_cntr->ibv_cq_poll_list, &efa_cntr->util_cntr.ep_list_lock, &rx_cq->ibv_cq);
+				efa_ibv_cq_poll_list_remove_unsafe(&efa_cntr->ibv_cq_poll_list, &rx_cq->ibv_cq);
+			EFA_GENLOCK_UNLOCK(&util_cntr->ep_list_lock, efa_ibv_cq_poll_list_lock_sym);
 		}
 	}
 }
