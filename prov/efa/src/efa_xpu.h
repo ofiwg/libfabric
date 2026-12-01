@@ -26,12 +26,47 @@ struct efa_domain;
  * Per-endpoint XPU state. Holds what fi_ep_export_xpu() obtained from the XPU
  * so that closing the endpoint gives it back.
  */
+enum {
+	EFA_XPU_SQ_DONE,
+	EFA_XPU_RQ_DONE,
+	EFA_XPU_DONE_CNT,
+};
+
 struct efa_xpu_ep_state {
 	struct fid_xpu_ctx *xpu_ctx;
 	void *dev_ep;
 	/* Host addresses of the queue regions mapped for the device. */
 	void *imported[EFA_XPU_EP_MAX_IMPORTS];
 	size_t imported_cnt;
+
+	/*
+	 * Done cursors: per queue, how many descriptors have had their
+	 * completions consumed by a host CQ read (efa_xpu_ep_note_done()), in
+	 * device memory registered for host stores or else a host page mapped
+	 * for the device.
+	 */
+	struct efa_cq *done_cq[EFA_XPU_DONE_CNT];	/* NULL: not published */
+	bool done_bound[EFA_XPU_DONE_CNT];		/* done is published */
+	bool done_listed[EFA_XPU_DONE_CNT];		/* on its CQ's flush list */
+	uint32_t done[EFA_XPU_DONE_CNT];		/* host copy */
+	void *done_dev;					/* device address */
+	void *done_host;				/* mapped host memory */
+	uint64_t done_handle;				/* registration */
+	bool done_registered;
+
+	/*
+	 * Per-slot completion counts of queues with a context table
+	 * (efa_xpu_wq_slot_free()), in the done cursors' memory at slot_off;
+	 * slot_cnt is the host copy.
+	 */
+	uint32_t *slot_cnt[EFA_XPU_DONE_CNT];		/* host copy */
+	size_t slot_off[EFA_XPU_DONE_CNT];		/* in done_dev */
+	uint32_t slot_mask[EFA_XPU_DONE_CNT];
+
+	/* The context tables (see efa_xpu_ep_ctx_setup()), host pages mapped
+	 * for the device. */
+	void *ctx_host[EFA_XPU_DONE_CNT];
+	struct efa_cq *ctx_host_cq[EFA_XPU_DONE_CNT];	/* polls ctx_host */
 };
 
 /*
@@ -82,6 +117,9 @@ void efa_xpu_put_fd(struct efa_xpu_ctx *xctx, int fd);
 struct efa_xpu_ep_state *efa_xpu_ep_state_create(struct fid_xpu_ctx *ctx);
 void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state);
 void efa_xpu_ep_detach(struct efa_base_ep *base_ep);
+void efa_xpu_ep_note_done(struct efa_xpu_ep_state *state, int queue,
+			  uint16_t req_id);
+void efa_xpu_ep_publish_done(struct efa_xpu_ep_state *state, int queue);
 
 /**
  * @brief The EFA XPU context @ctx names, if it is one of @domain's.
