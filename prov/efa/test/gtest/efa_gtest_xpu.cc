@@ -584,3 +584,80 @@ INSTANTIATE_TEST_SUITE_P(
 	});
 
 #endif /* HAVE_EFA_DATA_PATH_DIRECT */
+
+/*
+ * The group primitives, compiled here as host code, where every group is the
+ * calling thread alone.
+ */
+class EfaXpuDeviceTest : public Test
+{
+	protected:
+	struct efa_xpu_ep dev_ep = {};
+};
+
+/*
+ * Work item posts that coalesce share one doorbell, so the batch may only leave
+ * the ring to a later post if every lane in it asked to.
+ */
+TEST_F(EfaXpuDeviceTest, a_batch_defers_only_if_every_lane_passed_fi_more)
+{
+	struct efa_xpu_group g = {};
+
+	/* A thread alone at the call is a batch of one. */
+	efa_xpu_group_coalesce(&g, &dev_ep);
+	EXPECT_EQ(g.size, 1);
+	EXPECT_TRUE(g.leader);
+	EXPECT_TRUE(efa_xpu_group_all(&g, 1));
+	EXPECT_FALSE(efa_xpu_group_all(&g, 0));
+}
+
+/*
+ * Lanes that post at the work item scope may each name an endpoint of their
+ * own, so a batch is the lanes that name the same one. A host build has one
+ * lane, which is a batch of one whatever it names, and match finds it alone;
+ * the partition across lanes is the fabtest's to drive on a GPU.
+ */
+TEST_F(EfaXpuDeviceTest, a_batch_is_the_lanes_naming_one_endpoint)
+{
+	struct efa_xpu_ep other = {};
+	struct efa_xpu_group g = {};
+
+	EXPECT_EQ(efa_xpu_subgroup_match(1ull, 0x1234ull), 1ull);
+	efa_xpu_group_coalesce(&g, &other);
+	EXPECT_EQ(g.size, 1);
+	EXPECT_TRUE(g.leader);
+}
+
+TEST_F(EfaXpuDeviceTest, group_enter_accepts_the_scopes_efa_can_make_collective)
+{
+	const struct {
+		int scope;
+		enum efa_xpu_group_kind kind;
+	} cases[] = {
+		{ FI_XPU_WORK_ITEM, EFA_XPU_GROUP_SELF },
+		{ FI_XPU_SUBGROUP, EFA_XPU_GROUP_LANES },
+		{ FI_XPU_WORK_GROUP, EFA_XPU_GROUP_BLOCK },
+	};
+
+	for (const auto &c : cases) {
+		int scope = c.scope;
+		struct efa_xpu_group g = {};
+
+		EXPECT_EQ(efa_xpu_group_enter(&g, scope), 0) << "scope "
+							     << scope;
+		EXPECT_EQ(g.kind, c.kind) << "scope " << scope;
+		EXPECT_TRUE(g.leader);
+		EXPECT_EQ(efa_xpu_group_leave(&g, 7), 7);
+	}
+}
+
+TEST_F(EfaXpuDeviceTest, group_enter_refuses_a_value_that_is_not_a_scope)
+{
+	struct efa_xpu_group g = {};
+
+	EXPECT_EQ(efa_xpu_group_enter(&g, FI_XPU_WORK_GROUP + 1), -FI_EOPNOTSUPP);
+	EXPECT_FALSE(g.leader);
+
+	EXPECT_EQ(efa_xpu_group_enter(&g, 0x7fff), -FI_EOPNOTSUPP);
+	EXPECT_FALSE(g.leader);
+}
