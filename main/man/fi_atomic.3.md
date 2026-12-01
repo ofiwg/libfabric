@@ -108,20 +108,20 @@ int fi_query_atomic(struct fid_domain *domain,
 int fi_xpu_atomic(struct fid_xpu_ep *ep, const void *buf, size_t count,
     void *desc, void *dest_addr, uint64_t addr, uint64_t key,
     int datatype, int op, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_fetch_atomic(struct fid_xpu_ep *ep, const void *buf, size_t count,
     void *desc, void *result, void *result_desc,
     void *dest_addr, uint64_t addr, uint64_t key,
     int datatype, int op, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_compare_atomic(struct fid_xpu_ep *ep, const void *buf,
     size_t count, void *desc, const void *compare, void *compare_desc,
     void *result, void *result_desc,
     void *dest_addr, uint64_t addr, uint64_t key,
     int datatype, int op, void *context,
-    uint64_t flags, int scope);
+    uint64_t flags, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -180,6 +180,12 @@ int fi_xpu_compare_atomic(struct fid_xpu_ep *ep, const void *buf,
 : Cooperative threading scope for device-side operations. Specifies the set
   of threads issuing the same operation collectively. Only used by
   fi_xpu_atomic, fi_xpu_fetch_atomic, and fi_xpu_compare_atomic. See
+  [`fi_xpu`(3)](fi_xpu.3.html) for details.
+
+*sharing_mode*
+: Sharing mode for device-side operations. Specifies which threads may call
+  on the endpoint at the same time. Only used by fi_xpu_atomic,
+  fi_xpu_fetch_atomic, and fi_xpu_compare_atomic. See
   [`fi_xpu`(3)](fi_xpu.3.html) for details.
 
 # DESCRIPTION

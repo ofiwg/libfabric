@@ -62,11 +62,11 @@ ssize_t fi_inject_writedata(struct fid_ep *ep, const void *buf, size_t len,
 
 int fi_xpu_write(struct fid_xpu_ep *ep, const void *buf, size_t len,
     void *desc, uint64_t data, void *dest_addr, uint64_t addr, uint64_t key,
-    void *context, uint64_t flags, int scope);
+    void *context, uint64_t flags, int scope, int sharing_mode);
 
 int fi_xpu_read(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
     void *src_addr, uint64_t addr, uint64_t key,
-    void *context, uint64_t flags, int scope);
+    void *context, uint64_t flags, int scope, int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -125,6 +125,12 @@ int fi_xpu_read(struct fid_xpu_ep *ep, void *buf, size_t len, void *desc,
 *scope*
 : Cooperative threading scope for device-side operations. Specifies the set
   of threads issuing the same operation collectively. Only used by
+  fi_xpu_write and fi_xpu_read. See [`fi_xpu`(3)](fi_xpu.3.html) for
+  details.
+
+*sharing_mode*
+: Sharing mode for device-side operations. Specifies which threads may call
+  on the endpoint at the same time. Only used by
   fi_xpu_write and fi_xpu_read. See [`fi_xpu`(3)](fi_xpu.3.html) for
   details.
 
