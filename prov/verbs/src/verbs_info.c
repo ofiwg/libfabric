@@ -1463,6 +1463,7 @@ static int vrb_init_info(struct dlist_entry *verbs_devs,
 	int ret = 0, i, j, num_devices, dom_count = 0;
 	char **device_names;
 	int device_name_found;
+	int hmem_supported;
 
 	vrb_prof_func_start(__func__);
 
@@ -1540,6 +1541,7 @@ static int vrb_init_info(struct dlist_entry *verbs_devs,
 			continue;
 		}
 
+		hmem_supported = -1;
 		for (j = 0; j < dom_count; j++) {
 			if (ep_type[j]->type == FI_EP_MSG &&
 			    !vrb_device_has_ipoib_addr(verbs_devs, ctx_list[i]->device->name)) {
@@ -1565,7 +1567,9 @@ static int vrb_init_info(struct dlist_entry *verbs_devs,
 			/* If verbs HMEM is supported, duplicate previously
 			 * allocated fi_info and apply HMEM flags.
 			 */
-			if (vrb_hmem_supported(ctx_list[i])) {
+			if (hmem_supported < 0)
+				hmem_supported = vrb_hmem_supported(ctx_list[i]);
+			if (hmem_supported) {
 				fi = fi_dupinfo(fi);
 				if (!fi)
 					continue;
