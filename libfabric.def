@@ -17,3 +17,6 @@ EXPORTS
     fi_open = fi_open
     fi_log_ready = fi_log_ready
     fi_fabric2 = fi_fabric2
+    fi_mr_token = fi_mr_token
+    fi_token_match = fi_token_match
+    fi_token_resolve = fi_token_resolve
