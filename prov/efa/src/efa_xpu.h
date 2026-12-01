@@ -108,6 +108,17 @@ struct efa_xpu_cq_state {
 	size_t retired_cap;
 };
 
+/* Per-counter XPU state */
+struct efa_xpu_cntr_state {
+	struct fid_xpu_ctx *xpu_ctx;
+	void *cntr_value_dev;
+	void *cntr_err_dev;
+	void *cntr_alloc_addr;
+	void *cntr_err_alloc_addr;
+	/* Device-side descriptor handed out by fi_cntr_export_xpu() */
+	void *dev_cntr;
+};
+
 /*
  * An XPU context: the accelerator the application named, and the memory
  * callbacks it supplied, for the objects of one efa-direct domain.
@@ -123,15 +134,17 @@ struct efa_xpu_ctx {
 };
 
 /*
- * Export implementations. The caller allocates struct fid_xpu_ep/cq; the
- * provider fills fclass, prov_id and prov_ctx: the device address of the
- * provider state (struct efa_xpu_ep/cq, allocated via the XPU memory ops),
- * which device-side dispatch uses.
+ * Export implementations. The caller allocates struct fid_xpu_ep/cq/cntr;
+ * the provider fills fclass, prov_id and prov_ctx: the device address of the
+ * provider state (struct efa_xpu_ep/cq/cntr, allocated via the XPU memory
+ * ops), which device-side dispatch uses.
  */
 int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
                       struct fid_xpu_ep *xpu_ep);
 int efa_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
                       struct fid_xpu_cq *xpu_cq);
+int efa_cntr_export_xpu(struct fid_cntr *cntr, uint64_t flags,
+                        struct fid_xpu_cntr *xpu_cntr);
 
 /* Domain op: create XPU context */
 int efa_xpu_ctx_open(struct fid_domain *domain, struct fi_xpu_attr *attr,
@@ -163,12 +176,14 @@ void efa_xpu_mem_put_fd(struct fid_xpu_ctx *ctx, int fd);
 
 struct efa_xpu_ep_state *efa_xpu_ep_state_create(struct fid_xpu_ctx *ctx);
 struct efa_xpu_cq_state *efa_xpu_cq_state_create(struct fid_xpu_ctx *ctx);
+struct efa_xpu_cntr_state *efa_xpu_cntr_state_create(struct fid_xpu_ctx *ctx);
 void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state);
 void efa_xpu_ep_detach(struct efa_base_ep *base_ep);
 void efa_xpu_ep_note_done(struct efa_xpu_ep_state *state, int queue,
 			  uint16_t req_id);
 void efa_xpu_ep_publish_done(struct efa_xpu_ep_state *state, int queue);
 void efa_xpu_cq_state_destroy(struct efa_xpu_cq_state *state);
+void efa_xpu_cntr_state_destroy(struct efa_xpu_cntr_state *state);
 
 /**
  * @brief The EFA XPU context @ctx names, if it is one of @domain's.
