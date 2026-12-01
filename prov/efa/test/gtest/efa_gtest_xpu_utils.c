@@ -164,3 +164,24 @@ void efa_test_xpu_cq_flush(struct fid_cq *cq_fid)
 
 	efa_cq_xpu_flush(cq);
 }
+
+int efa_test_xpu_install_cntr_state(struct fid_cntr *cntr_fid,
+				    struct fid_xpu_ctx *ctx, void *value_dev,
+				    void *err_dev)
+{
+	struct efa_cntr *cntr =
+		container_of(cntr_fid, struct efa_cntr, util_cntr.cntr_fid);
+
+	if (cntr->xpu_state)
+		return -FI_EALREADY;
+
+	cntr->xpu_state = efa_xpu_cntr_state_create(ctx);
+	if (!cntr->xpu_state)
+		return -FI_ENOMEM;
+
+	cntr->xpu_state->cntr_value_dev = value_dev;
+	cntr->xpu_state->cntr_alloc_addr = value_dev;
+	cntr->xpu_state->cntr_err_dev = err_dev;
+	cntr->xpu_state->cntr_err_alloc_addr = err_dev;
+	return 0;
+}

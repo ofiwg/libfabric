@@ -865,6 +865,49 @@ TEST_F(EfaXpuExportTest, endpoint2_rejects_unsupported_flags)
 	EXPECT_EQ(ep, nullptr);
 }
 
+/* The context stays open until every object opened with it is closed. */
+TEST_F(EfaXpuExportTest, ctx_close_waits_for_the_objects_opened_with_it)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	void *cq_buf, *value_dev, *err_dev;
+
+	cq_buf = xpu_test_device_alloc(XPU_TEST_CQ_ENTRIES *
+				       XPU_TEST_CQ_ENTRY_SIZE);
+	value_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	err_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	ASSERT_NE(cq_buf, nullptr);
+	ASSERT_NE(value_dev, nullptr);
+	ASSERT_NE(err_dev, nullptr);
+	ASSERT_EQ(efa_test_xpu_install_cq_state(resource.cq, xpu_ctx, cq_buf),
+		  0);
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	ASSERT_EQ(efa_test_xpu_install_cntr_state(cntr, xpu_ctx, value_dev,
+						  err_dev),
+		  0);
+
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), -FI_EBUSY);
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), -FI_EBUSY);
+	ASSERT_EQ(fi_close(&resource.cq->fid), 0);
+	resource.cq = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), -FI_EBUSY);
+	ASSERT_EQ(fi_close(&cntr->fid), 0);
+	cntr = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
+	xpu_ctx = nullptr;
+}
+
+TEST_F(EfaXpuExportTest, export_rejects_null_handle)
+{
+	struct fi_cntr_attr cntr_attr = {};
+
+	EXPECT_EQ(fi_ep_export_xpu(resource.ep, 0, nullptr), -FI_EINVAL);
+	EXPECT_EQ(fi_cq_export_xpu(resource.cq, 0, nullptr), -FI_EINVAL);
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	EXPECT_EQ(fi_cntr_export_xpu(cntr, 0, nullptr), -FI_EINVAL);
+}
 
 
 /* The row of the only live QP in an exported CQ's map, or NULL. */
@@ -989,6 +1032,23 @@ TEST_F(EfaXpuExportTest, closing_an_endpoint_clears_its_row_and_keeps_its_memory
 	EXPECT_EQ(efa_test_xpu_cq_retired(resource.cq), 4u);
 }
 
+/* A CQ or counter opened without FI_XPU has no device-side ring to export. */
+TEST_F(EfaXpuExportTest, export_without_xpu_state_returns_enodata)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	struct fid_xpu_cq xpu_cq = {};
+	struct fid_xpu_cntr xpu_cntr = {};
+
+	EXPECT_EQ(fi_cq_export_xpu(resource.cq, 0, &xpu_cq), -FI_ENODATA);
+	EXPECT_EQ(xpu_cq.fid.prov_ctx, 0u);
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	EXPECT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), -FI_ENODATA);
+	EXPECT_EQ(xpu_cntr.fid.prov_ctx, 0u);
+
+	EXPECT_TRUE(g_xpu.live.empty());
+}
+
 TEST_F(EfaXpuExportTest, cq_export_publishes_ring_geometry)
 {
 	struct fid_xpu_cq xpu_cq = {};
@@ -1030,6 +1090,45 @@ TEST_F(EfaXpuExportTest, cq_export_publishes_ring_geometry)
 	EXPECT_EQ(dev_cq->cc, 0u);
 	/* Completions start in phase 1, so an untouched ring reads as empty. */
 	EXPECT_EQ(dev_cq->init_phase, 1);
+}
+
+TEST_F(EfaXpuExportTest, cntr_export_publishes_counter_pointers)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	struct fid_xpu_cntr xpu_cntr = {};
+	struct efa_xpu_cntr *dev_cntr;
+	void *value_dev, *err_dev;
+
+	value_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	err_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	ASSERT_NE(value_dev, nullptr);
+	ASSERT_NE(err_dev, nullptr);
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	ASSERT_EQ(efa_test_xpu_install_cntr_state(cntr, xpu_ctx, value_dev,
+						  err_dev),
+		  0);
+
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), 0);
+
+	EXPECT_EQ(xpu_cntr.fid.fclass, (uint32_t) FI_CLASS_CNTR);
+	EXPECT_EQ(xpu_cntr.fid.prov_id, (uint32_t) FI_XPU_PROV_EFA);
+	ASSERT_NE(xpu_cntr.fid.prov_ctx, 0u);
+
+	dev_cntr = (struct efa_xpu_cntr *) (uintptr_t) xpu_cntr.fid.prov_ctx;
+	EXPECT_EQ(dev_cntr->version, fi_version());
+	EXPECT_TRUE(FI_VERSION_GE(dev_cntr->version, EFA_XPU_VERSION_MIN));
+	EXPECT_EQ((void *) dev_cntr->value, value_dev);
+	EXPECT_EQ((void *) dev_cntr->err_value, err_dev);
+
+	/* Exported once: a second call hands back the same handle. */
+	struct fid_xpu_cntr again = {};
+	unsigned allocs = g_xpu.alloc_calls;
+
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &again), 0);
+	EXPECT_EQ(again.fid.prov_ctx, xpu_cntr.fid.prov_ctx);
+	EXPECT_EQ(g_xpu.alloc_calls, allocs);
+	EXPECT_EQ(g_xpu.free_calls, 0u);
 }
 
 TEST_F(EfaXpuExportTest, xpu_cq_open_without_context_returns_einval)
@@ -1242,6 +1341,54 @@ TEST_F(EfaXpuExportTest, endpoints_come_and_go_while_the_cq_is_read)
 	for (const Rec &r : recs)
 		EXPECT_EQ(read_one(r, 0x5a), -FI_EAGAIN);
 }
+
+TEST_F(EfaXpuExportTest, xpu_cntr_open_without_context_returns_einval)
+{
+	struct fi_cntr_attr attr = {};
+
+	attr.flags = FI_XPU;
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_EINVAL);
+	EXPECT_EQ(cntr, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 0u);
+}
+
+#if HAVE_EFADV_CREATE_COMP_CNTR
+/* The counter equivalent of xpu_cq_open_failures_release_the_ring. */
+TEST_F(EfaXpuExportTest, xpu_cntr_open_failures_release_both_values)
+{
+	struct fi_cntr_attr attr = {};
+	int fd;
+
+	attr.flags = FI_XPU;
+	attr.xpu_ctx = xpu_ctx;
+
+	g_xpu.alloc_error = -FI_ENOMEM;
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_ENOMEM);
+	g_xpu.alloc_error = 0;
+
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_EINVAL);
+
+	/* Both values allocated, then the NIC refuses the fd. */
+	fd = open("/dev/null", O_RDONLY);
+	ASSERT_GE(fd, 0);
+	g_xpu.alloc_fd = fd;
+	EXPECT_NE(fi_cntr_open(resource.domain, &attr, &cntr, NULL), 0);
+	g_xpu.alloc_fd = -1;
+	close(fd);
+
+	EXPECT_EQ(cntr, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 4u);
+	EXPECT_TRUE(g_xpu.live.empty());
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
+	xpu_ctx = nullptr;
+}
+#endif
 
 /*
  * The device struct is allocated before the rings are mapped, so a failure to
