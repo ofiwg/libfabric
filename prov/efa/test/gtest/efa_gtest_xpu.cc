@@ -8,8 +8,18 @@
 #include "efa_gtest_xpu_utils.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_xpu.h>
+/*
+ * A host build has no group to broadcast across, so a batch of N work item
+ * posts is emulated by calling the post once per rank (see batch_rank()). The
+ * leader runs first and records every value it broadcasts; each later rank
+ * replays them in order, as a real broadcast would have handed them over.
+ */
+struct efa_xpu_group;
+static uint32_t efa_test_bcast(struct efa_xpu_group *g, uint32_t val);
+#define EFA_XPU_TEST_BCAST(g, val) efa_test_bcast(g, val)
 #include "fi_xpu_device_efa.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -18,6 +28,22 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+static std::vector<uint32_t> g_bcast_log;
+static size_t g_bcast_next;
+/* What a later rank receives once the log is used up (batch_rank()). */
+static uint32_t g_bcast_rest;
+
+static uint32_t efa_test_bcast(struct efa_xpu_group *g, uint32_t val)
+{
+	if (g->kind != EFA_XPU_GROUP_BLOCK || g->leader) {
+		if (g->kind == EFA_XPU_GROUP_BLOCK)
+			g_bcast_log.push_back(val);
+		return val;
+	}
+	return g_bcast_next < g_bcast_log.size() ?
+	       g_bcast_log[g_bcast_next++] : g_bcast_rest;
+}
 
 using testing::Invoke;
 using testing::StrictMock;
@@ -586,14 +612,508 @@ INSTANTIATE_TEST_SUITE_P(
 #endif /* HAVE_EFA_DATA_PATH_DIRECT */
 
 /*
- * The group primitives, compiled here as host code, where every group is the
- * calling thread alone.
+ * Device-side queue protocol.
+ *
+ * The device header is compiled here as host code, so the posting protocol,
+ * the phase bookkeeping and the cooperative scopes can be driven directly
+ * against stand-in rings rather than from a kernel. A host build of the header
+ * is a single-threaded group of one, which is enough to pin what a poster does
+ * with the cursors, which slot it writes and when it rings the doorbell.
  */
 class EfaXpuDeviceTest : public Test
 {
 	protected:
 	struct efa_xpu_ep dev_ep = {};
+	struct fid_xpu_ep ep_handle = {};
+	std::vector<uint8_t> sq_ring;
+	std::vector<uint8_t> rq_ring;
+	uint32_t sq_db = 0;
+	uint32_t sq_done_cnt = 0;
+	uint32_t rq_done_cnt = 0;
+	uint32_t rq_db = 0;
+	uint8_t data_buf[64] = {};
+	struct efa_xpu_desc desc = {};
+	struct efa_xpu_peer peer = {};
+
+	void SetUp() override
+	{
+		sq_ring.assign(XPU_TEST_SQ_ENTRIES * XPU_TEST_SQ_ENTRY_SIZE, 0);
+		rq_ring.assign(XPU_TEST_RQ_ENTRIES * XPU_TEST_RQ_ENTRY_SIZE, 0);
+
+		dev_ep.version = fi_version();
+		dev_ep.sq.queue_mask = XPU_TEST_SQ_ENTRIES - 1;
+		dev_ep.sq.queue_size_shift = XPU_TEST_SQ_SHIFT;
+		dev_ep.sq.max_batch = XPU_TEST_SQ_MAX_BATCH;
+		dev_ep.sq.entry_size = XPU_TEST_SQ_ENTRY_SIZE;
+		dev_ep.sq.buf = sq_ring.data();
+		dev_ep.sq.db = &sq_db;
+		dev_ep.rq.queue_mask = XPU_TEST_RQ_ENTRIES - 1;
+		dev_ep.rq.queue_size_shift = XPU_TEST_RQ_SHIFT;
+		dev_ep.rq.max_batch = XPU_TEST_RQ_MAX_BATCH;
+		dev_ep.rq.entry_size = XPU_TEST_RQ_ENTRY_SIZE;
+		dev_ep.rq.buf = rq_ring.data();
+		dev_ep.rq.db = &rq_db;
+		/*
+		 * Every exported queue has a done cursor. Give each one whose
+		 * depth never limits a test; the flow control tests set their
+		 * own.
+		 */
+		dev_ep.sq.done = &sq_done_cnt;
+		dev_ep.sq.depth = 1u << 30;
+		dev_ep.rq.done = &rq_done_cnt;
+		dev_ep.rq.depth = 1u << 30;
+		ep_handle.fid.prov_ctx = (uint64_t) (uintptr_t) &dev_ep;
+		g_bcast_log.clear();
+		g_bcast_next = 0;
+
+	}
+
+	/* The descriptor in @slot, at the queue's entry size (64 or 128). */
+	struct efa_io_tx_wqe_128 wqe_at(uint32_t slot) const
+	{
+		struct efa_io_tx_wqe_128 wqe = {};
+
+		memcpy(&wqe,
+		       sq_ring.data() +
+			       (slot & dev_ep.sq.queue_mask) * dev_ep.sq.entry_size,
+		       std::min<size_t>(dev_ep.sq.entry_size, sizeof(wqe)));
+		return wqe;
+	}
+
+	struct efa_io_rx_desc rqe_at(uint32_t slot) const
+	{
+		struct efa_io_rx_desc rqe;
+
+		memcpy(&rqe,
+		       rq_ring.data() + (slot & dev_ep.rq.queue_mask) *
+						sizeof(struct efa_io_rx_desc),
+		       sizeof(rqe));
+		return rqe;
+	}
+
+	/* Put the SQ where it stands after one full pass over the ring. */
+	void fill_sq()
+	{
+		dev_ep.sq.pc = XPU_TEST_SQ_ENTRIES;
+		dev_ep.sq.released = XPU_TEST_SQ_ENTRIES;
+		dev_ep.sq.db_rung = XPU_TEST_SQ_ENTRIES;
+	}
+
+	/*
+	 * A batch of one thread, as efa_xpu_group_coalesce() makes for a post
+	 * made alone, which a host build collapses every post to.
+	 */
+	struct efa_xpu_group solo_group()
+	{
+		struct efa_xpu_group g = {};
+
+		efa_xpu_group_coalesce(&g, &dev_ep);
+		return g;
+	}
+
+	/*
+	 * One rank of a batch of @size work item posts, to be driven a rank at
+	 * a time.
+	 *
+	 * There are no threads here to form a real batch from - every device
+	 * intrinsic collapses to a batch of one in a host build - so a batch of
+	 * @size is emulated by making the same call once per rank. The scope is
+	 * FI_XPU_WORK_GROUP, a group the test's broadcast emulation recognizes:
+	 * the leader runs first and its broadcasts - the base and the granted
+	 * count - are replayed to every later rank (see efa_test_bcast()).
+	 *
+	 * The barriers are no-ops here, so what this covers is the slot
+	 * arithmetic and the doorbell bookkeeping: which slot each rank writes,
+	 * and that one claim and one doorbell serve all of them. It does not
+	 * cover the write-before-ring ordering the barriers exist to enforce.
+	 */
+	struct efa_xpu_group batch_rank(int rank, int size, uint32_t base = 0)
+	{
+		struct efa_xpu_group g = {};
+
+		/* The leader starts a new log; each later rank replays it. */
+		if (rank == 0)
+			g_bcast_log.clear();
+		g_bcast_next = 0;
+
+		g.kind = EFA_XPU_GROUP_BLOCK;
+		g.rank = rank;
+		g.size = size;
+		g.leader = (rank == 0);
+		/* Each rank is one lane of its own, as its vote is. */
+		g.mask = 1;
+		g_bcast_rest = base;
+		return g;
+	}
+
+	int post_one(uint64_t flags, uint64_t context = 0)
+	{
+		struct efa_io_tx_wqe_128 wqe = {};
+		struct efa_xpu_group g = solo_group();
+
+		efa_xpu_set_wrid(&wqe.meta, (void *) (uintptr_t) context);
+		return efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, (void *) (uintptr_t) context, flags);
+	}
+
+	/* Post one send descriptor per rank of a batch of @size. */
+	uint32_t post_batch(int size, uint64_t flags)
+	{
+		struct efa_xpu_group lead = batch_rank(0, size);
+		struct efa_io_tx_wqe_128 wqe = {};
+		uint32_t base;
+
+		wqe.meta.length = 1;
+		/* Each rank marks its descriptor with its own rank, which is how
+		 * a test tells whose descriptor landed in which slot. */
+		efa_xpu_set_wrid(&wqe.meta, (void *) 0);
+		EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, flags), 0);
+		/* The claim's first broadcast is the base. */
+		base = g_bcast_log.empty() ? 0 : g_bcast_log[0];
+
+		for (int r = 1; r < size; r++) {
+			struct efa_xpu_group g = batch_rank(r, size, base);
+			struct efa_io_tx_wqe_128 w = {};
+
+			w.meta.length = 1;
+			efa_xpu_set_wrid(&w.meta, (void *) (uintptr_t) r);
+			EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &w, (void *) (uintptr_t) r, flags), 0);
+		}
+
+		return base;
+	}
+
+	/* Post one receive descriptor per rank of a batch of @size. */
+	uint32_t recv_batch(int size, uint64_t flags)
+	{
+		struct efa_xpu_group lead = batch_rank(0, size);
+		uint32_t base;
+
+		EXPECT_EQ(efa_xpu_post_rqe_batch(&dev_ep, &lead, data_buf,
+					   sizeof(data_buf), desc.lkey, NULL,
+					   flags),
+			  0);
+		base = g_bcast_log.empty() ? 0 : g_bcast_log[0];
+
+		for (int r = 1; r < size; r++) {
+			struct efa_xpu_group g = batch_rank(r, size, base);
+
+			EXPECT_EQ(efa_xpu_post_rqe_batch(&dev_ep, &g, data_buf,
+						   sizeof(data_buf), desc.lkey,
+						   NULL, flags),
+				  0);
+		}
+
+		return base;
+	}
 };
+
+/*
+ * A queue with a done cursor posts while the descriptors not yet completed fit
+ * in its depth, and a poster that finds its cached view full goes back to the
+ * cursor - the CQ reader may have moved it on - rather than wait on the cache.
+ */
+TEST_F(EfaXpuDeviceTest, a_post_goes_back_to_the_done_cursor_when_its_cache_is_full)
+{
+	uint32_t done = 1;
+
+	fill_sq();
+	dev_ep.sq.done = &done;
+	dev_ep.sq.depth = XPU_TEST_SQ_ENTRIES;
+	dev_ep.sq.done_seen = 0;
+
+	ASSERT_EQ(post_one(0), 0);
+
+	EXPECT_EQ(dev_ep.sq.pc, XPU_TEST_SQ_ENTRIES + 1);
+	EXPECT_EQ(dev_ep.sq.done_seen, 1u);
+	EXPECT_EQ(sq_db, XPU_TEST_SQ_ENTRIES + 1);
+}
+
+/*
+ * A post that finds the queue full is refused with -FI_EAGAIN rather than
+ * waiting for the CQ reader, and claims nothing, so a retry once the reader
+ * has moved done on takes the slot the refused post would have had.
+ */
+TEST_F(EfaXpuDeviceTest, a_post_to_a_full_queue_returns_eagain_and_claims_nothing)
+{
+	uint32_t done = 0;
+
+	fill_sq();
+	dev_ep.sq.done = &done;
+	dev_ep.sq.depth = XPU_TEST_SQ_ENTRIES;
+	dev_ep.sq.done_seen = 0;
+
+	EXPECT_EQ(post_one(0), -FI_EAGAIN);
+	EXPECT_EQ(dev_ep.sq.pc, XPU_TEST_SQ_ENTRIES);
+	EXPECT_EQ(sq_db, 0u);
+
+	done = 1;
+	ASSERT_EQ(post_one(0), 0);
+	EXPECT_EQ(dev_ep.sq.pc, XPU_TEST_SQ_ENTRIES + 1);
+	EXPECT_EQ(sq_db, XPU_TEST_SQ_ENTRIES + 1);
+}
+
+/*
+ * With a context table, a slot whose previous occupant's completion has not
+ * been consumed is refused too, even where done says the queue has room:
+ * completions come back out of order, so the count can include later slots.
+ */
+TEST_F(EfaXpuDeviceTest, a_post_to_a_slot_still_outstanding_returns_eagain)
+{
+	std::vector<uint64_t> sq_ctx(XPU_TEST_SQ_ENTRIES, 0);
+	std::vector<uint32_t> sq_done(XPU_TEST_SQ_ENTRIES, 0);
+	uint32_t done = 1;
+
+	fill_sq();
+	dev_ep.sq.ctx = sq_ctx.data();
+	dev_ep.sq.slot_done = sq_done.data();
+	dev_ep.sq.done = &done;
+	dev_ep.sq.depth = XPU_TEST_SQ_ENTRIES;
+	/* Slot 1's first occupant completed, slot 0's has not. */
+	sq_done[1] = 1;
+
+	EXPECT_EQ(post_one(0, 0x1234), -FI_EAGAIN);
+	EXPECT_EQ(dev_ep.sq.pc, XPU_TEST_SQ_ENTRIES);
+	EXPECT_EQ(sq_ctx[0], 0u);
+
+	sq_done[0] = 1;
+	ASSERT_EQ(post_one(0, 0x1234), 0);
+	EXPECT_EQ(dev_ep.sq.pc, XPU_TEST_SQ_ENTRIES + 1);
+	EXPECT_EQ(sq_ctx[0], 0x1234u);
+}
+
+/* While the cache shows room, the cursor itself is not read at all. */
+TEST_F(EfaXpuDeviceTest, a_post_with_room_in_its_cache_leaves_the_cursor_alone)
+{
+	dev_ep.sq.done = (const uint32_t *) 0x8; /* never dereferenced */
+	dev_ep.sq.depth = XPU_TEST_SQ_ENTRIES;
+	dev_ep.sq.done_seen = 0;
+
+	ASSERT_EQ(post_one(0), 0);
+	EXPECT_EQ(dev_ep.sq.done_seen, 0u);
+}
+
+TEST_F(EfaXpuDeviceTest, posting_hands_out_successive_slots)
+{
+	for (uint32_t i = 0; i < 3; i++)
+		ASSERT_EQ(post_one(FI_MORE, i), 0);
+
+	EXPECT_EQ(dev_ep.sq.pc, 3u);
+	EXPECT_EQ(wqe_at(0).meta.req_id, 0);
+	EXPECT_EQ(wqe_at(1).meta.req_id, 1);
+	EXPECT_EQ(wqe_at(2).meta.req_id, 2);
+}
+
+TEST_F(EfaXpuDeviceTest, post_wqe_writes_the_claimed_slot_and_rings_the_doorbell)
+{
+	struct efa_io_tx_wqe_128 wqe = {};
+	struct efa_xpu_group g = solo_group();
+
+	wqe.meta.length = 1;
+
+	EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+
+	/* No 64-bit request ID on this endpoint, so it carries the slot. */
+	EXPECT_EQ(wqe_at(0).meta.req_id, 0);
+	EXPECT_EQ(wqe_at(0).meta.length, 1);
+	EXPECT_EQ(wqe_at(0).meta.ctrl2 & EFA_IO_TX_META_DESC_PHASE_MASK, 0);
+	EXPECT_EQ(sq_db, 1u);
+	EXPECT_EQ(dev_ep.sq.db_rung, 1u);
+	EXPECT_EQ(dev_ep.sq.released, 1u);
+}
+
+/*
+ * A WQE is built in the 128-byte layout, as on the host, and the queue's entry
+ * size decides how much of it goes to the slot: the first 64 bytes on a regular
+ * queue, all 128 on a wide one (inline data or completion actions).
+ */
+TEST_F(EfaXpuDeviceTest, a_post_copies_only_what_a_regular_entry_holds)
+{
+	struct efa_io_tx_wqe_128 wqe = {};
+	struct efa_xpu_group g = solo_group();
+
+	wqe.meta.length = 1;
+	wqe.data.inline_data[sizeof(wqe.data.inline_data) - 1] = 0xab;
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+
+	/* Slot 1 starts at byte 64 and was not written. */
+	for (size_t i = XPU_TEST_SQ_ENTRY_SIZE; i < 2 * XPU_TEST_SQ_ENTRY_SIZE; i++)
+		ASSERT_EQ(sq_ring[i], 0) << "byte " << i;
+	EXPECT_EQ(wqe_at(0).meta.length, 1);
+}
+
+TEST_F(EfaXpuDeviceTest, a_wide_queue_gets_the_whole_entry_at_its_stride)
+{
+	struct efa_io_tx_wqe_128 wqe = {};
+	struct efa_xpu_group g = solo_group();
+	const uint8_t mark = 0xab;
+
+	sq_ring.assign(XPU_TEST_SQ_ENTRIES * sizeof(wqe), 0);
+	dev_ep.sq.buf = sq_ring.data();
+	dev_ep.sq.entry_size = sizeof(wqe);
+
+	wqe.meta.length = 1;
+	wqe.data.inline_data[sizeof(wqe.data.inline_data) - 1] = mark;
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+	g = solo_group();
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+
+	/* The marked byte of each entry made it, and slot 1 is at byte 128. */
+	const size_t at = (const uint8_t *) &wqe.data.inline_data[
+		sizeof(wqe.data.inline_data) - 1] - (const uint8_t *) &wqe;
+	EXPECT_EQ(sq_ring[at], mark);
+	EXPECT_EQ(sq_ring[sizeof(wqe) + at], mark);
+	EXPECT_EQ(wqe_at(1).meta.length, 1);
+	EXPECT_EQ(sq_db, 2u);
+}
+
+TEST_F(EfaXpuDeviceTest, post_wqe_holds_the_doorbell_back_for_fi_more)
+{
+	for (uint32_t i = 0; i < 3; i++)
+		ASSERT_EQ(post_one(FI_MORE), 0);
+
+	EXPECT_EQ(sq_db, 0u);
+	EXPECT_EQ(dev_ep.sq.released, 3u);
+
+	ASSERT_EQ(post_one(0), 0);
+
+	EXPECT_EQ(sq_db, 4u);
+	EXPECT_EQ(dev_ep.sq.db_rung, 4u);
+}
+
+TEST_F(EfaXpuDeviceTest, post_wqe_rings_the_doorbell_once_a_batch_has_gathered)
+{
+	for (uint32_t i = 0; i < XPU_TEST_SQ_MAX_BATCH; i++)
+		ASSERT_EQ(post_one(FI_MORE), 0);
+
+	EXPECT_EQ(sq_db, XPU_TEST_SQ_MAX_BATCH);
+}
+
+TEST_F(EfaXpuDeviceTest, post_wqe_stamps_the_phase_of_the_second_pass)
+{
+	fill_sq();
+
+	ASSERT_EQ(post_one(0), 0);
+
+	EXPECT_EQ(dev_ep.sq.pc, XPU_TEST_SQ_ENTRIES + 1);
+	EXPECT_TRUE(wqe_at(0).meta.ctrl2 & EFA_IO_TX_META_DESC_PHASE_MASK);
+	EXPECT_EQ(sq_db, XPU_TEST_SQ_ENTRIES + 1);
+}
+
+/*
+ * What batching is for: N work item posts that reach a queue together are N
+ * operations, the same as if each had arrived alone. The batch only makes
+ * them cheaper - one claim and one doorbell between them.
+ */
+TEST_F(EfaXpuDeviceTest, a_batch_posts_one_descriptor_per_thread)
+{
+	const int size = 4;
+	uint32_t base = post_batch(size, 0);
+
+	EXPECT_EQ(base, 0u);
+	EXPECT_EQ(dev_ep.sq.pc, (uint32_t) size);
+
+	for (int r = 0; r < size; r++) {
+		SCOPED_TRACE(r);
+		EXPECT_EQ(wqe_at(base + r).meta.length, 1);
+		EXPECT_EQ(wqe_at(base + r).meta.req_id, r);
+	}
+
+	EXPECT_EQ(sq_db, (uint32_t) size);
+	EXPECT_EQ(dev_ep.sq.released, (uint32_t) size);
+}
+
+/* One atomic add for the batch, so its slots are one contiguous run. */
+TEST_F(EfaXpuDeviceTest, a_batch_claims_its_slots_in_one_contiguous_run)
+{
+	EXPECT_EQ(post_batch(3, 0), 0u);
+	EXPECT_EQ(dev_ep.sq.pc, 3u);
+
+	EXPECT_EQ(post_batch(5, 0), 3u);
+	EXPECT_EQ(dev_ep.sq.pc, 8u);
+}
+
+/*
+ * A batch can be larger than the number of descriptors the NIC stages
+ * between doorbells, so it is posted in chunks of at most max_batch - and no
+ * thread's operation may be dropped on the way.
+ */
+TEST_F(EfaXpuDeviceTest, a_batch_larger_than_max_batch_is_posted_in_chunks)
+{
+	const int size = 2 * (int) XPU_TEST_SQ_MAX_BATCH;
+
+	ASSERT_EQ(post_batch(size, 0), 0u);
+
+	for (int r = 0; r < size; r++) {
+		SCOPED_TRACE(r);
+		EXPECT_EQ(wqe_at(r).meta.req_id, r);
+		EXPECT_EQ(wqe_at(r).meta.length, 1);
+	}
+
+	EXPECT_EQ(sq_db, (uint32_t) size);
+	EXPECT_EQ(dev_ep.sq.released, (uint32_t) size);
+}
+
+/*
+ * A batch whose run straddles the end of the ring wraps, and the phase bit each
+ * rank stamps follows its own slot rather than the batch's first.
+ */
+TEST_F(EfaXpuDeviceTest, a_batch_that_wraps_stamps_the_phase_per_rank)
+{
+	const uint32_t first = XPU_TEST_SQ_ENTRIES - 2;
+
+	dev_ep.sq.pc = first;
+	dev_ep.sq.released = first;
+	dev_ep.sq.db_rung = first;
+
+	ASSERT_EQ(post_batch(4, 0), first);
+
+	EXPECT_EQ(wqe_at(XPU_TEST_SQ_ENTRIES - 2).meta.ctrl2 &
+			  EFA_IO_TX_META_DESC_PHASE_MASK,
+		  0);
+	EXPECT_EQ(wqe_at(XPU_TEST_SQ_ENTRIES - 1).meta.ctrl2 &
+			  EFA_IO_TX_META_DESC_PHASE_MASK,
+		  0);
+	EXPECT_TRUE(wqe_at(0).meta.ctrl2 & EFA_IO_TX_META_DESC_PHASE_MASK);
+	EXPECT_TRUE(wqe_at(1).meta.ctrl2 & EFA_IO_TX_META_DESC_PHASE_MASK);
+}
+
+/* A batch defers as one: nothing is rung until it has gathered. */
+TEST_F(EfaXpuDeviceTest, a_batch_posting_with_fi_more_holds_the_doorbell_back)
+{
+	ASSERT_EQ(post_batch(3, FI_MORE), 0u);
+
+	EXPECT_EQ(sq_db, 0u);
+	EXPECT_EQ(dev_ep.sq.released, 3u);
+
+	ASSERT_EQ(post_one(0), 0);
+
+	EXPECT_EQ(sq_db, 4u);
+}
+
+/* The receive queue posts one descriptor per thread the same way. */
+TEST_F(EfaXpuDeviceTest, a_batch_posts_one_receive_descriptor_per_thread)
+{
+	const int size = 4;
+	uint32_t base;
+
+	desc.lkey = 0x21;
+	base = recv_batch(size, 0);
+
+	EXPECT_EQ(base, 0u);
+	EXPECT_EQ(dev_ep.rq.pc, (uint32_t) size);
+
+	for (int r = 0; r < size; r++) {
+		SCOPED_TRACE(r);
+		EXPECT_EQ(rqe_at(base + r).req_id, base + r);
+		EXPECT_EQ(rqe_at(base + r).length, sizeof(data_buf));
+		EXPECT_EQ(rqe_at(base + r).lkey_ctrl &
+				  EFA_IO_RX_DESC_LKEY_MASK,
+			  0x21u);
+	}
+
+	EXPECT_EQ(rq_db, (uint32_t) size);
+	EXPECT_EQ(dev_ep.rq.released, (uint32_t) size);
+}
 
 /*
  * Work item posts that coalesce share one doorbell, so the batch may only leave
