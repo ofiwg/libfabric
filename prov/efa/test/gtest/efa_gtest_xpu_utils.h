@@ -93,10 +93,19 @@ int efa_test_xpu_install_cq_state(struct fid_cq *cq, struct fid_xpu_ctx *ctx,
 int efa_test_xpu_cq_publishers(struct fid_cq *cq);
 
 /**
+ * @brief How many device allocations of closed endpoints an XPU CQ holds
+ * until it closes, because a kernel reading it may still reach them.
+ */
+size_t efa_test_xpu_cq_retired(struct fid_cq *cq);
+
+/**
  * @brief The context table a host poll of the endpoint's QP reads for its send
  * queue (@rq false) or receive queue (@rq true), or NULL.
  */
 const void *efa_test_xpu_qp_ctx(struct fid_ep *ep, bool rq);
+
+/** @brief The QP number of the endpoint's QP. */
+uint32_t efa_test_xpu_ep_qpn(struct fid_ep *ep);
 
 /**
  * @brief Count one consumed completion against an exported endpoint's send
