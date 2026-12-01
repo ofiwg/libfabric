@@ -118,6 +118,14 @@ int efa_test_xpu_cq_publishers(struct fid_cq *cq_fid)
 		->xpu_publishers;
 }
 
+size_t efa_test_xpu_cq_retired(struct fid_cq *cq_fid)
+{
+	struct efa_cq *cq = container_of(cq_fid, struct efa_cq,
+					 util_cq.cq_fid);
+
+	return cq->xpu_state ? cq->xpu_state->retired_cnt : 0;
+}
+
 const void *efa_test_xpu_qp_ctx(struct fid_ep *ep_fid, bool rq)
 {
 	struct efa_base_ep *base_ep =
@@ -141,6 +149,12 @@ void efa_test_xpu_ep_note_done(struct fid_ep *ep_fid, bool rq,
 
 	efa_xpu_ep_note_done(base_ep->xpu_state,
 			     rq ? EFA_XPU_RQ_DONE : EFA_XPU_SQ_DONE, req_id);
+}
+
+uint32_t efa_test_xpu_ep_qpn(struct fid_ep *ep_fid)
+{
+	return container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid)
+		->qp->qp_num;
 }
 
 /* End a CQ read: publish the done cursors it advanced. */

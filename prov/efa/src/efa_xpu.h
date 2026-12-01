@@ -40,10 +40,11 @@ struct efa_xpu_ep_state {
 	size_t imported_cnt;
 
 	/*
-	 * Done cursors: per queue, how many descriptors have had their
-	 * completions consumed by a host CQ read (efa_xpu_ep_note_done()), in
-	 * device memory registered for host stores or else a host page mapped
-	 * for the device.
+	 * Done cursors: per queue, how many descriptors have had completions
+	 * consumed by a host CQ read (efa_xpu_ep_note_done()); the device
+	 * waits on them before reusing a slot. In device memory registered for
+	 * host stores, else a host page mapped for the device. Queues the
+	 * device reads have none.
 	 */
 	struct efa_cq *done_cq[EFA_XPU_DONE_CNT];	/* NULL: not published */
 	bool done_bound[EFA_XPU_DONE_CNT];		/* done is published */
@@ -56,17 +57,32 @@ struct efa_xpu_ep_state {
 
 	/*
 	 * Per-slot completion counts of queues with a context table
-	 * (efa_xpu_wq_slot_free()), in the done cursors' memory at slot_off;
-	 * slot_cnt is the host copy.
+	 * (efa_xpu_wq_slot_free()). Host-read: in the done cursors' memory at
+	 * slot_off, slot_cnt being the host copy. Device-read: slot_dev,
+	 * advanced by the device CQ read.
 	 */
 	uint32_t *slot_cnt[EFA_XPU_DONE_CNT];		/* host copy */
 	size_t slot_off[EFA_XPU_DONE_CNT];		/* in done_dev */
 	uint32_t slot_mask[EFA_XPU_DONE_CNT];
+	void *slot_dev[EFA_XPU_DONE_CNT];
 
-	/* The context tables (see efa_xpu_ep_ctx_setup()), host pages mapped
-	 * for the device. */
+	/*
+	 * Context tables (efa_xpu_ep_ctx_setup()): a host page mapped for the
+	 * device if the host reads completions, device memory otherwise.
+	 */
 	void *ctx_host[EFA_XPU_DONE_CNT];
 	struct efa_cq *ctx_host_cq[EFA_XPU_DONE_CNT];	/* polls ctx_host */
+	void *ctx_dev[EFA_XPU_DONE_CNT];
+
+	/*
+	 * Done cursors of device-read queues, advanced by the device CQ read.
+	 * One allocation per queue so each can outlive the endpoint on its own
+	 * CQ (efa_xpu_cq_retire()); plus the XPU CQ each queue reports to.
+	 */
+	void *ddone_dev[EFA_XPU_DONE_CNT];
+	uint32_t queue_mask[EFA_XPU_DONE_CNT];	/* ring slots - 1 */
+	struct efa_cq *dev_cq[EFA_XPU_DONE_CNT];
+	uint32_t qpn;				/* the QP its rows name */
 };
 
 /* Per-CQ XPU state */
@@ -75,6 +91,21 @@ struct efa_xpu_cq_state {
 	void *cq_buf_dev;
 	/* Device-side descriptor handed out by fi_cq_export_xpu() */
 	void *dev_cq;
+	/*
+	 * QP map through which a device read finds each QP's done cursors and
+	 * context tables, and its host copy (struct efa_xpu_cq_qp). Rows are
+	 * added at fi_ep_export_xpu() and removed at endpoint close
+	 * (efa_xpu_cq_map_insert()).
+	 */
+	void *qp_map_dev;
+	void *qp_map_host;
+	/*
+	 * Device memory of closed endpoints still reachable through cleared
+	 * rows; freed when the CQ closes.
+	 */
+	void **retired;
+	size_t retired_cnt;
+	size_t retired_cap;
 };
 
 /*
