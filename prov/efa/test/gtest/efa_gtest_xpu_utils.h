@@ -114,6 +114,14 @@ uint32_t efa_test_xpu_ep_qpn(struct fid_ep *ep);
 void efa_test_xpu_ep_note_done(struct fid_ep *ep, bool rq, uint16_t req_id);
 void efa_test_xpu_cq_flush(struct fid_cq *cq);
 
+/**
+ * @brief Counter equivalent of efa_test_xpu_install_cq_state. The state takes
+ * ownership of both buffers.
+ */
+int efa_test_xpu_install_cntr_state(struct fid_cntr *cntr,
+				    struct fid_xpu_ctx *ctx, void *value_dev,
+				    void *err_dev);
+
 #ifdef __cplusplus
 }
 #endif
