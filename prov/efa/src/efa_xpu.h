@@ -28,6 +28,19 @@ struct efa_xpu_ctx {
 int efa_xpu_ctx_open(struct fid_domain *domain, struct fi_xpu_attr *attr,
 		     struct fid_xpu_ctx **ctx, void *context);
 
+/*
+ * Device memory and device mappings of an XPU context, through the
+ * application's fi_xpu_ops where it supplied them and the HMEM layer otherwise.
+ */
+int efa_xpu_alloc(struct efa_xpu_ctx *xctx, uint64_t size,
+		  uint64_t alignment, uint64_t flags,
+		  void **addr, int *fd, uint64_t *offset);
+void efa_xpu_free(struct efa_xpu_ctx *xctx, void *addr);
+int efa_xpu_import(struct efa_xpu_ctx *xctx, void *host_addr,
+		   uint64_t size, uint64_t flags, void **dev_addr);
+void efa_xpu_unimport(struct efa_xpu_ctx *xctx, void *host_addr);
+void efa_xpu_put_fd(struct efa_xpu_ctx *xctx, int fd);
+
 /**
  * @brief The EFA XPU context @ctx names, if it is one of @domain's.
  *
