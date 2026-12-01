@@ -117,6 +117,12 @@ features of libfabric.
 : A basic example of queuing an RMA write operation that is initiated
   upon the firing of a triggering completion. Works with RDM endpoints.
 
+*fi_rma_token*
+: Lends a window of a memory region by remote memory token, fi_token(3),
+  over an RDM endpoint. The client resolves the token, writes one half of
+  the window and reads the other, and the server checks that the write
+  landed in the window and nowhere around it.
+
 *fi_rdm_shared_av*
 : Spawns child processes to verify basic functionality of using a shared
   address vector with RDM endpoints.

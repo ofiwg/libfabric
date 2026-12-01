@@ -115,6 +115,7 @@ functional_tests=(
 	"fi_rdm -U"
 	"fi_rdm_rma_event"
 	"fi_rdm_rma_trigger"
+	"fi_rma_token"
 	"fi_shared_ctx"
 	"fi_shared_ctx --no-tx-shared-ctx"
 	"fi_shared_ctx --no-rx-shared-ctx"
