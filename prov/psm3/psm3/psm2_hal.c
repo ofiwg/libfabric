@@ -245,7 +245,7 @@ int psm3_hal_pre_init_cache_func(enum psmi_hal_pre_init_cache_func_krnls k, ...)
 							rv = p->hfp_get_port_speed(unit,port,&p->params.port_speed[i]);
 							p->params.port_speed_valid[i] = rv == 0 ? 1 : -1;
 						}
-						rv = (p->params.port_subnet_valid[i] ==1)? 0: -1;
+						rv = (p->params.port_speed_valid[i] == 1) ? 0 : -1;
 						if (rv == 0) {
 							uint64_t *speed = va_arg(ap, uint64_t*);
 							if (speed) *speed = p->params.port_speed[i];
