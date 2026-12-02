@@ -39,6 +39,7 @@
 #include "config.h"
 
 #include <complex.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -309,8 +310,8 @@ static bool ofi_parse_env_int(const char *name, int *out)
 		return false;
 
 	char *ep;
-	long val = strtol(e, &ep, 10);
-	if (ep == e)
+	long long val = strtoll(e, &ep, 10);
+	if (ep == e || *ep != '\0' || val < 0 || val > INT_MAX)
 		return false;
 
 	*out = (int) val;
