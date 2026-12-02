@@ -136,8 +136,29 @@ void efa_proto_pke_handle_handshake_recv(struct efa_proto_pke *pkt_entry)
 	handshake_pkt = (struct efa_proto_handshake_hdr *)pkt_entry->wiredata;
 
 	/* nextra_p3 is number of members in extra_info plus 3.
-	 * See section 2.1 of protocol v4 document for detail
+	 * See section 2.1 of protocol v4 document for detail.
+	 *
+	 * nextra_p3 comes from the remote peer and is used below to derive a
+	 * memcpy length into the fixed-size peer->extra_info array, so check
+	 * it against the range the protocol allows before using it. extra_info
+	 * holds at most EFA_PROTO_MAX_NUM_EXINFO members, which makes the
+	 * conformant range [3, EFA_PROTO_MAX_NUM_EXINFO + 3]. A value outside
+	 * it means the peer is not speaking the protocol: the feature bits
+	 * cannot be trusted and the handshake cannot complete, so report an
+	 * endpoint-level error to the EQ and drop the packet.
 	 */
+	if (OFI_UNLIKELY(handshake_pkt->nextra_p3 < 3 ||
+			 handshake_pkt->nextra_p3 > EFA_PROTO_MAX_NUM_EXINFO + 3)) {
+		EFA_WARN(FI_LOG_CQ,
+			 "Invalid nextra_p3 %u in HANDSHAKE packet, conformant "
+			 "range is [3, %d]\n",
+			 handshake_pkt->nextra_p3, EFA_PROTO_MAX_NUM_EXINFO + 3);
+		efa_base_ep_write_eq_error(&pkt_entry->ep->base_ep, FI_EINVAL,
+					   FI_EFA_ERR_INVALID_HANDSHAKE);
+		efa_proto_pke_release_rx(pkt_entry);
+		return;
+	}
+
 	peer->nextra_p3 = handshake_pkt->nextra_p3;
 	memcpy(peer->extra_info, handshake_pkt->extra_info,
 		   (handshake_pkt->nextra_p3 - 3) * sizeof(uint64_t));

@@ -203,6 +203,8 @@ void test_efa_proto_ep_handshake_receive_peer_no_user_recv_qp(void **state);
 void test_efa_proto_ep_handshake_receive_hmem_p2p_supported(void **state);
 void test_efa_proto_ep_handshake_receive_hmem_p2p_not_supported(void **state);
 void test_efa_proto_ep_handshake_receive_hmem_legacy_peer(void **state);
+void test_efa_proto_ep_handshake_receive_nextra_p3_below_min(void **state);
+void test_efa_proto_ep_handshake_receive_nextra_p3_above_max(void **state);
 void test_efa_proto_ep_p2p_supported_no_hmem(void **state);
 void test_efa_proto_ep_p2p_supported_hmem_with_p2p_device(void **state);
 void test_efa_proto_ep_p2p_supported_hmem_without_p2p_device(void **state);

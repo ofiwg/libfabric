@@ -1331,6 +1331,78 @@ void test_efa_proto_ep_handshake_receive_peer_no_user_recv_qp(void **state)
 }
 
 /**
+ * @brief Verify a HANDSHAKE packet with an out-of-range nextra_p3 is rejected
+ *
+ * nextra_p3 is the number of extra_info members plus 3, and extra_info holds at
+ * most EFA_PROTO_MAX_NUM_EXINFO members, so [3, EFA_PROTO_MAX_NUM_EXINFO + 3] is
+ * the only conformant range. A value outside it must not be used to derive a
+ * memcpy length into peer->extra_info. The handler reports
+ * FI_EFA_ERR_INVALID_HANDSHAKE to the EQ and leaves the peer un-handshaked.
+ *
+ * @param[in]	state		cmocka state variable
+ * @param[in]	nextra_p3	The non-conformant value to put on the wire
+ */
+static void test_efa_proto_ep_handshake_receive_invalid_nextra_p3_impl(void **state, uint32_t nextra_p3)
+{
+	fi_addr_t peer_addr = 0;
+	struct efa_ep_addr raw_addr = {0};
+	size_t raw_addr_len = sizeof(raw_addr);
+	struct efa_proto_peer *peer;
+	struct efa_resource *resource = *state;
+	struct efa_unit_test_handshake_pkt_attr pkt_attr = {0};
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_handshake_hdr *handshake_hdr;
+	struct fi_eq_err_entry eq_err_entry;
+	int ret;
+
+	efa_unit_test_resource_construct_rdm_shm_disabled(resource);
+
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+
+	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
+	raw_addr.qpn = 0;
+	raw_addr.qkey = 0x1234;
+	assert_int_equal(fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL), 1);
+
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
+	assert_non_null(peer);
+
+	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
+	assert_non_null(pkt_entry);
+	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
+
+	pkt_attr.connid = 0x1234;
+	pkt_attr.device_version = 0xefa1;
+	efa_unit_test_construct_handshake_pkt_for_receive(pkt_entry, &pkt_attr);
+
+	/* Overwrite the conformant value the helper wrote */
+	handshake_hdr = (struct efa_proto_handshake_hdr *) pkt_entry->wiredata;
+	handshake_hdr->nextra_p3 = nextra_p3;
+
+	pkt_entry->peer = peer;
+	efa_proto_pke_handle_handshake_recv(pkt_entry);
+
+	/* The peer must not be marked handshaked off a non-conformant packet */
+	assert_false(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
+
+	ret = fi_eq_readerr(resource->eq, &eq_err_entry, 0);
+	assert_int_equal(ret, sizeof(eq_err_entry));
+	assert_int_equal(eq_err_entry.err, FI_EINVAL);
+	assert_int_equal(eq_err_entry.prov_errno, FI_EFA_ERR_INVALID_HANDSHAKE);
+}
+
+void test_efa_proto_ep_handshake_receive_nextra_p3_below_min(void **state)
+{
+	test_efa_proto_ep_handshake_receive_invalid_nextra_p3_impl(state, 2);
+}
+
+void test_efa_proto_ep_handshake_receive_nextra_p3_above_max(void **state)
+{
+	test_efa_proto_ep_handshake_receive_invalid_nextra_p3_impl(state, EFA_PROTO_MAX_NUM_EXINFO + 4);
+}
+
+/**
  * @brief Verify peer p2p_supported is set to the received value when
  * handshake includes HMEM_P2P_HDR with p2p_supported=1
  */
