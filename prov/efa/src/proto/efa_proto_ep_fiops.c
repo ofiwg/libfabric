@@ -1289,11 +1289,7 @@ static int efa_proto_ep_close(struct fid *fid)
 
 	efa_proto_ep_deregister_ibv_cqs(efa_proto_ep);
 
-	ret = efa_base_ep_destruct(&efa_proto_ep->base_ep);
-	if (ret) {
-		EFA_WARN(FI_LOG_EP_CTRL, "Unable to close base endpoint\n");
-		retv = ret;
-	}
+	efa_base_ep_destruct(&efa_proto_ep->base_ep);
 
 	ret = efa_proto_ep_close_shm_ep_resources(efa_proto_ep);
 	if (ret)

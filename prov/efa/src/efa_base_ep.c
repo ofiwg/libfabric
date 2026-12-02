@@ -245,10 +245,8 @@ void efa_base_ep_close_util_ep(struct efa_base_ep *base_ep)
 	}
 }
 
-int efa_base_ep_destruct(struct efa_base_ep *base_ep)
+void efa_base_ep_destruct(struct efa_base_ep *base_ep)
 {
-	int err;
-
 	if (efa_env.track_mr) {
 		ofi_genlock_lock(&base_ep->domain->util_domain.lock);
 		dlist_remove_init(&base_ep->base_ep_entry);
@@ -259,12 +257,8 @@ int efa_base_ep_destruct(struct efa_base_ep *base_ep)
 	 * with other threads progressing the cq. */
 	efa_base_ep_close_util_ep(base_ep);
 
-	err = efa_base_ep_destruct_qp(base_ep);
-
 	if (base_ep->efa_recv_wr_vec)
 		free(base_ep->efa_recv_wr_vec);
-
-	return err;
 }
 
 /**

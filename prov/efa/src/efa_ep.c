@@ -271,7 +271,6 @@ static struct fi_ops_ep efa_ep_base_ops = {
 static int efa_ep_close(fid_t fid)
 {
 	struct efa_base_ep *ep;
-	int ret;
 
 	ep = container_of(fid, struct efa_base_ep, util_ep.ep_fid.fid);
 
@@ -291,10 +290,7 @@ static int efa_ep_close(fid_t fid)
 
 	efa_base_ep_remove_cntr_ibv_cq_poll_list(ep);
 
-	ret = efa_base_ep_destruct(ep);
-	if (ret) {
-		EFA_WARN(FI_LOG_EP_CTRL, "Unable to close base endpoint\n");
-	}
+	efa_base_ep_destruct(ep);
 	if (efa_env.track_mr)
 		efa_direct_ope_pool_destroy(ep);
 	fi_freeinfo(ep->info);

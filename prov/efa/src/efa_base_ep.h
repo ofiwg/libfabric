@@ -178,7 +178,7 @@ struct efa_base_ep {
 
 int efa_base_ep_bind_av(struct efa_base_ep *base_ep, struct efa_av *av);
 
-int efa_base_ep_destruct(struct efa_base_ep *base_ep);
+void efa_base_ep_destruct(struct efa_base_ep *base_ep);
 
 int efa_base_ep_enable(struct efa_base_ep *base_ep)
 	OFI_TSA_REQUIRES(efa_qp_table_lock_sym);
