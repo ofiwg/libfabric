@@ -12,7 +12,8 @@
 
 #include <lttng/tracepoint.h>
 
-#define EFA_PROTO_TP_PROV efa_proto
+/* Kept as efa_rdm so existing trace consumers keep matching. */
+#define EFA_PROTO_TP_PROV efa_rdm
 
 /* efa_proto_hmem tracepoints subset */
 #include "efa_proto_hmem_tracepoint_def.h"
