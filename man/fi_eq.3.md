@@ -100,12 +100,17 @@ const char * fi_eq_strerror(struct fid_eq *eq, int prov_errno,
 
 # DESCRIPTION
 
-Event queues are used to report events associated with control
-operations.  They are associated with memory registration, address
-vectors, connection management, and fabric and domain level events.
-Reported events are either associated with a requested operation or
-affiliated with a call that registers for specific types of events,
-such as listening for connection requests.
+Event queues are used to report asynchronous control operations,
+asynchronous errors, and connection notifications.  They are
+associated with connection management, endpoints, completion queues,
+fabrics, and domains.  Reported events are either associated with a
+requested operation or affiliated with a call that registers for
+specific types of events, such as listening for connection requests.
+
+Asynchronous error events are not limited to control operations.  A
+provider may discover an asynchronous error while attempting a data
+transfer and report that error to the EQ.  See the Asynchronous Error
+Notification section below.
 
 ## fi_eq_open
 
@@ -243,8 +248,7 @@ information regarding the format associated with each event.
 *Asynchronous Control Operations*
 : Asynchronous control operations are basic requests that simply need
   to generate an event to indicate that they have completed.  These
-  include the following types of events: memory registration, address
-  vector resolution, and multicast joins.
+  include the following types of events: multicast joins.
 
   Control requests report their completion by inserting a `struct
   fi_eq_entry` into the EQ.  The format of this structure is:
@@ -260,16 +264,12 @@ struct fi_eq_entry {
   For the completion of basic asynchronous control operations, the
   returned event will indicate the operation that has completed, and
   the fid will reference the fabric descriptor associated with
-  the event.  For memory registration, this will be an FI_MR_COMPLETE
-  event and the fid_mr.  Address resolution will reference an
-  FI_AV_COMPLETE event and fid_av.  Multicast joins will report an
-  FI_JOIN_COMPLETE and fid_mc.  The context field will be set
+  the event.  Multicast joins will report an FI_JOIN_COMPLETE and
+  fid_mc.  The context field will be set
   to the context specified as part of the operation, if available,
   otherwise the context will be associated with the fabric descriptor.
   The data field will be set as described in the man page for the
-  corresponding object type (e.g., see [`fi_av`(3)](fi_av.3.html) for
-  a description of how asynchronous address vector insertions are
-  completed).
+  corresponding object type.
 
 *Connection Notification*
 : Connection notifications are connection management notifications
@@ -335,12 +335,24 @@ struct fi_eq_cm_entry {
   by the application.
 
   Asynchronous errors may be reported for completion queues and endpoints
-  of all types.  CQ errors can result when resource management has been
+  of all types, including connectionless (FI_EP_RDM and FI_EP_DGRAM)
+  endpoints.  CQ errors can result when resource management has been
   disabled, and the provider has detected a queue overrun.  Endpoint
   errors may be result of numerous actions, but are often associated with
   a failed operation.  Operations may fail because of buffer overruns,
   invalid permissions, incorrect memory access keys, network routing
   failures, network reach-ability issues, etc.
+
+  An asynchronous error may be discovered by the provider while a data
+  transfer operation (send, receive, read, write, atomic) or a
+  completion queue read is in progress.  In that case the provider may
+  report the error to the EQ in addition to, or instead of, reporting
+  an error for the data transfer operation itself.  It may not be
+  possible to report an error for the transfer, and the error event
+  does not imply that the transfer was successful.  Applications that
+  bind an EQ to an endpoint should therefore be prepared to read error
+  events from the EQ at any point, not only while control operations
+  are outstanding.
 
   Asynchronous errors are reported using struct fi_eq_err_entry, as defined
   below.  The fabric descriptor (fid) associated with the error is provided
@@ -394,15 +406,11 @@ struct fi_eq_err_entry {
 ```
 
 The fid will reference the fabric descriptor associated with the
-event.  For memory registration, this will be the fid_mr, address
-resolution will reference a fid_av, and CM events will refer to a
-fid_ep.  The context field will be set to the context specified as
+event.  CM events will refer to a fid_ep.  The context field will be set to the context specified as
 part of the operation.
 
 The data field will be set as described in the man page for the
-corresponding object type (e.g., see [`fi_av`(3)](fi_av.3.html) for a
-description of how asynchronous address vector insertions are
-completed).
+corresponding object type.
 
 The general reason for the error is provided through the err field.
 Provider or operational specific error information may also be available
@@ -432,9 +440,7 @@ described below.
 : This corresponds to the fabric descriptor associated with the event.  The
   type of fid depends on the event being reported.  For FI_CONNREQ this will
   be the fid of the passive endpoint.  FI_CONNECTED and FI_SHUTDOWN will
-  reference the active endpoint.  FI_MR_COMPLETE and FI_AV_COMPLETE will
-  refer to the MR or AV fabric descriptor, respectively.  FI_JOIN_COMPLETE
-  will point to the multicast descriptor returned as part of the join
+  reference the active endpoint.  FI_JOIN_COMPLETE will point to the multicast descriptor returned as part of the join
   operation.  Applications can use fid->context value to retrieve the
   context associated with the fabric descriptor.
 
