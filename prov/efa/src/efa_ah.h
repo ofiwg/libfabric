@@ -10,9 +10,11 @@
 #define EFA_GID_LEN	16
 
 struct efa_ah {
-	uint8_t		gid[EFA_GID_LEN]; /* efa device GID */
+	/* fast path fields */
 	struct ibv_ah	*ibv_ah; /* created by ibv_create_ah() using GID */
 	uint16_t	ahn; /* adress handle number */
+	/* slow path fields */
+	uint8_t		gid[EFA_GID_LEN]; /* efa device GID */
 	/* Number of AV entries (across all paths) associated with this AH */
 	int refcnt OFI_TSA_GUARDED_BY(efa_util_domain_lock_sym);
 	UT_hash_handle	hh; /* hash map handle, link all efa_ah with efa_ep->ah_map */
