@@ -325,10 +325,11 @@ static inline uint32_t efa_proto_ope_get_ope_id(struct efa_proto_ope *ope)
 /**
  * @brief Initialize the txe fields that every TX path needs.
  *
- * Does not touch txe->mr, txe->desc or the MR generation snapshot: the
- * protocol path populates those before the txe is filled, so that
- * protocol selection can attempt memory registration. Callers that have not
- * already populated them must use efa_proto_txe_construct() instead.
+ * Does not touch the buffers: efa_proto_proto_txe_init_buffers() fills
+ * txe->iov, iov_count, total_len, txe->mr, txe->desc and the MR generation
+ * snapshot before the txe is filled, so that protocol selection can attempt
+ * memory registration. Callers that have not already filled them must use
+ * efa_proto_txe_construct() instead.
  */
 void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 				  struct efa_proto_ep *ep,
