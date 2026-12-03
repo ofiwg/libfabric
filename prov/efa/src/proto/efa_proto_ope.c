@@ -47,20 +47,16 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	txe->bytes_acked = 0;
 	txe->bytes_sent = 0;
 	txe->window = 0;
-	txe->iov_count = msg->iov_count;
 	txe->rma_iov_count = 0;
 	txe->msg_id = 0;
 	txe->efa_outstanding_tx_ops = 0;
 	dlist_init(&txe->queued_pkts);
 
-	memcpy(txe->iov, msg->msg_iov, sizeof(struct iovec) * msg->iov_count);
-
 	/* cq_entry on completion */
 	txe->cq_entry.op_context = msg->context;
 	txe->cq_entry.data = msg->data;
-	txe->cq_entry.len = ofi_total_iov_len(txe->iov, txe->iov_count);
+	txe->cq_entry.len = txe->total_len;
 	txe->cq_entry.buf = OFI_LIKELY(txe->cq_entry.len > 0) ? txe->iov[0].iov_base : NULL;
-	txe->total_len = ofi_total_iov_len(txe->iov, txe->iov_count);
 
 	/* set flags */
 	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
@@ -107,20 +103,12 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   uint32_t op, uint64_t fi_flags,
 			   uint32_t internal_flags)
 {
+	efa_proto_proto_txe_init_buffers(ep, msg, txe);
 	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
 				     internal_flags);
 
 	txe->req_pkt_type = 0;
 	txe->proto = NULL;
-
-	memset(txe->mr, 0, sizeof(*txe->mr) * msg->iov_count);
-	efa_proto_mr_gen_init_ope_desc(txe);
-	if (msg->desc) {
-		memcpy(txe->desc, msg->desc, sizeof(*msg->desc) * msg->iov_count);
-		efa_proto_mr_gen_capture_in_ope_desc(txe);
-	} else {
-		memset(txe->desc, 0, sizeof(*txe->desc) * msg->iov_count);
-	}
 }
 
 #if ENABLE_DEBUG
@@ -261,8 +249,14 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 	new_txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	assert(new_txe == txe);
 
-	msg.msg_iov = old.iov;
-	msg.iov_count = old.iov_count;
+	/* efa_proto_txe_construct_common() reads the buffers, so fill them first */
+	new_txe->iov_count = old.iov_count;
+	memcpy(new_txe->iov, old.iov, sizeof(old.iov));
+	new_txe->total_len = old.total_len;
+	memcpy(new_txe->desc, old.desc, sizeof(old.desc));
+	memcpy(new_txe->desc_gen, old.desc_gen, sizeof(old.desc_gen));
+	memcpy(new_txe->mr, old.mr, sizeof(old.mr));
+
 	msg.context = old.cq_entry.op_context;
 	msg.data = old.cq_entry.data;
 	efa_proto_txe_construct_common(new_txe, ep, old.peer, &msg, old.op,
@@ -274,9 +268,6 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 	new_txe->state = old.state;
 	new_txe->msg_id = old.msg_id;
 	new_txe->rx_id = old.rx_id;
-	memcpy(new_txe->desc, old.desc, sizeof(old.desc));
-	memcpy(new_txe->desc_gen, old.desc_gen, sizeof(old.desc_gen));
-	memcpy(new_txe->mr, old.mr, sizeof(old.mr));
 	new_txe->rma_iov_count = old.rma_iov_count;
 	memcpy(new_txe->rma_iov, old.rma_iov, sizeof(old.rma_iov));
 	new_txe->bytes_sent = old.bytes_sent;
