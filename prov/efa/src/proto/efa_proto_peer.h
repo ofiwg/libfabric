@@ -86,9 +86,24 @@ struct efa_proto_peer_overflow_pke_list_entry {
 };
 
 struct efa_proto_peer {
-	struct efa_proto_ep *ep;		/**< local ep */
+	/* cache line 1 start */
+	/* shared fast path fields */
+	struct dlist_entry outstanding_tx_pkts; /**< a list of outstanding pkts sent to the peer */
+	struct dlist_entry txe_list; /**< a list of txe related to this peer */
+	/**
+	 * @brief number of bytes that has been sent as part of runting protocols
+	 * @details this value is capped by efa_env.efa_runt_size
+	 */
+	int64_t num_runt_bytes_in_flight;
+	uint32_t flags;			/**< flags such as #EFA_PROTO_PEER_REQ_SENT #EFA_PROTO_PEER_HANDSHAKE_SENT #EFA_PROTO_PEER_HANDSHAKE_RECEIVED and #EFA_PROTO_PEER_IN_BACKOFF */
+	/* tx fast path fields */
+	/* Copied from the AV entry together with ah. */
+	uint32_t qkey;
+	uint32_t next_msg_id;		/**< msg_id to be assigned to the next packet sent to the peer. */
+	uint32_t device_version;	/**< EFA device version */
+	/* Copied from the AV entry together with ah. */
+	uint16_t qpn;
 	bool is_self;			/**< flag indicating whether the peer is the endpoint itself */
-	bool is_local;			/**< flag indicating whether the peer is local (on the same instance) */
 	/**
 	 * @brief Whether this peer's buffers can be accessed by the NIC directly.
 	 *
@@ -100,7 +115,11 @@ struct efa_proto_peer {
 	 * false = peer has accelerator memory (FI_HMEM) without p2p support.
 	 */
 	bool p2p_supported;
-	uint32_t device_version;	/**< EFA device version */
+	/* cache line 2 starts inside following struct */
+	/**
+	 * only valid when (extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP) is non-zero
+	 */
+	struct efa_proto_peer_user_recv_qp user_recv_qp;
 	/**
 	 * @brief Address handle, QP number and QKey of the peer
 	 *
@@ -112,59 +131,42 @@ struct efa_proto_peer {
 	 * address handle, so ah outlives the peer.
 	 */
 	struct efa_ah *ah;
-	uint16_t qpn;
-	uint32_t qkey;
+	uint64_t extra_info[EFA_PROTO_MAX_NUM_EXINFO]; /**< the feature/request flag for each version (See protocol v4 document section 2.1)*/
+	/* progress fast path fields */
+	/**
+	 * @brief Explicit fi_addr of the peer
+	 *
+	 * @details A peer in the explicit AV has fi_addr set and implicit_fi_addr
+	 * FI_ADDR_NOTAVAIL, and a peer only in the implicit AV the reverse. Moving
+	 * the peer to the explicit AV changes them while lock-free readers can run,
+	 * so they are only accessed through efa_proto_peer_av_index(),
+	 * efa_proto_peer_implicit_fi_addr(), efa_proto_peer_is_explicit() and
+	 * efa_proto_peer_move_to_explicit().
+	 */
+	fi_addr_t fi_addr;
+	/* cache line 3 starts inside following struct */
 	/**
 	 * @brief reorder buffer
 	 *
 	 * @details temporarily hold packets that are out-of-order, whose msg_id is larger that the one EP is expecting from the peer
 	 */
 	struct efa_proto_robuf robuf;
-	uint32_t next_msg_id;		/**< msg_id to be assigned to the next packet sent to the peer. */
-	uint32_t flags;			/**< flags such as #EFA_PROTO_PEER_REQ_SENT #EFA_PROTO_PEER_HANDSHAKE_SENT #EFA_PROTO_PEER_HANDSHAKE_RECEIVED and #EFA_PROTO_PEER_IN_BACKOFF */
-	uint32_t nextra_p3;		/**< number of members in extra_info plus 3 (See protocol v4 document section 2.1) */
-	uint64_t extra_info[EFA_PROTO_MAX_NUM_EXINFO]; /**< the feature/request flag for each version (See protocol v4 document section 2.1)*/
-	size_t efa_outstanding_tx_ops;	/**< tracks outstanding tx ops (send/read) to this peer on EFA device */
-	struct dlist_entry outstanding_tx_pkts; /**< a list of outstanding pkts sent to the peer */
+	struct dlist_entry overflow_pke_list; /**< a list of out-of-order pke that overflow the current recvwin */
+	struct efa_proto_rxe_map rxe_map; 	/**< Hashmap used to match received mulreq packets with RX entries */
+	struct dlist_entry rxe_list; /**< a list of rxe related to this peer */
+	struct dlist_entry rnr_backoff_entry;	/**< linked to efa_proto_ep->peer_backoff_list */
+	/* cache line 4 start */
 	uint64_t rnr_backoff_begin_ts;	/**< timestamp for RNR backoff period begin */
 	uint64_t rnr_backoff_wait_time;	/**< how long the RNR backoff period last */
 	int rnr_queued_pkt_cnt;		/**< queued RNR packet count */
-	struct dlist_entry rnr_backoff_entry;	/**< linked to efa_proto_ep->peer_backoff_list */
-	struct dlist_entry handshake_queued_entry; /**< linked with efa_proto_ep->handshake_queued_peer_list */
-	struct dlist_entry txe_list; /**< a list of txe related to this peer */
-	struct dlist_entry rxe_list; /**< a list of rxe related to this peer */
-	struct dlist_entry overflow_pke_list; /**< a list of out-of-order pke that overflow the current recvwin */
-	/**
-	 * @brief number of bytes that has been sent as part of runting protocols
-	 * @details this value is capped by efa_env.efa_runt_size
-	 */
-	int64_t num_runt_bytes_in_flight;
-	/**
-	 * only valid when (extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP) is non-zero
-	 */
-	struct efa_proto_peer_user_recv_qp user_recv_qp;
-
-	struct efa_proto_rxe_map rxe_map; 	/**< Hashmap used to match received mulreq packets with RX entries */
-	/*
-	 * The fields below are not read on the per-packet send and receive
-	 * paths (fi_addr is read once per completion, as it was from the AV
-	 * entry before). They are kept last so that ah, qpn and qkey fit in
-	 * front of robuf and every per-packet field stays in the first two
-	 * cache lines.
-	 */
-	uint64_t host_id; 		/* Optional peer host id. Default 0 */
-	/**
-	 * @brief Explicit and implicit fi_addr of the peer
-	 *
-	 * @details Same meaning as in efa_proto_av_entry: a peer in the explicit AV
-	 * has fi_addr set and implicit_fi_addr FI_ADDR_NOTAVAIL, and a peer only
-	 * in the implicit AV the reverse. Moving the peer to the explicit AV
-	 * changes them while lock-free readers can run, so they are only accessed
-	 * through efa_proto_peer_av_index(), efa_proto_peer_implicit_fi_addr(),
-	 * efa_proto_peer_is_explicit() and efa_proto_peer_move_to_explicit().
-	 */
-	fi_addr_t fi_addr;
+	bool is_local;			/**< flag indicating whether the peer is local (on the same instance) */
+	/* slow path fields */
 	fi_addr_t implicit_fi_addr;
+	struct efa_proto_ep *ep;		/**< local ep */
+	uint64_t host_id; 		/* Optional peer host id. Default 0 */
+	size_t efa_outstanding_tx_ops;	/**< tracks outstanding tx ops (send/read) to this peer on EFA device */
+	struct dlist_entry handshake_queued_entry; /**< linked with efa_proto_ep->handshake_queued_peer_list */
+	uint32_t nextra_p3;		/**< number of members in extra_info plus 3 (See protocol v4 document section 2.1) */
 };
 
 /**
