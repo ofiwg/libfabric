@@ -141,26 +141,29 @@ static ssize_t efa_proto_rma_post_read_proto(struct efa_proto_ep *ep,
 	return FI_SUCCESS;
 }
 
-/**
- * @brief Post an rma read request for a given ep and tx entry
- *
- * @param ep efa proto ep
- * @param txe tx entry
- * @return int 0 on success, negative integer on failure.
+/*
+ * A handshake is required to choose the correct protocol (whether to use device
+ * read/write). For local read/write (to self ep), such handshake is not needed
+ * because we only need to check the local ep's capabilities.
  */
-ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+static bool efa_proto_rma_needs_handshake(struct efa_proto_ep *ep,
+					struct efa_proto_peer *peer)
 {
-	bool use_device_read = false;
-	int use_p2p;
-	ssize_t ret, err;
+	return !ep->homogeneous_peers && !peer->is_self &&
+	       !(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
+}
 
-	/*
-	 * A handshake is required to choose the correct protocol (whether to use device read).
-	 * For local read (read from self ep), such handshake is not needed because we only
-	 * need to check the local ep's capabilities.
-	 */
-	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
-		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
+/**
+ * @brief Choose an RMA read's protocol: an emulated read sets txe->proto, a
+ * device read leaves it NULL. Call only when efa_proto_rma_needs_handshake()
+ * is false.
+ */
+static ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
+						struct efa_proto_ope *txe)
+{
+	struct efa_proto_proto *proto;
+	int use_p2p;
+	ssize_t err;
 
 	/* Check p2p support. Cannot use device read when p2p is not available. */
 	err = efa_proto_ep_use_p2p_for_mr(ep, txe->desc[0]);
@@ -173,38 +176,54 @@ ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *t
 		/* RDMA read interoperability check also checks domain.use_device_rdma,
 		 * so we do not check it here
 		 */
-		use_device_read = true;
+		return 0;
 	} else if (efa_mr_is_neuron(txe->desc[0])) {
 		EFA_WARN(FI_LOG_EP_CTRL, "rdma read is required to post read for AWS trainium memory\n");
 		return -FI_EOPNOTSUPP;
 	}
 
-	if (use_device_read) {
-		ret = efa_proto_ope_prepare_to_post_read(txe);
-		if (ret)
-			return ret;
+	/* SynapseAI only supports device read; it must never reach
+	 * emulated protocol selection. If it did, protocol selection
+	 * would fail to find a usable protocol. */
+	assert((txe->desc[0] ? ((struct efa_mr *) txe->desc[0])->iface
+			      : FI_HMEM_SYSTEM) != FI_HMEM_SYNAPSEAI);
 
-		ret = efa_proto_ope_post_read(txe);
-		if (OFI_UNLIKELY(ret)) {
-			if (ret == -FI_ENOBUFS)
-				ret = -FI_EAGAIN;
-		}
-	} else {
-		struct efa_proto_proto *proto;
+	/* Use a registered read protocol if one applies. */
+	efa_proto_proto_select_emulated_read_protocol(ep, txe->peer, txe, &proto);
+	assert(proto && "No emulated read protocol was selected for the transfer");
+	return 0;
+}
 
-		/* SynapseAI only supports device read; it must never reach
-		 * emulated protocol selection. If it did, protocol selection
-		 * would fail to find a usable protocol. */
-		assert((txe->desc[0] ? ((struct efa_mr *) txe->desc[0])->iface
-				      : FI_HMEM_SYSTEM) != FI_HMEM_SYNAPSEAI);
+/**
+ * @brief Post an rma read request for a given ep and tx entry
+ *
+ * @param ep efa proto ep
+ * @param txe tx entry
+ * @return int 0 on success, negative integer on failure.
+ */
+ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+{
+	ssize_t ret;
 
-		/* Use a registered read protocol if one applies. */
-		efa_proto_proto_select_emulated_read_protocol(ep, txe->peer, txe,
-							    &proto);
-		assert(proto && "No emulated read protocol was selected for the transfer");
-		ret = efa_proto_rma_post_read_proto(ep, txe, proto);
+	if (efa_proto_rma_needs_handshake(ep, txe->peer))
+		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
+
+	ret = efa_proto_rma_choose_read_protocol(ep, txe);
+	if (ret)
+		return ret;
+
+	if (txe->proto)
+		return efa_proto_rma_post_read_proto(ep, txe, txe->proto);
+
+	ret = efa_proto_ope_prepare_to_post_read(txe);
+	if (ret)
+		return ret;
+
+	ret = efa_proto_ope_post_read(txe);
+	if (OFI_UNLIKELY(ret)) {
+		if (ret == -FI_ENOBUFS)
+			ret = -FI_EAGAIN;
 	}
-
 	return ret;
 }
 
@@ -465,13 +484,12 @@ ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
 }
 
 /**
- * @brief Post a WRITE described the txe
- *
- * @param ep		The endpoint.
- * @param txe	The ope context for this write.
- * @return On success return 0, otherwise return a negative libfabric error code.
+ * @brief Choose an RMA write's protocol: an emulated write sets txe->proto, a
+ * device write leaves it NULL. Call only when efa_proto_rma_needs_handshake()
+ * is false.
  */
-ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+static ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
+						 struct efa_proto_ope *txe)
 {
 	ssize_t err;
 	int use_p2p;
@@ -483,18 +501,8 @@ ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *
 
 	use_p2p = err;
 
-	/*
-	 * A handshake is required to choose the correct protocol (whether to use device write/read).
-	 * For local write (writing it self), this handshake is not required because we only need to
-	 * check one-side capability
-	 */
-	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
-		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
-
-	if (efa_proto_rma_should_write_using_rdma(ep, txe, txe->peer, use_p2p)) {
-		efa_proto_ope_prepare_to_post_write(txe);
-		return efa_proto_ope_post_remote_write(txe);
-	}
+	if (efa_proto_rma_should_write_using_rdma(ep, txe, txe->peer, use_p2p))
+		return 0;
 
 	/* Use a registered write protocol if one applies. */
 	efa_proto_proto_select_emulated_write_protocol(ep, txe->peer, txe,
@@ -504,7 +512,32 @@ ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *
 			 "No emulated write protocol was selected for the transfer\n");
 		return -FI_EOPNOTSUPP;
 	}
-	return efa_proto_rma_post_write_proto(ep, txe, proto);
+	return 0;
+}
+
+/**
+ * @brief Post the WRITE that the txe describes
+ *
+ * @param ep		The endpoint.
+ * @param txe	The ope context for this write.
+ * @return On success return 0, otherwise return a negative libfabric error code.
+ */
+ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+{
+	ssize_t err;
+
+	if (efa_proto_rma_needs_handshake(ep, txe->peer))
+		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
+
+	err = efa_proto_rma_choose_write_protocol(ep, txe);
+	if (err)
+		return err;
+
+	if (txe->proto)
+		return efa_proto_rma_post_write_proto(ep, txe, txe->proto);
+
+	efa_proto_ope_prepare_to_post_write(txe);
+	return efa_proto_ope_post_remote_write(txe);
 }
 
 static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_proto_ep,
