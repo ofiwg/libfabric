@@ -873,7 +873,8 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 	}
 
 	if (write) {
-		/* As efa_proto_rma_post_write() has the txe when it picks an emulated write protocol */
+		/* efa_proto_rma_choose_write_protocol() picks an emulated write
+		 * protocol for a txe, so build one first */
 		efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg, ofi_op_write, flags, 0);
 		txe->rma_iov_count = 1;
 		txe->rma_iov[0].len = len;
