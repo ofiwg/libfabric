@@ -22,35 +22,37 @@ enum efa_domain_info_type {
 };
 
 struct efa_domain {
+	/* fast path fields */
 	struct util_domain	util_domain;
+	/* Bounce buffer for 0-byte inject operations (efa-direct only) */
+	void			*zero_byte_bounce_buf;
+	struct efa_mr		*zero_byte_bounce_buf_mr;
 	struct efa_device	*device;
-	struct ibv_pd		*ibv_pd;
+	/* slow path fields */
 	struct fi_info		*info;
 	struct efa_fabric	*fabric;
-	bool 			mr_local;
-	struct dlist_entry	list_entry; /* linked to g_efa_domain_list */
+	struct ibv_pd		*ibv_pd;
 	struct efa_ah		*ah_map OFI_TSA_GUARDED_BY(efa_util_domain_lock_sym);
 	/* Total count of ibv memory registrations */
-	ofi_atomic64_t ibv_mr_reg_ct;
+	ofi_atomic64_t		ibv_mr_reg_ct;
 	/* Total size of memory registrations (in bytes) */
-	ofi_atomic64_t ibv_mr_reg_sz;
-	/* info_type is used to distinguish between the rdm, dgram and
-	 * efa-direct paths */
-	enum efa_domain_info_type info_type;
-	/* XPU contexts open on the domain (efa-direct only) */
-	ofi_atomic32_t xpu_ctx_cnt;
-	/* list of enabled efa_base_ep in this domain */
-	struct dlist_entry base_ep_list;
-	/* Bounce buffer for 0-byte inject operations (efa-direct only) */
-	void *zero_byte_bounce_buf;
-	struct efa_mr *zero_byte_bounce_buf_mr;
+	ofi_atomic64_t		ibv_mr_reg_sz;
 	/*
 	 * Pool backing MR structs. The pool entries (efa_mr/efa_proto_mr) are
 	 * determined by info_type at creation time. Slots are recycled on MR
 	 * close and stale desc pointers from in-flight ops remain dereferenceable.
 	 * For efa_proto the embedded gen counter detects slot reuse.
 	 */
-	struct ofi_bufpool *mr_pool;
+	struct ofi_bufpool	*mr_pool;
+	struct dlist_entry	list_entry; /* linked to g_efa_domain_list */
+	/* list of enabled efa_base_ep in this domain */
+	struct dlist_entry	base_ep_list;
+	/* info_type is used to distinguish between the rdm, dgram and
+	 * efa-direct paths */
+	enum efa_domain_info_type info_type;
+	/* XPU contexts open on the domain (efa-direct only) */
+	ofi_atomic32_t		xpu_ctx_cnt;
+	bool			mr_local;
 };
 
 #if HAVE_EFADV_COMP_ACTION
