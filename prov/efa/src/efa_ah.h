@@ -10,9 +10,16 @@
 #define EFA_GID_LEN	16
 
 struct efa_ah {
-	uint8_t		gid[EFA_GID_LEN]; /* efa device GID */
+	/* fast path fields */
+	/*
+	 * The fast path fields below fit in 16 bytes, so a 16-byte aligned
+	 * allocation keeps them in one cache line. Adding more than 16 bytes of
+	 * fast path fields needs the struct aligned to a cache line.
+	 */
 	struct ibv_ah	*ibv_ah; /* created by ibv_create_ah() using GID */
 	uint16_t	ahn; /* adress handle number */
+	/* slow path fields */
+	uint8_t		gid[EFA_GID_LEN]; /* efa device GID */
 	/* Number of AV entries (across all paths) associated with this AH */
 	int refcnt OFI_TSA_GUARDED_BY(efa_util_domain_lock_sym);
 	UT_hash_handle	hh; /* hash map handle, link all efa_ah with efa_ep->ah_map */
