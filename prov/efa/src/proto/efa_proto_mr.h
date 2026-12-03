@@ -11,18 +11,18 @@
 #define EFA_PROTO_MR_INVALID_GEN_VALUE UINT32_MAX
 
 struct efa_proto_mr {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	struct efa_mr		efa_mr;
-	bool			inserted_to_mr_map;
-	bool			needs_sync;
+	/* cache line 2 start */
 	/* RDM-specific HMEM data handle */
 	void			*hmem_data;
 	/* RDM-specific flags */
 	uint64_t		flags;
 	uint64_t		device;
-	/* Used only in MR cache */
-	struct ofi_mr_entry	*entry;
 	/* Used only in rdm */
 	struct fid_mr		*shm_mr;
+	/* tx fast path fields */
 	/*
 	 * Monotonic generation counter bumped on every close.
 	 * Preserved across bufpool slot reuse so that in-flight ops
@@ -30,6 +30,11 @@ struct efa_proto_mr {
 	 * be canceled early.
 	 */
 	uint32_t		gen;
+	bool			needs_sync;
+	/* slow path fields */
+	bool			inserted_to_mr_map;
+	/* Used only in MR cache */
+	struct ofi_mr_entry	*entry;
 };
 
 /* Compile-time assertion to ensure safe casting between efa_mr and efa_proto_mr */
