@@ -760,6 +760,9 @@ static ssize_t smr_copy_atomic_rx_sar(struct smr_ep *ep,
 	uint8_t *src, *comp;
 	size_t i;
 
+	if (OFI_UNLIKELY(!dt_size))
+		return -FI_EINVAL;
+
 	sar_buf = smr_freestack_get_entry_from_index(smr_sar_pool(peer_smr),
 						     cmd->data.sar[0]);
 	src = (uint8_t *) sar_buf->buf;
@@ -801,6 +804,9 @@ static int smr_progress_sar_atomic(struct smr_ep *ep, struct smr_cmd *cmd,
 	struct iovec sar_iov[SMR_IOV_LIMIT];
 	size_t dt_size = ofi_datatype_size(cmd->hdr.datatype);
 	ssize_t ret;
+
+	if (!dt_size)
+		return -FI_EINVAL;
 
 	ofi_ioc_to_iov(ioc, sar_iov, ioc_count, dt_size);
 	(void) ofi_truncate_iov(sar_iov, &ioc_count, cmd->hdr.size);
