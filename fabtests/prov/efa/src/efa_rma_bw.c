@@ -50,6 +50,14 @@
  *   starvation — a full EP doesn't block others from making progress. After
  *   the posting pass, the shared CQ is polled once to harvest completions.
  *
+ * Direction (--unidir):
+ *   By default both sides run the initiator loop for write and read, so the
+ *   test is bidirectional. With --unidir only the client posts writes or
+ *   reads and the server is a passive target: a one-sided op gives the target
+ *   no completions, so its loop returns at once and it only takes part in
+ *   the OOB syncs, which keep it alive until the client is done. Only the
+ *   client reports bandwidth. writedata is always unidirectional.
+ *
  * Loop structure (writedata server / rx side):
  *   Pre-posts window_size receives per EP. Then polls rxcq and reposts to
  *   EPs that have room, using the same per-EP window logic. FI_MORE is
@@ -73,8 +81,8 @@
  *
  *   A local action fires on the posting side's completion and a remote action
  *   where the write lands, so which side registers which follows the direction
- *   of the chosen op: write and read run both ways, writedata only from the
- *   client. Under FI_EFA_MEM_COMP_ACTION_SET_INITIATOR_VAL the device sets
+ *   of the chosen op: write runs both ways unless --unidir is given, writedata
+ *   only from the client. Under FI_EFA_MEM_COMP_ACTION_SET_INITIATOR_VAL the device sets
  *   rather than accumulates, and every write carries the same value, so a
  *   semaphore holds that value once any write carrying the action has landed.
  *
@@ -99,6 +107,7 @@
  *   --post-list <n>   Batch n posts per doorbell using FI_MORE (default: 1).
  *   -q <n>, --num-eps <n>  Number of endpoints/QPs (default: 1).
  *   --mr-relaxed-ordering  Register MRs with FI_EFA_MR_RELAXED_ORDERING.
+ *   --unidir          Only the client posts write/read; the server is the target.
  *   --action-mode local|remote|both  Attach a completion action to each write.
  *   --action-width 8|16|32  Action vector entry width in bits (default: 32).
  */
@@ -143,6 +152,7 @@ static int use_high_pps;
 static int post_list = 1;
 static int num_eps = 1;
 static int use_mr_relaxed_ordering;
+static bool unidir;
 static struct fid_ep *eps[EFA_RMA_BW_MAX_EPS];
 static fi_addr_t remote_addrs[EFA_RMA_BW_MAX_EPS];
 
@@ -215,18 +225,34 @@ static bool want_remote(void)
 }
 
 /*
- * Which side posts: write and read run both ways, writedata only from the
- * client. A local action fires on the posting side's completion, a remote action
- * on the side the writes land on, so this decides which actions a side needs.
+ * Which side posts: write and read run both ways unless --unidir is given,
+ * writedata only from the client. A local action fires on the posting side's
+ * completion, a remote action on the side the writes land on, so this decides
+ * which actions a side needs.
  */
+static bool client_only(void)
+{
+	return unidir || opts.rma_op == FT_RMA_WRITEDATA;
+}
+
 static bool i_post(void)
 {
-	return opts.rma_op != FT_RMA_WRITEDATA || opts.dst_addr;
+	return !client_only() || opts.dst_addr;
 }
 
 static bool peer_posts(void)
 {
-	return opts.rma_op != FT_RMA_WRITEDATA || !opts.dst_addr;
+	return !client_only() || !opts.dst_addr;
+}
+
+/*
+ * The target of a one-sided read or write gets no completions, so it has
+ * nothing to post or poll. The writedata target still polls for the
+ * immediate data.
+ */
+static bool passive_target(void)
+{
+	return !i_post() && opts.rma_op != FT_RMA_WRITEDATA;
 }
 
 /* The action target shares the memory type of the tx/rx buffers. */
@@ -1030,6 +1056,13 @@ static int run_loop(struct fi_rma_iov *remote, size_t rma_start_offset,
 	char *buf;
 	uint64_t flags;
 
+	/*
+	 * The OOB syncs around this loop and in ft_finalize() keep a passive
+	 * target alive until the client is done.
+	 */
+	if (passive_target())
+		return 0;
+
 	if (opts.rma_op == FT_RMA_WRITEDATA && !opts.dst_addr) {
 		/* Server side for writedata: pre-post rx buffers round-robin. */
 		if (fi->rx_attr->mode & FI_RX_CQ_DATA) {
@@ -1212,12 +1245,17 @@ static int bandwidth_rma_efa(struct fi_rma_iov *remote)
 	if (ret)
 		goto out_free;
 
-	if (opts.machr)
-		show_perf_mr(opts.transfer_size, opts.iterations * num_eps,
-			     &start, &end, 1, opts.argc, opts.argv);
-	else
-		show_perf(NULL, opts.transfer_size, opts.iterations * num_eps,
-			  &start, &end, 1);
+	/* A passive target never started the clock, so it has nothing to report. */
+	if (!passive_target()) {
+		if (opts.machr)
+			show_perf_mr(opts.transfer_size,
+				     opts.iterations * num_eps,
+				     &start, &end, 1, opts.argc, opts.argv);
+		else
+			show_perf(NULL, opts.transfer_size,
+				  opts.iterations * num_eps,
+				  &start, &end, 1);
+	}
 
 	ret = 0;
 out_free:
@@ -1372,6 +1410,9 @@ int main(int argc, char **argv)
 		case OPT_MR_RELAXED_ORDERING:
 			use_mr_relaxed_ordering = 1;
 			break;
+		case OPT_UNIDIR:
+			unidir = true;
+			break;
 #ifdef FI_EFA_EXTENDED_MSG
 		case OPT_ACTION_MODE:
 			if (!strcasecmp(optarg, "local"))
@@ -1415,7 +1456,8 @@ int main(int argc, char **argv)
 			ft_benchmark_usage();
 			FT_PRINT_OPTS_USAGE("-o <op>",
 				"RMA op type: write|writedata|read (default: write)");
-			fprintf(stderr, "Note: read/write bw tests are bidirectional.\n"
+			fprintf(stderr, "Note: read/write bw tests are bidirectional"
+					" unless --unidir is given.\n"
 					"      writedata bw test is unidirectional"
 					" from the client side.\n");
 			efa_longopts_usage();
@@ -1458,6 +1500,8 @@ int main(int argc, char **argv)
 	}
 
 	printf("RMA op: %s\n", op_str);
+	printf("Direction: %s\n", client_only() ? "UNIDIRECTIONAL" :
+						 "BIDIRECTIONAL");
 	printf("Num EPs: %d\n", num_eps);
 
 #ifdef FI_EFA_EXTENDED_MSG

@@ -23,6 +23,7 @@ static struct option efa_extra_opts[] = {
 	{"action-mode", required_argument, NULL, OPT_ACTION_MODE},
 	{"action-width", required_argument, NULL, OPT_ACTION_WIDTH},
 	{"action-check", no_argument, NULL, OPT_ACTION_CHECK},
+	{"unidir", no_argument, NULL, OPT_UNIDIR},
 	{0, 0, 0, 0}
 };
 
@@ -59,6 +60,8 @@ void efa_longopts_usage(void)
 		"Completion action vector entry width in bits (default: 32)");
 	FT_PRINT_OPTS_USAGE("--action-check",
 		"Exit 0 if completion actions can be enabled here, 61 if not");
+	FT_PRINT_OPTS_USAGE("--unidir",
+		"Run read/write from the client only; the server is the target");
 	ft_longopts_usage();
 }
 
