@@ -140,17 +140,18 @@ int efa_proto_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 		return -FI_EINVAL;
 	}
 
-	proto_domain = calloc(1, sizeof(struct efa_proto_domain));
-	if (!proto_domain) {
+	if (ofi_memalign((void **) &proto_domain, EFA_MEM_ALIGNMENT,
+			 sizeof(struct efa_proto_domain))) {
 		*domain_fid = NULL;
 		return -FI_ENOMEM;
 	}
+	memset(proto_domain, 0, sizeof(struct efa_proto_domain));
 	efa_domain = &proto_domain->efa_domain;
 
 	if (!EFA_INFO_TYPE_IS_RDM(info)) {
 		EFA_WARN(FI_LOG_DOMAIN,
 			 "efa_proto_domain_open called with non-rdm info\n");
-		free(proto_domain);
+		ofi_freealign(proto_domain);
 		*domain_fid = NULL;
 		return -FI_EINVAL;
 	}
@@ -245,7 +246,7 @@ static int efa_proto_domain_close(fid_t fid)
 
 	efa_domain_destruct(efa_domain);
 
-	free(proto_domain);
+	ofi_freealign(proto_domain);
 	return 0;
 }
 
