@@ -129,14 +129,16 @@ struct efa_prv_reverse_av {
  * maps.
  */
 struct efa_av {
-	struct efa_domain *domain;
-	enum fi_av_type type;
+	/* fast path fields */
+	/* efa_av_entry of each util_av index */
+	struct efa_av_array *entry_table;
 	/* cur_reverse_av is a map from (ahn + qpn) to the current (latest)
 	 * efa_av_entry. */
 	struct efa_av_array *cur_reverse_av;
+	/* slow path fields */
+	struct efa_domain *domain;
 	struct util_av util_av;
-	/* efa_av_entry of each util_av index */
-	struct efa_av_array *entry_table;
+	enum fi_av_type type;
 };
 
 int efa_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,
