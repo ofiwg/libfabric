@@ -93,7 +93,6 @@ class EfaProtoCqRaceTest : public Test
 		EXPECT_TRUE(peer.handshake_received);
 		EXPECT_EQ(peer.extra_info0,
 			  (uint64_t) EFA_TEST_PROTO_CQ_EXTRA_INFO_SENTINEL);
-		EXPECT_EQ(peer.nextra_p3, ctx.nextra_p3);
 		EXPECT_EQ(peer.device_version,
 			  (uint32_t) EFA_TEST_PROTO_CQ_DEVICE_VERSION);
 

@@ -164,9 +164,7 @@ struct efa_proto_peer {
 	fi_addr_t implicit_fi_addr;
 	struct efa_proto_ep *ep;		/**< local ep */
 	uint64_t host_id; 		/* Optional peer host id. Default 0 */
-	size_t efa_outstanding_tx_ops;	/**< tracks outstanding tx ops (send/read) to this peer on EFA device */
 	struct dlist_entry handshake_queued_entry; /**< linked with efa_proto_ep->handshake_queued_peer_list */
-	uint32_t nextra_p3;		/**< number of members in extra_info plus 3 (See protocol v4 document section 2.1) */
 };
 
 /**

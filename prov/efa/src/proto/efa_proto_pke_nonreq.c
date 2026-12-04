@@ -159,7 +159,6 @@ void efa_proto_pke_handle_handshake_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
-	peer->nextra_p3 = handshake_pkt->nextra_p3;
 	memcpy(peer->extra_info, handshake_pkt->extra_info,
 		   (handshake_pkt->nextra_p3 - 3) * sizeof(uint64_t));
 	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;

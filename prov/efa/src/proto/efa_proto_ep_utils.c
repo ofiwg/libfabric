@@ -367,8 +367,6 @@ void efa_proto_ep_record_tx_op_submitted(struct efa_proto_ep *ep, struct efa_pro
 
 	assert(pkt_entry->alloc_type == EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	ep->efa_outstanding_tx_ops++;
-	if (peer)
-		peer->efa_outstanding_tx_ops++;
 
 	ope->efa_outstanding_tx_ops++;
 	switch (efa_proto_pkt_type_of(pkt_entry)) {
@@ -484,8 +482,6 @@ void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_pro
 
 	assert(pkt_entry->alloc_type == EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 	ep->efa_outstanding_tx_ops--;
-	if (pkt_entry->peer)
-		pkt_entry->peer->efa_outstanding_tx_ops--;
 
 	if (ope) {
 		/*

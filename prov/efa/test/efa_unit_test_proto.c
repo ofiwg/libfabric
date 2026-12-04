@@ -1207,7 +1207,6 @@ static void test_proto_atomic_assert_clean(
 	assert_int_equal(ctx->ep->ope_queued_before_handshake_cnt, 0);
 	assert_true(dlist_empty(&ctx->ep->ope_queued_list));
 	assert_true(dlist_empty(&ctx->ep->ope_posted_ack_list));
-	assert_int_equal(ctx->peer->efa_outstanding_tx_ops, 0);
 	assert_int_equal(ctx->peer->rnr_queued_pkt_cnt, 0);
 	assert_true(dlist_empty(&ctx->peer->outstanding_tx_pkts));
 	assert_true(dlist_empty(&ctx->peer->overflow_pke_list));
@@ -1361,7 +1360,6 @@ static void test_proto_atomic_ordered_success_case(void **state,
 	uint8_t old = 1;
 	uint32_t expected_msg_id;
 	size_t outstanding_before;
-	size_t peer_outstanding_before;
 	bool is_fetch = kind == TEST_PROTO_ATOMIC_FETCH_SUCCESS;
 	bool is_receipt = kind == TEST_PROTO_ATOMIC_RECEIPT_SUCCESS;
 
@@ -1384,7 +1382,6 @@ static void test_proto_atomic_ordered_success_case(void **state,
 				(is_receipt ? FI_DELIVERY_COMPLETE : 0));
 	request_hdr = efa_proto_pke_get_rta_hdr(request);
 	outstanding_before = ctx.ep->efa_outstanding_tx_ops;
-	peer_outstanding_before = ctx.peer->efa_outstanding_tx_ops;
 	test_proto_atomic_dispatch(&ctx, request, expected_msg_id,
 				   expected_msg_id + 1);
 
@@ -1400,8 +1397,6 @@ static void test_proto_atomic_ordered_success_case(void **state,
 	} else {
 		assert_int_equal(ctx.ep->efa_outstanding_tx_ops,
 				 outstanding_before + 1);
-		assert_int_equal(ctx.peer->efa_outstanding_tx_ops,
-				 peer_outstanding_before + 1);
 		response = test_proto_atomic_posted_pke(&ctx);
 		rxe = response->ope;
 		if (is_receipt) {
@@ -2188,7 +2183,7 @@ static const int test_proto_atomic_response_post_results[] = {EIO, ENOMEM, 0, 0}
 static void test_proto_atomic_inject_response_failure(
 	struct efa_unit_test_atomic_ctx *ctx, int pkt_type, uint32_t op,
 	enum test_proto_atomic_response_failure failure,
-	size_t request_outstanding, size_t request_peer_outstanding){
+	size_t request_outstanding){
 	struct efa_proto_pke *response;
 	struct efa_proto_ope *rxe;
 	bool is_async = failure == TEST_PROTO_ATOMIC_ASYNC_FAILURE;
@@ -2213,8 +2208,6 @@ static void test_proto_atomic_inject_response_failure(
 			rxe, op, 1, pkt_type == EFA_PROTO_ATOMRSP_PKT);
 		assert_int_equal(ctx->ep->efa_outstanding_tx_ops,
 				 request_outstanding + 1);
-		assert_int_equal(ctx->peer->efa_outstanding_tx_ops,
-				 request_peer_outstanding + 1);
 		if (is_async) {
 			efa_proto_pke_handle_tx_error(
 				response,
@@ -2231,8 +2224,6 @@ static void test_proto_atomic_inject_response_failure(
 			assert_int_equal(ctx->peer->rnr_queued_pkt_cnt, 1);
 			assert_int_equal(ctx->ep->efa_outstanding_tx_ops,
 					 request_outstanding);
-			assert_int_equal(ctx->peer->efa_outstanding_tx_ops,
-					 request_peer_outstanding);
 			test_proto_atomic_assert_eq_empty(ctx);
 			will_return_int(efa_mock_efa_qp_post_send_return_mock,
 					EIO);
@@ -2257,8 +2248,6 @@ static void test_proto_atomic_inject_response_failure(
 	assert_true(dlist_empty(&ctx->ep->ope_queued_list));
 	assert_true(dlist_empty(&ctx->ep->ope_posted_ack_list));
 	assert_int_equal(ctx->ep->efa_outstanding_tx_ops, request_outstanding);
-	assert_int_equal(ctx->peer->efa_outstanding_tx_ops,
-			 request_peer_outstanding);
 	assert_int_equal(ctx->ep->efa_rnr_queued_pkt_cnt, 0);
 	assert_int_equal(ctx->peer->rnr_queued_pkt_cnt, 0);
 }
@@ -2276,7 +2265,7 @@ static void test_proto_atomic_response_failure_case(
 	uint32_t response_op;
 	uint64_t cq_flags;
 	uint8_t expected_target;
-	size_t request_outstanding, request_peer_outstanding;
+	size_t request_outstanding;
 	bool is_receipt = pkt_type == EFA_PROTO_RECEIPT_PKT;
 
 	target[0] = compare[0] = 1;
@@ -2300,14 +2289,12 @@ static void test_proto_atomic_response_failure_case(
 	cq_flags = FI_ATOMIC | (is_receipt ? FI_WRITE : FI_READ);
 
 	request_outstanding = ctx->ep->efa_outstanding_tx_ops;
-	request_peer_outstanding = ctx->peer->efa_outstanding_tx_ops;
 	test_proto_atomic_dispatch(ctx, request, expected_msg_id,
 				   expected_msg_id + 1);
 	expected_target = is_receipt ? 2 : 2 + (op == FI_SUM);
 	assert_int_equal(target[0], expected_target);
 	test_proto_atomic_inject_response_failure(ctx, pkt_type, response_op,
-						  failure, request_outstanding,
-						  request_peer_outstanding);
+						  failure, request_outstanding);
 	assert_int_equal(target[0], expected_target);
 	test_proto_atomic_refill_real_rx(ctx, 1);
 	test_proto_atomic_fail_request(ctx, request, cq_flags,

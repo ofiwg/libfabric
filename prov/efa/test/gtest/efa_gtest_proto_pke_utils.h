@@ -340,7 +340,6 @@ struct efa_test_rta_responder_result {
 	size_t atomrsp_pool_used;
 	size_t unexp_pool_used;
 	size_t outstanding_tx_ops;
-	size_t peer_outstanding_tx_ops;
 };
 
 int efa_test_rta_responder_uses_verified_mr_desc(

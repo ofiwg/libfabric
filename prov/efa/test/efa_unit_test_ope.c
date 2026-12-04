@@ -2733,7 +2733,7 @@ void test_efa_proto_rxe_mark_peer_aborted_multi_recv_writes_err(
  * marks the rxe and (once drained) reaps it internally; this helper
  * does not release the rxe itself.
  *
- * Pre-bumps rxe->efa_outstanding_tx_ops (and ep/peer counters) to
+ * Pre-bumps rxe->efa_outstanding_tx_ops (and the ep counter) to
  * mirror a submitted RDMA READ WR; handle_tx_error's
  * record_tx_op_completed at the top will return the counters to
  * their baseline so the drain-gated rxe release fires correctly.
@@ -2769,8 +2769,6 @@ static void run_longread_read_error(struct efa_resource *resource,
 	 * (otherwise it would underflow and defeat the drain-gated
 	 * release). */
 	ep->efa_outstanding_tx_ops++;
-	if (rxe->peer)
-		rxe->peer->efa_outstanding_tx_ops++;
 	rxe->efa_outstanding_tx_ops++;
 
 	efa_proto_pke_handle_tx_error(pkt_entry, prov_errno);
@@ -3877,7 +3875,6 @@ void test_efa_proto_pke_handle_tx_error_sibling_read_wr_does_not_release_rxe(
 	 * WRs (about to fail) plus one PEER_ERROR_PKT we synthetically
 	 * drain at the end. */
 	ep->efa_outstanding_tx_ops += 3;
-	peer->efa_outstanding_tx_ops += 3;
 	rxe->efa_outstanding_tx_ops += 3;
 
 	pkt1 = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
@@ -3928,7 +3925,6 @@ void test_efa_proto_pke_handle_tx_error_sibling_read_wr_does_not_release_rxe(
 	 * efa_outstanding_tx_ops == 0 and frees the rxe. */
 	rxe->efa_outstanding_tx_ops--;
 	ep->efa_outstanding_tx_ops--;
-	peer->efa_outstanding_tx_ops--;
 	efa_proto_rxe_release_peer_abort_if_drained(rxe);
 
 	/* The final drain wrote the single deferred peer-abort error
@@ -4055,7 +4051,6 @@ void test_efa_proto_pke_handle_peer_error_recv_atomic_txe_dropped(void **state)
 	rta_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
 	request_pke->pkt_size = sizeof(*rta_hdr);
 	ep->efa_outstanding_tx_ops++;
-	txe->peer->efa_outstanding_tx_ops++;
 	txe->efa_outstanding_tx_ops++;
 
 	peer_error_pke = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
@@ -5190,7 +5185,6 @@ void test_efa_proto_pke_handle_rma_read_completion_drains_recovered_rxe(
 	rxe->bytes_read_total_len = 32;	/* two 16-byte READ WRs */
 
 	ep->efa_outstanding_tx_ops += 2;
-	peer->efa_outstanding_tx_ops += 2;
 	rxe->efa_outstanding_tx_ops += 2;
 
 	/* WR #1 fails (peer-abort) -> mark sets EFA_PROTO_OPE_PEER_ABORT_PENDING. No peer feature
@@ -5328,7 +5322,6 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_cts_outstanding(
 	((struct efa_proto_base_hdr *) cts_pkt->wiredata)->type = EFA_PROTO_CTS_PKT;
 	efa_unit_test_set_pke_handler(cts_pkt);
 	ep->efa_outstanding_tx_ops += 1;
-	peer->efa_outstanding_tx_ops += 1;
 	rxe->efa_outstanding_tx_ops += 1;
 
 	/* Inbound PEER_ERROR_PKT (LONGCTS direction) targeting our rxe. */
@@ -5397,7 +5390,6 @@ static void run_rtm_tx_error_with_type(struct efa_resource *resource,
 	base_hdr->flags = 0;
 
 	ep->efa_outstanding_tx_ops++;
-	txe->peer->efa_outstanding_tx_ops++;
 	txe->efa_outstanding_tx_ops++;
 
 	efa_proto_pke_handle_tx_error(pkt_entry, prov_errno);
