@@ -25,7 +25,7 @@
  * protocol can be evaluated. Hand those registrations back when no protocol
  * can carry the operation.
  */
-static void efa_proto_proto_release_selection_mrs(struct efa_proto_ope *txe)
+void efa_proto_proto_release_selection_mrs(struct efa_proto_ope *txe)
 {
 	int i, err;
 

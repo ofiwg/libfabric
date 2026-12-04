@@ -465,6 +465,44 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 	struct fid_domain *domain,
 	struct efa_test_proto_read_nack_req_result *out);
 
+struct efa_test_proto_rma_handshake_result {
+	ssize_t ret;
+	size_t queued_cnt_before;
+	int queued_before;
+	int proto_null_before;
+	size_t queued_cnt_after;
+	int queued_list_empty_after;
+	int proto_chosen;
+	int req_pkt_type;
+	int expected_req_pkt_type;
+};
+
+/**
+ * @brief Post a 64 byte RMA write, or read, to a peer whose handshake has not
+ * arrived, then deliver the handshake and progress the endpoint's queues. The
+ * peer supports no device RMA, so the RMA takes an emulated protocol. The
+ * caller must arm efa_qp_post_send.
+ */
+int efa_test_rma_chooses_protocol_after_handshake(
+	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
+	struct fid_domain *domain, bool read,
+	struct efa_test_proto_rma_handshake_result *out);
+
+struct efa_test_proto_rma_choice_error_result {
+	ssize_t ret;
+	int expected_ret;
+	int slot_returned;
+	size_t ope_list_after;
+};
+
+/**
+ * @brief Post an RMA write, or read, whose protocol cannot be chosen: its
+ * buffer is CUDA memory without p2p, and p2p is required.
+ */
+int efa_test_rma_choice_error_frees_txe(
+	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
+	bool read, struct efa_test_proto_rma_choice_error_result *out);
+
 #ifdef __cplusplus
 }
 #endif
