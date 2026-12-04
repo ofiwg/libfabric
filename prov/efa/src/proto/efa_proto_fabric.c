@@ -127,7 +127,7 @@ static struct fi_ops_fabric efa_proto_ops_fabric = {
 	.size = sizeof(struct fi_ops_fabric),
 	.domain = efa_proto_domain_open,
 	.passive_ep = fi_no_passive_ep,
-	.eq_open = ofi_eq_create,
+	.eq_open = efa_eq_open,
 	.wait_open = ofi_wait_fd_open,
 	.trywait = efa_proto_trywait
 };
