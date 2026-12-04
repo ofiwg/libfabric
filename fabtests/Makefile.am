@@ -19,6 +19,7 @@ bin_PROGRAMS = \
 	functional/fi_rdm \
 	functional/fi_rdm_rma_event \
 	functional/fi_rdm_rma_trigger \
+	functional/fi_rma_token \
 	functional/fi_rdm_deferred_wq \
 	functional/fi_dgram \
 	functional/fi_mcast \
@@ -310,6 +311,10 @@ functional_fi_rdm_rma_event_LDADD = libfabtests.la
 functional_fi_rdm_rma_trigger_SOURCES = \
 	functional/rdm_rma_trigger.c
 functional_fi_rdm_rma_trigger_LDADD = libfabtests.la
+
+functional_fi_rma_token_SOURCES = \
+	functional/rma_token.c
+functional_fi_rma_token_LDADD = libfabtests.la
 
 functional_fi_rdm_deferred_wq_SOURCES = \
 	functional/rdm_deferred_wq.c
@@ -716,6 +721,7 @@ dummy_man_pages = \
 	man/man1/fi_rdm_rma_event.1 \
 	man/man1/fi_rdm_rma_order.1 \
 	man/man1/fi_rdm_rma_trigger.1 \
+	man/man1/fi_rma_token.1 \
 	man/man1/fi_rdm_shared_av.1 \
 	man/man1/fi_rdm_tagged_peek.1 \
 	man/man1/fi_rdm_stress.1 \

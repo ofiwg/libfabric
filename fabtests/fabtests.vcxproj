@@ -238,6 +238,7 @@
     <ClCompile Include="functional\rdm.c" />
     <ClCompile Include="functional\rdm_rma_event.c" />
     <ClCompile Include="functional\rdm_rma_trigger.c" />
+    <ClCompile Include="functional\rma_token.c" />
     <ClCompile Include="functional\rdm_shared_ctx.c" />
     <ClCompile Include="functional\rdm_tagged_peek.c" />
     <ClCompile Include="functional\rdm_netdir.c" />
