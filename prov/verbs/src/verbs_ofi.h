@@ -194,15 +194,6 @@ extern struct vrb_gl_data {
 	char	*device_name;
 
 	struct {
-		int	buffer_num;
-		int	buffer_size;
-		int	rndv_seg_size;
-		int	thread_timeout;
-		char	*eager_send_opcode;
-		char	*cm_thread_affinity;
-	} rdm;
-
-	struct {
 		int	use_name_server;
 		int	name_server_port;
 	} dgram;
