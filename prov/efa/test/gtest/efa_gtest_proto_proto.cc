@@ -13,6 +13,7 @@
 using testing::DoAll;
 using testing::InvokeWithoutArgs;
 using testing::Return;
+using testing::SaveArg;
 using testing::StrictMock;
 using testing::Test;
 using testing::TestWithParam;
@@ -877,4 +878,56 @@ TEST_F(EfaProtoProtoReadNackTest, longcts_read_nack_continues_in_api_path)
 	EXPECT_EQ(res.ope_list_after_completions, 1u);
 	EXPECT_EQ(res.cq_read_after_completions, -FI_EAGAIN);
 	EXPECT_EQ(posts, res.runt_pke_cnt + 1);
+}
+
+class EfaProtoProtoReadNackWriteRecvTest : public Test
+{
+	protected:
+	struct efa_resource resource = {};
+	StrictMock<MockEfa> mock_efa;
+
+	void SetUp() override
+	{
+		memset(&resource, 0, sizeof(resource));
+
+		struct fi_info *hints = efa_test_alloc_default_hints(
+			FI_EP_RDM, EFA_FABRIC_NAME);
+		ASSERT_NE(hints, nullptr);
+		hints->caps |= FI_MSG | FI_RMA;
+
+		ASSERT_NO_FATAL_FAILURE(
+			efa_test_resource_construct(&resource, hints));
+		ASSERT_NE(resource.ep, nullptr);
+
+		if (!efa_test_device_supports_rma())
+			GTEST_SKIP()
+				<< "device does not support RDMA read+write";
+
+		MockEfa::set(&mock_efa);
+	}
+
+	void TearDown() override
+	{
+		MockEfa::set(nullptr);
+		efa_test_resource_destruct(&resource);
+	}
+};
+
+TEST_F(EfaProtoProtoReadNackWriteRecvTest, longread_write_read_nack_releases_rxe)
+{
+	struct efa_test_proto_rtw_read_nack_result res = {};
+	uintptr_t wr_id = 0;
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send)
+		.WillOnce(DoAll(SaveArg<5>(&wr_id), Return(0)));
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_read).Times(0);
+
+	ASSERT_EQ(efa_test_longread_write_read_nack_releases_rxe(
+			  resource.ep, resource.av, resource.domain, &wr_id,
+			  &res),
+		  0);
+	EXPECT_TRUE(res.nack_is_read_nack);
+	EXPECT_EQ(res.nack_send_id, 7u);
+	EXPECT_EQ(res.ope_list_after_nack_post, 1u);
+	EXPECT_EQ(res.ope_list_after_nack_send, 0u);
 }
