@@ -1,0 +1,112 @@
+name: EFA struct layout
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/efa-struct-layout.yml'
+      - 'Makefile.am'
+      - 'autogen.sh'
+      - 'config/**'
+      - 'configure.ac'
+      - 'include/**'
+      - 'prov/**/Makefile.include'
+      - 'prov/**/configure.m4'
+      - 'prov/efa/**'
+      - 'prov/shm/**'
+
+permissions:
+  contents: read
+
+jobs:
+  efa-struct-layout:
+    runs-on: ubuntu-22.04
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      RDMA_CORE_VERSION: v65.0
+      RDMA_CORE_COMMIT: 58e40801bfed5a8befc0881594820fa0a0baa4a1
+    steps:
+      - name: Install dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y \
+            autoconf automake build-essential ca-certificates cmake dwarves \
+            gcc-11 git jq libnl-3-dev libnl-route-3-dev libnuma-dev libtool \
+            libudev-dev ninja-build pkg-config python3 uuid-dev
+
+      - uses: actions/checkout@0c366fd6a839edf440554fa01a7085ccba70ac98 # v4.3.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Build and check EFA structure layout
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          report_dir="$RUNNER_TEMP/efa-struct-layout"
+          rdma_dir="$RUNNER_TEMP/rdma-core"
+          mkdir -p "$report_dir"
+
+          # The runner can own the workspace mounted into the container.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git cat-file -e "$BASE_SHA^{commit}"
+
+          {
+            dpkg-query -W gcc-11 dwarves
+            gcc-11 --version
+            pahole --version
+            printf 'rdma-core %s (%s)\n' "$RDMA_CORE_VERSION" "$RDMA_CORE_COMMIT"
+            printf '%s\n' 'CC=gcc-11 CFLAGS="-g -O2"'
+            printf '%s\n' '--enable-only --enable-efa=<rdma-core>/build --enable-shm'
+          } | tee "$report_dir/build.txt"
+          test "$(gcc-11 -dumpfullversion)" = 11.4.0
+          test "$(pahole --version)" = v1.25
+
+          git clone --depth 1 --branch "$RDMA_CORE_VERSION" \
+            https://github.com/linux-rdma/rdma-core.git "$rdma_dir"
+          test "$(git -C "$rdma_dir" rev-parse HEAD)" = "$RDMA_CORE_COMMIT"
+          (cd "$rdma_dir" && bash build.sh)
+          export LD_LIBRARY_PATH="$rdma_dir/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+          build_efa() (
+            cd "$1"
+            trap 'if [[ -f config.log ]]; then cp config.log "$report_dir/$2-config.log"; fi' EXIT
+            ./autogen.sh
+            CC=gcc-11 CFLAGS="-g -O2" ./configure \
+              --enable-only --enable-efa="$rdma_dir/build" --enable-shm
+            grep -Fx '#define ENABLE_DEBUG 0' config.h
+            grep -Fx '#define HAVE_EFA_DATA_PATH_DIRECT 1' config.h
+            make -j "$(nproc)"
+          )
+
+          base_dir="$RUNNER_TEMP/efa-layout-base"
+          git worktree add --detach "$base_dir" "$BASE_SHA"
+          build_efa "$base_dir" base
+          python3 prov/efa/pahole_summary.py \
+            --object-dir "$base_dir/prov/efa/src" \
+            --report-json "$report_dir/base-layout.json" \
+            --raw-output "$report_dir/base-pahole.txt" |
+            tee "$report_dir/base-summary.txt"
+          jq '{holes: map_values(.holes)}' "$report_dir/base-layout.json" \
+            > "$report_dir/base-baseline.json"
+
+          build_efa "$GITHUB_WORKSPACE" candidate
+          python3 prov/efa/pahole_summary.py \
+            --object-dir prov/efa/src \
+            --report-json "$report_dir/candidate-layout.json" \
+            --raw-output "$report_dir/candidate-pahole.txt" \
+            --baseline "$report_dir/base-baseline.json" |
+            tee "$report_dir/candidate-summary.txt"
+
+      - name: Upload layout reports and configure logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: efa-struct-layout
+          path: ${{ runner.temp }}/efa-struct-layout
+          if-no-files-found: ignore
