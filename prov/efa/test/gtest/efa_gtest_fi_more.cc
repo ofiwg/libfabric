@@ -20,6 +20,10 @@
 #include "efa_gtest_common_helpers.h"
 #include "efa_gtest_common_resource.h"
 #include "efa_gtest_fi_more_helpers.h"
+#include "efa_io_defs.h"
+#if HAVE_EFA_DATA_PATH_DIRECT
+#include "efa_data_path_direct_structs.h"
+#endif
 #include <gtest/gtest.h>
 #include <string>
 #include <tuple>
@@ -291,6 +295,38 @@ TEST_P(EfaFiMoreTest, submit_failure_clears_wr_session)
 	EXPECT_EQ(post_msg(FI_MORE), 0);
 	EXPECT_TRUE(pending());
 }
+
+#if HAVE_EFA_DATA_PATH_DIRECT
+/**
+ * @brief On a queue of wide (128-byte) entries the whole entry is copied, so
+ * every post must build its descriptor in the 128-byte layout. A post built in
+ * the 64-byte layout would copy stack memory past it into the second half.
+ */
+TEST_P(EfaFiMoreTest, a_wide_entry_carries_nothing_past_the_descriptor)
+{
+	struct efa_data_path_direct_sq *sq;
+	uint32_t saved_size;
+	uint8_t *slot;
+
+	if (backend() != EFA_TEST_DP_DIRECT)
+		GTEST_SKIP() << "only the direct path copies entries itself";
+
+	sq = (struct efa_data_path_direct_sq *) probe.sq;
+	ASSERT_GE(sq->wq.wqe_cnt, 2u);
+	saved_size = sq->wq.wqe_size;
+	sq->wq.wqe_size = sizeof(struct efa_io_tx_wqe_128);
+	slot = (uint8_t *) probe.scratch_desc +
+	       (size_t) (sq->wq.pc & sq->wq.desc_mask) * sq->wq.wqe_size;
+	memset(slot, 0xa5, sizeof(struct efa_io_tx_wqe_128));
+
+	EXPECT_EQ(post_msg(0), 0);
+	sq->wq.wqe_size = saved_size;
+
+	for (size_t i = sizeof(struct efa_io_tx_wqe);
+	     i < sizeof(struct efa_io_tx_wqe_128); i++)
+		ASSERT_EQ(slot[i], 0) << "byte " << i;
+}
+#endif /* HAVE_EFA_DATA_PATH_DIRECT */
 
 INSTANTIATE_TEST_SUITE_P(Ops, EfaFiMoreTest,
 			 Combine(Values(EFA_TEST_POST_SEND, EFA_TEST_POST_READ,
