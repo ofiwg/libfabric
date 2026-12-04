@@ -191,6 +191,27 @@ int efa_test_abort_without_local_read_copy_completes_now(
 	struct fid_ep *ep, struct fid_av *av, void *op_context,
 	struct efa_test_local_read_abort *state);
 
+/**
+ * @brief Observable state after efa_proto_ope_post_read() on an rxe whose
+ * second iov has no descriptor.
+ */
+struct efa_test_post_read_missing_desc_result {
+	int ret;
+	int second_desc_filled;
+	int outstanding_tx_ops;
+	size_t bytes_read_submitted;
+};
+
+/**
+ * @brief Call efa_proto_ope_post_read() on an rxe with two iovs: the first
+ * registered, the second PROT_NONE memory that cannot be registered.
+ *
+ * @return 0 if @p res was filled, negative otherwise.
+ */
+int efa_test_post_read_missing_later_desc_posts_nothing(
+	struct fid_ep *ep, struct fid_domain *domain,
+	struct efa_test_post_read_missing_desc_result *res);
+
 #ifdef __cplusplus
 }
 #endif
