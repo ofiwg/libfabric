@@ -878,3 +878,67 @@ TEST_F(EfaProtoProtoReadNackTest, longcts_read_nack_continues_in_api_path)
 	EXPECT_EQ(res.cq_read_after_completions, -FI_EAGAIN);
 	EXPECT_EQ(posts, res.runt_pke_cnt + 1);
 }
+
+/* Parameter: whether the RMA is a read (else a write). */
+class EfaProtoProtoRmaChoiceTest : public Test,
+				   public testing::WithParamInterface<bool>
+{
+	protected:
+	struct efa_resource resource = {};
+	StrictMock<MockEfa> mock_efa;
+
+	void SetUp() override
+	{
+		memset(&resource, 0, sizeof(resource));
+		efa_test_resource_construct(
+			&resource, efa_test_alloc_default_hints(
+					   FI_EP_RDM, EFA_FABRIC_NAME));
+		ASSERT_NE(resource.ep, nullptr);
+		MockEfa::set(&mock_efa);
+	}
+
+	void TearDown() override
+	{
+		MockEfa::set(nullptr);
+		efa_test_resource_destruct(&resource);
+	}
+};
+
+TEST_P(EfaProtoProtoRmaChoiceTest, rma_chooses_protocol_after_handshake)
+{
+	struct efa_test_proto_rma_handshake_result res = {};
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).WillRepeatedly(Return(0));
+
+	ASSERT_EQ(efa_test_rma_chooses_protocol_after_handshake(
+			  resource.ep, resource.av, resource.cq,
+			  resource.domain, GetParam(), &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	ASSERT_TRUE(res.queued_before);
+	EXPECT_EQ(res.queued_cnt_before, 1u);
+	EXPECT_TRUE(res.proto_null_before);
+
+	EXPECT_EQ(res.queued_cnt_after, 0u);
+	EXPECT_TRUE(res.queued_list_empty_after);
+	EXPECT_TRUE(res.proto_chosen);
+	EXPECT_EQ(res.req_pkt_type, res.expected_req_pkt_type);
+}
+
+TEST_P(EfaProtoProtoRmaChoiceTest, rma_choice_error_frees_txe)
+{
+	struct efa_test_proto_rma_choice_error_result res = {};
+
+	ASSERT_EQ(efa_test_rma_choice_error_frees_txe(resource.ep, resource.av,
+						      resource.domain,
+						      GetParam(), &res),
+		  0);
+	EXPECT_EQ(res.ret, res.expected_ret);
+	EXPECT_TRUE(res.slot_returned);
+	EXPECT_EQ(res.ope_list_after, 0u);
+}
+
+INSTANTIATE_TEST_SUITE_P(, EfaProtoProtoRmaChoiceTest, testing::Bool(),
+			 [](const testing::TestParamInfo<bool> &info) {
+				 return std::string(info.param ? "read" : "write");
+			 });

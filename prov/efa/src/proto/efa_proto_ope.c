@@ -45,20 +45,16 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	txe->bytes_acked = 0;
 	txe->bytes_sent = 0;
 	txe->window = 0;
-	txe->iov_count = msg->iov_count;
 	txe->rma_iov_count = 0;
 	txe->msg_id = 0;
 	txe->efa_outstanding_tx_ops = 0;
 	dlist_init(&txe->queued_pkts);
 
-	memcpy(txe->iov, msg->msg_iov, sizeof(struct iovec) * msg->iov_count);
-
 	/* cq_entry on completion */
 	txe->cq_entry.op_context = msg->context;
 	txe->cq_entry.data = msg->data;
-	txe->cq_entry.len = ofi_total_iov_len(txe->iov, txe->iov_count);
+	txe->cq_entry.len = txe->total_len;
 	txe->cq_entry.buf = OFI_LIKELY(txe->cq_entry.len > 0) ? txe->iov[0].iov_base : NULL;
-	txe->total_len = ofi_total_iov_len(txe->iov, txe->iov_count);
 
 	/* set flags */
 	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
@@ -105,20 +101,12 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   uint32_t op, uint64_t fi_flags,
 			   uint32_t internal_flags)
 {
+	efa_proto_proto_txe_init_buffers(ep, msg, txe);
 	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
 				     internal_flags);
 
 	txe->req_pkt_type = 0;
 	txe->proto = NULL;
-
-	memset(txe->mr, 0, sizeof(*txe->mr) * msg->iov_count);
-	efa_proto_mr_gen_init_ope_desc(txe);
-	if (msg->desc) {
-		memcpy(txe->desc, msg->desc, sizeof(*msg->desc) * msg->iov_count);
-		efa_proto_mr_gen_capture_in_ope_desc(txe);
-	} else {
-		memset(txe->desc, 0, sizeof(*txe->desc) * msg->iov_count);
-	}
 }
 
 #if ENABLE_DEBUG
@@ -2384,6 +2372,8 @@ bool efa_proto_ope_is_internal_atomic_response(const struct efa_proto_ope *ope, 
  */
 ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *ope)
 {
+	ssize_t err;
+
 	assert(ope->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE);
 
 	if (!(ope->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
@@ -2398,10 +2388,13 @@ ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *o
 			 "Cannot repost op %u msg_id %u queued before handshake: it has no protocol\n",
 			 ope->op, ope->msg_id);
 		return -FI_EINVAL;
+	/* An RMA chooses its protocol now that the peer's handshake arrived */
 	case ofi_op_write:
-		return efa_proto_rma_post_write(ope->ep, ope);
+		err = efa_proto_rma_choose_write_protocol(ope->ep, ope);
+		return err ? err : efa_proto_rma_post_write(ope->ep, ope);
 	case ofi_op_read_req:
-		return efa_proto_rma_post_read(ope->ep, ope);
+		err = efa_proto_rma_choose_read_protocol(ope->ep, ope);
+		return err ? err : efa_proto_rma_post_read(ope->ep, ope);
 	case ofi_op_atomic: /* fall through */
 	case ofi_op_atomic_fetch: /* fall through */
 	case ofi_op_atomic_compare:

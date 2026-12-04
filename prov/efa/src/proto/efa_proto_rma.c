@@ -50,6 +50,64 @@ int efa_proto_rma_verified_copy_iov(struct efa_proto_ep *ep, struct efa_rma_iov 
 	return 0;
 }
 
+/**
+ * @brief The fi_msg of an RMA's local buffers
+ */
+static inline void efa_proto_rma_msg(const struct fi_msg_rma *msg_rma,
+				     struct fi_msg *msg)
+{
+	msg->addr = msg_rma->addr;
+	msg->msg_iov = msg_rma->msg_iov;
+	msg->context = msg_rma->context;
+	msg->iov_count = msg_rma->iov_count;
+	msg->data = msg_rma->data;
+	msg->desc = msg_rma->desc;
+}
+
+/**
+ * @brief Fill in the txe fields that choosing an RMA's protocol reads
+ *
+ * The txe is not constructed yet. efa_proto_rma_txe_fill() constructs it
+ * once the protocol is chosen.
+ */
+static void efa_proto_rma_txe_init(struct efa_proto_ep *ep,
+				 struct efa_proto_peer *peer,
+				 const struct fi_msg *msg,
+				 const struct fi_msg_rma *msg_rma,
+				 uint32_t op, uint64_t fi_flags,
+				 struct efa_proto_ope *txe)
+{
+	assert(msg_rma->rma_iov_count > 0);
+	assert(msg_rma->rma_iov);
+
+	efa_proto_proto_txe_init_buffers(ep, msg, txe);
+	txe->peer = peer;
+	txe->op = op;
+	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
+	txe->proto = NULL;
+	txe->req_pkt_type = 0;
+	txe->rma_iov_count = msg_rma->rma_iov_count;
+	memcpy(txe->rma_iov, msg_rma->rma_iov,
+	       sizeof(struct fi_rma_iov) * msg_rma->rma_iov_count);
+}
+
+/**
+ * @brief Construct the txe of an RMA whose protocol is chosen, or that waits
+ * for the peer's handshake to choose it
+ */
+static void efa_proto_rma_txe_fill(struct efa_proto_ope *txe,
+				 struct efa_proto_ep *ep,
+				 struct efa_proto_peer *peer,
+				 const struct fi_msg *msg,
+				 const struct fi_msg_rma *msg_rma,
+				 uint32_t op, uint64_t fi_flags,
+				 uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+	/* efa_proto_txe_construct_common() clears the remote iov count */
+	txe->rma_iov_count = msg_rma->rma_iov_count;
+}
 
 struct efa_proto_ope *
 efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
@@ -68,12 +126,7 @@ efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		return NULL;
 	}
 
-	msg.addr = msg_rma->addr;
-	msg.msg_iov = msg_rma->msg_iov;
-	msg.context = msg_rma->context;
-	msg.iov_count = msg_rma->iov_count;
-	msg.data = msg_rma->data;
-	msg.desc = msg_rma->desc;
+	efa_proto_rma_msg(msg_rma, &msg);
 	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, fi_flags, internal_flags);
 
 	assert(msg_rma->rma_iov_count > 0);
@@ -141,26 +194,29 @@ static ssize_t efa_proto_rma_post_read_proto(struct efa_proto_ep *ep,
 	return FI_SUCCESS;
 }
 
-/**
- * @brief Post an rma read request for a given ep and tx entry
- *
- * @param ep efa proto ep
- * @param txe tx entry
- * @return int 0 on success, negative integer on failure.
+/*
+ * A handshake is required to choose the correct protocol (whether to use device
+ * read/write). For local read/write (to self ep), such handshake is not needed
+ * because we only need to check the local ep's capabilities.
  */
-ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+static bool efa_proto_rma_needs_handshake(struct efa_proto_ep *ep,
+					struct efa_proto_peer *peer)
 {
-	bool use_device_read = false;
-	int use_p2p;
-	ssize_t ret, err;
+	return !ep->homogeneous_peers && !peer->is_self &&
+	       !(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
+}
 
-	/*
-	 * A handshake is required to choose the correct protocol (whether to use device read).
-	 * For local read (read from self ep), such handshake is not needed because we only
-	 * need to check the local ep's capabilities.
-	 */
-	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
-		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
+/**
+ * @brief Choose an RMA read's protocol: an emulated read sets txe->proto, a
+ * device read leaves it NULL. Call only when efa_proto_rma_needs_handshake()
+ * is false.
+ */
+ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
+					 struct efa_proto_ope *txe)
+{
+	struct efa_proto_proto *proto;
+	int use_p2p;
+	ssize_t err;
 
 	/* Check p2p support. Cannot use device read when p2p is not available. */
 	err = efa_proto_ep_use_p2p_for_mr(ep, txe->desc[0]);
@@ -173,38 +229,47 @@ ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *t
 		/* RDMA read interoperability check also checks domain.use_device_rdma,
 		 * so we do not check it here
 		 */
-		use_device_read = true;
+		return 0;
 	} else if (efa_mr_is_neuron(txe->desc[0])) {
 		EFA_WARN(FI_LOG_EP_CTRL, "rdma read is required to post read for AWS trainium memory\n");
 		return -FI_EOPNOTSUPP;
 	}
 
-	if (use_device_read) {
-		ret = efa_proto_ope_prepare_to_post_read(txe);
-		if (ret)
-			return ret;
+	/* SynapseAI only supports device read; it must never reach
+	 * emulated protocol selection. If it did, protocol selection
+	 * would fail to find a usable protocol. */
+	assert((txe->desc[0] ? ((struct efa_mr *) txe->desc[0])->iface
+			      : FI_HMEM_SYSTEM) != FI_HMEM_SYNAPSEAI);
 
-		ret = efa_proto_ope_post_read(txe);
-		if (OFI_UNLIKELY(ret)) {
-			if (ret == -FI_ENOBUFS)
-				ret = -FI_EAGAIN;
-		}
-	} else {
-		struct efa_proto_proto *proto;
+	/* Use a registered read protocol if one applies. */
+	efa_proto_proto_select_emulated_read_protocol(ep, txe->peer, txe, &proto);
+	assert(proto && "No emulated read protocol was selected for the transfer");
+	return 0;
+}
 
-		/* SynapseAI only supports device read; it must never reach
-		 * emulated protocol selection. If it did, protocol selection
-		 * would fail to find a usable protocol. */
-		assert((txe->desc[0] ? ((struct efa_mr *) txe->desc[0])->iface
-				      : FI_HMEM_SYSTEM) != FI_HMEM_SYNAPSEAI);
+/**
+ * @brief Post an rma read request whose protocol is chosen
+ *
+ * @param ep efa proto ep
+ * @param txe tx entry
+ * @return int 0 on success, negative integer on failure.
+ */
+ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+{
+	ssize_t ret;
 
-		/* Use a registered read protocol if one applies. */
-		efa_proto_proto_select_emulated_read_protocol(ep, txe->peer, txe,
-							    &proto);
-		assert(proto && "No emulated read protocol was selected for the transfer");
-		ret = efa_proto_rma_post_read_proto(ep, txe, proto);
+	if (txe->proto)
+		return efa_proto_rma_post_read_proto(ep, txe, txe->proto);
+
+	ret = efa_proto_ope_prepare_to_post_read(txe);
+	if (ret)
+		return ret;
+
+	ret = efa_proto_ope_post_read(txe);
+	if (OFI_UNLIKELY(ret)) {
+		if (ret == -FI_ENOBUFS)
+			ret = -FI_EAGAIN;
 	}
-
 	return ret;
 }
 
@@ -215,6 +280,8 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 	ssize_t err;
 	struct efa_proto_ope *txe = NULL;
 	struct efa_proto_peer *peer;
+	struct fi_msg txe_msg;
+	bool needs_handshake;
 
 	efa_proto_tracepoint(read_begin_msg_context,
 			   (size_t) msg->context, (size_t) msg->addr);
@@ -241,13 +308,37 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 		goto out;
 	}
 
-	txe = efa_proto_rma_alloc_txe(efa_proto_ep, peer, msg, ofi_op_read_req, fi_flags, internal_flags);
+	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	if (OFI_UNLIKELY(!txe)) {
+		EFA_DBG(FI_LOG_EP_CTRL, "TX entries exhausted.\n");
 		err = -FI_EAGAIN;
 		goto out;
 	}
 
-	err = efa_proto_rma_post_read(efa_proto_ep, txe);
+	efa_proto_rma_msg(msg, &txe_msg);
+	efa_proto_rma_txe_init(efa_proto_ep, peer, &txe_msg, msg,
+			     ofi_op_read_req, fi_flags, txe);
+
+	/* Without the peer's handshake the protocol is chosen on repost */
+	needs_handshake = efa_proto_rma_needs_handshake(efa_proto_ep, peer);
+	if (!needs_handshake) {
+		err = efa_proto_rma_choose_read_protocol(efa_proto_ep, txe);
+		if (OFI_UNLIKELY(err)) {
+			/* the txe is not constructed, so it is on no list */
+			efa_proto_proto_release_selection_mrs(txe);
+			ofi_buf_free(txe);
+			txe = NULL;
+			goto out;
+		}
+	}
+
+	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+			     ofi_op_read_req, fi_flags, internal_flags);
+
+	if (OFI_UNLIKELY(needs_handshake))
+		err = efa_proto_ep_enforce_handshake_for_txe(efa_proto_ep, txe);
+	else
+		err = efa_proto_rma_post_read(efa_proto_ep, txe);
 
 out:
 	if (OFI_UNLIKELY(err && txe)) {
@@ -465,13 +556,12 @@ ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
 }
 
 /**
- * @brief Post a WRITE described the txe
- *
- * @param ep		The endpoint.
- * @param txe	The ope context for this write.
- * @return On success return 0, otherwise return a negative libfabric error code.
+ * @brief Choose an RMA write's protocol: an emulated write sets txe->proto, a
+ * device write leaves it NULL. Call only when efa_proto_rma_needs_handshake()
+ * is false.
  */
-ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
+					  struct efa_proto_ope *txe)
 {
 	ssize_t err;
 	int use_p2p;
@@ -483,18 +573,8 @@ ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *
 
 	use_p2p = err;
 
-	/*
-	 * A handshake is required to choose the correct protocol (whether to use device write/read).
-	 * For local write (writing it self), this handshake is not required because we only need to
-	 * check one-side capability
-	 */
-	if (!ep->homogeneous_peers && !(txe->peer->is_self) && !(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
-		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
-
-	if (efa_proto_rma_should_write_using_rdma(ep, txe, txe->peer, use_p2p)) {
-		efa_proto_ope_prepare_to_post_write(txe);
-		return efa_proto_ope_post_remote_write(txe);
-	}
+	if (efa_proto_rma_should_write_using_rdma(ep, txe, txe->peer, use_p2p))
+		return 0;
 
 	/* Use a registered write protocol if one applies. */
 	efa_proto_proto_select_emulated_write_protocol(ep, txe->peer, txe,
@@ -504,7 +584,23 @@ ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *
 			 "No emulated write protocol was selected for the transfer\n");
 		return -FI_EOPNOTSUPP;
 	}
-	return efa_proto_rma_post_write_proto(ep, txe, proto);
+	return 0;
+}
+
+/**
+ * @brief Post an RMA write whose protocol is chosen
+ *
+ * @param ep		The endpoint.
+ * @param txe	The ope context for this write.
+ * @return On success return 0, otherwise return a negative libfabric error code.
+ */
+ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
+{
+	if (txe->proto)
+		return efa_proto_rma_post_write_proto(ep, txe, txe->proto);
+
+	efa_proto_ope_prepare_to_post_write(txe);
+	return efa_proto_ope_post_remote_write(txe);
 }
 
 static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_proto_ep,
@@ -515,6 +611,8 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 	ssize_t err;
 	struct efa_proto_ope *txe;
 	struct efa_proto_peer *peer;
+	struct fi_msg txe_msg;
+	bool needs_handshake;
 
 	efa_proto_tracepoint(write_begin_msg_context,
 			   (size_t) msg->context, (size_t) msg->addr);
@@ -541,13 +639,36 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 		goto out;
 	}
 
-	txe = efa_proto_rma_alloc_txe(efa_proto_ep, peer, msg, ofi_op_write, fi_flags, internal_flags);
+	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	if (OFI_UNLIKELY(!txe)) {
+		EFA_DBG(FI_LOG_EP_CTRL, "TX entries exhausted.\n");
 		err = -FI_EAGAIN;
 		goto out;
 	}
 
-	err = efa_proto_rma_post_write(efa_proto_ep, txe);
+	efa_proto_rma_msg(msg, &txe_msg);
+	efa_proto_rma_txe_init(efa_proto_ep, peer, &txe_msg, msg, ofi_op_write,
+			     fi_flags, txe);
+
+	/* Without the peer's handshake the protocol is chosen on repost */
+	needs_handshake = efa_proto_rma_needs_handshake(efa_proto_ep, peer);
+	if (!needs_handshake) {
+		err = efa_proto_rma_choose_write_protocol(efa_proto_ep, txe);
+		if (OFI_UNLIKELY(err)) {
+			/* the txe is not constructed, so it is on no list */
+			efa_proto_proto_release_selection_mrs(txe);
+			ofi_buf_free(txe);
+			goto out;
+		}
+	}
+
+	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+			     ofi_op_write, fi_flags, internal_flags);
+
+	if (OFI_UNLIKELY(needs_handshake))
+		err = efa_proto_ep_enforce_handshake_for_txe(efa_proto_ep, txe);
+	else
+		err = efa_proto_rma_post_write(efa_proto_ep, txe);
 	if (OFI_UNLIKELY(err)) {
 		if (txe->efa_outstanding_tx_ops == 0) {
 			efa_proto_txe_release(txe);
