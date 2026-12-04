@@ -50,6 +50,64 @@ int efa_proto_rma_verified_copy_iov(struct efa_proto_ep *ep, struct efa_rma_iov 
 	return 0;
 }
 
+/**
+ * @brief The fi_msg of an RMA's local buffers
+ */
+static inline void efa_proto_rma_msg(const struct fi_msg_rma *msg_rma,
+				     struct fi_msg *msg)
+{
+	msg->addr = msg_rma->addr;
+	msg->msg_iov = msg_rma->msg_iov;
+	msg->context = msg_rma->context;
+	msg->iov_count = msg_rma->iov_count;
+	msg->data = msg_rma->data;
+	msg->desc = msg_rma->desc;
+}
+
+/**
+ * @brief Fill in the txe fields that choosing an RMA's protocol reads
+ *
+ * The txe is not constructed yet. efa_proto_rma_txe_fill() constructs it
+ * once the protocol is chosen.
+ */
+static void efa_proto_rma_txe_init(struct efa_proto_ep *ep,
+				 struct efa_proto_peer *peer,
+				 const struct fi_msg *msg,
+				 const struct fi_msg_rma *msg_rma,
+				 uint32_t op, uint64_t fi_flags,
+				 struct efa_proto_ope *txe)
+{
+	assert(msg_rma->rma_iov_count > 0);
+	assert(msg_rma->rma_iov);
+
+	efa_proto_proto_txe_init_buffers(ep, msg, txe);
+	txe->peer = peer;
+	txe->op = op;
+	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
+	txe->proto = NULL;
+	txe->req_pkt_type = 0;
+	txe->rma_iov_count = msg_rma->rma_iov_count;
+	memcpy(txe->rma_iov, msg_rma->rma_iov,
+	       sizeof(struct fi_rma_iov) * msg_rma->rma_iov_count);
+}
+
+/**
+ * @brief Construct the txe of an RMA whose protocol is chosen, or that waits
+ * for the peer's handshake to choose it
+ */
+static void efa_proto_rma_txe_fill(struct efa_proto_ope *txe,
+				 struct efa_proto_ep *ep,
+				 struct efa_proto_peer *peer,
+				 const struct fi_msg *msg,
+				 const struct fi_msg_rma *msg_rma,
+				 uint32_t op, uint64_t fi_flags,
+				 uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+	/* efa_proto_txe_construct_common() clears the remote iov count */
+	txe->rma_iov_count = msg_rma->rma_iov_count;
+}
 
 struct efa_proto_ope *
 efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
@@ -68,12 +126,7 @@ efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		return NULL;
 	}
 
-	msg.addr = msg_rma->addr;
-	msg.msg_iov = msg_rma->msg_iov;
-	msg.context = msg_rma->context;
-	msg.iov_count = msg_rma->iov_count;
-	msg.data = msg_rma->data;
-	msg.desc = msg_rma->desc;
+	efa_proto_rma_msg(msg_rma, &msg);
 	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, fi_flags, internal_flags);
 
 	assert(msg_rma->rma_iov_count > 0);
@@ -158,8 +211,8 @@ static bool efa_proto_rma_needs_handshake(struct efa_proto_ep *ep,
  * device read leaves it NULL. Call only when efa_proto_rma_needs_handshake()
  * is false.
  */
-static ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
-						struct efa_proto_ope *txe)
+ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
+					 struct efa_proto_ope *txe)
 {
 	struct efa_proto_proto *proto;
 	int use_p2p;
@@ -195,7 +248,7 @@ static ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 }
 
 /**
- * @brief Post an rma read request for a given ep and tx entry
+ * @brief Post an rma read request whose protocol is chosen
  *
  * @param ep efa proto ep
  * @param txe tx entry
@@ -204,13 +257,6 @@ static ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
 {
 	ssize_t ret;
-
-	if (efa_proto_rma_needs_handshake(ep, txe->peer))
-		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
-
-	ret = efa_proto_rma_choose_read_protocol(ep, txe);
-	if (ret)
-		return ret;
 
 	if (txe->proto)
 		return efa_proto_rma_post_read_proto(ep, txe, txe->proto);
@@ -234,6 +280,8 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 	ssize_t err;
 	struct efa_proto_ope *txe = NULL;
 	struct efa_proto_peer *peer;
+	struct fi_msg txe_msg;
+	bool needs_handshake;
 
 	efa_proto_tracepoint(read_begin_msg_context,
 			   (size_t) msg->context, (size_t) msg->addr);
@@ -260,13 +308,37 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 		goto out;
 	}
 
-	txe = efa_proto_rma_alloc_txe(efa_proto_ep, peer, msg, ofi_op_read_req, fi_flags, internal_flags);
+	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	if (OFI_UNLIKELY(!txe)) {
+		EFA_DBG(FI_LOG_EP_CTRL, "TX entries exhausted.\n");
 		err = -FI_EAGAIN;
 		goto out;
 	}
 
-	err = efa_proto_rma_post_read(efa_proto_ep, txe);
+	efa_proto_rma_msg(msg, &txe_msg);
+	efa_proto_rma_txe_init(efa_proto_ep, peer, &txe_msg, msg,
+			     ofi_op_read_req, fi_flags, txe);
+
+	/* Without the peer's handshake the protocol is chosen on repost */
+	needs_handshake = efa_proto_rma_needs_handshake(efa_proto_ep, peer);
+	if (!needs_handshake) {
+		err = efa_proto_rma_choose_read_protocol(efa_proto_ep, txe);
+		if (OFI_UNLIKELY(err)) {
+			/* the txe is not constructed, so it is on no list */
+			efa_proto_proto_release_selection_mrs(txe);
+			ofi_buf_free(txe);
+			txe = NULL;
+			goto out;
+		}
+	}
+
+	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+			     ofi_op_read_req, fi_flags, internal_flags);
+
+	if (OFI_UNLIKELY(needs_handshake))
+		err = efa_proto_ep_enforce_handshake_for_txe(efa_proto_ep, txe);
+	else
+		err = efa_proto_rma_post_read(efa_proto_ep, txe);
 
 out:
 	if (OFI_UNLIKELY(err && txe)) {
@@ -488,8 +560,8 @@ ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
  * device write leaves it NULL. Call only when efa_proto_rma_needs_handshake()
  * is false.
  */
-static ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
-						 struct efa_proto_ope *txe)
+ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
+					  struct efa_proto_ope *txe)
 {
 	ssize_t err;
 	int use_p2p;
@@ -516,7 +588,7 @@ static ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
 }
 
 /**
- * @brief Post the WRITE that the txe describes
+ * @brief Post an RMA write whose protocol is chosen
  *
  * @param ep		The endpoint.
  * @param txe	The ope context for this write.
@@ -524,15 +596,6 @@ static ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
  */
 ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
 {
-	ssize_t err;
-
-	if (efa_proto_rma_needs_handshake(ep, txe->peer))
-		return efa_proto_ep_enforce_handshake_for_txe(ep, txe);
-
-	err = efa_proto_rma_choose_write_protocol(ep, txe);
-	if (err)
-		return err;
-
 	if (txe->proto)
 		return efa_proto_rma_post_write_proto(ep, txe, txe->proto);
 
@@ -548,6 +611,8 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 	ssize_t err;
 	struct efa_proto_ope *txe;
 	struct efa_proto_peer *peer;
+	struct fi_msg txe_msg;
+	bool needs_handshake;
 
 	efa_proto_tracepoint(write_begin_msg_context,
 			   (size_t) msg->context, (size_t) msg->addr);
@@ -574,13 +639,36 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 		goto out;
 	}
 
-	txe = efa_proto_rma_alloc_txe(efa_proto_ep, peer, msg, ofi_op_write, fi_flags, internal_flags);
+	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	if (OFI_UNLIKELY(!txe)) {
+		EFA_DBG(FI_LOG_EP_CTRL, "TX entries exhausted.\n");
 		err = -FI_EAGAIN;
 		goto out;
 	}
 
-	err = efa_proto_rma_post_write(efa_proto_ep, txe);
+	efa_proto_rma_msg(msg, &txe_msg);
+	efa_proto_rma_txe_init(efa_proto_ep, peer, &txe_msg, msg, ofi_op_write,
+			     fi_flags, txe);
+
+	/* Without the peer's handshake the protocol is chosen on repost */
+	needs_handshake = efa_proto_rma_needs_handshake(efa_proto_ep, peer);
+	if (!needs_handshake) {
+		err = efa_proto_rma_choose_write_protocol(efa_proto_ep, txe);
+		if (OFI_UNLIKELY(err)) {
+			/* the txe is not constructed, so it is on no list */
+			efa_proto_proto_release_selection_mrs(txe);
+			ofi_buf_free(txe);
+			goto out;
+		}
+	}
+
+	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+			     ofi_op_write, fi_flags, internal_flags);
+
+	if (OFI_UNLIKELY(needs_handshake))
+		err = efa_proto_ep_enforce_handshake_for_txe(efa_proto_ep, txe);
+	else
+		err = efa_proto_rma_post_write(efa_proto_ep, txe);
 	if (OFI_UNLIKELY(err)) {
 		if (txe->efa_outstanding_tx_ops == 0) {
 			efa_proto_txe_release(txe);

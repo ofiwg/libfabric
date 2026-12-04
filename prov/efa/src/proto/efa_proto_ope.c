@@ -2372,6 +2372,8 @@ bool efa_proto_ope_is_internal_atomic_response(const struct efa_proto_ope *ope, 
  */
 ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *ope)
 {
+	ssize_t err;
+
 	assert(ope->internal_flags & EFA_PROTO_OPE_QUEUED_BEFORE_HANDSHAKE);
 
 	if (!(ope->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
@@ -2386,10 +2388,13 @@ ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *o
 			 "Cannot repost op %u msg_id %u queued before handshake: it has no protocol\n",
 			 ope->op, ope->msg_id);
 		return -FI_EINVAL;
+	/* An RMA chooses its protocol now that the peer's handshake arrived */
 	case ofi_op_write:
-		return efa_proto_rma_post_write(ope->ep, ope);
+		err = efa_proto_rma_choose_write_protocol(ope->ep, ope);
+		return err ? err : efa_proto_rma_post_write(ope->ep, ope);
 	case ofi_op_read_req:
-		return efa_proto_rma_post_read(ope->ep, ope);
+		err = efa_proto_rma_choose_read_protocol(ope->ep, ope);
+		return err ? err : efa_proto_rma_post_read(ope->ep, ope);
 	case ofi_op_atomic: /* fall through */
 	case ofi_op_atomic_fetch: /* fall through */
 	case ofi_op_atomic_compare:
