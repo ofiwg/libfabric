@@ -78,3 +78,110 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 	return -FI_EOPNOTSUPP;
 #endif
 }
+
+int efa_test_xpu_fill_cq_attr(void *cq_attr, uint32_t num_entries,
+			      uint32_t entry_size, void *buffer)
+{
+#if HAVE_EFADV_QUERY_CQ
+	struct efadv_cq_attr *attr = (struct efadv_cq_attr *) cq_attr;
+
+	memset(attr, 0, sizeof(*attr));
+	attr->num_entries = num_entries;
+	attr->entry_size = entry_size;
+	attr->buffer = (uint8_t *) buffer;
+
+	return 0;
+#else
+	return -FI_EOPNOTSUPP;
+#endif
+}
+
+int efa_test_xpu_install_cq_state(struct fid_cq *cq_fid,
+				  struct fid_xpu_ctx *ctx, void *cq_buf_dev)
+{
+	struct efa_cq *cq = container_of(cq_fid, struct efa_cq, util_cq.cq_fid);
+
+	if (cq->xpu_state)
+		return -FI_EALREADY;
+
+	cq->xpu_state = efa_xpu_cq_state_create(ctx);
+	if (!cq->xpu_state)
+		return -FI_ENOMEM;
+
+	cq->xpu_state->cq_buf_dev = cq_buf_dev;
+	return 0;
+}
+
+int efa_test_xpu_cq_publishers(struct fid_cq *cq_fid)
+{
+	return container_of(cq_fid, struct efa_cq, util_cq.cq_fid)
+		->xpu_publishers;
+}
+
+size_t efa_test_xpu_cq_retired(struct fid_cq *cq_fid)
+{
+	struct efa_cq *cq = container_of(cq_fid, struct efa_cq,
+					 util_cq.cq_fid);
+
+	return cq->xpu_state ? cq->xpu_state->retired_cnt : 0;
+}
+
+const void *efa_test_xpu_qp_ctx(struct fid_ep *ep_fid, bool rq)
+{
+	struct efa_base_ep *base_ep =
+		container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid);
+
+#if HAVE_EFA_DATA_PATH_DIRECT
+	return rq ? base_ep->qp->data_path_direct_qp.rq.xpu_ctx :
+		    base_ep->qp->data_path_direct_qp.sq.xpu_ctx;
+#else
+	(void) base_ep;
+	(void) rq;
+	return NULL;
+#endif
+}
+
+void efa_test_xpu_ep_note_done(struct fid_ep *ep_fid, bool rq,
+			       uint16_t req_id)
+{
+	struct efa_base_ep *base_ep =
+		container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid);
+
+	efa_xpu_ep_note_done(base_ep->xpu_state,
+			     rq ? EFA_XPU_RQ_DONE : EFA_XPU_SQ_DONE, req_id);
+}
+
+uint32_t efa_test_xpu_ep_qpn(struct fid_ep *ep_fid)
+{
+	return container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid)
+		->qp->qp_num;
+}
+
+/* End a CQ read: publish the done cursors it advanced. */
+void efa_test_xpu_cq_flush(struct fid_cq *cq_fid)
+{
+	struct efa_cq *cq = container_of(cq_fid, struct efa_cq, util_cq.cq_fid);
+
+	efa_cq_xpu_flush(cq);
+}
+
+int efa_test_xpu_install_cntr_state(struct fid_cntr *cntr_fid,
+				    struct fid_xpu_ctx *ctx, void *value_dev,
+				    void *err_dev)
+{
+	struct efa_cntr *cntr =
+		container_of(cntr_fid, struct efa_cntr, util_cntr.cntr_fid);
+
+	if (cntr->xpu_state)
+		return -FI_EALREADY;
+
+	cntr->xpu_state = efa_xpu_cntr_state_create(ctx);
+	if (!cntr->xpu_state)
+		return -FI_ENOMEM;
+
+	cntr->xpu_state->cntr_value_dev = value_dev;
+	cntr->xpu_state->cntr_alloc_addr = value_dev;
+	cntr->xpu_state->cntr_err_dev = err_dev;
+	cntr->xpu_state->cntr_err_alloc_addr = err_dev;
+	return 0;
+}
