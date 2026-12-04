@@ -402,7 +402,6 @@ class EfaProtoPkeRtaTest : public TestWithParam<enum fi_op>
 		EXPECT_EQ(res.atomrsp_pool_used, 0u);
 		EXPECT_EQ(res.unexp_pool_used, 0u);
 		EXPECT_EQ(res.outstanding_tx_ops, 0u);
-		EXPECT_EQ(res.peer_outstanding_tx_ops, 0u);
 	}
 };
 

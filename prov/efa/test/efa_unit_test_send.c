@@ -100,7 +100,7 @@ void test_efa_proto_msg_send_multi_pkt_sendv_fail_no_inflight(
 	fi_addr_t addr;
 	struct efa_ep_addr raw_addr;
 	size_t raw_addr_len = sizeof(raw_addr);
-	size_t ep_tx_ops_before, peer_tx_ops_before;
+	size_t ep_tx_ops_before;
 	int peer_outstanding_pkts_before;
 	void *desc;
 	int ret;
@@ -141,7 +141,6 @@ void test_efa_proto_msg_send_multi_pkt_sendv_fail_no_inflight(
 
 	/* Capture baselines right before fi_send to ignore any setup state. */
 	ep_tx_ops_before = efa_proto_ep->efa_outstanding_tx_ops;
-	peer_tx_ops_before = peer->efa_outstanding_tx_ops;
 	peer_outstanding_pkts_before = efa_unit_test_get_dlist_length(&peer->outstanding_tx_pkts);
 
 	ret = fi_send(resource->ep, send_buff.buff, send_buff.size, desc,
@@ -159,7 +158,6 @@ void test_efa_proto_msg_send_multi_pkt_sendv_fail_no_inflight(
 	 * calls, not successful submissions.)
 	 */
 	assert_int_equal(efa_proto_ep->efa_outstanding_tx_ops, ep_tx_ops_before);
-	assert_int_equal(peer->efa_outstanding_tx_ops, peer_tx_ops_before);
 	assert_int_equal(efa_unit_test_get_dlist_length(&peer->outstanding_tx_pkts),
 			 peer_outstanding_pkts_before);
 	/* txe was released by the caller (safe: no segments were committed). */

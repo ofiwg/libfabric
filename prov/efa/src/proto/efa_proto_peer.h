@@ -122,9 +122,7 @@ struct efa_proto_peer {
 	struct efa_proto_robuf robuf;
 	uint32_t next_msg_id;		/**< msg_id to be assigned to the next packet sent to the peer. */
 	uint32_t flags;			/**< flags such as #EFA_PROTO_PEER_REQ_SENT #EFA_PROTO_PEER_HANDSHAKE_SENT #EFA_PROTO_PEER_HANDSHAKE_RECEIVED and #EFA_PROTO_PEER_IN_BACKOFF */
-	uint32_t nextra_p3;		/**< number of members in extra_info plus 3 (See protocol v4 document section 2.1) */
 	uint64_t extra_info[EFA_PROTO_MAX_NUM_EXINFO]; /**< the feature/request flag for each version (See protocol v4 document section 2.1)*/
-	size_t efa_outstanding_tx_ops;	/**< tracks outstanding tx ops (send/read) to this peer on EFA device */
 	struct dlist_entry outstanding_tx_pkts; /**< a list of outstanding pkts sent to the peer */
 	uint64_t rnr_backoff_begin_ts;	/**< timestamp for RNR backoff period begin */
 	uint64_t rnr_backoff_wait_time;	/**< how long the RNR backoff period last */
