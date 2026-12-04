@@ -834,11 +834,19 @@ int efa_proto_pke_init_read_nack(struct efa_proto_pke *pkt_entry, struct efa_pro
 /**
  * @brief Handle the send completion of a READ_NACK packet.
  *
- * The receiver has nothing left to do for the NACK itself once it is sent.
+ * A message continues on the same rxe, which the long CTS REQ finds by
+ * msg_id. A write continues on a new rxe allocated for the long CTS RTW, so
+ * the rxe that sent the NACK is released once it has drained.
  */
 ssize_t efa_proto_pke_handle_read_nack_send_completion(struct efa_proto_pke *pkt_entry)
 {
+	struct efa_proto_ope *rxe = pkt_entry->ope;
+
 	efa_proto_pke_release_tx(pkt_entry);
+
+	if (rxe->op == ofi_op_write && efa_proto_ope_drained(rxe))
+		efa_proto_rxe_release(rxe);
+
 	return 0;
 }
 
