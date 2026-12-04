@@ -69,7 +69,6 @@ int efa_test_proto_cq_race_setup(struct fid_ep *ep, struct fid_av *av,
 		handshake_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	handshake_hdr->nextra_p3 = nex + 3;
 	handshake_hdr->extra_info[0] = EFA_TEST_PROTO_CQ_EXTRA_INFO_SENTINEL;
-	ctx->nextra_p3 = handshake_hdr->nextra_p3;
 
 	offset = sizeof(*handshake_hdr) + nex * sizeof(uint64_t);
 	if (with_connid) {
@@ -168,7 +167,6 @@ void efa_test_proto_cq_peer_state(struct fid_ep *ep, fi_addr_t addr,
 	out->peer_exists = 1;
 	out->handshake_received =
 		!!(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
-	out->nextra_p3 = peer->nextra_p3;
 	out->extra_info0 = peer->extra_info[0];
 	out->device_version = peer->device_version;
 	out->explicit_fi_addr = efa_proto_peer_av_index(peer);

@@ -42,7 +42,6 @@ struct efa_test_proto_cq_race_ctx {
 	uint32_t qpn;
 	uint32_t qkey;
 	union ibv_gid src_gid;
-	uint32_t nextra_p3;
 	/* explicit fi_addr of the racing insert, FI_ADDR_NOTAVAIL until then */
 	fi_addr_t racing_addr;
 };
@@ -90,7 +89,6 @@ int efa_test_proto_cq_reports_sgid(struct efa_ibv_cq *ibv_cq);
 struct efa_test_proto_cq_peer_state {
 	int peer_exists;
 	int handshake_received;
-	uint32_t nextra_p3;
 	uint64_t extra_info0;
 	uint32_t device_version;
 	fi_addr_t explicit_fi_addr;
