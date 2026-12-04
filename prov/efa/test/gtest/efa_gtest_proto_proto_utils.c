@@ -10,6 +10,7 @@
 #include "proto/efa_proto_ope.h"
 #include "proto/efa_proto_pke.h"
 #include "proto/efa_proto_pke_cmd.h"
+#include "proto/efa_proto_cq.h"
 #include "proto/efa_proto_domain.h"
 #include "proto/efa_proto_pke_nonreq.h"
 #include "proto/efa_proto_pke_rtm.h"
@@ -20,6 +21,7 @@
 #include "proto/protocols/efa_proto_proto_longcts.h"
 #include "proto/protocols/efa_proto_proto_longcts_write.h"
 #include "proto/protocols/efa_proto_proto_longread.h"
+#include "proto/protocols/efa_proto_proto_longread_write.h"
 #include "proto/protocols/efa_proto_proto_medium.h"
 #include "proto/protocols/efa_proto_proto_runtread.h"
 #include "proto/efa_proto_protocol.h"
@@ -1632,6 +1634,101 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 
 	if (out->ope_list_after_req)
 		efa_proto_txe_release(txe);
+out:
+	efa_test_proto_teardown_buf(&ctx);
+	return err;
+}
+
+int efa_test_longread_write_read_nack_releases_rxe(
+	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
+	const uintptr_t *wr_id,
+	struct efa_test_proto_rtw_read_nack_result *out)
+{
+	struct efa_test_proto_ctx ctx = {0};
+	struct efa_proto_longread_rtw_hdr *rtw_hdr;
+	struct efa_proto_read_nack_hdr *nack_hdr;
+	struct util_srx_ctx *srx_ctx;
+	struct efa_proto_pke *rtw_pke, *nack_pke;
+	struct fi_rma_iov *read_iov;
+	struct efa_mr *target_mr;
+	enum fi_hmem_iface iface;
+	size_t rx_pkts_to_post;
+	int hmem_p2p_opt;
+	int err;
+
+	memset(out, 0, sizeof(*out));
+
+	err = efa_test_proto_setup_peer(ep, av, &ctx);
+	if (err)
+		return err;
+
+	ctx.len = EFA_TEST_PROTO_LARGE_LEN;
+	ctx.buf = calloc(1, ctx.len);
+	if (!ctx.buf)
+		return -FI_ENOMEM;
+	err = fi_mr_reg(domain, ctx.buf, ctx.len, FI_REMOTE_WRITE, 0, 0, 0,
+			&ctx.mr, NULL);
+	if (err)
+		goto out;
+
+	target_mr = fi_mr_desc(ctx.mr);
+	iface = target_mr->iface;
+	hmem_p2p_opt = ctx.ep->hmem_p2p_opt;
+	target_mr->iface = FI_HMEM_CUDA;
+	ctx.ep->hmem_p2p_opt = FI_HMEM_P2P_DISABLED;
+
+	rtw_pke = efa_proto_pke_alloc(ctx.ep, ctx.ep->efa_rx_pkt_pool,
+				      EFA_PROTO_PKE_FROM_EFA_RX_POOL);
+	if (!rtw_pke) {
+		err = -FI_ENOMEM;
+		goto restore;
+	}
+	rtw_pke->peer = ctx.peer;
+	rtw_hdr = (struct efa_proto_longread_rtw_hdr *) rtw_pke->wiredata;
+	rtw_hdr->type = EFA_PROTO_LONGREAD_RTW_PKT;
+	rtw_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtw_hdr->flags = 0;
+	rtw_hdr->rma_iov_count = 1;
+	rtw_hdr->msg_length = ctx.len;
+	rtw_hdr->send_id = 7;
+	rtw_hdr->read_iov_count = 1;
+	rtw_hdr->rma_iov[0].addr = (uint64_t) ctx.buf;
+	rtw_hdr->rma_iov[0].len = ctx.len;
+	rtw_hdr->rma_iov[0].key = fi_mr_key(ctx.mr);
+	read_iov = (struct fi_rma_iov *) (rtw_pke->wiredata +
+					  efa_proto_pke_get_req_hdr_size(rtw_pke));
+	read_iov[0].addr = 0x1000;
+	read_iov[0].len = ctx.len;
+	read_iov[0].key = 0x1234;
+
+	srx_ctx = efa_proto_ep_get_peer_srx_ctx(ctx.ep);
+	rx_pkts_to_post = ctx.ep->efa_rx_pkts_to_post;
+
+	ofi_genlock_lock(srx_ctx->lock);
+	efa_proto_proto_longread_write_handle_rtw_recv(rtw_pke);
+	ofi_genlock_unlock(srx_ctx->lock);
+
+	ctx.ep->efa_rx_pkts_to_post = rx_pkts_to_post;
+	out->ope_list_after_nack_post = efa_test_proto_ope_list_count(ctx.ep);
+
+	if (!*wr_id) {
+		err = -FI_EINVAL;
+		goto restore;
+	}
+	nack_pke = efa_proto_cq_get_pke_from_wr_id_solicited(*wr_id);
+	nack_hdr = (struct efa_proto_read_nack_hdr *) nack_pke->wiredata;
+	out->nack_is_read_nack = nack_hdr->type == EFA_PROTO_READ_NACK_PKT;
+	out->nack_send_id = nack_hdr->send_id;
+
+	ofi_genlock_lock(srx_ctx->lock);
+	efa_proto_pke_handle_send_completion(nack_pke);
+	ofi_genlock_unlock(srx_ctx->lock);
+
+	out->ope_list_after_nack_send = efa_test_proto_ope_list_count(ctx.ep);
+
+restore:
+	target_mr->iface = iface;
+	ctx.ep->hmem_p2p_opt = hmem_p2p_opt;
 out:
 	efa_test_proto_teardown_buf(&ctx);
 	return err;

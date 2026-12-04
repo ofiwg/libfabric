@@ -416,6 +416,24 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 	struct fid_domain *domain,
 	struct efa_test_proto_read_nack_req_result *out);
 
+struct efa_test_proto_rtw_read_nack_result {
+	size_t ope_list_after_nack_post;
+	size_t ope_list_after_nack_send;
+	int nack_is_read_nack;
+	uint32_t nack_send_id;
+};
+
+/**
+ * @brief Receive a LONGREAD RTW for a target buffer the device cannot reach
+ * peer to peer, so the receiver posts a READ_NACK, then complete the NACK's
+ * send. The caller must arm efa_qp_post_send and save the posted wr_id into
+ * @p wr_id.
+ */
+int efa_test_longread_write_read_nack_releases_rxe(
+	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
+	const uintptr_t *wr_id,
+	struct efa_test_proto_rtw_read_nack_result *out);
+
 #ifdef __cplusplus
 }
 #endif
