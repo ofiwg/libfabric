@@ -387,7 +387,10 @@ nodist_prov_efa_test_gtest_efa_gtest_SOURCES = \
 	prov/efa/test/gtest/efa_gtest_xpu_addr_utils.c \
 	prov/efa/test/gtest/efa_gtest_xpu_addr.cc \
 	prov/efa/test/gtest/efa_gtest_xpu_utils.c \
-	prov/efa/test/gtest/efa_gtest_xpu.cc
+	prov/efa/test/gtest/efa_gtest_xpu.cc \
+	prov/efa/test/gtest/efa_gtest_eq_utils.h \
+	prov/efa/test/gtest/efa_gtest_eq_utils.c \
+	prov/efa/test/gtest/efa_gtest_eq.cc
 
 # The rdma-core includes matter here as much as they do for the provider: a
 # gtest seam fills a struct the provider then reads, so both halves have to see
