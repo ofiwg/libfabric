@@ -297,6 +297,7 @@ efa_proto_pke_post_remote_read_or_nack(struct efa_proto_ep *ep,
 	return err;
 
 send_nack:
+	assert(rxe->efa_outstanding_tx_ops == 0);
 	rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
 	/* Only set the flag for runting read. The NACK
 	 * packet is sent after all runting read

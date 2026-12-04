@@ -19,6 +19,7 @@
 #include "proto/efa_proto_srx.h"
 #include "proto/protocols/efa_proto_proto_longcts.h"
 #include "ofi_util.h"
+#include <sys/mman.h>
 
 int efa_test_drive_rxe_unexp_handle_error(struct fid_ep *ep, void *op_context,
 					  int err, int *prov_errno_out)
@@ -655,4 +656,61 @@ void efa_test_complete_cts_replenishment_wr(uintptr_t wr_id)
 		efa_proto_pke_handle_send_completion(pke);
 	}
 	ofi_genlock_unlock(srx_ctx->lock);
+}
+
+int efa_test_post_read_missing_later_desc_posts_nothing(
+	struct fid_ep *ep_fid, struct fid_domain *domain,
+	struct efa_test_post_read_missing_desc_result *res)
+{
+	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
+					     base_ep.util_ep.ep_fid);
+	struct efa_proto_ope *rxe;
+	struct fid_mr *mr = NULL;
+	char buf[64];
+	size_t page_size = (size_t) ofi_get_page_size();
+	void *unreg;
+	int ret;
+
+	unreg = mmap(NULL, page_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS,
+		     -1, 0);
+	if (unreg == MAP_FAILED)
+		return -FI_ENOMEM;
+
+	ret = fi_mr_reg(domain, buf, sizeof(buf), FI_RECV, 0, 0, 0, &mr, NULL);
+	if (ret)
+		goto out;
+
+	rxe = efa_proto_ep_alloc_rxe(ep, NULL, ofi_op_msg);
+	if (!rxe) {
+		ret = -FI_ENOMEM;
+		goto out;
+	}
+
+	rxe->iov_count = 2;
+	rxe->iov[0].iov_base = buf;
+	rxe->iov[0].iov_len = sizeof(buf);
+	rxe->iov[1].iov_base = unreg;
+	rxe->iov[1].iov_len = sizeof(buf);
+	rxe->desc[0] = fi_mr_desc(mr);
+	rxe->desc[1] = NULL;
+	rxe->total_len = 2 * sizeof(buf) - ep->msg_prefix_size;
+	rxe->rma_iov_count = 1;
+	rxe->rma_iov[0].addr = 0x1000;
+	rxe->rma_iov[0].len = rxe->total_len;
+	rxe->rma_iov[0].key = 0x1234;
+
+	ret = efa_proto_ope_prepare_to_post_read(rxe);
+	if (!ret) {
+		res->ret = efa_proto_ope_post_read(rxe);
+		res->second_desc_filled = rxe->desc[1] != NULL;
+		res->outstanding_tx_ops = rxe->efa_outstanding_tx_ops;
+		res->bytes_read_submitted = rxe->bytes_read_submitted;
+	}
+
+	efa_proto_rxe_release(rxe);
+out:
+	if (mr)
+		fi_close(&mr->fid);
+	munmap(unreg, page_size);
+	return ret;
 }

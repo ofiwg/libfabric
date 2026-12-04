@@ -505,6 +505,49 @@ TEST_F(EfaProtoOpeLocalReadAbortTest, local_read_copy_ignores_tx_op_flags_fi_mor
 	EXPECT_EQ(efa_test_ope_list_rxe_count(resource.ep), 0);
 }
 
+class EfaProtoOpePostReadTest : public Test
+{
+	protected:
+	struct efa_resource resource = {};
+	StrictMock<MockEfa> mock_efa;
+
+	void SetUp() override
+	{
+		memset(&resource, 0, sizeof(resource));
+
+		ASSERT_NO_FATAL_FAILURE(efa_test_resource_construct(
+			&resource, efa_test_alloc_default_hints(
+					   FI_EP_RDM, EFA_FABRIC_NAME)));
+		ASSERT_NE(resource.ep, nullptr);
+
+		MockEfa::set(&mock_efa);
+	}
+
+	void TearDown() override
+	{
+		MockEfa::set(nullptr);
+		efa_test_resource_destruct(&resource);
+	}
+};
+
+TEST_F(EfaProtoOpePostReadTest, post_read_missing_later_desc_posts_nothing)
+{
+	struct efa_test_post_read_missing_desc_result res = {};
+
+	if (!efa_test_device_supports_rdma_read())
+		GTEST_SKIP() << "device does not support RDMA read";
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_read).Times(0);
+
+	ASSERT_EQ(efa_test_post_read_missing_later_desc_posts_nothing(
+			  resource.ep, resource.domain, &res),
+		  0);
+	ASSERT_FALSE(res.second_desc_filled);
+	EXPECT_EQ(res.ret, -FI_ENOMR);
+	EXPECT_EQ(res.outstanding_tx_ops, 0);
+	EXPECT_EQ(res.bytes_read_submitted, 0u);
+}
+
 enum class CtsDrainOrder { copy_first, prior_cts_first };
 
 class EfaProtoOpeCtsPostFailureTest

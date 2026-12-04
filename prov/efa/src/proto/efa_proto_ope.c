@@ -1761,6 +1761,29 @@ void efa_proto_ope_prepare_to_post_write(struct efa_proto_ope *ope)
 }
 
 /**
+ * @brief Whether every local iov that the rest of a read lands in has a
+ * descriptor.
+ *
+ * @param[in]	ope		ope that has information of the read request
+ * @param[in]	iov_idx		local iov the next read segment lands in
+ * @param[in]	iov_offset	offset of the next read segment in that iov
+ */
+static bool efa_proto_ope_read_iovs_have_desc(struct efa_proto_ope *ope,
+					      int iov_idx, size_t iov_offset)
+{
+	size_t remaining = ope->bytes_read_total_len - ope->bytes_read_submitted;
+
+	for (; remaining > 0; iov_idx++, iov_offset = 0) {
+		assert(iov_idx < ope->iov_count);
+		if (!ope->desc[iov_idx])
+			return false;
+		remaining -= MIN(remaining, ope->iov[iov_idx].iov_len - iov_offset);
+	}
+
+	return true;
+}
+
+/**
  * @brief post read request(s)
  *
  * This function posts read request(s) according to information in ope.
@@ -1848,6 +1871,10 @@ int efa_proto_ope_post_read(struct efa_proto_ope *ope)
 		return err;
 	}
 
+	/* Check every descriptor first, so -FI_ENOMR leaves no read in flight. */
+	if (!efa_proto_ope_read_iovs_have_desc(ope, iov_idx, iov_offset))
+		return -FI_ENOMR;
+
 	while (ope->bytes_read_submitted < ope->bytes_read_total_len) {
 
 		assert(iov_idx < ope->iov_count);
@@ -1855,16 +1882,10 @@ int efa_proto_ope_post_read(struct efa_proto_ope *ope)
 		assert(rma_iov_idx < ope->rma_iov_count);
 		assert(rma_iov_offset < ope->rma_iov[rma_iov_idx].len);
 
-			if (ep->efa_outstanding_tx_ops == ep->efa_max_outstanding_tx_ops)
-				return -FI_EAGAIN;
+		assert(ope->desc[iov_idx]);
 
-			if (!ope->desc[iov_idx]) {
-				/* efa_proto_ope_try_fill_desc() did not fill the desc,
-				 * which means memory registration failed.
-				 * return -FI_ENOMR here so that we fallback to emulated read.
-				 */
-				return -FI_ENOMR;
-			}
+		if (ep->efa_outstanding_tx_ops == ep->efa_max_outstanding_tx_ops)
+			return -FI_EAGAIN;
 
 		pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_TX_POOL);
 
