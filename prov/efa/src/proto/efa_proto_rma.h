@@ -24,6 +24,12 @@ efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		      uint64_t fi_flags,
 		      uint32_t internal_flags);
 
+ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
+					 struct efa_proto_ope *txe);
+
+ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
+					  struct efa_proto_ope *txe);
+
 ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe);
 
 ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
