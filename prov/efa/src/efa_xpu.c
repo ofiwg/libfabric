@@ -412,6 +412,16 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 			return -FI_EOPNOTSUPP;
 		}
 
+		if (base_ep->domain->device->efa_attr.max_rq_sge <
+		    EFA_XPU_IO_RX_DESC_NUM_BUFS) {
+			EFA_WARN(FI_LOG_EP_CTRL,
+				 "device max_rq_sge %d is below the %d receive "
+				 "buffer descriptors FI_XPU allows a kernel\n",
+				 base_ep->domain->device->efa_attr.max_rq_sge,
+				 EFA_XPU_IO_RX_DESC_NUM_BUFS);
+			return -FI_EOPNOTSUPP;
+		}
+
 		/* Query NIC queue geometry for this QP. */
 		ret = efadv_query_qp_wqs(base_ep->qp->ibv_qp, &qp_sq_attr,
 					 &qp_rq_attr, sizeof(qp_sq_attr));
