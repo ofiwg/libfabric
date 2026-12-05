@@ -153,7 +153,7 @@ struct efa_proto_ep {
 	struct dlist_entry peer_backoff_list;
 	/* list of #efa_proto_peer that will retry posting handshake pkt */
 	struct dlist_entry handshake_queued_peer_list;
-	/* linked into efa_proto_cq->progress_ep_list when this EP has queued work */
+	/* linked into efa_proto_cq->progress.ep_list when this EP has queued work */
 	struct dlist_entry progress_ep_entry
 		OFI_TSA_GUARDED_BY(efa_progress_ep_list_lock_sym);
 	/* whether this EP is on the CQ's progress_ep_list */

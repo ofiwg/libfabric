@@ -764,7 +764,7 @@ static ssize_t efa_cq_sreadfrom(struct fid_cq *cq_fid, void *buf, size_t count,
 
 		ret = cq->util_cq.cq_fid.ops->readfrom(&cq->util_cq.cq_fid, buffer, count - num_completions, src_addr ? src_addr + num_completions : NULL);
 		if (ret > 0) {
-			buffer += ret * cq->entry_size;
+			buffer += ret * cq->poll.entry_size;
 			num_completions += ret;
 			if (num_completions >= threshold)
 				break;
@@ -908,7 +908,10 @@ ssize_t efa_cq_readfrom(struct fid_cq *cq_fid, void *buf, size_t count,
 		     (ibv_cq->ibv_cq_ex->wr_id || ibv_cq->context_mode != USE_CONTEXT2)) ||
 		    opcode == IBV_WC_RECV_RDMA_WITH_IMM) {
 			efa_tracepoint(handle_completion, ibv_cq->ibv_cq_ex->wr_id, opcode);
-			efa_cq->read_entry(ibv_cq, (void *)((uintptr_t) buf + num_cqe * efa_cq->entry_size), opcode);
+			efa_cq->poll.read_entry(ibv_cq,
+						(void *) ((uintptr_t) buf +
+							  num_cqe * efa_cq->poll.entry_size),
+						opcode);
 			if (src_addr)
 				src_addr[num_cqe] = efa_cq_get_src_addr(ibv_cq, opcode);
 			efa_cq_direct_ope_release(efa_cq, ibv_cq);
@@ -1043,7 +1046,7 @@ int efa_cq_close(fid_t fid)
 	if (cq->err_buf)
 		free(cq->err_buf);
 
-	free(cq);
+	ofi_freealign(cq);
 
 	return 0;
 }
@@ -1256,13 +1259,13 @@ int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 	struct fi_cq_attr tmp_attr;
 	int err, retv;
 
-	cq = calloc(1, sizeof(*cq));
-	if (!cq) {
+	if (ofi_memalign((void **) &cq, _Alignof(struct efa_cq), sizeof(*cq))) {
 		EFA_WARN(FI_LOG_CQ, "Failed to allocate memory for CQ\n");
 		return -FI_ENOMEM;
 	}
+	memset(cq, 0, sizeof(*cq));
 
-	cq->poll_ibv_cq = efa_cq_poll_ibv_cq;
+	cq->poll.poll_ibv_cq = efa_cq_poll_ibv_cq;
 
 	/* efa uses its own implementation of wait objects for CQ */
 	tmp_attr = *attr;
@@ -1293,16 +1296,16 @@ int efa_cq_open(struct fid_domain *domain_fid, struct fi_cq_attr *attr,
 	switch (attr->format) {
 	case FI_CQ_FORMAT_UNSPEC:
 	case FI_CQ_FORMAT_CONTEXT:
-		cq->entry_size = sizeof(struct fi_cq_entry);
-		cq->read_entry = efa_cq_read_context_entry;
+		cq->poll.entry_size = sizeof(struct fi_cq_entry);
+		cq->poll.read_entry = efa_cq_read_context_entry;
 		break;
 	case FI_CQ_FORMAT_MSG:
-		cq->entry_size = sizeof(struct fi_cq_msg_entry);
-		cq->read_entry = efa_cq_read_msg_entry;
+		cq->poll.entry_size = sizeof(struct fi_cq_msg_entry);
+		cq->poll.read_entry = efa_cq_read_msg_entry;
 		break;
 	case FI_CQ_FORMAT_DATA:
-		cq->entry_size = sizeof(struct fi_cq_data_entry);
-		cq->read_entry = efa_cq_read_data_entry;
+		cq->poll.entry_size = sizeof(struct fi_cq_data_entry);
+		cq->poll.read_entry = efa_cq_read_data_entry;
 		break;
 	default:
 		err = -FI_ENOSYS;
@@ -1352,6 +1355,6 @@ err_free_util_cq:
 		EFA_WARN(FI_LOG_CQ, "Unable to close util cq: %s\n",
 			 fi_strerror(-retv));
 err_free_cq:
-	free(cq);
+	ofi_freealign(cq);
 	return err;
 }

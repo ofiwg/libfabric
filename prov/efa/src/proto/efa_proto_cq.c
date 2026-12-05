@@ -126,8 +126,8 @@ int efa_proto_cq_close(struct fid *fid)
 		return ret;
 
 	ofi_genlock_destroy(&cq->ibv_cq_poll_list_lock);
-	ofi_genlock_destroy(&cq->progress_ep_list_lock);
-	free(cq);
+	ofi_genlock_destroy(&cq->progress.lock);
+	ofi_freealign(cq);
 	return retv;
 }
 
@@ -1063,16 +1063,16 @@ int efa_proto_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq)
 	}
 	assert(dlist_empty(&rx_progressed_ep_list));
 
-	EFA_GENLOCK_LOCK(&efa_proto_cq->progress_ep_list_lock,
+	EFA_GENLOCK_LOCK(&efa_proto_cq->progress.lock,
 			 efa_progress_ep_list_lock_sym);
-	dlist_foreach_container_safe(&efa_proto_cq->progress_ep_list,
+	dlist_foreach_container_safe(&efa_proto_cq->progress.ep_list,
 				     struct efa_proto_ep, ep,
 				     progress_ep_entry, tmp) {
 		EFA_GENLOCK_LOCK(&ep->srx_lock, efa_srx_lock_sym);
 		efa_proto_ep_progress_peers_and_queues(ep);
 		EFA_GENLOCK_UNLOCK(&ep->srx_lock, efa_srx_lock_sym);
 	}
-	EFA_GENLOCK_UNLOCK(&efa_proto_cq->progress_ep_list_lock,
+	EFA_GENLOCK_UNLOCK(&efa_proto_cq->progress.lock,
 			   efa_progress_ep_list_lock_sym);
 
 	return err;
@@ -1186,10 +1186,10 @@ bool efa_proto_cq_has_queued_work(struct efa_proto_cq *cq)
 	dlist_foreach(&cq->ibv_cq_poll_list, item) {
 		poll_list_entry = container_of(item, struct efa_ibv_cq_poll_list_entry, entry);
 		poll_cq = container_of(poll_list_entry->cq, struct efa_proto_cq, efa_cq.ibv_cq);
-		EFA_GENLOCK_LOCK(&poll_cq->progress_ep_list_lock,
+		EFA_GENLOCK_LOCK(&poll_cq->progress.lock,
 				 efa_progress_ep_list_lock_sym);
-		queued = !dlist_empty(&poll_cq->progress_ep_list);
-		EFA_GENLOCK_UNLOCK(&poll_cq->progress_ep_list_lock,
+		queued = !dlist_empty(&poll_cq->progress.ep_list);
+		EFA_GENLOCK_UNLOCK(&poll_cq->progress.lock,
 				   efa_progress_ep_list_lock_sym);
 		if (queued)
 			break;
@@ -1463,9 +1463,9 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 	struct fi_peer_cq_context peer_cq_context = {0};
 	struct fi_efa_cq_init_attr efa_cq_init_attr = {0};
 
-	cq = calloc(1, sizeof(*cq));
-	if (!cq)
+	if (ofi_memalign((void **) &cq, _Alignof(struct efa_proto_cq), sizeof(*cq)))
 		return -FI_ENOMEM;
+	memset(cq, 0, sizeof(*cq));
 
 	proto_domain = (struct efa_proto_domain *) container_of(domain, struct efa_domain,
 							    util_domain.domain_fid);
@@ -1477,10 +1477,10 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 	attr->size = MAX(proto_domain->rdm_cq_size, attr->size);
 
 	dlist_init(&cq->ibv_cq_poll_list);
-	dlist_init(&cq->progress_ep_list);
+	dlist_init(&cq->progress.ep_list);
 	cq->need_to_scan_ep_list = false;
 
-	ret = ofi_genlock_init(&cq->progress_ep_list_lock,
+	ret = ofi_genlock_init(&cq->progress.lock,
 			       efa_domain_data_progress_lock_type(&proto_domain->efa_domain));
 	if (ret)
 		goto free;
@@ -1508,7 +1508,7 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 		goto destroy_comp_channel;
 	}
 
-	cq->efa_cq.poll_ibv_cq = efa_proto_cq_poll_ibv_cq;
+	cq->efa_cq.poll.poll_ibv_cq = efa_proto_cq_poll_ibv_cq;
 
 	ret = efa_cq_signal_init(&cq->efa_cq);
 	if (ret)
@@ -1556,8 +1556,8 @@ close_util_cq:
 destroy_poll_list_lock:
 	ofi_genlock_destroy(&cq->ibv_cq_poll_list_lock);
 destroy_progress_lock:
-	ofi_genlock_destroy(&cq->progress_ep_list_lock);
+	ofi_genlock_destroy(&cq->progress.lock);
 free:
-	free(cq);
+	ofi_freealign(cq);
 	return ret;
 }

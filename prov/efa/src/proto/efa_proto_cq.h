@@ -4,24 +4,31 @@
 #ifndef EFA_PROTO_CQ_H
 #define EFA_PROTO_CQ_H
 
+#include "efa_cacheline.h"
 #include "efa_cq.h"
 #include "efa_data_path_ops.h"
 #include "efa_thread_annotations.h"
 #include <ofi_util.h>
 
+/* Cross-CQ polling touches the progress list and its lock together. */
+struct efa_proto_cq_progress_list {
+	struct ofi_genlock lock;
+	struct dlist_entry ep_list
+		OFI_TSA_GUARDED_BY(efa_progress_ep_list_lock_sym);
+};
+
 struct efa_proto_cq {
 	struct efa_cq efa_cq;
+	_Alignas(EFA_CACHELINE_SIZE) struct ofi_genlock ibv_cq_poll_list_lock;
+	_Alignas(EFA_CACHELINE_SIZE) struct efa_proto_cq_progress_list progress;
 	struct fid_cq *shm_cq;
 	struct dlist_entry ibv_cq_poll_list
 		OFI_TSA_GUARDED_BY(efa_ibv_cq_poll_list_lock_sym);
-	struct ofi_genlock ibv_cq_poll_list_lock;
-	/* list of EPs that have queued work needing progress */
-	struct dlist_entry progress_ep_list
-		OFI_TSA_GUARDED_BY(efa_progress_ep_list_lock_sym);
-	struct ofi_genlock progress_ep_list_lock;
 	size_t entry_size;
 	bool need_to_scan_ep_list;
 };
+
+static_assert(offsetof(struct efa_proto_cq, efa_cq) == 0, "efa_proto_cq.efa_cq must be the first member");
 
 int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 		    struct fid_cq **cq_fid, void *context);
