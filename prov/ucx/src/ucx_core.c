@@ -77,20 +77,30 @@ ssize_t ucx_do_sendmsg(struct fid_ep *ep, const struct fi_msg_tagged *msg,
 					msg->tag, cbf);
 		}
 	} else {
+		/* FI_INJECT waits for completion below, see ucx_do_inject().
+		 * The callback cast is the one ucp_tag_send_nb() itself does. */
+		ucp_request_param_t param = {
+			.op_attr_mask = UCP_OP_ATTR_FIELD_CALLBACK |
+					UCP_OP_ATTR_FIELD_DATATYPE |
+					((using_inject && ucx_descriptor.inject_fast_cmpl) ?
+					 UCP_OP_ATTR_FLAG_FAST_CMPL : 0),
+			.cb.send = (ucp_send_nbx_callback_t) cbf,
+		};
+
 		if (msg->iov_count < 2) {
-			status = ucp_tag_send_nb(
+			param.datatype = ucp_dt_make_contig(1);
+			status = ucp_tag_send_nbx(
 					dst_ep,
 					msg->msg_iov[0].iov_base,
 					msg->msg_iov[0].iov_len,
-					ucp_dt_make_contig(1),
-					msg->tag, cbf);
+					msg->tag, &param);
 		} else {
-			status = ucp_tag_send_nb(
+			param.datatype = ucp_dt_make_iov();
+			status = ucp_tag_send_nbx(
 					dst_ep,
 					msg->msg_iov,
 					msg->iov_count,
-					ucp_dt_make_iov(),
-					msg->tag, cbf);
+					msg->tag, &param);
 		}
 	}
 
