@@ -105,6 +105,7 @@ struct ucx_global_descriptor{
 	int enable_spawn;
 	int check_req_leak;
 	int single_thread;
+	int inject_fast_cmpl;
 };
 
 struct ucx_fabric {

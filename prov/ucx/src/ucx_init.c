@@ -32,6 +32,7 @@
 
 #include "ucx.h"
 #include <dirent.h>
+#include <strings.h>
 
 #define UCX_VENDOR_ID 0x15b3
 
@@ -43,6 +44,7 @@ struct ucx_global_descriptor ucx_descriptor = {
 	.ep_flush = 1,
 	.check_req_leak = 0,
 	.single_thread = 0,
+	.inject_fast_cmpl = 1,
 };
 
 /*
@@ -161,6 +163,79 @@ struct util_prov ucx_util_prov = {
 	.flags = 0,
 };
 
+/*
+ * Inject waits for the UCX send request to complete. It is issued with
+ * UCP_OP_ATTR_FLAG_FAST_CMPL, for which UCX's automatic protocol selection
+ * does not use rendezvous below UCX_RNDV_SEND_NBR_THRESH (256 KB by default),
+ * so the wait only needs local progress. An explicit UCX_RNDV_THRESH applies
+ * to FAST_CMPL sends as well, and a rendezvous send only completes once the
+ * peer posts the matching receive: two ranks that inject to each other before
+ * receiving would deadlock. Keep the inject size below such thresholds.
+ */
+static int ucx_parse_memunits(const char *s, size_t *val)
+{
+	unsigned long long v;
+	char *end;
+
+	while (*s == ' ')
+		s++;
+	if (!strcasecmp(s, "auto"))
+		return 0;
+	if (!strcasecmp(s, "inf")) {
+		*val = SIZE_MAX;
+		return 1;
+	}
+	v = strtoull(s, &end, 10);
+	if (end == s)
+		return 0;
+	switch (*end) {
+	case 'g': case 'G': v <<= 10; /* fallthrough */
+	case 'm': case 'M': v <<= 10; /* fallthrough */
+	case 'k': case 'K': v <<= 10; break;
+	default: break;
+	}
+	*val = (size_t) v;
+	return 1;
+}
+
+static size_t ucx_min_rndv_thresh(void)
+{
+	const char *env = getenv("UCX_RNDV_THRESH");
+	size_t min = SIZE_MAX, val;
+	int has_auto = 1;
+	char *dup, *tok, *save, *colon;
+
+	if (env && (dup = strdup(env))) {
+		has_auto = 0;
+		for (tok = strtok_r(dup, ",", &save); tok;
+		     tok = strtok_r(NULL, ",", &save)) {
+			colon = strchr(tok, ':');
+			if (!ucx_parse_memunits(colon ? colon + 1 : tok, &val))
+				has_auto = 1;
+			else if (val < min)
+				min = val;
+		}
+		free(dup);
+	}
+	env = getenv("UCX_RNDV_SEND_NBR_THRESH");
+	if (has_auto && env && ucx_parse_memunits(env, &val) && val < min)
+		min = val;
+	return min;
+}
+
+static int ucx_clamp_inject_size(int inject_size)
+{
+	size_t rndv = ucx_min_rndv_thresh();
+
+	if (inject_size > 0 && (size_t) inject_size >= rndv) {
+		FI_WARN(&ucx_prov, FI_LOG_CORE,
+			"inject_limit %d lowered to %zu, below the configured "
+			"UCX rendezvous threshold\n", inject_size, rndv ? rndv - 1 : 0);
+		inject_size = rndv ? (int) (rndv - 1) : 0;
+	}
+	return inject_size;
+}
+
 static int ucx_getinfo(uint32_t version, const char *node,
 		       const char *service, uint64_t flags,
 		       const struct fi_info *hints, struct fi_info **info)
@@ -258,9 +333,16 @@ static int ucx_getinfo(uint32_t version, const char *node,
 		}
 	}
 
+	status = fi_param_get(&ucx_prov, "inject_fast_cmpl",
+			      &ucx_descriptor.inject_fast_cmpl);
+	if (status != FI_SUCCESS)
+		ucx_descriptor.inject_fast_cmpl = 1;
+
 	status = fi_param_get(&ucx_prov, "inject_limit", &inject_thresh);
 	if (status != FI_SUCCESS)
 		inject_thresh = FI_UCX_DEFAULT_INJECT_SIZE;
+	if (ucx_descriptor.inject_fast_cmpl)
+		inject_thresh = ucx_clamp_inject_size(inject_thresh);
 
 	FI_INFO(&ucx_prov, FI_LOG_CORE, "used inject size = %d \n",
 		inject_thresh);
@@ -458,6 +540,13 @@ UCX_INI
 	fi_param_define(&ucx_prov,
 			"single_thread", FI_PARAM_BOOL,
 			"Only use single thread (Default: false)");
+
+	/* Besides being a tunable, the presence of this parameter tells
+	 * applications that inject sends never wait for the receiver. */
+	fi_param_define(&ucx_prov,
+			"inject_fast_cmpl", FI_PARAM_BOOL,
+			"Issue inject sends with UCP fast completion, so that "
+			"they never wait for the receiver (Default: true)");
 
 	return &ucx_prov;
 }
