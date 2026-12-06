@@ -110,15 +110,20 @@ static inline ssize_t ucx_do_inject(struct fid_ep *ep, const void *buf,
 	ucp_ep_h dst_ep;
 	ucs_status_ptr_t status = NULL;
 	ucs_status_t ret;
+	/* Inject only needs local completion. FAST_CMPL keeps UCX from using
+	 * rendezvous, which would make the wait below depend on the receiver
+	 * (see ucx_clamp_inject_size()). */
+	const ucp_request_param_t param = {
+		.op_attr_mask = ucx_descriptor.inject_fast_cmpl ?
+				UCP_OP_ATTR_FLAG_FAST_CMPL : 0,
+	};
 
 	u_ep = container_of(ep, struct ucx_ep, ep.ep_fid);
 	dst_ep = UCX_GET_UCP_EP(u_ep, dest_addr);
 	if (!dst_ep)
 		return -FI_EINVAL;
 
-	status = ucp_tag_send_nb(dst_ep, buf, len,
-				 ucp_dt_make_contig(1),
-				 tag, ucx_callback_noop);
+	status = ucp_tag_send_nbx(dst_ep, buf, len, tag, &param);
 
 	if (status == NULL) {
 		ofi_ep_cntr_inc(&u_ep->ep, CNTR_TX);
@@ -128,8 +133,8 @@ static inline ssize_t ucx_do_inject(struct fid_ep *ep, const void *buf,
 	if (UCS_PTR_IS_ERR(status)) {
 		FI_DBG(&ucx_prov,FI_LOG_CORE,
 		       "Send operation returns error: %s",
-		       ucs_status_string(*(ucs_status_t*)status));
-		return ucx_translate_errcode(*(ucs_status_t*) status);
+		       ucs_status_string(UCS_PTR_STATUS(status)));
+		return ucx_translate_errcode(UCS_PTR_STATUS(status));
 	}
 
 	while ((ret = ucp_request_check_status(status)) == UCS_INPROGRESS)
