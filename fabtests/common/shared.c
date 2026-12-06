@@ -1942,9 +1942,17 @@ int ft_exchange_keys(struct fi_rma_iov *peer_iov)
 	if (ret)
 		return ret;
 
-	ret = ft_tx(ep, remote_fi_addr, len + ft_tx_prefix_size(), &tx_ctx);
-	if (ret)
-		return ret;
+	/*
+	 * The server replies only after it has consumed the client's keys and
+	 * reposted its receive buffer.  Otherwise the client's following
+	 * in-band sync message can hit an empty receive queue (RNR NAK).
+	 */
+	if (opts.dst_addr) {
+		ret = ft_tx(ep, remote_fi_addr, len + ft_tx_prefix_size(),
+			    &tx_ctx);
+		if (ret)
+			return ret;
+	}
 
 	ret = ft_get_rx_comp(rx_seq);
 	if (ret)
@@ -1962,6 +1970,13 @@ int ft_exchange_keys(struct fi_rma_iov *peer_iov)
 	ret = ft_post_rx(ep, rx_size, &rx_ctx);
 	if (ret)
 		return ret;
+
+	if (!opts.dst_addr) {
+		ret = ft_tx(ep, remote_fi_addr, len + ft_tx_prefix_size(),
+			    &tx_ctx);
+		if (ret)
+			return ret;
+	}
 
 	return ft_sync();
 }
@@ -3293,10 +3308,15 @@ int ft_sync_inband(bool repost_rx)
 		if (ret)
 			return ret;
 
-		ret = ft_tx_msg(ep, remote_fi_addr, tx_buf, 0, &tx_ctx,
-				opts.sync_comp_flags);
-		if (ret)
-			return ret;
+		/* Repost before replying so the client's next send can't RNR. */
+		if (repost_rx) {
+			ret = ft_post_rx(ep, rx_size, &rx_ctx);
+			if (ret)
+				return ret;
+		}
+
+		return ft_tx_msg(ep, remote_fi_addr, tx_buf, 0, &tx_ctx,
+				 opts.sync_comp_flags);
 	}
 
 	if (repost_rx) {
