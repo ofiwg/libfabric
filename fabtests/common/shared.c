@@ -1129,6 +1129,11 @@ int ft_getinfo(struct fi_info *hints, struct fi_info **info)
 	uint64_t flags = 0;
 	int ret;
 
+	/* Set before ft_read_addr_opts(), whose src address lookup also
+	 * calls fi_getinfo() with these hints. */
+	if (opts.cqdata_op && allow_rx_cq_data)
+		hints->mode |= FI_RX_CQ_DATA;
+
 	ret = ft_read_addr_opts(&node, &service, hints, &flags, &opts);
 	if (ret)
 		return ret;
@@ -1150,10 +1155,6 @@ int ft_getinfo(struct fi_info *hints, struct fi_info **info)
 		hints->ep_attr->max_msg_size = opts.transfer_size;
 	else if (opts.sizes_enabled == FT_ENABLE_SIZES && test_size != def_test_sizes)
 		hints->ep_attr->max_msg_size = test_size[TEST_CNT-1].size;
-
-	/* ft_cqdata_opcodes enum start from 1, 0 means no cq data */
-	if (opts.cqdata_op && allow_rx_cq_data)
-		hints->mode |= FI_RX_CQ_DATA;
 
 	if (opts.options & FT_OPT_NO_CONTEXT2)
 		hints->mode &= ~FI_CONTEXT2;
