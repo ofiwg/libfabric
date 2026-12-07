@@ -1639,30 +1639,29 @@ void smr_ep_progress(struct util_ep *util_ep)
 	if (!ep->region)
 		return;
 
-	/* ep->srx_lock is used to serialize the message/tag matching.
-	 * We keep the lock until the matching is complete. This will
-	 * ensure that commands are matched in the order they are
-	 * received, if there are multiple progress threads.
+	/* Serialize message/tag matching and shm's tx-completion path.
+	 * Locks are held until matching is complete so that commands are
+	 * matched in the order they were received, even if there are
+	 * multiple progress threads.
 	 *
-	 * This is the SRX context's lock. When shm owns the SRX it is
-	 * shm's own endpoint lock; when shm is a peer provider it is the
-	 * owner-provided lock. Locking it here satisfies the util_srx
-	 * owner ops (get/queue/free_entry) which assert this lock is held,
-	 * and lets shm self-serialize without the owner needing to hold
-	 * shm's endpoint lock across fi_cq_read().
+	 * Standalone shm owns its SRX, and that SRX's lock is util_ep.lock,
+	 * so util_ep.lock alone covers both matching and tx completions.
+	 * No owner lock is cached in this case, to avoid double-locking.
 	 *
-	 * This lock should be low cost because it's only used by this
-	 * single process. It is also optimized to be a noop if
-	 * multi-threading is disabled.
+	 * When shm is a peer, owner_lock is the owner's SRX lock, resolved
+	 * once at FI_ENABLE via owner_ops->get_lock_ctx(). It must be taken
+	 * before util_ep.lock because owner ops called during matching may
+	 * assert it is held. Owners that don't provide lock callbacks must
+	 * serialize peer progress themselves (see fi_peer.3).
 	 *
-	 * Other processes are free to post on the queue without the need
-	 * for locking the queue.
+	 * These locks are local to this process, and util_ep.lock is a no-op
+	 * when multi-threading is disabled. Other processes post to the
+	 * command queue without taking either lock.
 	 */
-	ofi_genlock_lock(ep->srx_lock);
+	if (ep->owner_lock)
+		ep->owner_lock(ep->owner_lock_ctx);
 
-	/* util_ep.lock serializing shm's tx-completion path against the send path. */
-	if (ep->srx_lock != &ep->util_ep.lock)
-		ofi_genlock_lock(&ep->util_ep.lock);
+	ofi_genlock_lock(&ep->util_ep.lock);
 
 	if (smr_env.use_dsa_sar)
 		smr_dsa_progress(ep);
@@ -1678,8 +1677,8 @@ void smr_ep_progress(struct util_ep *util_ep)
 	 * independent of any action by the provider */
 	ep->smr_progress_async(ep);
 
-	if (ep->srx_lock != &ep->util_ep.lock)
-		ofi_genlock_unlock(&ep->util_ep.lock);
+	ofi_genlock_unlock(&ep->util_ep.lock);
 
-	ofi_genlock_unlock(ep->srx_lock);
+	if (ep->owner_unlock)
+		ep->owner_unlock(ep->owner_lock_ctx);
 }

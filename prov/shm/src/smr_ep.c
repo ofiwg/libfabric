@@ -30,6 +30,8 @@
  * SOFTWARE.
  */
 
+#include <stddef.h>
+
 #include "smr.h"
 #include "smr_dsa.h"
 #include "smr_signal.h"
@@ -803,6 +805,31 @@ static void smr_ep_map_all_peers(struct smr_ep *ep)
 	ofi_genlock_unlock(&ep->util_ep.av->lock);
 }
 
+static void smr_ep_init_owner_lock(struct smr_ep *ep)
+{
+	const struct fi_ops_srx_owner *ops =
+		ep->srx ? ep->srx->owner_ops : NULL;
+	void *lock_ctx;
+
+	ep->owner_lock_ctx = NULL;
+	ep->owner_lock = NULL;
+	ep->owner_unlock = NULL;
+
+	if (!ops ||
+	    ops->size < offsetof(struct fi_ops_srx_owner, unlock) +
+			sizeof(ops->unlock) ||
+	    !ops->get_lock_ctx || !ops->lock || !ops->unlock)
+		return;
+
+	lock_ctx = ops->get_lock_ctx(ep->srx);
+	if (!lock_ctx)
+		return;
+
+	ep->owner_lock_ctx = lock_ctx;
+	ep->owner_lock = ops->lock;
+	ep->owner_unlock = ops->unlock;
+}
+
 static int smr_ep_ctrl(struct fid *fid, int command, void *arg)
 {
 	struct smr_attr attr;
@@ -821,6 +848,9 @@ static int smr_ep_ctrl(struct fid *fid, int command, void *arg)
 			return -FI_ENOCQ;
 		if (!ep->util_ep.av)
 			return -FI_ENOAV;
+
+		if (ep->srx)
+			smr_ep_init_owner_lock(ep);
 
 		attr.rx_count = ep->rx_size;
 		attr.tx_count = ep->tx_size;
@@ -887,11 +917,6 @@ create_shm:
 			ep->util_ep.ep_fid.msg = &smr_no_recv_msg_ops;
 			ep->util_ep.ep_fid.tagged = &smr_no_recv_tag_ops;
 		}
-
-		if (ep->srx->ep_fid.fid.fclass == FI_CLASS_SRX_CTX &&
-		    ep->srx->ep_fid.fid.context)
-			ep->srx_lock = ((struct util_srx_ctx *)
-						ep->srx->ep_fid.fid.context)->lock;
 
 		smr_ep_map_all_peers(ep);
 
@@ -1030,9 +1055,9 @@ int smr_endpoint(struct fid_domain *domain, struct fi_info *info,
 	ep->util_ep.ep_fid.msg = &smr_msg_ops;
 	ep->util_ep.ep_fid.tagged = &smr_tag_ops;
 
-	/* Default the serialization lock to the endpoint's own lock. It is
-	 * updated to the SRX context lock at FI_ENABLE once ep->srx is set. */
-	ep->srx_lock = &ep->util_ep.lock;
+	ep->owner_lock_ctx = NULL;
+	ep->owner_lock = NULL;
+	ep->owner_unlock = NULL;
 
 	ret = smr_create_pools(ep, info);
 	if (ret)
