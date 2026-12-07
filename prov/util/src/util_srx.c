@@ -504,6 +504,25 @@ static void util_foreach_unspec(struct fid_peer_srx *srx,
 	ofi_genlock_unlock(&srx_ctx->unexp_lock);
 }
 
+static void *util_srx_get_lock_ctx(struct fid_peer_srx *srx)
+{
+	struct util_srx_ctx *srx_ctx = srx ? srx->ep_fid.fid.context : NULL;
+
+	return srx_ctx ? srx_ctx->lock : NULL;
+}
+
+static void util_srx_lock(void *lock_ctx)
+{
+	if (lock_ctx)
+		ofi_genlock_lock((struct ofi_genlock *) lock_ctx);
+}
+
+static void util_srx_unlock(void *lock_ctx)
+{
+	if (lock_ctx)
+		ofi_genlock_unlock((struct ofi_genlock *) lock_ctx);
+}
+
 static struct fi_ops_srx_owner util_srx_owner_ops = {
 	.size = sizeof(struct fi_ops_srx_owner),
 	.get_msg = util_get_msg,
@@ -512,6 +531,9 @@ static struct fi_ops_srx_owner util_srx_owner_ops = {
 	.queue_tag = util_queue_tag,
 	.foreach_unspec_addr = util_foreach_unspec,
 	.free_entry = util_free_entry,
+	.get_lock_ctx = util_srx_get_lock_ctx,
+	.lock = util_srx_lock,
+	.unlock = util_srx_unlock,
 };
 
 static struct util_rx_entry *util_search_peer_msg(struct util_unexp_peer *peer)
