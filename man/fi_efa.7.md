@@ -643,6 +643,8 @@ fi_writemsg(ep, (struct fi_msg_rma *)&emsg, FI_EFA_EXTENDED_MSG);
   with its memory descriptor.
 - *FI_INJECT* is not supported, since *fi_xpu_wr_prepare()* does not format
   inline data.
+- A receive takes one buffer. *fi_xpu_wr_prepare()* refuses a receive of more
+  than one iov with *-FI_EOPNOTSUPP*.
 
 ## `fi_cancel` support
  - `fi_cancel` is only supported in the non-zero-copy-receive mode of the `efa` fabric.

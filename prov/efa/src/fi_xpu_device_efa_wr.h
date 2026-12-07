@@ -182,6 +182,10 @@ efa_xpu_wr_prepare_recv(struct efa_io_rx_desc *rqe, const struct fi_op_msg *op)
 	if (!msg->iov_count || !msg->msg_iov || !msg->desc)
 		return -FI_EINVAL;
 
+	/* TODO: support receives of more than one iov. */
+	if (msg->iov_count > 1)
+		return -FI_EOPNOTSUPP;
+
 	for (i = 0; i < msg->iov_count; i++) {
 		if (!msg->desc[i])
 			return -FI_EINVAL;
@@ -283,6 +287,70 @@ efa_xpu_wr_prepare(void *ep, const struct fi_wr_attr *attr, void *wr,
 
 	if (g.leader)
 		ret = efa_xpu_wr_prepare_one(attr, wr, wr_len);
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_queue_tx(void *ep, const void *wr, void *context, int scope,
+		    int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	const struct efa_io_tx_wqe_128 *prepared =
+		(const struct efa_io_tx_wqe_128 *) wr;
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	if (!wr)
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		struct efa_io_tx_wqe_128 wqe = *prepared;
+
+		ret = efa_xpu_post_wqe(e, &wqe, context, FI_MORE,
+				       sharing_mode);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_queue_recv(void *ep, const void *wr, void *context, int scope,
+		      int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	const struct efa_io_rx_desc *prepared = (const struct efa_io_rx_desc *) wr;
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	if (!wr)
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		if (!(prepared[0].lkey_ctrl & EFA_IO_RX_DESC_LAST_MASK))
+			ret = -FI_EOPNOTSUPP;
+		else
+			ret = efa_xpu_post_rqe(e,
+				(void *)(uintptr_t)(((uint64_t)prepared[0].buf_addr_hi << 32) |
+						    prepared[0].buf_addr_lo),
+				prepared[0].length,
+				prepared[0].lkey_ctrl & EFA_IO_RX_DESC_LKEY_MASK,
+				context, FI_MORE, sharing_mode);
+	}
 
 	return efa_xpu_group_leave(&g, ret);
 }
