@@ -1088,15 +1088,16 @@ efa_xpu_post_wqe(struct efa_xpu_ep *ep, struct efa_io_tx_wqe_128 *wqe,
 /**
  * Post one receive descriptor per thread of the batch @g.
  *
- * Room is bounded as on the send queue (see efa_xpu_wq_claim()). A receive
- * descriptor has no phase bit and a 16-bit request ID, which carries the
- * slot; @context goes in the queue's context table at that slot.
+ * Each thread's descriptor arrives built; this adds the request ID, which
+ * carries the slot, since a receive descriptor has no phase bit and only 16
+ * bits of request ID. @context goes in the queue's context table at that slot.
+ * Room is bounded as on the send queue (see efa_xpu_wq_claim()).
  *
  * Returns 0 or -FI_EAGAIN per thread, as efa_xpu_post_wqe_batch() does.
  */
 FI_XPU_FUNC int
 efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
-		       void *buf, size_t len, uint32_t lkey, void *context,
+		       const struct efa_io_rx_desc *desc, void *context,
 		       uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_post p;
@@ -1117,20 +1118,16 @@ efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
 				(uint64_t)(uintptr_t)context;
 		}
 
-		rqe.buf_addr_lo = (uint32_t)((uint64_t)(uintptr_t)buf &
-					     0xFFFFFFFF);
-		rqe.buf_addr_hi = (uint32_t)((uint64_t)(uintptr_t)buf >> 32);
+		rqe = *desc;
 		rqe.req_id = (uint16_t)((p.slot & ep->rq.queue_mask) |
 					ep->rq.shifted_gen);
-		rqe.length = len > UINT16_MAX ? UINT16_MAX : (uint16_t)len;
-		rqe.lkey_ctrl = (lkey & EFA_IO_RX_DESC_LKEY_MASK) |
-				EFA_IO_RX_DESC_FIRST_MASK |
-				EFA_IO_RX_DESC_LAST_MASK;
 
-		/* Gathered with memcpy for the reason given in
-		 * efa_xpu_mmio_memcpy_x64(). */
-		rq_offset = (p.slot & ep->rq.queue_mask) *
-			    (uint32_t)sizeof(rqe);
+		/*
+		 * Strided by the reported entry size, as on the host, and
+		 * gathered with memcpy for the reason given in
+		 * efa_xpu_mmio_memcpy_x64().
+		 */
+		rq_offset = (p.slot & ep->rq.queue_mask) * ep->rq.entry_size;
 		dst = (uint32_t *)(ep->rq.buf + rq_offset);
 		for (i = 0; i < sizeof(rqe) / sizeof(*dst); i++) {
 			uint32_t word;
@@ -1146,13 +1143,13 @@ efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
 
 /* Post this thread's receive descriptor, batched as on the send queue. */
 FI_XPU_FUNC int
-efa_xpu_post_rqe(struct efa_xpu_ep *ep, void *buf, size_t len, uint32_t lkey,
+efa_xpu_post_rqe(struct efa_xpu_ep *ep, const struct efa_io_rx_desc *desc,
 		 void *context, uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_group batch;
 
 	efa_xpu_group_coalesce(&batch, ep);
-	return efa_xpu_post_rqe_batch(ep, &batch, buf, len, lkey, context, flags,
+	return efa_xpu_post_rqe_batch(ep, &batch, desc, context, flags,
 				      sharing_mode);
 }
 

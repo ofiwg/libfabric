@@ -22,6 +22,14 @@ using testing::TestWithParam;
 using testing::Values;
 
 #define EFA_TEST_XPU_WR_SEG_LEN 4096
+#define XPU_TEST_SQ_ENTRIES	32u
+#define XPU_TEST_SQ_ENTRY_SIZE	64u
+#define XPU_TEST_SQ_MAX_BATCH	8u
+#define XPU_TEST_SQ_SHIFT	5
+#define XPU_TEST_RQ_ENTRIES	64u
+#define XPU_TEST_RQ_ENTRY_SIZE	16u
+#define XPU_TEST_RQ_MAX_BATCH	16u
+#define XPU_TEST_RQ_SHIFT	6
 
 class EfaXpuWrTestBase
 {
@@ -35,6 +43,12 @@ class EfaXpuWrTestBase
 	struct efa_xpu_desc xpu_desc = {};
 	struct fid_xpu_ep ep_handle = {};
 	struct efa_xpu_ep dev_ep = {};
+	std::vector<uint8_t> sq_ring;
+	std::vector<uint8_t> rq_ring;
+	uint32_t sq_db = 0;
+	uint32_t rq_db = 0;
+	uint32_t sq_done_cnt = 0;
+	uint32_t rq_done_cnt = 0;
 
 	std::vector<uint8_t> dev_wr;
 	struct iovec iovs[2] = {};
@@ -81,7 +95,25 @@ class EfaXpuWrTestBase
 					     xpu_ctx),
 			  0);
 
+		sq_ring.assign(XPU_TEST_SQ_ENTRIES * 2 * XPU_TEST_SQ_ENTRY_SIZE, 0);
+		rq_ring.assign(XPU_TEST_RQ_ENTRIES * XPU_TEST_RQ_ENTRY_SIZE, 0);
 		dev_ep.version = fi_version();
+		dev_ep.sq.queue_mask = XPU_TEST_SQ_ENTRIES - 1;
+		dev_ep.sq.queue_size_shift = XPU_TEST_SQ_SHIFT;
+		dev_ep.sq.max_batch = XPU_TEST_SQ_MAX_BATCH;
+		dev_ep.sq.entry_size = XPU_TEST_SQ_ENTRY_SIZE;
+		dev_ep.sq.buf = sq_ring.data();
+		dev_ep.sq.db = &sq_db;
+		dev_ep.sq.done = &sq_done_cnt;
+		dev_ep.sq.depth = 1u << 30;
+		dev_ep.rq.queue_mask = XPU_TEST_RQ_ENTRIES - 1;
+		dev_ep.rq.queue_size_shift = XPU_TEST_RQ_SHIFT;
+		dev_ep.rq.max_batch = XPU_TEST_RQ_MAX_BATCH;
+		dev_ep.rq.entry_size = XPU_TEST_RQ_ENTRY_SIZE;
+		dev_ep.rq.buf = rq_ring.data();
+		dev_ep.rq.db = &rq_db;
+		dev_ep.rq.done = &rq_done_cnt;
+		dev_ep.rq.depth = 1u << 30;
 		ep_handle.fid.prov_id = FI_XPU_PROV_EFA;
 		ep_handle.fid.prov_ctx = (uint64_t) (uintptr_t) &dev_ep;
 	}
@@ -355,4 +387,91 @@ TEST_P(EfaXpuWrRmaTest, prepare_rma_high_pps_applies_to_write_only)
 	EXPECT_EQ(fi_xpu_wr_prepare(&ep_handle, &dev_attr, dev_wr.data(),
 				    &dev_len, FI_XPU_WORK_ITEM, 0),
 		  expected);
+}
+
+TEST_F(EfaXpuWrTest, queue_tx_rejects_null_wr)
+{
+	EXPECT_EQ(fi_xpu_wr_queue_tx(&ep_handle, nullptr, nullptr,
+				     FI_XPU_WORK_ITEM, 0),
+		  -FI_EINVAL);
+}
+
+TEST_F(EfaXpuWrTest, queue_tx_posts_prepared_send_without_ringing)
+{
+	build_send();
+	ASSERT_EQ(fi_xpu_wr_prepare(&ep_handle, &dev_attr, dev_wr.data(),
+				    &dev_len, FI_XPU_WORK_ITEM, 0),
+		  0);
+
+	ASSERT_EQ(fi_xpu_wr_queue_tx(&ep_handle, dev_wr.data(), nullptr,
+				     FI_XPU_WORK_ITEM, 0),
+		  0);
+
+	EXPECT_EQ(efa_test_wr_tx_op_type(sq_ring.data()),
+		  efa_test_wr_op_type_send());
+	EXPECT_EQ(sq_db, 0u);
+}
+
+TEST_F(EfaXpuWrTest, queue_recv_rejects_null_wr)
+{
+	EXPECT_EQ(fi_xpu_wr_queue_recv(&ep_handle, nullptr, nullptr,
+				       FI_XPU_WORK_ITEM, 0),
+		  -FI_EINVAL);
+}
+
+TEST_F(EfaXpuWrTest, queue_recv_posts_prepared_recv)
+{
+	uint64_t addr;
+	uint16_t len;
+	uint32_t lkey;
+
+	build_recv();
+	ASSERT_EQ(fi_xpu_wr_prepare(&ep_handle, &dev_attr, dev_wr.data(),
+				    &dev_len, FI_XPU_WORK_ITEM, 0),
+		  0);
+
+	ASSERT_EQ(fi_xpu_wr_queue_recv(&ep_handle, dev_wr.data(), nullptr,
+				       FI_XPU_WORK_ITEM, 0),
+		  0);
+
+	efa_test_wr_rx_desc(rq_ring.data(), 0, &addr, &len, &lkey);
+	EXPECT_EQ(addr, (uint64_t) (uintptr_t) iovs[0].iov_base);
+	EXPECT_EQ(len, iovs[0].iov_len);
+	EXPECT_EQ(lkey, xpu_desc.lkey);
+}
+
+TEST_F(EfaXpuWrTest, queue_recv_rejects_multi_segment_request)
+{
+	build_recv(2);
+	ASSERT_EQ(fi_xpu_wr_prepare(&ep_handle, &dev_attr, dev_wr.data(),
+				    &dev_len, FI_XPU_WORK_ITEM, 0),
+		  0);
+
+	EXPECT_EQ(fi_xpu_wr_queue_recv(&ep_handle, dev_wr.data(), nullptr,
+				       FI_XPU_WORK_ITEM, 0),
+		  -FI_EOPNOTSUPP);
+}
+
+TEST_F(EfaXpuWrTest, queue_tx_on_a_wide_queue_strides_and_keeps_the_whole_request)
+{
+	const size_t wide = 2 * XPU_TEST_SQ_ENTRY_SIZE;
+
+	dev_ep.sq.entry_size = wide;
+	build_send();
+	ASSERT_EQ(fi_xpu_wr_prepare(&ep_handle, &dev_attr, dev_wr.data(),
+				    &dev_len, FI_XPU_WORK_ITEM, 0),
+		  0);
+	dev_wr[wide - 1] = 0xab;
+
+	ASSERT_EQ(fi_xpu_wr_queue_tx(&ep_handle, dev_wr.data(), nullptr,
+				     FI_XPU_WORK_ITEM, 0),
+		  0);
+	ASSERT_EQ(fi_xpu_wr_queue_tx(&ep_handle, dev_wr.data(), nullptr,
+				     FI_XPU_WORK_ITEM, 0),
+		  0);
+
+	EXPECT_EQ(sq_ring[wide - 1], 0xab);
+	EXPECT_EQ(efa_test_wr_tx_op_type(sq_ring.data() + wide),
+		  efa_test_wr_op_type_send());
+	EXPECT_EQ(sq_ring[2 * wide - 1], 0xab);
 }
