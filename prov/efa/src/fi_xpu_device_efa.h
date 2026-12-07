@@ -20,7 +20,9 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 #include <rdma/fi_xpu.h>
+#include "fi_efa_io_defs.h"
 
 /*
  * fi_xpu_device.h defines FI_XPU_FUNC before it includes this header. Define it
@@ -520,6 +522,78 @@ efa_xpu_group_leave(struct efa_xpu_group *g, int ret)
 {
 	return (int) efa_xpu_group_bcast_u32(g, (uint32_t) ret);
 }
+
+FI_XPU_FUNC struct efa_xpu_ep *
+efa_xpu_ep_resolve(void *ep)
+{
+	struct fid_xpu *fid = (struct fid_xpu *)ep;
+
+	return (struct efa_xpu_ep *)(uintptr_t)fid->prov_ctx;
+}
+
+#define EFA_XPU_VERSION_MIN	FI_VERSION(2, 7)
+
+FI_XPU_FUNC int
+efa_xpu_ep_compat(struct efa_xpu_ep *ep)
+{
+	return FI_VERSION_GE(ep->version, EFA_XPU_VERSION_MIN);
+}
+
+FI_XPU_FUNC void
+efa_xpu_init_meta(struct efa_io_tx_meta_desc *md, uint32_t op_type,
+		  struct efa_xpu_peer *peer)
+{
+	md->ctrl1 = (uint8_t)(EFA_IO_TX_META_DESC_META_DESC_MASK |
+			      (op_type & EFA_IO_TX_META_DESC_OP_TYPE_MASK));
+	md->ctrl2 = (uint8_t)(EFA_IO_TX_META_DESC_FIRST_MASK |
+			      EFA_IO_TX_META_DESC_LAST_MASK |
+			      EFA_IO_TX_META_DESC_COMP_REQ_MASK);
+	md->ah = peer->ahn;
+	md->dest_qp_num = peer->remote_qpn;
+	md->qkey = peer->remote_qkey;
+}
+
+FI_XPU_FUNC void
+efa_xpu_set_remote(struct efa_io_remote_mem_addr *d,
+		   uint32_t key, uint64_t addr, uint32_t len)
+{
+	d->length = len;
+	d->rkey = key;
+	d->buf_addr_lo = (uint32_t)(addr & 0xFFFFFFFF);
+	d->buf_addr_hi = (uint32_t)(addr >> 32);
+}
+
+FI_XPU_FUNC void
+efa_xpu_set_tx_buf(struct efa_io_tx_buf_desc *d,
+		   uint32_t key, uint64_t addr, uint32_t len)
+{
+	d->length = len;
+	d->lkey = key & EFA_IO_TX_BUF_DESC_LKEY_MASK;
+	d->buf_addr_lo = (uint32_t)(addr & 0xFFFFFFFF);
+	d->buf_addr_hi = (uint32_t)(addr >> 32);
+}
+
+FI_XPU_FUNC void
+efa_xpu_set_imm(struct efa_io_tx_meta_desc *md, uint32_t imm)
+{
+	md->immediate_data = imm;
+	md->ctrl1 |= EFA_IO_TX_META_DESC_HAS_IMM_MASK;
+}
+
+FI_XPU_FUNC void
+efa_xpu_set_rx_desc(struct efa_io_rx_desc *rqe, uint64_t addr, size_t len,
+		    uint32_t lkey, uint16_t req_id, int last)
+{
+	rqe->buf_addr_lo = (uint32_t)(addr & 0xFFFFFFFF);
+	rqe->buf_addr_hi = (uint32_t)(addr >> 32);
+	rqe->req_id = req_id;
+	rqe->length = len > UINT16_MAX ? UINT16_MAX : (uint16_t)len;
+	rqe->lkey_ctrl = (lkey & EFA_IO_RX_DESC_LKEY_MASK) |
+			 EFA_IO_RX_DESC_FIRST_MASK |
+			 (last ? EFA_IO_RX_DESC_LAST_MASK : 0);
+}
+
+#include "fi_xpu_device_efa_wr.h"
 
 #endif /* FI_XPU_HAVE_EFA */
 
