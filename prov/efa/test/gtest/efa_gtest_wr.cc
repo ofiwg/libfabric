@@ -429,6 +429,34 @@ TEST_F(EfaWrTest, prepare_rejects_unsupported_op_type)
 	EXPECT_EQ(fi_wr_prepare(resource.ep, &bad, wr, &wr_len), -FI_ENOSYS);
 }
 
+TEST_F(EfaWrTest, prepare_rejects_unsupported_flags)
+{
+	const struct fi_wr_attr *attr;
+	uint8_t wr[256];
+	size_t wr_len;
+
+	ASSERT_NO_FATAL_FAILURE(construct(/*request_wr=*/true));
+
+	prepare_send(&attr, &wr_len, FI_MULTI_RECV);
+
+	EXPECT_EQ(fi_wr_prepare(resource.ep, attr, wr, &wr_len),
+		  -FI_EBADFLAGS);
+}
+
+TEST_F(EfaWrTest, prepare_send_rejects_high_pps)
+{
+	const struct fi_wr_attr *attr;
+	uint8_t wr[256];
+	size_t wr_len;
+
+	ASSERT_NO_FATAL_FAILURE(construct(/*request_wr=*/true));
+
+	prepare_send(&attr, &wr_len, FI_EFA_WR_HIGH_PPS);
+
+	EXPECT_EQ(fi_wr_prepare(resource.ep, attr, wr, &wr_len),
+		  -FI_EBADFLAGS);
+}
+
 struct efa_test_wr_rma_op {
 	enum fi_op_type op_type;
 	const char *name;

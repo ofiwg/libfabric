@@ -554,6 +554,7 @@ static int efa_wr_prepare(struct fid_ep *ep_fid, const struct fi_wr_attr *attr,
 {
 #if HAVE_EFA_DATA_PATH_DIRECT
 	struct efa_base_ep *base_ep;
+	uint64_t flags;
 	size_t len;
 	int err;
 
@@ -573,12 +574,19 @@ static int efa_wr_prepare(struct fid_ep *ep_fid, const struct fi_wr_attr *attr,
 
 	memset(wr, 0, len);
 
-	/* Completion actions attach to RDMA writes only. */
-	if (OFI_UNLIKELY(efa_wr_attr_flags(attr) & FI_EFA_EXTENDED_MSG) &&
+	flags = efa_wr_attr_flags(attr);
+	if (OFI_UNLIKELY(flags & ~FI_EFA_WR_SUPPORTED_FLAGS)) {
+		EFA_WARN(FI_LOG_EP_DATA,
+			 "flags %lx cannot be applied to a work request\n",
+			 flags);
+		return -FI_EBADFLAGS;
+	}
+
+	if (OFI_UNLIKELY(flags & (FI_EFA_WR_HIGH_PPS | FI_EFA_EXTENDED_MSG)) &&
 	    attr->op_type != FI_OP_WRITE) {
 		EFA_WARN(FI_LOG_EP_DATA,
-			 "FI_EFA_EXTENDED_MSG applies to rma write, op_type %d "
-			 "does not\n", attr->op_type);
+			 "FI_EFA_WR_HIGH_PPS and FI_EFA_EXTENDED_MSG apply to "
+			 "rma write, op_type %d does not\n", attr->op_type);
 		return -FI_EBADFLAGS;
 	}
 
@@ -887,11 +895,6 @@ static int efa_wr_modify_data(struct fid_ep *ep_fid, fi_wr wr,
 #endif
 }
 
-#define EFA_WR_SUPPORTED_FLAGS \
-	(FI_REMOTE_CQ_DATA | FI_INJECT | FI_COMPLETION | \
-	 FI_TRANSMIT_COMPLETE | FI_DELIVERY_COMPLETE | FI_EFA_WR_HIGH_PPS | \
-	 FI_EFA_EXTENDED_MSG)
-
 static int efa_wr_modify_flags(struct fid_ep *ep_fid, fi_wr wr,
 			       enum fi_op_type op_type, uint64_t flags)
 {
@@ -903,7 +906,7 @@ static int efa_wr_modify_flags(struct fid_ep *ep_fid, fi_wr wr,
 
 	assert(wr);
 
-	if (OFI_UNLIKELY(flags & ~EFA_WR_SUPPORTED_FLAGS)) {
+	if (OFI_UNLIKELY(flags & ~FI_EFA_WR_SUPPORTED_FLAGS)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "flags %lx cannot be applied to a formatted work "
 			 "request\n", flags);
