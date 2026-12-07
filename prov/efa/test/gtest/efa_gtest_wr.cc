@@ -541,6 +541,30 @@ TEST_F(EfaWrTest, prepare_recv_formats_rx_descs)
 }
 
 /**
+ * @brief A receive with two buffers is formatted as two descriptors: FIRST on
+ * the first only and LAST on the last only, as rdma-core's efa_post_recv()
+ * builds them. FIRST on a later descriptor breaks the receive on the device.
+ */
+TEST_F(EfaWrTest, prepare_recv_marks_only_the_first_descriptor_first)
+{
+	const struct fi_wr_attr *attr;
+	uint8_t wr[256];
+	size_t wr_len;
+
+	ASSERT_NO_FATAL_FAILURE(construct(/*request_wr=*/true));
+	ASSERT_LE(efa_test_wr_rx_size(2), sizeof(wr));
+
+	prepare_recv(&attr, &wr_len, /*provide_desc=*/true, /*count=*/2);
+
+	ASSERT_EQ(fi_wr_prepare(resource.ep, attr, wr, &wr_len), 0);
+	EXPECT_EQ(wr_len, efa_test_wr_rx_size(2));
+	EXPECT_EQ(efa_test_wr_rx_desc_is_first(wr, 0), 1);
+	EXPECT_EQ(efa_test_wr_rx_desc_is_last(wr, 0), 0);
+	EXPECT_EQ(efa_test_wr_rx_desc_is_first(wr, 1), 0);
+	EXPECT_EQ(efa_test_wr_rx_desc_is_last(wr, 1), 1);
+}
+
+/**
  * @brief A receive work request buffer smaller than the required size is
  * rejected with -FI_ETOOSMALL.
  */
@@ -614,6 +638,81 @@ TEST_F(EfaWrTest, queue_recv_posts_prepared_recv)
 
 	EXPECT_EQ(fi_wr_queue_recv(resource.ep, wr, &ctx), 0);
 	EXPECT_EQ(efa_test_ep_rx_wqe_posted(resource.ep), posted_before + 1);
+}
+
+/**
+ * @brief Queueing a prepared two-buffer receive writes two ring descriptors,
+ * with FIRST and the request id on the first only.
+ */
+TEST_F(EfaWrTest, queue_recv_puts_the_request_id_on_the_first_descriptor_only)
+{
+	const struct fi_wr_attr *attr;
+	struct fi_context2 ctx = {};
+	uint8_t wr[256];
+	size_t wr_len;
+	int first, last;
+	uint16_t req_id;
+
+	ASSERT_NO_FATAL_FAILURE(construct(/*request_wr=*/true));
+
+	if (!efa_test_ep_data_path_direct_enabled(resource.ep))
+		GTEST_SKIP() << "endpoint does not use the direct data path";
+
+	prepare_recv(&attr, &wr_len, /*provide_desc=*/true, /*count=*/2);
+	ASSERT_EQ(fi_wr_prepare(resource.ep, attr, wr, &wr_len), 0);
+	ASSERT_EQ(fi_wr_queue_recv(resource.ep, wr, &ctx), 0);
+
+	efa_test_ep_rx_ring_desc(resource.ep, 1, &first, &last, &req_id);
+	EXPECT_EQ(first, 0);
+	EXPECT_EQ(last, 1);
+	EXPECT_EQ(req_id, 0);
+
+	efa_test_ep_rx_ring_desc(resource.ep, 2, &first, &last, &req_id);
+	EXPECT_EQ(first, 1);
+	EXPECT_EQ(last, 0);
+}
+
+/**
+ * @brief fi_recvmsg with two buffers on the direct data path writes two ring
+ * descriptors, with FIRST and the request id on the first only.
+ */
+TEST_F(EfaWrTest, recvmsg_with_two_buffers_marks_only_the_first_descriptor_first)
+{
+	struct fi_context2 ctx = {};
+	struct fi_msg msg = {};
+	unsigned int posted_before;
+	int first, last;
+	uint16_t req_id;
+
+	ASSERT_NO_FATAL_FAILURE(construct(/*request_wr=*/false));
+
+	if (!efa_test_ep_data_path_direct_enabled(resource.ep))
+		GTEST_SKIP() << "endpoint does not use the direct data path";
+
+	fill_iovs(local_buf, local_desc, 2, EFA_TEST_WR_SEG_LEN);
+	msg.msg_iov = iovs;
+	msg.desc = descs;
+	msg.iov_count = 2;
+	msg.addr = FI_ADDR_UNSPEC;
+	msg.context = &ctx;
+
+	posted_before = efa_test_ep_rx_wqe_posted(resource.ep);
+	ASSERT_EQ(fi_recvmsg(resource.ep, &msg, 0), 0);
+	ASSERT_EQ(efa_test_ep_rx_wqe_posted(resource.ep), posted_before + 1);
+
+	efa_test_ep_rx_ring_desc(resource.ep, 1, &first, &last, &req_id);
+	EXPECT_EQ(first, 0);
+	EXPECT_EQ(last, 1);
+	EXPECT_EQ(req_id, 0);
+
+	efa_test_ep_rx_ring_desc(resource.ep, 2, &first, &last, &req_id);
+	EXPECT_EQ(first, 1);
+	EXPECT_EQ(last, 0);
+
+	/* The receive stays posted to the device and holds the MR, which can
+	 * only be deregistered once the QP is gone. */
+	EXPECT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = NULL;
 }
 
 /**

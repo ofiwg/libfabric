@@ -111,6 +111,27 @@ int efa_test_wr_rx_desc_is_last(const void *wr, size_t index)
 	return EFA_GET(&rx_buf[index].lkey_ctrl, EFA_IO_RX_DESC_LAST);
 }
 
+int efa_test_wr_rx_desc_is_first(const void *wr, size_t index)
+{
+	const struct efa_io_rx_desc *rx_buf = wr;
+
+	return EFA_GET(&rx_buf[index].lkey_ctrl, EFA_IO_RX_DESC_FIRST);
+}
+
+void efa_test_ep_rx_ring_desc(struct fid_ep *ep_fid, unsigned int back,
+			      int *first, int *last, uint16_t *req_id)
+{
+	struct efa_data_path_direct_rq *rq =
+		&efa_test_wr_base_ep(ep_fid)->qp->data_path_direct_qp.rq;
+	uint16_t idx = (uint16_t) (rq->wq.pc - back) & rq->wq.desc_mask;
+	const struct efa_io_rx_desc *rx_buf =
+		(const struct efa_io_rx_desc *) rq->buf + idx;
+
+	*first = EFA_GET(&rx_buf->lkey_ctrl, EFA_IO_RX_DESC_FIRST);
+	*last = EFA_GET(&rx_buf->lkey_ctrl, EFA_IO_RX_DESC_LAST);
+	*req_id = rx_buf->req_id;
+}
+
 static bool efa_test_wr_op_is_rdma(enum fi_op_type op_type)
 {
 	return op_type == FI_OP_READ || op_type == FI_OP_WRITE;
