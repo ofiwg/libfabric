@@ -30,9 +30,8 @@
 
 #include <rdma/fi_xpu.h>
 #include <rdma/fi_trigger.h>
+#include <rdma/fi_wr.h>
 
-typedef void *fi_wr;
-struct fi_wr_attr;
 struct fi_rma_iov;
 
 #if defined(__CUDACC__) || defined(__HIPCC__)
@@ -174,6 +173,10 @@ fi_xpu_wr_prepare(struct fid_xpu_ep *ep, const struct fi_wr_attr *attr,
 		  fi_wr wr, size_t *wr_len, int scope, int sharing_mode)
 {
 	switch (ep->fid.prov_id) {
+#ifdef FI_XPU_HAVE_EFA
+	case FI_XPU_PROV_EFA:
+		return efa_xpu_wr_prepare(ep, attr, wr, wr_len, scope);
+#endif
 	default:
 		return -FI_ENOSYS;
 	}
