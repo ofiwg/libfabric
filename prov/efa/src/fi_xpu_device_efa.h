@@ -69,6 +69,10 @@
 	atomicCAS((unsigned int *)(ptr), (exp), (des))
   #define EFA_XPU_ATOMIC_EXCH(ptr, val) \
 	atomicExch((unsigned int *)(ptr), (val))
+  #define EFA_XPU_ATOMIC_CAS_BLOCK(ptr, exp, des) \
+	atomicCAS_block((unsigned int *)(ptr), (exp), (des))
+  #define EFA_XPU_ATOMIC_EXCH_BLOCK(ptr, val) \
+	atomicExch_block((unsigned int *)(ptr), (val))
   #define EFA_XPU_ATOMIC_ADD(ptr, val) \
 	atomicAdd((unsigned int *)(ptr), (val))
   #define EFA_XPU_ATOMIC_ADD64(ptr, val) \
@@ -115,6 +119,10 @@
 	atomicCAS((unsigned int *)(ptr), (exp), (des))
   #define EFA_XPU_ATOMIC_EXCH(ptr, val) \
 	atomicExch((unsigned int *)(ptr), (val))
+  #define EFA_XPU_ATOMIC_CAS_BLOCK(ptr, exp, des) \
+	atomicCAS_block((unsigned int *)(ptr), (exp), (des))
+  #define EFA_XPU_ATOMIC_EXCH_BLOCK(ptr, val) \
+	atomicExch_block((unsigned int *)(ptr), (val))
   #define EFA_XPU_ATOMIC_ADD(ptr, val) \
 	atomicAdd((unsigned int *)(ptr), (val))
   #define EFA_XPU_ATOMIC_ADD64(ptr, val) \
@@ -171,6 +179,10 @@
   #define EFA_XPU_ATOMIC_EXCH(ptr, val) \
 	({ unsigned int _o = *(unsigned int *)(ptr); \
 	   *(unsigned int *)(ptr) = (val); _o; })
+  #define EFA_XPU_ATOMIC_CAS_BLOCK(ptr, exp, des) \
+	EFA_XPU_ATOMIC_CAS(ptr, exp, des)
+  #define EFA_XPU_ATOMIC_EXCH_BLOCK(ptr, val) \
+	EFA_XPU_ATOMIC_EXCH(ptr, val)
   #define EFA_XPU_ATOMIC_ADD(ptr, val) \
 	({ unsigned int _o = *(unsigned int *)(ptr); \
 	   *(unsigned int *)(ptr) = _o + (val); _o; })
@@ -609,6 +621,38 @@ efa_xpu_wq_batch(struct efa_xpu_wq *wq)
 	return wq->max_batch ? wq->max_batch : 1u;
 }
 
+FI_XPU_FUNC int
+efa_xpu_wq_claim_slots(struct efa_xpu_wq *wq, uint32_t base, uint32_t n,
+		       int sharing_mode)
+{
+	uint32_t seen;
+
+	switch (sharing_mode) {
+	case FI_XPU_SHARE_SINGLE:
+		EFA_XPU_STORE(&wq->pc, base + n);
+		return 0;
+	case FI_XPU_SHARE_GROUP:
+		seen = EFA_XPU_ATOMIC_CAS_BLOCK(&wq->pc, base, base + n);
+		break;
+	case FI_XPU_SHARE_SAFE:
+	default:
+		seen = EFA_XPU_ATOMIC_CAS(&wq->pc, base, base + n);
+		break;
+	}
+
+	return seen == base ? 0 : -1;
+}
+
+FI_XPU_FUNC void
+efa_xpu_wq_wait_turn(struct efa_xpu_wq *wq, uint32_t base, int sharing_mode)
+{
+	if (sharing_mode == FI_XPU_SHARE_SINGLE)
+		return;
+
+	while (EFA_XPU_LOAD(&wq->released) != base)
+		;
+}
+
 /**
  * Ring the doorbell up to, not including, slot @target. Only the turn holder
  * may call this; the descriptors in [db_rung, target) were published by
@@ -687,7 +731,7 @@ efa_xpu_wq_slot_free(const struct efa_xpu_wq *wq, uint32_t slot)
  */
 FI_XPU_FUNC uint32_t
 efa_xpu_wq_claim(struct efa_xpu_wq *wq, struct efa_xpu_group *g,
-		 uint32_t *base)
+		 uint32_t *base, int sharing_mode)
 {
 	uint32_t want = (uint32_t) g->size;
 	uint32_t b = 0, n;
@@ -706,7 +750,7 @@ efa_xpu_wq_claim(struct efa_xpu_wq *wq, struct efa_xpu_group *g,
 		if (g->leader) {
 			n = efa_xpu_wq_room(wq, b, n, &fresh);
 			/* ~0u: another poster claimed first, look again. */
-			if (n && EFA_XPU_ATOMIC_CAS(&wq->pc, b, b + n) != b)
+			if (n && efa_xpu_wq_claim_slots(wq, b, n, sharing_mode))
 				n = ~0u;
 		}
 		n = efa_xpu_group_bcast_u32(g, n);
@@ -763,14 +807,12 @@ efa_xpu_wq_wait_room(struct efa_xpu_wq *wq, uint32_t base, uint32_t count)
  */
 FI_XPU_FUNC void
 efa_xpu_wq_handoff(struct efa_xpu_wq *wq, uint32_t base, uint32_t count,
-		   int defer, int solo)
+		   int defer, int solo, int sharing_mode)
 {
 	uint32_t next = base + count;
 	uint32_t db_rung;
 
-	/* Take the turn in slot order, which is what keeps the doorbell sane. */
-	while (EFA_XPU_LOAD(&wq->released) != base)
-		;
+	efa_xpu_wq_wait_turn(wq, base, sharing_mode);
 
 	if (solo)
 		EFA_XPU_FENCE_SYSTEM();
@@ -819,11 +861,12 @@ struct efa_xpu_post {
 	int			active;		/* this thread writes this chunk */
 	int			open;		/* a chunk is open */
 	int			defer;		/* FI_MORE: leave the doorbell */
+	int			sharing_mode;
 };
 
 FI_XPU_FUNC void
 efa_xpu_post_begin(struct efa_xpu_post *p, struct efa_xpu_wq *wq,
-		   struct efa_xpu_group *g, uint64_t flags)
+		   struct efa_xpu_group *g, uint64_t flags, int sharing_mode)
 {
 	uint32_t base = 0;
 
@@ -836,9 +879,10 @@ efa_xpu_post_begin(struct efa_xpu_post *p, struct efa_xpu_wq *wq,
 	p->active = 0;
 	p->open = 0;
 	p->defer = efa_xpu_group_all(g, !!(flags & FI_MORE));
+	p->sharing_mode = sharing_mode;
 
 	/* One claim for the batch, which is what makes the run contiguous. */
-	p->size = efa_xpu_wq_claim(wq, g, &base);
+	p->size = efa_xpu_wq_claim(wq, g, &base, p->sharing_mode);
 	p->base = base;
 }
 
@@ -891,7 +935,7 @@ efa_xpu_post_close(struct efa_xpu_post *p)
 	 */
 	if (g->size == 1) {
 		efa_xpu_wq_handoff(p->wq, p->chunk_base, p->chunk_size,
-				   p->defer, 1);
+				   p->defer, 1, p->sharing_mode);
 		p->open = 0;
 		return;
 	}
@@ -905,7 +949,7 @@ efa_xpu_post_close(struct efa_xpu_post *p)
 
 	if (g->leader)
 		efa_xpu_wq_handoff(p->wq, p->chunk_base, p->chunk_size,
-				   p->defer, 0);
+				   p->defer, 0, p->sharing_mode);
 
 	/*
 	 * Hold the group until the chunk is handed on, so the next chunk sees a
@@ -981,13 +1025,13 @@ efa_xpu_set_wrid(struct efa_io_tx_meta_desc *md, void *context)
 FI_XPU_FUNC int
 efa_xpu_post_wqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
 		       struct efa_io_tx_wqe_128 *wqe, void *context,
-		       uint64_t flags)
+		       uint64_t flags, int sharing_mode)
 {
 	/* A queue of 128-byte entries takes the whole WQE, any other 64 bytes. */
 	int wide = ep->sq.entry_size >= (uint32_t)sizeof(*wqe);
 	struct efa_xpu_post p;
 
-	efa_xpu_post_begin(&p, &ep->sq, g, flags);
+	efa_xpu_post_begin(&p, &ep->sq, g, flags, sharing_mode);
 
 	while (efa_xpu_post_next(&p)) {
 		uint32_t sq_offset;
@@ -1032,12 +1076,13 @@ efa_xpu_post_wqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
  */
 FI_XPU_FUNC int
 efa_xpu_post_wqe(struct efa_xpu_ep *ep, struct efa_io_tx_wqe_128 *wqe,
-		 void *context, uint64_t flags)
+		 void *context, uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_group batch;
 
 	efa_xpu_group_coalesce(&batch, ep);
-	return efa_xpu_post_wqe_batch(ep, &batch, wqe, context, flags);
+	return efa_xpu_post_wqe_batch(ep, &batch, wqe, context, flags,
+				      sharing_mode);
 }
 
 /**
@@ -1052,11 +1097,11 @@ efa_xpu_post_wqe(struct efa_xpu_ep *ep, struct efa_io_tx_wqe_128 *wqe,
 FI_XPU_FUNC int
 efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
 		       void *buf, size_t len, uint32_t lkey, void *context,
-		       uint64_t flags)
+		       uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_post p;
 
-	efa_xpu_post_begin(&p, &ep->rq, g, flags);
+	efa_xpu_post_begin(&p, &ep->rq, g, flags, sharing_mode);
 
 	while (efa_xpu_post_next(&p)) {
 		struct efa_io_rx_desc rqe;
@@ -1102,12 +1147,13 @@ efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
 /* Post this thread's receive descriptor, batched as on the send queue. */
 FI_XPU_FUNC int
 efa_xpu_post_rqe(struct efa_xpu_ep *ep, void *buf, size_t len, uint32_t lkey,
-		 void *context, uint64_t flags)
+		 void *context, uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_group batch;
 
 	efa_xpu_group_coalesce(&batch, ep);
-	return efa_xpu_post_rqe_batch(ep, &batch, buf, len, lkey, context, flags);
+	return efa_xpu_post_rqe_batch(ep, &batch, buf, len, lkey, context, flags,
+				      sharing_mode);
 }
 
 #include "fi_xpu_device_efa_wr.h"
