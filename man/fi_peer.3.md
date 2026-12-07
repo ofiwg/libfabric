@@ -459,6 +459,9 @@ struct fi_ops_srx_owner {
                   fi_addr_t (*get_addr)(struct fi_peer_rx_entry *));
 
     void (*free_entry)(struct fi_peer_rx_entry *entry);
+    void *(*get_lock_ctx)(struct fid_peer_srx *srx);
+    void (*lock)(void *lock_ctx);
+    void (*unlock)(void *lock_ctx);
 };
 
 struct fi_ops_srx_peer {
@@ -489,7 +492,8 @@ The following functions are progress level functions:
 get_msg(), get_tag(), queue_msg(), queue_tag(), free_entry(), start_msg(),
 start_tag(), discard_msg(), discard_tag(). If needed, it is the owner's
 responsibility to acquire the appropriate lock prior to calling into a peer's
-fi_cq_read(), or similar, function that drives progress.
+fi_cq_read(), or similar, function that drives progress, unless the owner
+provides the optional `get_lock_ctx`/`lock`/`unlock` callbacks below.
 
 The following functions are domain level functions:
 foreach_unspec_addr(). This function is used outside of message progress flow
@@ -558,6 +562,23 @@ information.
 
 Called by the peer when it is completely done using an owner-allocated peer
 entry.
+
+## fi_ops_srx_owner::get_lock_ctx() / lock() / unlock()
+
+Optional, size-versioned callbacks allowing a peer provider to resolve an
+opaque owner lock context once (for example, at `fi_enable()`) and acquire or
+release the owner's SRX lock around peer progress (such as `fi_cq_read()`)
+without dereferencing `struct fid_peer_srx` on the progress path.  A peer
+provider must check that `owner_ops->size` covers through `unlock` and that
+`get_lock_ctx`, `lock`, and `unlock` are all non-NULL before invoking
+`get_lock_ctx(srx)`.  If any callback is absent or NULL, or if `get_lock_ctx()`
+returns NULL, the peer provider takes no owner lock and the owner must
+serialize externally.  When `get_lock_ctx()` returns a non-NULL context, the returned `lock_ctx` and
+the `lock`/`unlock` callbacks must remain valid until the peer endpoint is
+closed, and the owner must not already hold a non-recursive lock across peer
+progress calls.  When used, `lock(lock_ctx)` is acquired before the peer's
+internal endpoint lock and `unlock(lock_ctx)` is paired with the same
+`lock_ctx` after releasing the peer's internal endpoint lock.
 
 ## fi_ops_srx_peer::start_msg() / start_tag()
 

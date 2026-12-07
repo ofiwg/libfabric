@@ -45,7 +45,9 @@ struct smr_ep {
 	uint64_t		msg_id;
 	struct smr_region	*volatile region;
 	struct fid_peer_srx	*srx;
-	struct ofi_genlock	*srx_lock;
+	void			*owner_lock_ctx;
+	void			(*owner_lock)(void *lock_ctx);
+	void			(*owner_unlock)(void *lock_ctx);
 	struct smr_map		*map;
 	struct ofi_bufpool	*cmd_ctx_pool;
 	struct ofi_bufpool	*unexp_buf_pool;
