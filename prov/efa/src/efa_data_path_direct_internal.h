@@ -626,19 +626,25 @@ EFA_ALWAYS_INLINE void efa_set_tx_buf(struct efa_io_tx_buf_desc *tx_buf,
  * untouched because it belongs to the queue slot rather than the SGE and
  * is patched in by the caller at post time.
  *
+ * A work request with several SGEs takes one descriptor per SGE. As in
+ * rdma-core's efa_post_recv(), only the first carries FIRST and the req_id,
+ * and only the last carries LAST.
+ *
  * @param rx_buf Pointer to the receive buffer descriptor
  * @param addr 64-bit buffer address
  * @param lkey Local memory key for the buffer
  * @param length Length of the buffer in bytes
+ * @param is_first True if this is the first descriptor of the work request
  * @param is_last True if this is the last descriptor of the work request
  */
 EFA_ALWAYS_INLINE void efa_set_rx_buf(struct efa_io_rx_desc *rx_buf,
 				      uint64_t addr, uint32_t lkey,
-				      uint32_t length, bool is_last)
+				      uint32_t length, bool is_first,
+				      bool is_last)
 {
 	uint32_t lkey_ctrl = 0;
 
-	EFA_SET(&lkey_ctrl, EFA_IO_RX_DESC_FIRST, 1);
+	EFA_SET(&lkey_ctrl, EFA_IO_RX_DESC_FIRST, is_first);
 	EFA_SET(&lkey_ctrl, EFA_IO_RX_DESC_LAST, is_last);
 	EFA_SET(&lkey_ctrl, EFA_IO_RX_DESC_LKEY, lkey);
 	rx_buf->lkey_ctrl = lkey_ctrl;

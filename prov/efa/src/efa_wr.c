@@ -475,11 +475,11 @@ static inline int efa_wr_setup_tx_inline_or_sgl(struct efa_base_ep *base_ep,
  * @brief Format a receive work request
  *
  * The device consumes one receive queue descriptor per SGE, so a receive work
- * request is an array of them, one per iov entry. LAST marks the final
- * descriptor: it is what tells the device, and queue_recv, where the work
- * request ends, since the array itself carries no count. Only the request id is
- * left out, because it belongs to the queue slot rather than to the operation
- * and is patched in at queue time.
+ * request is an array of them, one per iov entry. FIRST marks the first
+ * descriptor and LAST the final one: LAST is what tells the device, and
+ * queue_recv, where the work request ends, since the array itself carries no
+ * count. Only the request id is left out, because it belongs to the queue slot
+ * rather than to the operation and is patched in at queue time.
  */
 static inline int efa_wr_setup_rx_buf(struct efa_base_ep *base_ep,
 					struct efa_io_rx_desc *rx_buf,
@@ -516,7 +516,7 @@ static inline int efa_wr_setup_rx_buf(struct efa_base_ep *base_ep,
 		efa_mr = (struct efa_mr *) desc[i];
 
 		efa_set_rx_buf(&rx_buf[i], (uintptr_t) iov[i].iov_base,
-			       efa_mr->lkey, iov[i].iov_len,
+			       efa_mr->lkey, iov[i].iov_len, i == 0,
 			       i == count - 1);
 	}
 
@@ -721,7 +721,8 @@ static ssize_t efa_wr_queue_recv(struct fid_ep *ep_fid, const fi_wr wr,
 	/*
 	 * The prepared work request is const and may be queued concurrently, so
 	 * copy each of its descriptors into the ring and patch only the request
-	 * id, which carries this queue call's context and slot.
+	 * id, which carries this queue call's context and slot. As for any
+	 * receive, only the first descriptor carries it.
 	 *
 	 * The work request carries no num_sge, so LAST is what says
 	 * where it ends.
@@ -729,7 +730,7 @@ static ssize_t efa_wr_queue_recv(struct fid_ep *ep_fid, const fi_wr wr,
 	for (i = 0; i < base_ep->info->rx_attr->iov_limit; i++) {
 		rx_buf = efa_rq_claim_next_desc(rq);
 		*rx_buf = prepared[i];
-		rx_buf->req_id = req_id;
+		rx_buf->req_id = i ? 0 : req_id;
 
 		if (EFA_GET(&prepared[i].lkey_ctrl, EFA_IO_RX_DESC_LAST))
 			break;
