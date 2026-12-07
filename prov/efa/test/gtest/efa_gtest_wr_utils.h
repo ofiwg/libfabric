@@ -81,6 +81,16 @@ int efa_test_wr_op_type_rdma_read(void);
 int efa_test_wr_op_type_rdma_write(void);
 
 int efa_test_wr_rx_desc_is_last(const void *wr, size_t index);
+int efa_test_wr_rx_desc_is_first(const void *wr, size_t index);
+
+/**
+ * @brief The receive queue descriptor @p back entries behind the endpoint's
+ * producer counter (1 is the last one written): its FIRST and LAST bits and
+ * its request id. Only meaningful when efa_test_ep_data_path_direct_enabled()
+ * is true.
+ */
+void efa_test_ep_rx_ring_desc(struct fid_ep *ep_fid, unsigned int back,
+			      int *first, int *last, uint16_t *req_id);
 
 void efa_test_wr_tx_ud_addr(const void *wr, uint16_t *ahn, uint16_t *qpn,
 			    uint32_t *qkey);

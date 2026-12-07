@@ -83,9 +83,9 @@ static inline int efa_data_path_direct_post_recv(struct efa_qp *qp,
 			rx_buf = efa_rq_claim_next_desc(&qp->data_path_direct_qp.rq);
 			efa_set_rx_buf(rx_buf, wr->sg_list[i].addr,
 				       wr->sg_list[i].lkey,
-				       wr->sg_list[i].length,
+				       wr->sg_list[i].length, i == 0,
 				       i == wr->num_sge - 1);
-			rx_buf->req_id = req_id;
+			rx_buf->req_id = i ? 0 : req_id;
 		}
 #if HAVE_LTTNG
 		efa_data_path_direct_tracepoint_post_recv(qp, wr);
