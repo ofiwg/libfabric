@@ -131,7 +131,7 @@ static int efa_domain_register_zero_byte_bounce_buf(struct efa_domain *efa_domai
 			 &iov, 1, mr_flags, 0, 0, 0, &mr_fid, NULL);
 	if (ret) {
 		EFA_WARN(FI_LOG_DOMAIN, "Failed to register zero-byte bounce buffer: %d\n", ret);
-		free(efa_domain->zero_byte_bounce_buf);
+		ofi_freealign(efa_domain->zero_byte_bounce_buf);
 		efa_domain->zero_byte_bounce_buf = NULL;
 		return ret;
 	}
@@ -251,7 +251,7 @@ static int efa_domain_close(fid_t fid)
 	}
 
 	if (efa_domain->zero_byte_bounce_buf) {
-		free(efa_domain->zero_byte_bounce_buf);
+		ofi_freealign(efa_domain->zero_byte_bounce_buf);
 		efa_domain->zero_byte_bounce_buf = NULL;
 	}
 
