@@ -41,6 +41,7 @@ bin_PROGRAMS = \
 	functional/fi_rdm_atomic \
 	functional/fi_rdm_stress \
 	functional/fi_multi_recv \
+	functional/fi_multi_iov \
 	functional/fi_hmem_scatter_recvv \
 	functional/fi_rdm_rma_order \
 	functional/fi_flood \
@@ -391,6 +392,10 @@ functional_fi_multi_recv_SOURCES = \
 	functional/multi_recv.c
 functional_fi_multi_recv_LDADD = libfabtests.la
 
+functional_fi_multi_iov_SOURCES = \
+	functional/multi_iov.c
+functional_fi_multi_iov_LDADD = libfabtests.la
+
 functional_fi_hmem_scatter_recvv_SOURCES = \
 	functional/hmem_scatter_recvv.c
 functional_fi_hmem_scatter_recvv_LDADD = libfabtests.la
@@ -713,6 +718,7 @@ dummy_man_pages = \
 	man/man1/fi_rdm_deferred_wq.1 \
 	man/man1/fi_rdm_multi_domain.1 \
 	man/man1/fi_multi_recv.1 \
+	man/man1/fi_multi_iov.1 \
 	man/man1/fi_rdm_rma_event.1 \
 	man/man1/fi_rdm_rma_order.1 \
 	man/man1/fi_rdm_rma_trigger.1 \
