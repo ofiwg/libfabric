@@ -243,6 +243,9 @@
     <ClCompile Include="functional\inject_test.c">
       <Filter>Source Files\functional</Filter>
     </ClCompile>
+    <ClCompile Include="functional\multi_iov.c">
+      <Filter>Source Files\functional</Filter>
+    </ClCompile>
     <ClCompile Include="functional\multi_recv.c">
       <Filter>Source Files\functional</Filter>
     </ClCompile>
