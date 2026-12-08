@@ -344,7 +344,7 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 		err = efa_proto_rma_choose_read_protocol(efa_proto_ep, txe);
 		if (OFI_UNLIKELY(err)) {
 			/* the txe is not constructed, so it is on no list */
-			efa_proto_release_selection_mrs(txe);
+			efa_proto_ope_close_mrs(txe);
 			ofi_buf_free(txe);
 			txe = NULL;
 			goto out;
@@ -677,7 +677,7 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 		err = efa_proto_rma_choose_write_protocol(efa_proto_ep, txe);
 		if (OFI_UNLIKELY(err)) {
 			/* the txe is not constructed, so it is on no list */
-			efa_proto_release_selection_mrs(txe);
+			efa_proto_ope_close_mrs(txe);
 			ofi_buf_free(txe);
 			goto out;
 		}

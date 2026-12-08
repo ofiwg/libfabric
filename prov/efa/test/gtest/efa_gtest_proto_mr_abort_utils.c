@@ -317,3 +317,30 @@ void efa_test_mr_abort_cleanup(void)
 
 	memset(&g_mr_abort, 0, sizeof(g_mr_abort));
 }
+
+int efa_test_mr_abort_add_provider_mr_iov(void *buf, size_t len)
+{
+	struct efa_proto_ope *txe = g_mr_abort.txe;
+
+	if (!efa_is_cache_available(efa_proto_ep_proto_domain(g_mr_abort.ep)))
+		return -FI_ENOSYS;
+
+	txe->iov[1].iov_base = buf;
+	txe->iov[1].iov_len = len;
+	txe->desc[1] = NULL;
+	txe->mr[1] = NULL;
+	txe->iov_count = 2;
+	efa_proto_ope_try_fill_desc(txe, 1, FI_SEND);
+	if (!txe->mr[1])
+		return -FI_ENOMR;
+	/* capture skips every iov once desc_gen[0] is valid */
+	txe->desc_gen[1] = ((struct efa_proto_mr *)txe->desc[1])->gen;
+	return 0;
+}
+
+size_t efa_test_mr_abort_cache_lru_len(void)
+{
+	struct efa_proto_domain *domain = efa_proto_ep_proto_domain(g_mr_abort.ep);
+
+	return efa_test_mr_abort_list_len(&domain->cache->lru_list);
+}

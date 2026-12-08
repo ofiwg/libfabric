@@ -79,6 +79,19 @@ int efa_test_mr_abort_wire_type(int pkt);
 
 void efa_test_mr_abort_cleanup(void);
 
+/**
+ * @brief Give the txe a second iov whose buffer the provider registers
+ * through the MR cache, as a send without a descriptor does. The first iov
+ * keeps the stale source MR that starts the abort.
+ *
+ * @return 0, -FI_ENOSYS if the domain has no MR cache, or -FI_ENOMR if the
+ * provider did not register the buffer
+ */
+int efa_test_mr_abort_add_provider_mr_iov(void *buf, size_t len);
+
+/** @brief MR cache entries that no operation holds */
+size_t efa_test_mr_abort_cache_lru_len(void);
+
 #ifdef __cplusplus
 }
 #endif
