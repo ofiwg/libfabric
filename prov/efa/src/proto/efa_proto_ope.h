@@ -552,6 +552,8 @@ static inline bool efa_proto_ope_is_peer_abort_capable(struct efa_proto_ope *ope
 
 void efa_proto_ope_try_fill_desc(struct efa_proto_ope *ope, int mr_iov_start, uint64_t access);
 
+void efa_proto_ope_close_mrs(struct efa_proto_ope *ope);
+
 int efa_proto_txe_prepare_to_be_read(struct efa_proto_ope *txe,
 				    struct fi_rma_iov *read_iov);
 

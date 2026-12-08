@@ -18,32 +18,6 @@
 #include "protocols/efa_proto_short_rtr.h"
 #include "efa_proto_msg_fiops.h"
 
-/**
- * @brief Undo the memory registrations the selection loop made.
- *
- * efa_proto_ope_try_fill_desc() registers the source buffer so a read based
- * protocol can be evaluated. Hand those registrations back when no protocol
- * can carry the operation.
- */
-void efa_proto_release_selection_mrs(struct efa_proto_ope *txe)
-{
-	int i, err;
-
-	for (i = 0; i < txe->iov_count; ++i) {
-		if (!txe->mr[i])
-			continue;
-
-		err = fi_close((struct fid *) txe->mr[i]);
-		if (OFI_UNLIKELY(err))
-			EFA_WARN(FI_LOG_EP_DATA,
-				 "mr dereg failed during protocol selection. err=%d\n",
-				 err);
-
-		txe->mr[i] = NULL;
-		txe->desc[i] = NULL;
-	}
-}
-
 // TODO double-check for ROCr
 #if HAVE_CUDA || HAVE_NEURON || HAVE_ROCR
 size_t efa_proto_max_eager_msg_size_with_largest_header(void){
@@ -425,7 +399,7 @@ int efa_proto_select_send_protocol(struct efa_proto_ep *ep,
 	 * No protocol matched, so release any MRs that were registered
 	 */
 	if (mr_attempted)
-		efa_proto_release_selection_mrs(txe);
+		efa_proto_ope_close_mrs(txe);
 
 	EFA_WARN(FI_LOG_EP_DATA,
 		 "No send protocol can carry a %" PRIu64 " byte op %u send (flags 0x%" PRIx64 ", iface %d, p2p %d)\n",

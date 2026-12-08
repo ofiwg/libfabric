@@ -258,8 +258,6 @@ void efa_proto_report_unexpected_pke(struct efa_proto_pke *pkt_entry,
 
 /* Utility funcions */
 
-void efa_proto_release_selection_mrs(struct efa_proto_ope *txe);
-
 void efa_proto_txe_init_buffers(struct efa_proto_ep *ep,
 				    const struct fi_msg *msg,
 				    struct efa_proto_ope *txe);
