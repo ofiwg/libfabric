@@ -12,6 +12,10 @@ v2.8.0, Tue Dec 15, 2026
 
 ## Core ##
 
+- Add MVAPICH, PALS, and PMI launchers to ofi_get_local_rank_info()
+- Validate non-negative integers in ofi_parse_env_int()
+- man: Close an XPU context after the objects created with it
+- man: Clarify that EQs report more than control operations
 - hmem/rocr: Clean up async event on setup failure
 - man: Add fi_xpu calls to fi_cntr and fi_cq man pages
 - Return a status from fi_xpu_cntr_wait
@@ -108,6 +112,12 @@ v2.8.0, Tue Dec 15, 2026
 
 ## EFA ##
 
+- Decode EQ errors with efa_strerror
+- test: Update shm atomic limit unit tests for SAR atomics
+- Build a direct path read in the 128-byte WQE layout
+- Fall back when the default memory monitor cannot start
+- Return a negative error code when MR cache init fails
+- Keep efa_rdm as the RDM LTTng tracepoint provider name
 - Fix operation cleanup after terminal errors
 - Install rdma/fi_xpu_device_efa.h from the provider
 - Rename efa-rdm to efa-proto
@@ -398,6 +408,7 @@ v2.8.0, Tue Dec 15, 2026
 
 ## PSM3 ##
 
+- Check port_speed_valid instead of port_subnet_valid
 - Fix endpoint name and context cleanup
 - Free non-native discovery addresses
 
@@ -411,6 +422,10 @@ v2.8.0, Tue Dec 15, 2026
 
 ## SHM ##
 
+- Reject atomic SAR with an unknown datatype
+- Support large atomics via SAR
+- Inline small fetch, compare, and delivery-complete atomics
+- Read directly into src buffer on FI_ATOMIC_READ
 - Track XPMEM in peer_vma_caps and select P2P copy type per peer
 - Map same-process peers to endpoints in smr_map_to_region
 - Fix peer indexing and XPMEM release in smr_unmap_from_endpoint
@@ -438,6 +453,10 @@ v2.8.0, Tue Dec 15, 2026
 
 ## TCP ##
 
+- Re-arm the listen poll when its multishot request ends
+- Accept all queued connections with io_uring
+- Accept the connection before allocating its handle
+- Wait for the connect request before reading it with io_uring
 - Do not progress a disabled endpoint after io_uring completion
 - Clear stale POLLIN flag when io_uring poll completes
 - Make io_uring completion processing reentrant
@@ -445,10 +464,12 @@ v2.8.0, Tue Dec 15, 2026
 
 ## UCX ##
 
+- Use FAST_CMPL for inject sends to avoid deadlock
 - Properly handle UCX_REQ_UNEXPECTED_ERR in recvmsg
 
 ## Util ##
 
+- Share MR cache monitor name parsing
 - Take mm_state_lock before mm_list_rwlock
 - Match relaxed ordering in MR cache lookups
 - Do not fail fd waits when io_uring interrupts the thread
@@ -473,6 +494,8 @@ v2.8.0, Tue Dec 15, 2026
 
 ## Verbs ##
 
+- Drop unused vrb_gl_data.rdm and probe HMEM once per device
+- Fix error handling in fabric and domain paths
 - Fix double insert of a CQ notification on Windows
 - Convert NetworkDirect remote token byte order on Windows
 - Fix active connect on Windows
@@ -489,6 +512,9 @@ v2.8.0, Tue Dec 15, 2026
 
 ## Fabtests ##
 
+- efa: Use unsolicited write recv in multi_ep_stress
+- efa: Run fi_unmap_mem
+- Send different data in each fi_unmap_mem transfer
 - benchmarks: Separate OOB receive and completion timeouts
 - efa: Rename fi_efa_rdm_remote_exit_early to fi_efa_proto_remote_exit_early
 - efa: Skip efa mr_abort cases when device RDMA is turned off
