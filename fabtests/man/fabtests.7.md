@@ -65,6 +65,14 @@ features of libfabric.
   -z to set the size of each receive buffer.  The test needs a provider that
   supports FI_HMEM.
 
+*fi_multi_iov*
+: Sends, RMA writes and RMA reads with several iovs on each side, for every
+  pair of iov counts the provider allows (up to 4) and a sweep of message
+  sizes.  Each message is split unevenly across the iovs on both sides; with
+  -v every byte is checked, as is a sentinel after each buffer.  A write is
+  confirmed with remote CQ data.  Use -o to pick msg (default), write or
+  read.
+
 *fi_inj_complete*
 : Sends messages using the FI_INJECT_COMPLETE operation flag.
 

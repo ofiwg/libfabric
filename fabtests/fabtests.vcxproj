@@ -209,6 +209,7 @@
     <ClCompile Include="functional\cm_data.c" />
     <ClCompile Include="functional\multi_ep.c" />
     <ClCompile Include="functional\multi_mr.c" />
+    <ClCompile Include="functional\multi_iov.c" />
     <ClCompile Include="functional\multi_recv.c" />
     <ClCompile Include="functional\rdm_atomic.c" />
     <ClCompile Include="functional\rdm_multi_client.c" />
