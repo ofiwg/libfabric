@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only
  *
- * Copyright (c) 2018 Hewlett Packard Enterprise Development LP
+ * Copyright (c) 2018,2026 Hewlett Packard Enterprise Development LP
  */
 
 #include <stdio.h>
@@ -2654,6 +2654,107 @@ Test(atomic_flush, fetch_flush_bounds_err)
 	cr_assert_eq(ret, 1, "fi_cq_readerr error %d", ret);
 	cr_assert_eq(err.err, FI_EIO, "Unexpected error value: %d", err.err);
 
+	_cxit_destroy_mr(&mr);
+}
+
+static void cxit_setup_atomic_flush_no_cntr(void)
+{
+	size_t addrlen = sizeof(cxit_ep_addr);
+	int ret;
+
+	cxit_setup_getinfo();
+	cxit_tx_cq_attr.format = FI_CQ_FORMAT_TAGGED;
+	cxit_av_attr.type = FI_AV_TABLE;
+	cxit_fi_hints->domain_attr->data_progress = FI_PROGRESS_MANUAL;
+	cxit_setup_ep();
+
+	cxit_fi->caps &= ~FI_RMA_EVENT;
+	cxit_fi->domain_attr->caps &= ~FI_RMA_EVENT;
+	cxit_fi->tx_attr->caps &= ~FI_RMA_EVENT;
+	cxit_fi->rx_attr->caps &= ~FI_RMA_EVENT;
+	cxit_create_ep();
+	cxit_create_eq();
+	cxit_bind_eq();
+	cxit_create_cqs();
+	cxit_bind_cqs();
+	cxit_create_av();
+	cxit_bind_av();
+
+	ret = fi_enable(cxit_ep);
+	cr_assert_eq(ret, FI_SUCCESS);
+	ret = fi_getname(&cxit_ep->fid, &cxit_ep_addr, &addrlen);
+	cr_assert_eq(ret, FI_SUCCESS);
+	ret = fi_av_insert(cxit_av, &cxit_ep_addr, 1, &cxit_ep_fi_addr,
+			   0, NULL);
+	cr_assert_eq(ret, 1);
+}
+
+TestSuite(atomic_flush_no_cntr, .init = cxit_setup_atomic_flush_no_cntr,
+	  .fini = cxit_teardown_rma, .disabled = AMO_DISABLED,
+	  .timeout = CXIT_DEFAULT_TIMEOUT);
+
+ParameterizedTestParameters(atomic_flush_no_cntr, compare_delivery)
+{
+	bool *dma = malloc(2 * sizeof(*dma));
+
+	cr_assert_not_null(dma);
+	dma[0] = false;
+	dma[1] = true;
+	return cr_make_param_array(bool, dma, 2);
+}
+
+ParameterizedTest(bool *dma, atomic_flush_no_cntr, compare_delivery)
+{
+	struct mem_region mr;
+	struct fi_cq_tagged_entry cqe;
+	struct cxip_ep *ep = container_of(cxit_ep, struct cxip_ep, ep);
+	uint64_t key = RMA_WIN_KEY;
+	uint64_t operand = 3;
+	uint64_t compare = 7;
+	uint64_t result = 0;
+	uint64_t *rma;
+	struct fi_ioc ioc = {.addr = &operand, .count = 1};
+	struct fi_ioc compare_ioc = {.addr = &compare, .count = 1};
+	struct fi_ioc result_ioc = {.addr = &result, .count = 1};
+	struct fi_rma_ioc rma_ioc = {.count = 1};
+	struct fi_msg_atomic msg = {
+		.msg_iov = &ioc,
+		.iov_count = 1,
+		.addr = cxit_ep_fi_addr,
+		.rma_iov = &rma_ioc,
+		.rma_iov_count = 1,
+		.datatype = FI_UINT64,
+		.op = FI_CSWAP,
+		.context = &result,
+	};
+	bool disable_idc = cxip_env.disable_non_inject_amo_idc;
+	int ret;
+
+	rma = _cxit_create_mr(&mr, &key);
+	if (!*dma && !cxip_generic_is_mr_key_opt(key)) {
+		_cxit_destroy_mr(&mr);
+		cr_skip_test("IDC case requires an optimized MR");
+	}
+
+	cr_assert_null(ep->ep_obj->txc->read_cntr);
+	cr_assert_null(ep->ep_obj->txc->write_cntr);
+	*rma = compare;
+	rma_ioc.key = key;
+	cxip_env.disable_non_inject_amo_idc = *dma;
+	ret = fi_compare_atomicmsg(cxit_ep, &msg, &compare_ioc, NULL, 1,
+				   &result_ioc, NULL, 1,
+				   FI_DELIVERY_COMPLETE);
+	cxip_env.disable_non_inject_amo_idc = disable_idc;
+	cr_assert_eq(ret, FI_SUCCESS, "%s compare atomic failed %d",
+		     *dma ? "DMA" : "IDC", ret);
+
+	ret = cxit_await_completion(cxit_tx_cq, &cqe);
+	cr_assert_eq(ret, 1, "fi_cq_read failed %d", ret);
+	validate_tx_event(&cqe, FI_ATOMIC | FI_READ, &result);
+	cr_assert_eq(result, 7);
+	cr_assert_eq(*rma, 3);
+	ret = fi_cq_read(cxit_tx_cq, &cqe, 1);
+	cr_assert_eq(ret, -FI_EAGAIN, "Unexpected extra completion");
 	_cxit_destroy_mr(&mr);
 }
 
