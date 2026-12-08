@@ -151,6 +151,11 @@ int efa_test_wr_tx_has_imm(const void *wr)
 	return EFA_GET(&wqe->meta.ctrl1, EFA_IO_TX_META_DESC_HAS_IMM);
 }
 
+uint32_t efa_test_wr_tx_imm(const void *wr)
+{
+	return ((const struct efa_io_tx_wqe_128 *) wr)->meta.immediate_data;
+}
+
 uint32_t efa_test_wr_tx_imm_data(const void *wr)
 {
 	const struct efa_io_tx_wqe_128 *wqe = wr;

@@ -230,6 +230,21 @@ TEST_F(EfaXpuWrTest, prepare_send_formats_send_wqe)
 	EXPECT_EQ(efa_test_wr_tx_has_imm(dev_wr.data()), 0);
 }
 
+/*
+ * A send with remote CQ data carries the immediate as the host's descriptor
+ * does: byte swapped, as efa_send_wr_set_imm_data() stores it.
+ */
+TEST_F(EfaXpuWrTest, prepare_send_swaps_the_immediate_as_the_host_does)
+{
+	build_send(FI_REMOTE_CQ_DATA, 1, EFA_TEST_XPU_WR_SEG_LEN, 0x12345678);
+
+	ASSERT_EQ(fi_xpu_wr_prepare(&ep_handle, &dev_attr, dev_wr.data(),
+				    &dev_len, FI_XPU_WORK_ITEM, 0),
+		  0);
+	EXPECT_EQ(efa_test_wr_tx_has_imm(dev_wr.data()), 1);
+	EXPECT_EQ(efa_test_wr_tx_imm(dev_wr.data()), 0x78563412u);
+}
+
 TEST_F(EfaXpuWrTest, prepare_rejects_too_small_buffer)
 {
 	build_send();

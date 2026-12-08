@@ -573,10 +573,24 @@ efa_xpu_set_tx_buf(struct efa_io_tx_buf_desc *d,
 	d->buf_addr_hi = (uint32_t)(addr >> 32);
 }
 
-FI_XPU_FUNC void
-efa_xpu_set_imm(struct efa_io_tx_meta_desc *md, uint32_t imm)
+/* Reverse the bytes of a 32-bit word, written out to compile under CUDA and HIP. */
+FI_XPU_FUNC uint32_t
+efa_xpu_bswap32(uint32_t v)
 {
-	md->immediate_data = imm;
+	return (v << 24) | ((v & 0xFF00u) << 8) | ((v >> 8) & 0xFF00u) |
+	       (v >> 24);
+}
+
+/*
+ * Carry @data as the immediate, the way efa_send_wr_set_imm_data() does on the
+ * host: libfabric passes the application's value as rdma-core's big-endian
+ * immediate, which rdma-core stores with be32toh(), so the descriptor holds it
+ * byte swapped on a little-endian host. A CQ read swaps it back.
+ */
+FI_XPU_FUNC void
+efa_xpu_set_imm(struct efa_io_tx_meta_desc *md, uint64_t data)
+{
+	md->immediate_data = efa_xpu_bswap32((uint32_t) data);
 	md->ctrl1 |= EFA_IO_TX_META_DESC_HAS_IMM_MASK;
 }
 
