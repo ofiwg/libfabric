@@ -1931,10 +1931,15 @@ int efa_proto_ope_post_read(struct efa_proto_ope *ope)
 
 	/*
 	 * Allow local iov count to be equal to 0 b/c bounce buffer's pre-registered buff/desc
-	 * will be passed to rdma-core
+	 * will be passed to rdma-core. Each read below targets a single local
+	 * iov and a single remote iov, so the device's SGE limits do not apply:
+	 * both counts are bounded by what the protocol accepts from the
+	 * application, EFA_PROTO_IOV_LIMIT. The remote iovs of the long and
+	 * runting read protocols are the sender's buffers.
 	 */
-	assert((ope->iov_count == 0 && ope->bytes_read_total_len == 0) || ope->iov_count <= efa_proto_ep_domain(ep)->info->tx_attr->iov_limit);
-	assert(ope->rma_iov_count > 0 && ope->rma_iov_count <= efa_proto_ep_domain(ep)->info->tx_attr->rma_iov_limit);
+	assert((ope->iov_count == 0 && ope->bytes_read_total_len == 0) ||
+	       ope->iov_count <= EFA_PROTO_IOV_LIMIT);
+	assert(ope->rma_iov_count > 0 && ope->rma_iov_count <= EFA_PROTO_IOV_LIMIT);
 
 	if (ope->bytes_read_total_len == 0) {
 
@@ -2078,10 +2083,13 @@ int efa_proto_ope_post_remote_write(struct efa_proto_ope *ope)
 
 	/*
 	 * Allow local iov count to be equal to 0 b/c bounce buffer's pre-registered buff/desc
-	 * will be passed to rdma-core
+	 * will be passed to rdma-core. As for a read, each write below takes a
+	 * single local iov and a single remote iov, so both counts are bounded by
+	 * EFA_PROTO_IOV_LIMIT rather than the device's SGE limits.
 	 */
-	assert((ope->iov_count == 0 && ope->bytes_write_total_len == 0) || ope->iov_count <= efa_proto_ep_domain(ep)->info->tx_attr->iov_limit);
-	assert(ope->rma_iov_count > 0 && ope->rma_iov_count <= efa_proto_ep_domain(ep)->info->tx_attr->rma_iov_limit);
+	assert((ope->iov_count == 0 && ope->bytes_write_total_len == 0) ||
+	       ope->iov_count <= EFA_PROTO_IOV_LIMIT);
+	assert(ope->rma_iov_count > 0 && ope->rma_iov_count <= EFA_PROTO_IOV_LIMIT);
 
 	if (ope->bytes_write_total_len == 0) {
 		/* According to libfabric document
