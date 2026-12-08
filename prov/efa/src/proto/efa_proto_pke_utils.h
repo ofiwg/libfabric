@@ -341,7 +341,9 @@ static inline void efa_proto_pke_set_ope(struct efa_proto_pke *pke, struct efa_p
 {
 	assert(ope);
 	pke->ope = ope;
+#if ENABLE_DEBUG
 	pke->ope_gen = ope->gen;
+#endif
 }
 
 /**
@@ -350,7 +352,9 @@ static inline void efa_proto_pke_set_ope(struct efa_proto_pke *pke, struct efa_p
 static inline void efa_proto_pke_assert_ope_valid(struct efa_proto_pke *pke)
 {
 	assert(pke->ope);
+#if ENABLE_DEBUG
 	assert(pke->ope->gen == pke->ope_gen);
+#endif
 }
 
 #endif
