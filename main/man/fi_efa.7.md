@@ -573,6 +573,15 @@ fi_writemsg(ep, (struct fi_msg_rma *)&emsg, FI_EFA_EXTENDED_MSG);
   applies to the `efa` fabric when the `FI_OPT_EFA_HOMOGENEOUS_PEERS` option
   is set as `true`.
 
+## FI_XPU work requests
+- *fi_xpu_wr_prepare()* refuses an RMA read or write with no local buffer
+  (*-FI_EINVAL*). The device needs a registered buffer in every RMA
+  descriptor, and the host fills one in for a zero-byte transfer, but the
+  device has none to use. To transfer zero bytes, pass one buffer of length 0
+  with its memory descriptor.
+- *FI_INJECT* is not supported, since *fi_xpu_wr_prepare()* does not format
+  inline data.
+
 ## `fi_cancel` support
  - `fi_cancel` is only supported in the non-zero-copy-receive mode of the `efa` fabric.
  It's not supported in `efa-direct`, DGRAM endpoint, and the zero-copy receive mode of
