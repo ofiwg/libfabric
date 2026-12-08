@@ -341,13 +341,31 @@ enum ofi_lock_type {
 	OFI_LOCK_NONE,
 };
 
+#define OFI_GENLOCK_SIZE 64
+
 struct ofi_genlock {
-	enum ofi_lock_type	lock_type;
 	union {
-		ofi_mutex_t	mutex;
-		ofi_spin_t	spinlock;
-	} base;
+		struct {
+			enum ofi_lock_type	lock_type;
+			union {
+				ofi_mutex_t	mutex;
+				ofi_spin_t	spinlock;
+			} base;
+		};
+		/* Pad ofi_genlock to one cache line on x86_64 and aarch64, so
+		 * that providers can cache align fields the same way on both.
+		 */
+		char			pad[OFI_GENLOCK_SIZE];
+	};
 };
+
+/* mutex lock is 64 bytes on mac, so ofi_genlock gets rounded to 2 cache lines
+ * rather than 1
+ */
+#if !ENABLE_DEBUG && !defined(__APPLE__)
+static_assert(sizeof(struct ofi_genlock) == OFI_GENLOCK_SIZE,
+	      "struct ofi_genlock must be OFI_GENLOCK_SIZE bytes");
+#endif
 
 int ofi_genlock_init(struct ofi_genlock *lock,
 		     enum ofi_lock_type lock_type);
