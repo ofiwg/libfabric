@@ -559,7 +559,7 @@ int vrb_fabric(struct fi_fabric_attr *attr, struct fid_fabric **fabric,
 	fab->info = fi_dupinfo(cur);
 	ofi_mutex_unlock(&vrb_info_mutex);
 	if (!fab->info) {
-		ofi_fabric_close(&fab->util_fabric);
+		(void) ofi_fabric_close(&fab->util_fabric);
 		free(fab);
 		return -FI_ENOMEM;
 	}
