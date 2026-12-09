@@ -8,6 +8,7 @@
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
+#include "efa_cacheline.h"
 
 /**
  * @brief Interface for EFA proto protocols.
@@ -42,36 +43,7 @@
  * selected.
  */
 struct efa_proto_proto {
-	/* Human readable protocol name, e.g. "eager". Used for tracing the
-	 * outcome of protocol selection and in unit test assertions.
-	 */
-	char name[32];
-
-	/* Bool set to true if this protocol benefits from the source buffer
-	 * being registered */
-	bool wants_mr;
-
-	/* Inclusive message size window for each HMEM interface. */
-	size_t min_size[OFI_HMEM_MAX];
-	size_t max_size[OFI_HMEM_MAX];
-
-	/* Optional provider arguments that override the message size window. */
-	const char *min_param_name;
-	const char *max_param_name;
-
-	/*
-	* Use the target interface's bounds profile when P2P is available,
-	* otherwise, use the target hmem iface's min/max settings.
-	*/
-	bool (*set_bounds)(struct efa_proto_proto *proto,
-			   enum fi_hmem_iface target_iface,
-			   enum fi_hmem_iface bounds_profile_iface);
-
-	/* Fatal errors can release the TXE after all of its WRs drain. */
-	bool release_txe_on_error;
-
 	/* TX path handlers */
-
 	/* This function determines whether the protocol can be used for a given
 	 * TX operation. use_p2p reports whether peer-to-peer access is
 	 * available; the read based protocols need it.
@@ -124,10 +96,55 @@ struct efa_proto_proto {
 
 	/* TX utitlities */
 	int req_pkt_type;
-	int req_pkt_type_tagged;
 	int req_pkt_type_dc;
 	int req_pkt_type_tagged_dc;
-};
+
+	/* Bool set to true if this protocol benefits from the source buffer
+	 * being registered */
+	bool wants_mr;
+
+	/* Inclusive message size window for each HMEM interface. */
+	size_t min_size[OFI_HMEM_MAX];
+	/* --- cacheline 1 boundary (64 bytes) was 48 bytes ago --- */
+	size_t max_size[OFI_HMEM_MAX];
+	/* --- cacheline 2 boundary (128 bytes) was 40 bytes ago --- */
+	/* Members above are used on the hot path. Put new hot path members
+	 * above this line and setup-only members below it. */
+	int req_pkt_type_tagged;
+
+	/* Fatal errors can release the TXE after all of its WRs drain. */
+	bool release_txe_on_error;
+
+	/* Human readable protocol name, e.g. "eager". Used for tracing the
+	 * outcome of protocol selection and in unit test assertions.
+	 */
+	char name[32];
+
+	/* --- cacheline 3 boundary (192 bytes) was 16 bytes ago --- */
+	/* Optional provider arguments that override the message size window. */
+	const char *min_param_name;
+	const char *max_param_name;
+
+	/*
+	* Use the target interface's bounds profile when P2P is available,
+	* otherwise, use the target hmem iface's min/max settings.
+	*/
+	bool (*set_bounds)(struct efa_proto_proto *proto,
+			   enum fi_hmem_iface target_iface,
+			   enum fi_hmem_iface bounds_profile_iface);
+} __attribute__((aligned(EFA_CACHELINE_SIZE)));
+
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, can_use_protocol, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, construct_tx_pkes, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, handle_tx_pkes_posted, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, handle_unexp_pke_match, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, post_continuation, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, req_pkt_type, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, req_pkt_type_dc, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, req_pkt_type_tagged_dc, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_proto, wants_mr, 0);
+EFA_ASSERT_FIELD_MAX_CACHELINES(struct efa_proto_proto, min_size, 2);
+EFA_ASSERT_FIELD_MAX_CACHELINES(struct efa_proto_proto, max_size, 2);
 
 static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *txe)
 {
