@@ -357,6 +357,8 @@ int efa_test_proto_setup_peer(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	peer->extra_info[0] |= EFA_PROTO_EXTRA_FEATURE_RDMA_READ |
 			       EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE;
 	peer->p2p_supported = true;
+	/* RDMA read interop pairs devices by version: report the local one. */
+	peer->device_version = efa_proto_ep_domain(peer->ep)->device->ibv_attr.vendor_part_id;
 	container_of(efa_av_addr_to_entry(peer->ep->base_ep.av, efa_proto_peer_av_index(peer)),
 		     struct efa_proto_av_entry, efa_av_entry)->shm_fi_addr = FI_ADDR_NOTAVAIL;
 	/* use_device_rdma defaults off on some platforms, which would route a
