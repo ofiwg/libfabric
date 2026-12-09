@@ -356,6 +356,12 @@ efa_proto_pke_handle_existing_mulreq_rxe(struct efa_proto_pke *pkt_entry)
 	if (!rxe)
 		return false;
 
+	/* every RTM of a message is of the protocol that created its rxe */
+	if (OFI_UNLIKELY(rxe->proto != proto)) {
+		efa_proto_proto_report_unexpected_pke(pkt_entry, rxe);
+		return true;
+	}
+
 	if (rxe->state == EFA_PROTO_RXE_MATCHED) {
 		efa_proto_pke_set_ope(pkt_entry, rxe);
 		proto->handle_unexp_pke_match(pkt_entry);

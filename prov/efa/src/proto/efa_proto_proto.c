@@ -247,16 +247,52 @@ void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
-	efa_proto_txe_release_read_msg_slot(txe);
+	efa_proto_proto_handle_continuation(pkt_entry, txe);
+}
 
-	txe->bytes_acked += txe->total_len - txe->bytes_runt;
-	if (txe->bytes_acked == txe->total_len) {
-		efa_proto_txe_report_completion(txe);
-		txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
-		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
-			efa_proto_txe_release(txe);
+/**
+ * @brief Hand a received packet that names a live ope to the ope's protocol
+ *
+ * @param[in]	pkt_entry	the received packet
+ * @param[in]	ope		the ope the packet names
+ */
+void efa_proto_proto_handle_continuation(struct efa_proto_pke *pkt_entry,
+					 struct efa_proto_ope *ope)
+{
+	efa_proto_ope_pke_handler handler;
+
+	if (ope->type == EFA_PROTO_TXE)
+		handler = ope->proto->handle_txe_pke;
+	else
+		handler = ope->proto->handle_rxe_pke;
+
+	if (OFI_UNLIKELY(!handler)) {
+		efa_proto_proto_report_unexpected_pke(pkt_entry, ope);
+		return;
 	}
 
+	handler(pkt_entry, ope);
+}
+
+/**
+ * @brief Report a received packet that names an ope whose protocol does not
+ * take it as an EQ error, and release the packet
+ *
+ * @param[in]	pkt_entry	the received packet
+ * @param[in]	ope		the ope the packet names
+ */
+void efa_proto_proto_report_unexpected_pke(struct efa_proto_pke *pkt_entry,
+					   struct efa_proto_ope *ope)
+{
+	struct efa_proto_ep *ep = pkt_entry->ep;
+
+	EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+	EFA_WARN(FI_LOG_CQ,
+		 "Packet type %d from peer %s names ope id %" PRIu32 " (type %d, protocol %s), which does not take it\n",
+		 efa_proto_pke_get_base_hdr(pkt_entry)->type, peer_addr_str,
+		 ope->ope_id, ope->type, ope->proto->name);
+	efa_base_ep_write_eq_error(&ep->base_ep, FI_EIO,
+				   FI_EFA_ERR_INVALID_PKT_TYPE);
 	efa_proto_pke_release_rx(pkt_entry);
 }
 

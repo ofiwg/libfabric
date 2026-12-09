@@ -126,6 +126,10 @@ void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_proto_pke *pkt
 
 struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint32_t op);
 
+struct efa_proto_ope *
+efa_unit_test_alloc_txe_of_proto(struct efa_resource *resource, uint32_t op,
+				 struct efa_proto_protocol *proto);
+
 struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uint32_t op);
 
 void efa_unit_test_set_pke_handler(struct efa_proto_pke *pkt_entry);
@@ -600,6 +604,8 @@ void test_efa_proto_pke_init_peer_error_for_ope_ope_index(void **state);
 void test_efa_proto_pke_init_peer_error_for_ope_unlearned_op_id(void **state);
 void test_efa_proto_pke_handle_cts_recv_grants_window(void **state);
 void test_efa_proto_pke_handle_cts_recv_drops_stale_id(void **state);
+void test_efa_proto_pke_ope_pkt_of_other_proto_eq_error(void **state);
+void test_efa_proto_pke_mulreq_rtm_of_other_proto_eq_error(void **state);
 void test_efa_proto_pke_handle_late_longcts_drains_txe(void **state);
 void test_efa_proto_pke_init_peer_error_for_ope_medium_msg_id(void **state);
 void test_efa_proto_pke_init_peer_error_for_ope_runtread(void **state);

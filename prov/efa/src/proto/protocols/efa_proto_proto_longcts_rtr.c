@@ -9,6 +9,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtr.h"
+#include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_protocol.h"
@@ -148,6 +149,41 @@ static ssize_t efa_proto_proto_longcts_rtr_post_continuation(
 }
 
 /**
+ * @brief Handle a packet that names an emulated long CTS read's txe: CTSDATA
+ * or a READRSP
+ */
+static void efa_proto_proto_longcts_rtr_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
+{
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_CTSDATA_PKT:
+		efa_proto_proto_ctsdata_receiver_handle_ctsdata(pkt_entry, txe);
+		return;
+	case EFA_PROTO_READRSP_PKT:
+		efa_proto_pke_proc_readrsp(pkt_entry, txe);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);
+	}
+}
+
+/**
+ * @brief Handle a packet that names the read responder's rxe of an emulated
+ * long CTS read: a CTS
+ */
+static void efa_proto_proto_longcts_rtr_handle_rxe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe)
+{
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_CTS_PKT:
+		efa_proto_proto_ctsdata_sender_handle_cts(pkt_entry, rxe);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, rxe);
+	}
+}
+
+/**
  * @brief Fill the txe of an emulated long CTS read
  */
 static void efa_proto_proto_longcts_rtr_fill_txe(struct efa_proto_ope *txe,
@@ -168,6 +204,8 @@ struct efa_proto_protocol efa_proto_protocol_longcts_rtr = {
 	.can_use_protocol = &efa_proto_proto_longcts_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longcts_rtr_construct_tx_pkes,
 	.post_continuation = &efa_proto_proto_longcts_rtr_post_continuation,
+	.handle_txe_pke = &efa_proto_proto_longcts_rtr_handle_txe_pke,
+	.handle_rxe_pke = &efa_proto_proto_longcts_rtr_handle_rxe_pke,
 	.req_pkt_type = EFA_PROTO_LONGCTS_RTR_PKT,
 	.req_pkt_type_dc = EFA_PROTO_LONGCTS_RTR_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,

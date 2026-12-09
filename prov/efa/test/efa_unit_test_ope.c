@@ -1724,6 +1724,7 @@ static void test_efa_proto_txe_with_resp_release_common(struct efa_resource *res
 		txe->fi_flags |= FI_COMPLETION;
 	} else if (pkt_type == EFA_PROTO_LONGREAD_MSGRTM_PKT || pkt_type == EFA_PROTO_LONGREAD_TAGRTM_PKT) {
 		txe = efa_unit_test_alloc_txe(resource, ofi_op_msg);
+		txe->proto = &efa_proto_protocol_longread;
 		txe->cq_entry.flags = FI_SEND | FI_MSG;
 		txe->total_len = 1000;
 		txe->bytes_runt = 0;
@@ -1731,6 +1732,7 @@ static void test_efa_proto_txe_with_resp_release_common(struct efa_resource *res
 		txe->fi_flags |= FI_COMPLETION;
 	} else if (pkt_type == EFA_PROTO_LONGREAD_RTW_PKT) {
 		txe = efa_unit_test_alloc_txe(resource, ofi_op_write);
+		txe->proto = &efa_proto_protocol_longread_write;
 		txe->cq_entry.flags = FI_WRITE | FI_RMA;
 		txe->total_len = 1000;
 		txe->bytes_runt = 0;

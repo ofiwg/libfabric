@@ -253,6 +253,36 @@ static ssize_t efa_proto_proto_longcts_write_post_continuation(
 }
 
 /**
+ * @brief Handle a packet that names an emulated long CTS write's txe: a CTS
+ */
+static void efa_proto_proto_longcts_write_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
+{
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_CTS_PKT:
+		efa_proto_proto_ctsdata_sender_handle_cts(pkt_entry, txe);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);
+	}
+}
+
+/**
+ * @brief Handle a packet that names an emulated long CTS write's rxe: CTSDATA
+ */
+static void efa_proto_proto_longcts_write_handle_rxe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe)
+{
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_CTSDATA_PKT:
+		efa_proto_proto_ctsdata_receiver_handle_ctsdata(pkt_entry, rxe);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, rxe);
+	}
+}
+
+/**
  * @brief Fill the txe of an emulated long CTS write
  */
 static void efa_proto_proto_longcts_write_fill_txe(struct efa_proto_ope *txe,
@@ -274,6 +304,8 @@ EFA_PROTO_PROTOCOL_DEF(longcts_write,
 	.can_use_protocol = &efa_proto_proto_longcts_write_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longcts_write_construct_tx_pkes,
 	.post_continuation = &efa_proto_proto_longcts_write_post_continuation,
+	.handle_txe_pke = &efa_proto_proto_longcts_write_handle_txe_pke,
+	.handle_rxe_pke = &efa_proto_proto_longcts_write_handle_rxe_pke,
 	.req_pkt_type = EFA_PROTO_LONGCTS_RTW_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_RTW_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_longcts_write_handle_tx_pkes_posted,

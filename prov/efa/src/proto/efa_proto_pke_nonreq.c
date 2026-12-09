@@ -504,6 +504,21 @@ void efa_proto_pke_handle_readrsp_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
+	efa_proto_proto_handle_continuation(pkt_entry, txe);
+}
+
+/**
+ * @brief Take a READRSP's data into the emulated read's txe
+ */
+void efa_proto_pke_proc_readrsp(struct efa_proto_pke *pkt_entry,
+				struct efa_proto_ope *txe)
+{
+	struct efa_proto_readrsp_pkt *readrsp_pkt;
+	struct efa_proto_readrsp_hdr *readrsp_hdr;
+
+	readrsp_pkt = (struct efa_proto_readrsp_pkt *)pkt_entry->wiredata;
+	readrsp_hdr = &readrsp_pkt->hdr;
+
 	assert(txe->cq_entry.flags & FI_READ);
 	txe->peer_ope_id = readrsp_hdr->send_id;
 	efa_proto_pke_proc_ctsdata(pkt_entry, txe,
@@ -861,14 +876,7 @@ void efa_proto_pke_handle_read_nack_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
-	efa_proto_txe_release_read_msg_slot(txe);
-
-	efa_proto_pke_release_rx(pkt_entry);
-	txe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
-
-	/* Otherwise the read protocol's last send completion continues it. */
-	if (efa_proto_ope_drained(txe))
-		efa_proto_txe_continue_after_read_nack(txe);
+	efa_proto_proto_handle_continuation(pkt_entry, txe);
 }
 
 /* PEER_ERROR packet related functions */
@@ -1233,7 +1241,8 @@ int efa_proto_pke_init_atomrsp(struct efa_proto_pke *pkt_entry, struct efa_proto
 	atomrsp_hdr->flags |= EFA_PROTO_PKT_CONNID_HDR;
 	atomrsp_hdr->connid = efa_proto_ep_raw_addr(rxe->ep)->qkey;
 	assert(sizeof(struct efa_proto_atomrsp_hdr) + atomrsp_hdr->seg_length <= rxe->ep->mtu_size);
-	/* rxe->atomrsp_data was filled in efa_proto_pke_handle_req_recv() */
+	/* efa_proto_pke_proc_fetch_rta() or efa_proto_pke_proc_compare_rta()
+	 * filled rxe->atomrsp_data */
 	memcpy(atomrsp_pkt->data, rxe->atomrsp_data, atomrsp_hdr->seg_length);
 	pkt_entry->pkt_size = sizeof(struct efa_proto_atomrsp_hdr) + atomrsp_hdr->seg_length;
 	pkt_entry->handle_pke = &efa_proto_pke_handle_atomrsp_send_completion;
@@ -1254,13 +1263,11 @@ ssize_t efa_proto_pke_handle_atomrsp_send_completion(struct efa_proto_pke *pkt_e
 
 void efa_proto_pke_handle_atomrsp_recv(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_proto_atomrsp_pkt *atomrsp_pkt = NULL;
-	struct efa_proto_atomrsp_hdr *atomrsp_hdr = NULL;
-	struct efa_proto_ope *txe = NULL;
-	ssize_t ret;
+	struct efa_proto_atomrsp_hdr *atomrsp_hdr;
+	struct efa_proto_ope *txe;
 
-	atomrsp_pkt = (struct efa_proto_atomrsp_pkt *)pkt_entry->wiredata;
-	atomrsp_hdr = &atomrsp_pkt->hdr;
+	atomrsp_hdr =
+		&((struct efa_proto_atomrsp_pkt *) pkt_entry->wiredata)->hdr;
 	if (pkt_entry->pkt_size < sizeof(*atomrsp_hdr)) {
 		EFA_WARN(FI_LOG_CQ,
 			 "ATOMRSP pkt_size %zu is smaller than its header size %zu, dropping it\n",
@@ -1288,33 +1295,5 @@ void efa_proto_pke_handle_atomrsp_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
-	if (pkt_entry->pkt_size - sizeof(*atomrsp_hdr) != atomrsp_hdr->seg_length ||
-	    ofi_total_iov_len(txe->atomic_ex.resp_iov, txe->atomic_ex.resp_iov_count) != atomrsp_hdr->seg_length)
-		ret = -FI_ETRUNC;
-	else
-		ret = efa_copy_to_hmem_iov(txe->atomic_ex.result_desc, txe->atomic_ex.resp_iov,
-	                           txe->atomic_ex.resp_iov_count, atomrsp_pkt->data,
-	                           atomrsp_hdr->seg_length);
-	if (OFI_UNLIKELY(ret < 0)) {
-		efa_proto_txe_handle_error(txe, -ret,ret == -FI_ETRUNC ? EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH : FI_EFA_ERR_RXE_COPY);
-		txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
-		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
-			efa_proto_txe_release(txe);
-		efa_proto_pke_release_rx(pkt_entry);
-		return;
-	}
-
-	efa_proto_txe_report_completion(txe);
-
-	/*
-	 * Mark that the remote response (ATOMRSP) has arrived.
-	 * The txe is released either here or in
-	 * efa_proto_pke_handle_send_completion() for the
-	 * FETCH_RTA/COMPARE_RTA packet, whichever happens last.
-	 * Release here if the send completion already arrived.
-	 */
-	txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
-	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
-		efa_proto_txe_release(txe);
-	efa_proto_pke_release_rx(pkt_entry);
+	efa_proto_proto_handle_continuation(pkt_entry, txe);
 }

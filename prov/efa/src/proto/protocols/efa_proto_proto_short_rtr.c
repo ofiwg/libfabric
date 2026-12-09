@@ -6,6 +6,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtr.h"
+#include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_protocol.h"
@@ -57,6 +58,21 @@ static void efa_proto_proto_short_rtr_fill_txe(struct efa_proto_ope *txe,
 				     internal_flags);
 }
 
+/**
+ * @brief Handle a packet that names an emulated short read's txe: a READRSP
+ */
+static void efa_proto_proto_short_rtr_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
+{
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_READRSP_PKT:
+		efa_proto_pke_proc_readrsp(pkt_entry, txe);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);
+	}
+}
+
 EFA_PROTO_PROTOCOL_DEF(short_rtr,
 	.fill_txe = &efa_proto_proto_short_rtr_fill_txe,
 	.release_txe_on_error = true,
@@ -65,6 +81,7 @@ EFA_PROTO_PROTOCOL_DEF(short_rtr,
 	.req_pkt_type = EFA_PROTO_SHORT_RTR_PKT,
 	.req_pkt_type_dc = EFA_PROTO_SHORT_RTR_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
+	.handle_txe_pke = &efa_proto_proto_short_rtr_handle_txe_pke,
 );
 
 /**
