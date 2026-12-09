@@ -37,13 +37,22 @@ enum efa_dmabuf_support {
 	EFA_DMABUF_ASSUMED
 };
 
+/*
+ * The fast path fields fit in 16 bytes and the struct is 16 bytes, so in the
+ * cache line aligned g_efa_hmem_info every entry keeps them in one cache line.
+ * Adding more than 16 bytes of fast path fields, or growing the struct to a
+ * size that is not a multiple of 16 bytes, needs the struct aligned to a cache
+ * line.
+ */
 struct efa_hmem_info {
-	bool initialized; 	/* do we support it at all */
+	/* cache line 1 start */
+	/* tx fast path fields */
+	size_t runt_size;
 	bool p2p_supported_by_device;	/* do we support p2p with this device */
+	/* slow path fields */
+	bool initialized; 	/* do we support it at all */
 	bool dmabuf_fallback_enabled;
 	enum efa_dmabuf_support dmabuf_supported_by_device;	/* do we support dmabuf with this device */
-
-	size_t runt_size;
 };
 
 #define DMABUF_IS_SUPPORTED(info) \

@@ -5,11 +5,12 @@
 
 #include "efa.h"
 #include "efa_hmem.h"
+#include "efa_cacheline.h"
 #include "efa_mr.h"
 #include "proto/efa_proto_iface.h"
 #include "proto/efa_proto_tracepoint.h"
 
-struct efa_hmem_info g_efa_hmem_info[OFI_HMEM_MAX];
+struct efa_hmem_info g_efa_hmem_info[OFI_HMEM_MAX] __attribute__((aligned(EFA_CACHELINE_SIZE)));
 
 int efa_hmem_set_sync_memops(void *ptr, uint64_t device){
 #if HAVE_CUDA_CTX_SYNC_MEMOPS
