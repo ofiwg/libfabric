@@ -580,16 +580,21 @@ efa_xpu_set_imm(struct efa_io_tx_meta_desc *md, uint32_t imm)
 	md->ctrl1 |= EFA_IO_TX_META_DESC_HAS_IMM_MASK;
 }
 
+/*
+ * A receive with several buffers takes one descriptor per buffer. As in
+ * rdma-core's efa_post_recv(), only the first carries FIRST and the request id
+ * and only the last carries LAST.
+ */
 FI_XPU_FUNC void
 efa_xpu_set_rx_desc(struct efa_io_rx_desc *rqe, uint64_t addr, size_t len,
-		    uint32_t lkey, uint16_t req_id, int last)
+		    uint32_t lkey, uint16_t req_id, int first, int last)
 {
 	rqe->buf_addr_lo = (uint32_t)(addr & 0xFFFFFFFF);
 	rqe->buf_addr_hi = (uint32_t)(addr >> 32);
-	rqe->req_id = req_id;
+	rqe->req_id = first ? req_id : 0;
 	rqe->length = len > UINT16_MAX ? UINT16_MAX : (uint16_t)len;
 	rqe->lkey_ctrl = (lkey & EFA_IO_RX_DESC_LKEY_MASK) |
-			 EFA_IO_RX_DESC_FIRST_MASK |
+			 (first ? EFA_IO_RX_DESC_FIRST_MASK : 0) |
 			 (last ? EFA_IO_RX_DESC_LAST_MASK : 0);
 }
 
