@@ -127,10 +127,11 @@ struct efa_proto_protocol {
 	/* RX path handler */
 	efa_proto_pke_callback handle_unexp_pke_match;
 
-	/* Send the next batch of data for a flow-controlled transfer whose
-	 * peer has granted more window (long CTS). Called from the progress
-	 * engine for an ope on ep->ope_longcts_send_list, so every protocol
-	 * whose ope can go on that list must set it.
+	/* Send the next batch of data for a flow-controlled transfer (long
+	 * CTS) if its peer has granted more window, or return 0 if it has
+	 * not. Called from the progress engine for an ope on
+	 * ep->ope_longcts_send_list, so every protocol whose ope can go on
+	 * that list must set it.
 	 */
 	ssize_t (*post_continuation)(struct efa_proto_ope *ope);
 

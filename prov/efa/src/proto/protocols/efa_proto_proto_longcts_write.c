@@ -240,6 +240,19 @@ static bool efa_proto_proto_longcts_write_can_use(
 }
 
 /**
+ * @brief Send the next window of an emulated long CTS write, if the receiver
+ * granted one
+ */
+static ssize_t efa_proto_proto_longcts_write_post_continuation(
+	struct efa_proto_ope *txe)
+{
+	if (txe->window <= 0)
+		return 0;
+
+	return efa_proto_proto_post_ctsdata(txe);
+}
+
+/**
  * @brief Fill the txe of an emulated long CTS write
  */
 static void efa_proto_proto_longcts_write_fill_txe(struct efa_proto_ope *txe,
@@ -260,7 +273,7 @@ EFA_PROTO_PROTOCOL_DEF(longcts_write,
 	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_longcts_write_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longcts_write_construct_tx_pkes,
-	.post_continuation = &efa_proto_proto_post_ctsdata,
+	.post_continuation = &efa_proto_proto_longcts_write_post_continuation,
 	.req_pkt_type = EFA_PROTO_LONGCTS_RTW_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_RTW_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_longcts_write_handle_tx_pkes_posted,

@@ -135,6 +135,19 @@ err:
 }
 
 /**
+ * @brief Send the next window of an emulated long CTS read's response, if the
+ * requester granted one
+ */
+static ssize_t efa_proto_proto_longcts_rtr_post_continuation(
+	struct efa_proto_ope *rxe)
+{
+	if (rxe->window <= 0)
+		return 0;
+
+	return efa_proto_proto_post_ctsdata(rxe);
+}
+
+/**
  * @brief Fill the txe of an emulated long CTS read
  */
 static void efa_proto_proto_longcts_rtr_fill_txe(struct efa_proto_ope *txe,
@@ -154,7 +167,7 @@ struct efa_proto_protocol efa_proto_protocol_longcts_rtr = {
 	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_longcts_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longcts_rtr_construct_tx_pkes,
-	.post_continuation = &efa_proto_proto_post_ctsdata,
+	.post_continuation = &efa_proto_proto_longcts_rtr_post_continuation,
 	.req_pkt_type = EFA_PROTO_LONGCTS_RTR_PKT,
 	.req_pkt_type_dc = EFA_PROTO_LONGCTS_RTR_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,

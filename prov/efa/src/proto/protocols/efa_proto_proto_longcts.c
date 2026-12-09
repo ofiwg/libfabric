@@ -165,6 +165,19 @@ static bool efa_proto_proto_longcts_set_bounds(struct efa_proto_protocol *proto,
 }
 
 /**
+ * @brief Send the next window of a long CTS message, if the receiver granted
+ * one
+ */
+static ssize_t efa_proto_proto_longcts_post_continuation(
+	struct efa_proto_ope *txe)
+{
+	if (txe->window <= 0)
+		return 0;
+
+	return efa_proto_proto_post_ctsdata(txe);
+}
+
+/**
  * @brief Fill the txe of a long CTS message
  */
 static void efa_proto_proto_longcts_fill_txe(struct efa_proto_ope *txe,
@@ -185,7 +198,7 @@ EFA_PROTO_PROTOCOL_DEF(longcts,
 	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_longcts_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_longcts_construct_req_pke,
-	.post_continuation = &efa_proto_proto_post_ctsdata,
+	.post_continuation = &efa_proto_proto_longcts_post_continuation,
 	.req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_LONGCTS_TAGRTM_PKT,
@@ -367,7 +380,8 @@ ssize_t efa_proto_proto_ctsdata_handle_send_completion(
  * @brief Send the next window of an ope's data as CTSDATA packets.
  *
  * The window is split into full packets starting at bytes_sent, limited by the
- * TX packets available, and posted in one batch.
+ * TX packets available, and posted in one batch. Returns -FI_ECANCELED if a
+ * source MR was closed.
  */
 ssize_t efa_proto_proto_post_ctsdata(struct efa_proto_ope *ope)
 {
@@ -379,6 +393,9 @@ ssize_t efa_proto_proto_post_ctsdata(struct efa_proto_ope *ope)
 	ssize_t err;
 
 	assert(ope->window > 0);
+
+	if (!efa_proto_mr_gen_check_ope(ope))
+		return -FI_ECANCELED;
 
 	pkt_entry_cnt = efa_proto_ep_get_available_tx_pkts(ep);
 	if (pkt_entry_cnt == 0)

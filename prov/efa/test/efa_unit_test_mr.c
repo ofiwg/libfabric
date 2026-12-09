@@ -2209,9 +2209,16 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	/* Retrieve the txe */
 	txe = container_of(efa_proto_ep->base_ep.ope_list.next, struct efa_proto_ope, ep_entry);
 
+	/* The send went out eager; continue it as a long CTS send that has
+	 * sent nothing yet. */
+	txe->proto = &efa_proto_protocol_longcts;
+	txe->bytes_sent = 0;
+	txe->bytes_acked = 0;
+	txe->window = 0;
+
 	/*
-	 * Simulate receiving a CTS: craft a CTS pke and call the handler.
-	 * This sets ope->window and inserts the ope onto ope_longcts_send_list.
+	 * Simulate receiving a CTS: craft a CTS pke and call the handler,
+	 * which grants the txe a window and puts it on ope_longcts_send_list.
 	 */
 	cts_pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(cts_pke);
