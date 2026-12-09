@@ -5,6 +5,7 @@
 #define EFA_HMEM_H
 
 #include "ofi_hmem.h"
+#include "efa_cacheline.h"
 
 #if HAVE_CUDA || HAVE_NEURON || HAVE_ROCR || HAVE_SYNAPSEAI
 #  define EFA_HAVE_NON_SYSTEM_HMEM 1
@@ -38,13 +39,16 @@ enum efa_dmabuf_support {
 };
 
 struct efa_hmem_info {
+	size_t runt_size;
+	/* Members above are used on the hot path. Put new hot path members
+	 * above this line and setup-only members below it. */
+	enum efa_dmabuf_support dmabuf_supported_by_device;	/* do we support dmabuf with this device */
 	bool initialized; 	/* do we support it at all */
 	bool p2p_supported_by_device;	/* do we support p2p with this device */
 	bool dmabuf_fallback_enabled;
-	enum efa_dmabuf_support dmabuf_supported_by_device;	/* do we support dmabuf with this device */
-
-	size_t runt_size;
 };
+
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_hmem_info, runt_size, 0);
 
 #define DMABUF_IS_SUPPORTED(info) \
 	((info)->dmabuf_supported_by_device == EFA_DMABUF_SUPPORTED || \
