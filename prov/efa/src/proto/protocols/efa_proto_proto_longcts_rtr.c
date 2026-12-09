@@ -134,8 +134,23 @@ err:
 	return ret;
 }
 
+/**
+ * @brief Fill the txe of an emulated long CTS read
+ */
+static void efa_proto_proto_longcts_rtr_fill_txe(struct efa_proto_ope *txe,
+						 struct efa_proto_ep *ep,
+						 struct efa_proto_peer *peer,
+						 const struct fi_msg *msg,
+						 uint32_t op, uint64_t fi_flags,
+						 uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+}
+
 struct efa_proto_protocol efa_proto_protocol_longcts_rtr = {
 	.name = "longcts_rtr",
+	.fill_txe = &efa_proto_proto_longcts_rtr_fill_txe,
 	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_longcts_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longcts_rtr_construct_tx_pkes,

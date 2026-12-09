@@ -251,7 +251,22 @@ static bool efa_proto_proto_eager_write_can_use(
 	return txe->total_len <= max_rtw_data_capacity;
 }
 
+/**
+ * @brief Fill the txe of an emulated eager write
+ */
+static void efa_proto_proto_eager_write_fill_txe(struct efa_proto_ope *txe,
+						 struct efa_proto_ep *ep,
+						 struct efa_proto_peer *peer,
+						 const struct fi_msg *msg,
+						 uint32_t op, uint64_t fi_flags,
+						 uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+}
+
 EFA_PROTO_PROTOCOL_DEF(eager_write,
+	.fill_txe = &efa_proto_proto_eager_write_fill_txe,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_write_size",
 	.release_txe_on_error = true,
