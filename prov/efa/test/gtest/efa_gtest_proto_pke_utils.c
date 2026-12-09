@@ -600,7 +600,7 @@ static struct efa_proto_ope *efa_test_rtm_alloc_txe(
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	if (!txe)
 		return NULL;
-	efa_proto_txe_construct(txe, ep, peer, &msg, op, proto, 0, 0);
+	efa_test_txe_construct(txe, ep, peer, &msg, op, proto, 0, 0);
 
 	txe->msg_id = EFA_TEST_RTM_MSG_ID;
 	txe->ope_id = EFA_TEST_RTM_SEND_ID;
@@ -1264,8 +1264,8 @@ void efa_test_copy_two_iovs(struct fid_ep *ep, struct fid_av *av,
 		out->ret = -FI_ENOMEM;
 		return;
 	}
-	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg,
-				&efa_proto_protocol_longcts, 0, 0);
+	efa_test_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg,
+			       &efa_proto_protocol_longcts, 0, 0);
 	txe->desc[0] = (iovs == EFA_TEST_COPY_IOVS_HOST_THEN_CUDA) ? NULL : &mr0;
 	txe->desc[1] = (iovs == EFA_TEST_COPY_IOVS_ONE_GDRCOPY_MR) ? &mr0 : &mr1;
 

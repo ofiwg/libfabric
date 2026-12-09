@@ -46,7 +46,6 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	txe->bytes_acked = 0;
 	txe->bytes_sent = 0;
 	txe->window = 0;
-	txe->rma_iov_count = 0;
 	txe->msg_id = 0;
 	txe->efa_outstanding_tx_ops = 0;
 	dlist_init(&txe->queued_pkts);
@@ -62,7 +61,6 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	txe->bytes_runt = 0;
 	txe->bytes_runt_in_flight = 0;
 	txe->cuda_copy_method = EFA_PROTO_CUDA_COPY_UNSPEC;
-	txe->local_read_pkt_entry = NULL;
 	dlist_init(&txe->entry);
 
 	switch (op) {

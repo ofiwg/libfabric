@@ -1010,6 +1010,30 @@ TEST_P(EfaProtoProtoRmaChoiceTest, rma_chooses_protocol_after_handshake)
 	EXPECT_EQ(res.req_pkt_type, res.expected_req_pkt_type);
 }
 
+TEST_F(EfaProtoProtoRmaChoiceTest,
+       device_read_after_handshake_has_no_local_read_pkt)
+{
+	struct efa_test_proto_rma_device_read_result res = {};
+
+	if (!efa_test_device_supports_rdma_read())
+		GTEST_SKIP() << "device does not support RDMA read";
+
+	efa_test_proto_save_globals();
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).WillRepeatedly(Return(0));
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_read).WillRepeatedly(Return(0));
+
+	ASSERT_EQ(efa_test_rma_device_read_after_handshake(
+			  resource.ep, resource.av, resource.cq,
+			  resource.domain, &res),
+		  0);
+	efa_test_proto_restore_globals();
+	ASSERT_EQ(res.ret, 0);
+	ASSERT_TRUE(res.queued_before);
+	EXPECT_TRUE(res.queued_list_empty_after);
+	ASSERT_TRUE(res.device_read);
+	EXPECT_TRUE(res.no_local_read_pkt);
+}
+
 TEST_P(EfaProtoProtoRmaChoiceTest, rma_choice_error_frees_txe)
 {
 	struct efa_test_proto_rma_choice_error_result res = {};

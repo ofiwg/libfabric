@@ -117,13 +117,10 @@ static void efa_proto_rma_txe_fill(struct efa_proto_ope *txe,
 				 struct efa_proto_ep *ep,
 				 struct efa_proto_peer *peer,
 				 const struct fi_msg *msg,
-				 const struct fi_msg_rma *msg_rma,
 				 uint32_t op, uint64_t fi_flags,
 				 uint32_t internal_flags)
 {
 	txe->proto->fill_txe(txe, ep, peer, msg, op, fi_flags, internal_flags);
-	/* efa_proto_txe_construct_common() clears the remote iov count */
-	txe->rma_iov_count = msg_rma->rma_iov_count;
 }
 
 struct efa_proto_ope *
@@ -153,6 +150,7 @@ efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 	txe->rma_iov_count = msg_rma->rma_iov_count;
 	memcpy(txe->rma_iov, msg_rma->rma_iov,
 	       sizeof(struct fi_rma_iov) * msg_rma->rma_iov_count);
+	txe->local_read_pkt_entry = NULL;
 
 	return txe;
 }
@@ -248,6 +246,8 @@ ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 		 * so we do not check it here
 		 */
 		txe->proto = &efa_proto_protocol_device_read;
+		/* only a local read has a source packet */
+		txe->local_read_pkt_entry = NULL;
 		return 0;
 	} else if (efa_mr_is_neuron(txe->desc[0])) {
 		EFA_WARN(FI_LOG_EP_CTRL, "rdma read is required to post read for AWS trainium memory\n");
@@ -351,7 +351,7 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 		}
 	}
 
-	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg,
 			     ofi_op_read_req, fi_flags, internal_flags);
 
 	if (OFI_UNLIKELY(needs_handshake))
@@ -683,7 +683,7 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 		}
 	}
 
-	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg,
 			     ofi_op_write, fi_flags, internal_flags);
 
 	if (OFI_UNLIKELY(needs_handshake))

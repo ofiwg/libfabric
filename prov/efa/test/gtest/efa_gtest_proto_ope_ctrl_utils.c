@@ -141,9 +141,8 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		ope = ofi_buf_alloc(ep->base_ep.txe_pool);
 		if (!ope)
 			return -FI_ENOMEM;
-		efa_proto_txe_construct(ope, ep, g_ctrl.peer, &msg, ofi_op_msg,
-					&efa_proto_protocol_longcts, 0,
-				      0);
+		efa_test_txe_construct(ope, ep, g_ctrl.peer, &msg, ofi_op_msg,
+				       &efa_proto_protocol_longcts, 0, 0);
 	} else {
 		ope = efa_proto_ep_alloc_rxe(ep, g_ctrl.peer,
 					   efa_test_ctrl_op_for(which),
@@ -634,8 +633,8 @@ int efa_test_ctrl_setup_longcts_write_continuation(
 	iov.iov_len = len;
 	msg.msg_iov = &iov;
 	msg.iov_count = 1;
-	efa_proto_txe_construct(txe, g_ctrl.ep, g_ctrl.peer, &msg, ofi_op_write,
-				&efa_proto_protocol_longcts_write, 0, 0);
+	efa_test_txe_construct(txe, g_ctrl.ep, g_ctrl.peer, &msg, ofi_op_write,
+			       &efa_proto_protocol_longcts_write, 0, 0);
 	g_ctrl.ope = txe;
 
 	efa_test_ctrl_set_source(txe, len);

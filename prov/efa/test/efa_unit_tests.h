@@ -30,6 +30,7 @@
 #include "protocols/efa_proto_proto_atomic.h"
 #include "protocols/efa_proto_proto_longcts.h"
 #include "protocols/efa_proto_proto_medium.h"
+#include "protocols/efa_proto_proto_handshake.h"
 #include "protocols/efa_proto_proto_rma_pending.h"
 
 /**
@@ -130,6 +131,13 @@ struct efa_proto_ope *
 efa_unit_test_alloc_txe_of_proto(struct efa_resource *resource, uint32_t op,
 				 struct efa_proto_protocol *proto);
 
+void efa_unit_test_txe_construct(struct efa_proto_ope *txe,
+				 struct efa_proto_ep *ep,
+				 struct efa_proto_peer *peer,
+				 const struct fi_msg *msg, uint32_t op,
+				 struct efa_proto_protocol *proto,
+				 uint64_t fi_flags, uint32_t internal_flags);
+
 struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uint32_t op);
 
 void efa_unit_test_set_pke_handler(struct efa_proto_pke *pkt_entry);
@@ -194,6 +202,7 @@ void test_efa_proto_ep_pkt_pool_page_alignment(void **state);
 void test_efa_proto_ep_write_queue_before_handshake(void **state);
 void test_efa_proto_ep_read_queue_before_handshake(void **state);
 void test_efa_proto_ep_trigger_handshake(void **state);
+void test_efa_proto_ep_trigger_handshake_reused_slot(void **state);
 void test_efa_proto_txe_construct_splits_internal_flags(void **state);
 void test_efa_proto_read_copy_pkt_pool_128_alignment(void **state);
 void test_efa_proto_ep_send_with_shm_no_copy(void **state);

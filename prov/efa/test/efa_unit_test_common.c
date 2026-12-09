@@ -467,6 +467,25 @@ static struct efa_proto_protocol *efa_unit_test_rxe_proto_of_op(uint32_t op)
 	}
 }
 
+/**
+ * @brief Construct a txe of any protocol in a pool entry cleared past its base
+ *
+ * A protocol's txe fields are set by the code that fills that protocol's txe,
+ * so a test that builds a txe without that code starts from a cleared entry.
+ */
+void efa_unit_test_txe_construct(struct efa_proto_ope *txe,
+				 struct efa_proto_ep *ep,
+				 struct efa_proto_peer *peer,
+				 const struct fi_msg *msg, uint32_t op,
+				 struct efa_proto_protocol *proto,
+				 uint64_t fi_flags, uint32_t internal_flags)
+{
+	memset((char *) txe + sizeof(struct efa_proto_ope), 0,
+	       sizeof(union efa_proto_txe_slot) - sizeof(struct efa_proto_ope));
+	efa_proto_txe_construct(txe, ep, peer, msg, op, proto, fi_flags,
+				internal_flags);
+}
+
 struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint32_t op)
 {
 	return efa_unit_test_alloc_txe_of_proto(
@@ -474,7 +493,7 @@ struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uin
 }
 
 /**
- * @brief Allocate a txe of a protocol
+ * @brief Allocate a txe of a protocol, in a pool entry cleared past its base
  */
 struct efa_proto_ope *
 efa_unit_test_alloc_txe_of_proto(struct efa_resource *resource, uint32_t op,
@@ -503,7 +522,8 @@ efa_unit_test_alloc_txe_of_proto(struct efa_resource *resource, uint32_t op,
 	if (!txe)
 		return NULL;
 
-	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, proto, 0, 0);
+	efa_unit_test_txe_construct(txe, efa_proto_ep, peer, &msg, op, proto, 0,
+				    0);
 	return txe;
 }
 

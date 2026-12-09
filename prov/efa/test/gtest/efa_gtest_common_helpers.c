@@ -434,3 +434,15 @@ int efa_test_device_supports_rdma_write(void)
 
 	return efa_device_support_rdma_write();
 }
+
+void efa_test_txe_construct(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
+			    struct efa_proto_peer *peer,
+			    const struct fi_msg *msg, uint32_t op,
+			    struct efa_proto_protocol *proto, uint64_t fi_flags,
+			    uint32_t internal_flags)
+{
+	memset((char *) txe + sizeof(struct efa_proto_ope), 0,
+	       sizeof(union efa_proto_txe_slot) - sizeof(struct efa_proto_ope));
+	efa_proto_txe_construct(txe, ep, peer, msg, op, proto, fi_flags,
+				internal_flags);
+}

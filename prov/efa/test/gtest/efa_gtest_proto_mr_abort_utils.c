@@ -2,6 +2,7 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_gtest_proto_mr_abort_utils.h"
+#include "efa_gtest_common_helpers.h"
 #include "efa.h"
 #include "efa_av.h"
 #include "proto/efa_proto_cq.h"
@@ -115,8 +116,9 @@ int efa_test_mr_abort_setup(struct fid_ep *ep, struct fid_av *av, int req_pkt,
 	if (!txe)
 		return -FI_ENOMEM;
 	msg.addr = peer_addr;
-	efa_proto_txe_construct(txe, g_mr_abort.ep, g_mr_abort.peer, &msg,
-			      ofi_op_tagged, &efa_proto_protocol_longcts, 0, 0);
+	efa_test_txe_construct(txe, g_mr_abort.ep, g_mr_abort.peer, &msg,
+			       ofi_op_tagged, &efa_proto_protocol_longcts, 0,
+			       0);
 	txe->state = EFA_PROTO_TXE_REQ;
 	txe->cq_entry.flags = FI_SEND | FI_TAGGED;
 	txe->cq_entry.op_context = op_context;
