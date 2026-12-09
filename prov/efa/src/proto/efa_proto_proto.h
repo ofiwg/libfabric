@@ -145,6 +145,12 @@ struct efa_proto_protocol {
 	 */
 	efa_proto_ope_pke_handler handle_rxe_pke;
 
+	/* Clears what only this protocol's rxe holds that its code reads
+	 * before it sets it, when the rxe is allocated. NULL if there is
+	 * nothing to clear.
+	 */
+	void (*init_rxe)(struct efa_proto_ope *rxe);
+
 	/* Frees what only this protocol's rxe holds, when the rxe is
 	 * released. NULL if it holds nothing to free.
 	 */

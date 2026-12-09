@@ -156,8 +156,21 @@ static void efa_proto_proto_runtread_fill_txe(struct efa_proto_ope *txe,
 				     internal_flags);
 }
 
+/**
+ * @brief Mark a runt read rxe as having no read posted yet
+ *
+ * Every RTM of the message goes through
+ * efa_proto_proto_runtread_handle_matched_rtm(), which posts the read only
+ * while bytes_read_total_len is zero.
+ */
+static void efa_proto_proto_runtread_init_rxe(struct efa_proto_ope *rxe)
+{
+	rxe->bytes_read_total_len = 0;
+}
+
 EFA_PROTO_PROTOCOL_DEF(runtread,
 	.fill_txe = &efa_proto_proto_runtread_fill_txe,
+	.init_rxe = &efa_proto_proto_runtread_init_rxe,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_runtread_set_bounds,
