@@ -412,8 +412,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 	/* carried across the poisoning for the same reason as a txe's */
 	gen = rxe->gen + 1;
 #ifdef ENABLE_EFA_POISONING
-	efa_proto_poison_mem_region(rxe,
-			      sizeof(struct efa_proto_ope));
+	efa_proto_poison_mem_region(rxe, sizeof(union efa_proto_rxe_slot));
 #endif
 	rxe->gen = gen;
 	ofi_buf_free(rxe);

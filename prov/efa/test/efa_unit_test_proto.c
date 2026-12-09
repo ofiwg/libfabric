@@ -1416,7 +1416,7 @@ static void test_proto_atomic_ordered_success_case(void **state,
 			test_proto_atomic_assert_response_rxe(
 				rxe, ofi_op_atomic, 1, false);
 			assert_ptr_equal(ctx.ep->ope_posted_ack_list.next,
-					 &rxe->ack_list_entry);
+					 &efa_proto_rxe(rxe)->ack_list_entry);
 		} else {
 			test_proto_atomic_assert_atomrsp(&ctx, response,
 							 request, &old, 1,

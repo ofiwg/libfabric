@@ -300,8 +300,10 @@ int efa_test_ctrl_post(struct fid_ep *ep, struct fid_av *av, int which,
 	out->queued_ctrl_type = g_ctrl.ope->queued_ctrl_type;
 	out->queued_list_empty = dlist_empty(&efa_proto_ep->ope_queued_list);
 	out->on_posted_ack_list =
-		efa_test_ctrl_on_list(&efa_proto_ep->ope_posted_ack_list,
-				      &g_ctrl.ope->ack_list_entry);
+		g_ctrl.ope->type == EFA_PROTO_RXE &&
+		efa_test_ctrl_on_list(
+			&efa_proto_ep->ope_posted_ack_list,
+			&efa_proto_rxe(g_ctrl.ope)->ack_list_entry);
 	out->on_longcts_send_list =
 		efa_test_ctrl_on_list(&efa_proto_ep->ope_longcts_send_list,
 				      &g_ctrl.ope->entry);
