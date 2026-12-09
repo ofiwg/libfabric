@@ -1031,7 +1031,7 @@ int efa_test_longread_construct_builds_one_pke(
 	out->req_pkt_type = txe->req_pkt_type;
 	out->expected_req_pkt_type = EFA_PROTO_LONGREAD_MSGRTM_PKT;
 	out->total_len = txe->total_len;
-	out->tx_id = txe->tx_id;
+	out->tx_id = txe->ope_id;
 	out->iov_count = txe->iov_count;
 	out->buf_addr = (uint64_t) ctx.buf;
 	out->buf_len = ctx.len;
@@ -1263,7 +1263,7 @@ int efa_test_longcts_construct_builds_one_pke(
 	out->req_pkt_type = txe->req_pkt_type;
 	out->expected_req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
 	out->total_len = txe->total_len;
-	out->tx_id = txe->tx_id;
+	out->tx_id = txe->ope_id;
 	out->expected_credit_request = efa_env.tx_min_credits;
 
 	pke = ctx.ep->send_pkt_entry_vec[0];
@@ -1490,8 +1490,8 @@ int efa_test_longcts_read_nack_continues_in_api_path(
 	nack_pke->peer = ctx.peer;
 	nack_hdr = (struct efa_proto_read_nack_hdr *) nack_pke->wiredata;
 	nack_hdr->type = EFA_PROTO_READ_NACK_PKT;
-	nack_hdr->send_id = txe->tx_id;
-	out->old_tx_id = txe->tx_id;
+	nack_hdr->send_id = txe->ope_id;
+	out->old_tx_id = txe->ope_id;
 
 	if (nack_after_runt_completions) {
 		for (i = 0; i < out->runt_pke_cnt; ++i) {
@@ -1515,7 +1515,7 @@ int efa_test_longcts_read_nack_continues_in_api_path(
 	out->old_tx_id_live =
 		efa_proto_ep_live_txe_from_id(ctx.ep, out->old_tx_id) != NULL;
 	out->new_tx_id_live =
-		efa_proto_ep_live_txe_from_id(ctx.ep, txe->tx_id) == txe;
+		efa_proto_ep_live_txe_from_id(ctx.ep, txe->ope_id) == txe;
 	out->read_nack_flag = !!(txe->internal_flags & EFA_PROTO_OPE_READ_NACK);
 	out->proto_is_longcts = txe->proto == &efa_proto_protocol_longcts;
 	out->req_pkt_type = txe->req_pkt_type;
@@ -1546,7 +1546,7 @@ int efa_test_longcts_read_nack_continues_in_api_path(
 	longcts_hdr = efa_proto_pke_get_longcts_rtm_base_hdr(req_pke);
 	out->hdr_msg_length = longcts_hdr->msg_length;
 	out->hdr_send_id = longcts_hdr->send_id;
-	out->tx_id = txe->tx_id;
+	out->tx_id = txe->ope_id;
 
 	efa_proto_ep_record_tx_op_completed(ctx.ep, req_pke);
 	req_pke->handle_pke(req_pke);
@@ -1614,8 +1614,8 @@ int efa_test_longread_write_read_nack_continues(
 	nack_pke->peer = ctx.peer;
 	nack_hdr = (struct efa_proto_read_nack_hdr *) nack_pke->wiredata;
 	nack_hdr->type = EFA_PROTO_READ_NACK_PKT;
-	nack_hdr->send_id = txe->tx_id;
-	out->old_tx_id = txe->tx_id;
+	nack_hdr->send_id = txe->ope_id;
+	out->old_tx_id = txe->ope_id;
 
 	if (nack_after_rtw_completion) {
 		efa_proto_ep_record_tx_op_completed(ctx.ep, rtw_pke);
@@ -1635,12 +1635,12 @@ int efa_test_longread_write_read_nack_continues(
 	out->old_tx_id_live =
 		efa_proto_ep_live_txe_from_id(ctx.ep, out->old_tx_id) != NULL;
 	out->new_tx_id_live =
-		efa_proto_ep_live_txe_from_id(ctx.ep, txe->tx_id) == txe;
+		efa_proto_ep_live_txe_from_id(ctx.ep, txe->ope_id) == txe;
 	out->read_nack_flag = !!(txe->internal_flags & EFA_PROTO_OPE_READ_NACK);
 	out->proto_is_longcts_write = txe->proto == &efa_proto_protocol_longcts_write;
 	out->req_pkt_type = txe->req_pkt_type;
 	out->expected_req_pkt_type = EFA_PROTO_LONGCTS_RTW_PKT;
-	out->tx_id = txe->tx_id;
+	out->tx_id = txe->ope_id;
 
 	out->req_pke_cnt = ctx.ep->send_pkt_entry_vec_size;
 	if (out->req_pke_cnt != 1) {

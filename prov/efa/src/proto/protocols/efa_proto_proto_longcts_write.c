@@ -54,7 +54,7 @@ void efa_proto_proto_longcts_write_init_rtw_hdr(struct efa_proto_pke *pkt_entry,
 	rtw_hdr = (struct efa_proto_longcts_rtw_hdr *)pkt_entry->wiredata;
 	rtw_hdr->rma_iov_count = txe->rma_iov_count;
 	rtw_hdr->msg_length = txe->total_len;
-	rtw_hdr->send_id = txe->tx_id;
+	rtw_hdr->send_id = txe->ope_id;
 	rtw_hdr->credit_request = efa_env.tx_min_credits;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 }
@@ -332,7 +332,7 @@ void efa_proto_proto_longcts_write_handle_rtw_recv(struct efa_proto_pke *pkt_ent
 	ep->pending_recv_counter++;
 #endif
 	rxe->state = EFA_PROTO_RXE_RECV;
-	rxe->tx_id = tx_id;
+	rxe->peer_ope_id = tx_id;
 	err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_CTS_PKT);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ, "Cannot post CTS packet, tx_id %u: %s\n",

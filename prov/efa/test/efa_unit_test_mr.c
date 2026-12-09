@@ -2218,7 +2218,7 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	cts_pke->ep = efa_proto_ep;
 	cts_hdr = (struct efa_proto_cts_hdr *)cts_pke->wiredata;
 	cts_hdr->type = EFA_PROTO_CTS_PKT;
-	cts_hdr->send_id = txe->tx_id;
+	cts_hdr->send_id = txe->ope_id;
 	cts_hdr->recv_id = 0;
 	cts_hdr->recv_length = 4096;
 

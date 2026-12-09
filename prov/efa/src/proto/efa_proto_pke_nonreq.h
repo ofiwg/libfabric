@@ -218,7 +218,7 @@ struct efa_proto_rma_context_pkt {
 	uint32_t context_type;
 
 	/* Used by write context */
-	uint32_t tx_id;
+	uint32_t ope_id;
 	void *local_buf;
 	void *desc;
 	uint64_t remote_buf;

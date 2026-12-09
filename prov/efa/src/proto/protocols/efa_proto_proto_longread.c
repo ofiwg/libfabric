@@ -42,7 +42,7 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 
-	rxe->tx_id = rtm_hdr->send_id;
+	rxe->peer_ope_id = rtm_hdr->send_id;
 	rxe->rma_iov_count = rtm_hdr->read_iov_count;
 	memcpy(rxe->rma_iov, read_iov,
 	       rxe->rma_iov_count * sizeof (struct fi_rma_iov));
@@ -196,7 +196,7 @@ int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 
 	rtm_hdr = efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
 	rtm_hdr->msg_length = txe->total_len;
-	rtm_hdr->send_id = txe->tx_id;
+	rtm_hdr->send_id = txe->ope_id;
 	rtm_hdr->read_iov_count = txe->iov_count;
 
 	/* The read iov array follows the REQ header and ends the packet. */

@@ -31,7 +31,7 @@ void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry,
 	rtr_hdr->rma_iov_count = txe->rma_iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 	rtr_hdr->msg_length = txe->total_len;
-	rtr_hdr->recv_id = txe->tx_id;
+	rtr_hdr->recv_id = txe->ope_id;
 	rtr_hdr->recv_length = window;
 	for (i = 0; i < txe->rma_iov_count; ++i) {
 		rtr_hdr->rma_iov[i].addr = txe->rma_iov[i].addr;
@@ -66,7 +66,7 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
 		return NULL;
 
 	rtr_hdr = (struct efa_proto_rtr_hdr *)pkt_entry->wiredata;
-	rxe->tx_id = rtr_hdr->recv_id;
+	rxe->peer_ope_id = rtr_hdr->recv_id;
 	rxe->window = rtr_hdr->recv_length;
 	rxe->iov_count = rtr_hdr->rma_iov_count;
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;

@@ -254,9 +254,9 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa
 	rxe->req_pkt_type = 0;
 	rxe->proto = NULL;
 	rxe->fi_flags = 0;
-	rxe->rx_id = efa_proto_ope_get_ope_id(rxe);
+	rxe->ope_id = efa_proto_ope_get_ope_id(rxe);
 	/* the sender's id is only learned from its REQ packet */
-	rxe->tx_id = EFA_PROTO_OPE_ID_INVALID;
+	rxe->peer_ope_id = EFA_PROTO_OPE_ID_INVALID;
 	rxe->iov_count = 0;
 	memset(rxe->mr, 0, sizeof(*rxe->mr) * EFA_PROTO_IOV_LIMIT);
 

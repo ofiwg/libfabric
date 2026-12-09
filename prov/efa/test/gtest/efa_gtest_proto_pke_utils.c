@@ -586,7 +586,7 @@ static struct efa_proto_ope *efa_test_rtm_alloc_txe(struct efa_proto_ep *ep,
 	efa_proto_txe_construct(txe, ep, peer, &msg, op, 0, 0);
 
 	txe->msg_id = EFA_TEST_RTM_MSG_ID;
-	txe->tx_id = EFA_TEST_RTM_SEND_ID;
+	txe->ope_id = EFA_TEST_RTM_SEND_ID;
 	txe->tag = EFA_TEST_RTM_TAG;
 	return txe;
 }
@@ -638,7 +638,7 @@ static ssize_t efa_test_rtm_init_eager(struct efa_proto_pke *pkt_entry,
 	/* Only the DC eager header carries send_id. */
 	if (EFA_TEST_RTM_IS_DC(variant))
 		efa_proto_pke_get_dc_eager_rtm_base_hdr(pkt_entry)->send_id =
-			txe->tx_id;
+			txe->ope_id;
 
 	return 0;
 }
@@ -678,7 +678,7 @@ static ssize_t efa_test_rtm_init_medium(struct efa_proto_pke *pkt_entry,
 		struct efa_proto_dc_medium_rtm_base_hdr *h =
 			efa_proto_pke_get_dc_medium_rtm_base_hdr(pkt_entry);
 
-		h->send_id = txe->tx_id;
+		h->send_id = txe->ope_id;
 		h->msg_length = txe->total_len;
 		h->seg_offset = segment_offset;
 	} else {
@@ -711,7 +711,7 @@ static ssize_t efa_test_rtm_init_longcts(struct efa_proto_pke *pkt_entry,
 	rtm_hdr->hdr.flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->hdr.msg_id = txe->msg_id;
 	rtm_hdr->msg_length = txe->total_len;
-	rtm_hdr->send_id = txe->tx_id;
+	rtm_hdr->send_id = txe->ope_id;
 	rtm_hdr->credit_request = efa_env.tx_min_credits;
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
@@ -744,7 +744,7 @@ static ssize_t efa_test_rtm_init_longread(struct efa_proto_pke *pkt_entry,
 	rtm_hdr->hdr.flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->hdr.msg_id = txe->msg_id;
 	rtm_hdr->msg_length = txe->total_len;
-	rtm_hdr->send_id = txe->tx_id;
+	rtm_hdr->send_id = txe->ope_id;
 	rtm_hdr->read_iov_count = txe->iov_count;
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
@@ -790,7 +790,7 @@ static ssize_t efa_test_rtm_init_runtread(struct efa_proto_pke *pkt_entry,
 	rtm_hdr->hdr.flags |= EFA_PROTO_REQ_MSG;
 	rtm_hdr->hdr.msg_id = txe->msg_id;
 	rtm_hdr->msg_length = txe->total_len;
-	rtm_hdr->send_id = txe->tx_id;
+	rtm_hdr->send_id = txe->ope_id;
 	rtm_hdr->seg_offset = segment_offset;
 	rtm_hdr->runt_length = txe->bytes_runt;
 	rtm_hdr->read_iov_count = txe->iov_count;

@@ -33,7 +33,7 @@ efa_proto_proto_eager_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 	if (rxe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
-		rxe->tx_id =
+		rxe->peer_ope_id =
 			efa_proto_pke_get_dc_eager_rtm_base_hdr(pkt_entry)->send_id;
 
 	return efa_proto_pke_proc_matched_eager_rtm(pkt_entry);
@@ -178,7 +178,7 @@ int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 		dc_base_hdr = (struct efa_proto_dc_eager_rtm_base_hdr *)
 				      pkt_entry->wiredata;
-		dc_base_hdr->send_id = txe->tx_id;
+		dc_base_hdr->send_id = txe->ope_id;
 	}
 
 	ret = efa_proto_pke_init_payload_from_ope(

@@ -96,8 +96,10 @@ struct efa_proto_ope {
 	struct efa_proto_protocol *proto; /**< protocol selected for the operation; NULL when it uses none */
 	const struct efa_proto_atomic_proto *atomic_proto;
 
-	uint32_t tx_id;
-	uint32_t rx_id;
+	/** this ope's own id, from efa_proto_ope_get_ope_id() */
+	uint32_t ope_id;
+	/** the id of the peer's ope of the same transfer */
+	uint32_t peer_ope_id;
 	uint32_t op;
 
 	struct efa_proto_atomic_hdr atomic_hdr;

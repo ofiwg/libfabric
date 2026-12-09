@@ -47,7 +47,7 @@ efa_proto_proto_longcts_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 #endif
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
-	rxe->tx_id =
+	rxe->peer_ope_id =
 		efa_proto_pke_get_longcts_rtm_base_hdr(pkt_entry)->send_id;
 	rxe->bytes_received += pkt_entry->payload_size;
 	ret = efa_proto_pke_copy_payload_to_ope(pkt_entry, rxe);
@@ -91,7 +91,7 @@ void efa_proto_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
-	ope->rx_id = cts_pkt->recv_id;
+	ope->peer_ope_id = cts_pkt->recv_id;
 	ope->window = cts_pkt->recv_length;
 	assert(ope->window > 0);
 
@@ -281,7 +281,7 @@ int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 	/* The DC and non-DC long CTS headers have the same layout. */
 	rtm_hdr = efa_proto_pke_get_longcts_rtm_base_hdr(pkt_entry);
 	rtm_hdr->msg_length = txe->total_len;
-	rtm_hdr->send_id = txe->tx_id;
+	rtm_hdr->send_id = txe->ope_id;
 	rtm_hdr->credit_request = efa_env.tx_min_credits;
 
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);

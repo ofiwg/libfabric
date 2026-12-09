@@ -44,7 +44,7 @@ efa_proto_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	rxe->bytes_runt = rtm_hdr->runt_length;
 	if (rxe->total_len > rxe->bytes_runt &&
 	    rxe->bytes_read_total_len == 0) {
-		rxe->tx_id = rtm_hdr->send_id;
+		rxe->peer_ope_id = rtm_hdr->send_id;
 		rxe->rma_iov_count = rtm_hdr->read_iov_count;
 		memcpy(rxe->rma_iov, read_iov,
 		       rxe->rma_iov_count * sizeof (struct fi_rma_iov));
@@ -408,7 +408,7 @@ int efa_proto_proto_runtread_construct_tx_pkes(struct efa_proto_ep *ep,
 
 		rtm_hdr = efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry);
 		rtm_hdr->msg_length = txe->total_len;
-		rtm_hdr->send_id = txe->tx_id;
+		rtm_hdr->send_id = txe->ope_id;
 		rtm_hdr->seg_offset = segment_offset;
 		rtm_hdr->runt_length = txe->bytes_runt;
 		rtm_hdr->read_iov_count = txe->iov_count;

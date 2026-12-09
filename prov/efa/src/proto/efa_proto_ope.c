@@ -29,9 +29,9 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	txe->ep = ep;
 	txe->type = EFA_PROTO_TXE;
 	txe->op = op;
-	txe->tx_id = efa_proto_ope_get_ope_id(txe);
+	txe->ope_id = efa_proto_ope_get_ope_id(txe);
 	/* the receiver's id is only learned from its first CTS */
-	txe->rx_id = EFA_PROTO_OPE_ID_INVALID;
+	txe->peer_ope_id = EFA_PROTO_OPE_ID_INVALID;
 	txe->state = EFA_PROTO_TXE_REQ;
 	txe->peer = peer;
 	txe->atomic_proto = NULL;
@@ -214,7 +214,7 @@ void efa_proto_txe_release_error_if_drained(struct efa_proto_ope *txe)
  * Releases the txe, which bumps its slot generation so its id stops
  * resolving, and constructs a new txe in the same pool slot. The new
  * txe takes over the operation: its buffers, MRs, completion context, tag,
- * msg_id, flags and send progress. It has a new tx_id, which the peer learns
+ * msg_id, flags and send progress. It has a new ope_id, which the peer learns
  * from the new protocol's REQ packet.
  *
  * @param[in]	txe		txe with no packet in flight or queued
@@ -267,7 +267,7 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 	new_txe->cq_entry.tag = old.tag;
 	new_txe->state = old.state;
 	new_txe->msg_id = old.msg_id;
-	new_txe->rx_id = old.rx_id;
+	new_txe->peer_ope_id = old.peer_ope_id;
 	new_txe->rma_iov_count = old.rma_iov_count;
 	memcpy(new_txe->rma_iov, old.rma_iov, sizeof(old.rma_iov));
 	new_txe->bytes_sent = old.bytes_sent;
@@ -1328,7 +1328,9 @@ void efa_proto_rxe_report_completion(struct efa_proto_ope *rxe)
 			 " implicit fi_addr: %" PRIu64 " rx_id: %" PRIu32 " msg_id: %" PRIu32 " tag: %" PRIu64
 			 " incoming message size: %" PRIu64
 			 " receiving buffer size: %zu\n",
-			 efa_proto_peer_av_index(rxe->peer), efa_proto_peer_implicit_fi_addr(rxe->peer), rxe->rx_id, rxe->msg_id, rxe->cq_entry.tag,
+			 efa_proto_peer_av_index(rxe->peer),
+			 efa_proto_peer_implicit_fi_addr(rxe->peer),
+			 rxe->ope_id, rxe->msg_id, rxe->cq_entry.tag,
 			 rxe->total_len, rxe->cq_entry.len);
 
 		ret = ofi_cq_write_error_trunc(ep->base_ep.util_ep.rx_cq,
@@ -1362,7 +1364,7 @@ void efa_proto_rxe_report_completion(struct efa_proto_ope *rxe)
 			" msg_id: %" PRIu32 " tag: %lx total_len: %" PRIu64
 			"\n",
 			efa_proto_peer_av_index(rxe->peer),
-			efa_proto_peer_implicit_fi_addr(rxe->peer), rxe->rx_id,
+			efa_proto_peer_implicit_fi_addr(rxe->peer), rxe->ope_id,
 			rxe->msg_id, rxe->cq_entry.tag, rxe->total_len);
 
 		efa_proto_tracepoint(recv_end,
@@ -1462,8 +1464,8 @@ void efa_proto_txe_report_completion(struct efa_proto_ope *txe)
 		       "Writing send completion for txe to peer: %" PRIu64
 		       " tx_id: %" PRIu32 " msg_id: %" PRIu32 " tag: %lx len: %"
 		       PRIu64 "\n",
-		       efa_proto_peer_av_index(txe->peer), txe->tx_id, txe->msg_id,
-		       txe->cq_entry.tag, txe->total_len);
+		       efa_proto_peer_av_index(txe->peer), txe->ope_id,
+		       txe->msg_id, txe->cq_entry.tag, txe->total_len);
 
 	efa_proto_tracepoint(send_end,
 		    txe->msg_id, (size_t) txe->cq_entry.op_context,

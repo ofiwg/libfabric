@@ -34,7 +34,7 @@ efa_proto_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 	if (rxe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
-		rxe->tx_id =
+		rxe->peer_ope_id =
 			efa_proto_pke_get_dc_medium_rtm_base_hdr(pkt_entry)->send_id;
 
 	return efa_proto_pke_proc_matched_mulreq_rtm(pkt_entry);
@@ -240,7 +240,7 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 		if (delivery_complete_requested) {
 			dc_medium_rtm_hdr =
 				efa_proto_pke_get_dc_medium_rtm_base_hdr(pkt_entry);
-			dc_medium_rtm_hdr->send_id = txe->tx_id;
+			dc_medium_rtm_hdr->send_id = txe->ope_id;
 			dc_medium_rtm_hdr->msg_length = txe->total_len;
 			dc_medium_rtm_hdr->seg_offset = segment_offset;
 		} else {

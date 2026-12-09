@@ -350,7 +350,7 @@ ssize_t efa_proto_pke_init_dc_write_rta(struct efa_proto_pke *pkt_entry,
 		return ret;
 
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
-	rta_hdr->send_id = txe->tx_id;
+	rta_hdr->send_id = txe->ope_id;
 	return 0;
 }
 
@@ -374,13 +374,13 @@ ssize_t efa_proto_pke_proc_dc_write_rta(struct efa_proto_pke *pkt_entry)
 	}
 
 	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
-	rxe->tx_id = rta_hdr->send_id;
+	rxe->peer_ope_id = rta_hdr->send_id;
 	rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	ret = efa_proto_pke_proc_write_rta(pkt_entry);
 	if (OFI_UNLIKELY(ret)) {
 		EFA_WARN(FI_LOG_CQ, "Error while processing the write rta packet, send_id %u: %s\n",
-			 rxe->tx_id, fi_strerror((int) -ret));
+			 rxe->peer_ope_id, fi_strerror((int) -ret));
 		efa_proto_rxe_release(rxe);
 		return ret;
 	}
@@ -423,7 +423,7 @@ ssize_t efa_proto_pke_init_fetch_rta(struct efa_proto_pke *pkt_entry,
 	if (ret)
 		return ret;
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
-	rta_hdr->recv_id = txe->tx_id;
+	rta_hdr->recv_id = txe->ope_id;
 	return 0;
 }
 
@@ -485,7 +485,7 @@ ssize_t efa_proto_pke_proc_fetch_rta(struct efa_proto_pke *pkt_entry)
 		return -FI_ENOBUFS;
 	}
 
-	rxe->tx_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
+	rxe->peer_ope_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
 	op = rxe->atomic_hdr.atomic_op;
 	dt = rxe->atomic_hdr.datatype;
 	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_FETCH_ATOMIC);
@@ -565,7 +565,7 @@ ssize_t efa_proto_pke_init_compare_rta(struct efa_proto_pke *pkt_entry,
 	if (ret)
 		return ret;
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
-	rta_hdr->recv_id = txe->tx_id;
+	rta_hdr->recv_id = txe->ope_id;
 	/* efa_proto_pke_init_rta() will copy data from txe->iov to pkt entry
 	 * the following append the data to be compared
 	 */
@@ -632,7 +632,7 @@ ssize_t efa_proto_pke_proc_compare_rta(struct efa_proto_pke *pkt_entry)
 		return -FI_ENOBUFS;
 	}
 
-	rxe->tx_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
+	rxe->peer_ope_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
 	op = rxe->atomic_hdr.atomic_op;
 	dt = rxe->atomic_hdr.datatype;
 	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_COMPARE_ATOMIC);
