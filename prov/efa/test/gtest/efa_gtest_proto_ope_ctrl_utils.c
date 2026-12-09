@@ -15,7 +15,9 @@
 #include "proto/efa_proto_protocol.h"
 #include "proto/efa_proto_proto.h"
 #include "proto/protocols/efa_proto_proto_eager.h"
+#include "proto/protocols/efa_proto_proto_atomic.h"
 #include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_proto_short_rtr.h"
 #include "proto/protocols/efa_proto_proto_longcts_rtr.h"
 #include "proto/protocols/efa_proto_proto_longcts_write.h"
 #include "ofi_util.h"
@@ -91,6 +93,20 @@ static uint32_t efa_test_ctrl_op_for(int which)
 	}
 }
 
+/* The protocol of the rxe a packet of this case is sent from */
+static struct efa_proto_protocol *efa_test_ctrl_rxe_proto_for(int which)
+{
+	switch (which) {
+	case EFA_TEST_CTRL_READRSP_FITS:
+	case EFA_TEST_CTRL_READRSP_REMAINDER:
+		return &efa_proto_protocol_short_rtr;
+	case EFA_TEST_CTRL_ATOMRSP:
+		return &efa_proto_protocol_atomic;
+	default:
+		return &efa_proto_protocol_longcts;
+	}
+}
+
 /* Give the ope the source buffer the data carrying packets read from. */
 static void efa_test_ctrl_set_source(struct efa_proto_ope *ope, size_t len)
 {
@@ -129,7 +145,8 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 				      0);
 	} else {
 		ope = efa_proto_ep_alloc_rxe(ep, g_ctrl.peer,
-					   efa_test_ctrl_op_for(which));
+					   efa_test_ctrl_op_for(which),
+					   efa_test_ctrl_rxe_proto_for(which));
 		if (!ope)
 			return -FI_ENOMEM;
 	}
@@ -526,7 +543,8 @@ int efa_test_ctrl_setup_longcts_continuation(struct fid_ep *ep,
 	if (ret)
 		return ret;
 
-	rxe = efa_proto_ep_alloc_rxe(g_ctrl.ep, g_ctrl.peer, ofi_op_read_rsp);
+	rxe = efa_proto_ep_alloc_rxe(g_ctrl.ep, g_ctrl.peer, ofi_op_read_rsp,
+				     &efa_proto_protocol_longcts_rtr);
 	if (!rxe)
 		return -FI_ENOMEM;
 	g_ctrl.ope = rxe;

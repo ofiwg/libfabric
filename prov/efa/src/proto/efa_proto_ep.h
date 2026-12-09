@@ -283,7 +283,9 @@ struct efa_proto_peer *efa_proto_ep_peer_map_remove(struct efa_av_array *arr, fi
 	OFI_TSA_REQUIRES(efa_ctrl_lock_sym);
 
 struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
-					   struct efa_proto_peer *peer, uint32_t op);
+					     struct efa_proto_peer *peer,
+					     uint32_t op,
+					     struct efa_proto_protocol *proto);
 
 /**
  * @brief resolve a txe id, rejecting one that no longer names its own txe

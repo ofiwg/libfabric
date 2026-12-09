@@ -43,7 +43,8 @@ int efa_test_drive_rxe_unexp_handle_error(struct fid_ep *ep, void *op_context,
 	if (!peer)
 		return -FI_EINVAL;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, ofi_op_tagged);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, ofi_op_tagged,
+				     &efa_proto_protocol_longcts);
 	if (!rxe)
 		return -FI_ENOMEM;
 
@@ -427,7 +428,8 @@ static int efa_test_alloc_matched_rxe(struct efa_proto_ep *ep, struct fid_av *av
 		return ret ? ret : -FI_EINVAL;
 	}
 
-	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
+				     &efa_proto_protocol_longcts);
 	if (!rxe) {
 		ofi_genlock_unlock(srx_ctx->lock);
 		return -FI_ENOMEM;
@@ -700,7 +702,8 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 	if (ret)
 		goto out;
 
-	rxe = efa_proto_ep_alloc_rxe(ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(ep, NULL, ofi_op_msg,
+				     &efa_proto_protocol_longcts);
 	if (!rxe) {
 		ret = -FI_ENOMEM;
 		goto out;

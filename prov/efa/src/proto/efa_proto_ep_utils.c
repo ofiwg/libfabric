@@ -233,10 +233,14 @@ unlock_ep:
  * @param ep[in]	end point
  * @param peer[in]	peer struct of the sender/requester.
  * @param op[in]	operation type (ofi_op_msg/ofi_op_tagged/ofi_op_read/ofi_op_write/ofi_op_atomic_xxx)
+ * @param proto[in]	protocol of the REQ packet that creates the rxe
  * @return		if allocation succeeded, return pointer to rxe
  * 			if allocation failed, return NULL
  */
-struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa_proto_peer *peer, uint32_t op)
+struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
+					     struct efa_proto_peer *peer,
+					     uint32_t op,
+					     struct efa_proto_protocol *proto)
 {
 	struct efa_proto_ope *rxe;
 
@@ -253,7 +257,7 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa
 	rxe->type = EFA_PROTO_RXE;
 	rxe->internal_flags = 0;
 	rxe->req_pkt_type = 0;
-	rxe->proto = NULL;
+	rxe->proto = proto;
 	rxe->fi_flags = 0;
 	rxe->ope_id = efa_proto_ope_get_ope_id(rxe);
 	/* the sender's id is only learned from its REQ packet */

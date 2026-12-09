@@ -208,7 +208,8 @@ void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_en
 	ssize_t err;
 
 	ep = pkt_entry->ep;
-	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
+	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry,
+					  &efa_proto_protocol_longread_write);
 	if (!rxe) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,

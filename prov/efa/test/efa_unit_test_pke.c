@@ -295,9 +295,10 @@ void test_efa_proto_pke_alloc_rtw_rxe(void **state)
 	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, 0);
 	pke->peer = peer;
 
-	rxe = efa_proto_pke_alloc_rtw_rxe(pke);
+	rxe = efa_proto_pke_alloc_rtw_rxe(pke, &efa_proto_protocol_eager_write);
 
 	assert_true(rxe->internal_flags & EFA_PROTO_OPE_INTERNAL);
+	assert_ptr_equal(rxe->proto, &efa_proto_protocol_eager_write);
 	assert_int_equal(rxe->bytes_received, 0);
 	assert_int_equal(rxe->bytes_copied, 0);
 
@@ -314,7 +315,7 @@ void test_efa_proto_pke_alloc_rtr_rxe(void **state)
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr = 0;
-	struct efa_proto_base_hdr *base_hdr;
+	struct efa_proto_rtr_hdr *rtr_hdr;
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 
@@ -337,16 +338,17 @@ void test_efa_proto_pke_alloc_rtr_rxe(void **state)
 		fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0, NULL),
 		1);
 
-	base_hdr = efa_proto_pke_get_base_hdr(pke);
-	/* Clean the flags to avoid having garbage value */
-	base_hdr->flags = 0;
+	rtr_hdr = (struct efa_proto_rtr_hdr *) pke->wiredata;
+	memset(rtr_hdr, 0, sizeof(*rtr_hdr));
+	rtr_hdr->type = EFA_PROTO_SHORT_RTR_PKT;
 
 	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, 0);
 	pke->peer = peer;
 
-	rxe = efa_proto_pke_alloc_rtw_rxe(pke);
+	rxe = efa_proto_pke_alloc_rtr_rxe(pke);
 
 	assert_true(rxe->internal_flags & EFA_PROTO_OPE_INTERNAL);
+	assert_ptr_equal(rxe->proto, &efa_proto_protocol_short_rtr);
 	assert_int_equal(rxe->bytes_received, 0);
 	assert_int_equal(rxe->bytes_copied, 0);
 
@@ -504,7 +506,8 @@ void test_efa_proto_pke_proc_matched_eager_rtm_error(void **state)
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	base_hdr->type = EFA_PROTO_EAGER_MSGRTM_PKT;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				     &efa_proto_protocol_eager);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->internal_flags = 0;
@@ -580,7 +583,8 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_first_packet_error(void **state)
 	pkt_entry = create_medium_rtm_pkt(efa_proto_ep, 1, 1024, 0, 512);
 	assert_non_null(pkt_entry);
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				     &efa_proto_protocol_medium);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->internal_flags = 0;
@@ -630,7 +634,8 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_second_packet_error(void **state
 	assert_non_null(second_pkt);
 	pkt_entry->next = second_pkt;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				     &efa_proto_protocol_medium);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->internal_flags = 0;
@@ -716,7 +721,8 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	assert_non_null(pkt_entry2);
 	pkt_entry->next = pkt_entry2;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				     &efa_proto_protocol_runtread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->internal_flags = 0;
@@ -764,7 +770,8 @@ void test_efa_proto_pke_flush_queued_blocking_copy_to_hmem_copy_size_mismatch(vo
 	mock_mr.device = 0;
 	mock_mr.flags = 0;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				     &efa_proto_protocol_longcts);
 	assert_non_null(rxe);
 	rxe->iov_count = 1;
 	rxe->iov[0].iov_base = buf;
@@ -841,7 +848,8 @@ void test_efa_proto_rxe_release_purges_queued_blocking_copy(void **state)
 	mock_mr.device = 0;
 	mock_mr.flags = 0;
 
-	rxe_a = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe_a = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				       &efa_proto_protocol_longcts);
 	assert_non_null(rxe_a);
 	rxe_a->iov_count = 1;
 	rxe_a->iov[0].iov_base = buf_a;
@@ -850,7 +858,8 @@ void test_efa_proto_rxe_release_purges_queued_blocking_copy(void **state)
 	rxe_a->desc[0] = &mock_mr;
 	rxe_a->total_len = sizeof(buf_a);
 
-	rxe_b = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe_b = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				       &efa_proto_protocol_longcts);
 	assert_non_null(rxe_b);
 	rxe_b->iov_count = 1;
 	rxe_b->iov[0].iov_base = buf_b;
@@ -1554,7 +1563,8 @@ static void test_efa_proto_pke_copy_payload_neuron_uses_rdma_read_impl(
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	base_hdr->type = EFA_PROTO_EAGER_MSGRTM_PKT;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, ofi_op_tagged);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, ofi_op_tagged,
+				     &efa_proto_protocol_longcts);
 	assert_non_null(rxe);
 
 	/* Receive buffer described by a Neuron (Trainium HBM) memory region. */

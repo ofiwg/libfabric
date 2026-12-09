@@ -16,6 +16,7 @@
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_pke_utils.h"
+#include "protocols/efa_proto_proto_atomic.h"
 
 /**
  * @brief initialize the common elements of WRITE_RTA, FETCH_RTA and COMPARE_RTA
@@ -96,7 +97,8 @@ struct efa_proto_ope *efa_proto_pke_alloc_rta_rxe(struct efa_proto_pke *pkt_entr
 	struct efa_proto_ope *rxe;
 	struct efa_proto_rta_hdr *rta_hdr;
 
-	rxe = efa_proto_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, op);
+	rxe = efa_proto_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, op,
+				   &efa_proto_protocol_atomic);
 	if (OFI_UNLIKELY(!rxe)) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,

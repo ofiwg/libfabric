@@ -451,6 +451,22 @@ static struct efa_proto_protocol *efa_unit_test_txe_proto_of_op(uint32_t op)
 	}
 }
 
+/* The protocol a test rxe of this op is allocated with */
+static struct efa_proto_protocol *efa_unit_test_rxe_proto_of_op(uint32_t op)
+{
+	switch (op) {
+	case ofi_op_msg:
+	case ofi_op_tagged:
+		return &efa_proto_protocol_longcts;
+	case ofi_op_write:
+		return &efa_proto_protocol_longcts_write;
+	case ofi_op_read_rsp:
+		return &efa_proto_protocol_longcts_rtr;
+	default:
+		return &efa_proto_protocol_atomic;
+	}
+}
+
 struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint32_t op)
 {
 	fi_addr_t peer_addr = 0;
@@ -500,7 +516,8 @@ struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uin
 	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, 0);
 
 	/* TODO - peer struct might need more info */
-	return efa_proto_ep_alloc_rxe(efa_proto_ep, peer, op);
+	return efa_proto_ep_alloc_rxe(efa_proto_ep, peer, op,
+				    efa_unit_test_rxe_proto_of_op(op));
 }
 
 

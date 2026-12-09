@@ -165,7 +165,8 @@ void efa_proto_proto_eager_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry
 	struct efa_proto_eager_rtw_hdr *rtw_hdr;
 
 	ep = pkt_entry->ep;
-	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
+	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry,
+					  &efa_proto_protocol_eager_write);
 
 	if (!rxe) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
@@ -199,7 +200,8 @@ void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_en
 	struct efa_proto_ope *rxe;
 	struct efa_proto_dc_eager_rtw_hdr *rtw_hdr;
 
-	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
+	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry,
+					  &efa_proto_protocol_eager_write);
 	if (!rxe) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,

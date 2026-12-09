@@ -26,8 +26,10 @@
 #include "protocols/efa_proto_proto_longcts_write.h"
 #include "protocols/efa_proto_proto_short_rtr.h"
 #include "protocols/efa_proto_proto_longcts_rtr.h"
+#include "efa_proto_pke_rtr.h"
 #include "protocols/efa_proto_proto_atomic.h"
 #include "protocols/efa_proto_proto_longcts.h"
+#include "protocols/efa_proto_proto_medium.h"
 #include "protocols/efa_proto_proto_rma_pending.h"
 
 /**

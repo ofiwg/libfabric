@@ -1327,7 +1327,8 @@ int efa_test_flushes_when_queue_full(struct fid_ep *ep, size_t num_pkts,
 	mr.efa_mr.iface = FI_HMEM_ROCR;
 	mr.device = EFA_TEST_COPY_HMEM_DEVICE;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
+				     &efa_proto_protocol_longcts);
 	if (!rxe)
 		return -FI_ENOMEM;
 	rxe->iov_count = 1;

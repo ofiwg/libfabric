@@ -13,6 +13,8 @@ struct efa_proto_rtw_base_hdr *efa_proto_pke_get_rtw_base_hdr(struct efa_proto_p
 	return (struct efa_proto_rtw_base_hdr *)pkt_entry->wiredata;
 }
 
-struct efa_proto_ope *efa_proto_pke_alloc_rtw_rxe(struct efa_proto_pke *pkt_entry);
+struct efa_proto_ope *
+efa_proto_pke_alloc_rtw_rxe(struct efa_proto_pke *pkt_entry,
+			    struct efa_proto_protocol *proto);
 
 #endif

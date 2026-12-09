@@ -758,7 +758,8 @@ struct efa_proto_ope *efa_proto_msg_alloc_unexp_rxe_for_rtm(struct efa_proto_ep 
 		return NULL;
 	}
 
-	rxe = efa_proto_ep_alloc_rxe(ep, unexp_pkt_entry->peer, op);
+	rxe = efa_proto_ep_alloc_rxe(ep, unexp_pkt_entry->peer, op,
+				   unexp_pkt_entry->proto);
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
@@ -788,7 +789,7 @@ struct efa_proto_ope *efa_proto_msg_alloc_matched_rxe_for_rtm(struct efa_proto_e
 {
 	struct efa_proto_ope *rxe;
 
-	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, op);
+	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, op, pkt_entry->proto);
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
