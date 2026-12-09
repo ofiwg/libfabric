@@ -197,7 +197,8 @@ int efa_proto_proto_longcts_write_construct_tx_pkes(struct efa_proto_ep *ep,
 	pkt_entry->handle_pke =
 		&efa_proto_proto_longcts_write_handle_send_completion;
 
-	if (txe->req_pkt_type == efa_proto_proto_longcts_write.req_pkt_type_dc)
+	if (txe->req_pkt_type ==
+	    efa_proto_protocol_longcts_write.req_pkt_type_dc)
 		ret = efa_proto_proto_longcts_write_init_dc_rtw(pkt_entry, txe);
 	else
 		ret = efa_proto_proto_longcts_write_init_rtw(pkt_entry, txe);
@@ -220,11 +221,9 @@ err:
  * nor can use the read based protocol. SynapseAI is served by the read based
  * protocol, so it is rejected here.
  */
-static bool efa_proto_proto_longcts_write_can_use(struct efa_proto_proto *proto,
-						struct efa_proto_ope *txe,
-						int req_pkt_type,
-						uint16_t header_flags, int iface,
-						bool use_p2p)
+static bool efa_proto_proto_longcts_write_can_use(
+	struct efa_proto_protocol *proto, struct efa_proto_ope *txe,
+	int req_pkt_type, uint16_t header_flags, int iface, bool use_p2p)
 {
 	size_t max_data_offset;
 
@@ -240,7 +239,7 @@ static bool efa_proto_proto_longcts_write_can_use(struct efa_proto_proto *proto,
 	return txe->total_len > txe->ep->mtu_size - max_data_offset;
 }
 
-EFA_PROTO_PROTO_DEF(longcts_write,
+EFA_PROTO_PROTOCOL_DEF(longcts_write,
 	.wants_mr = false,
 	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_longcts_write_can_use,

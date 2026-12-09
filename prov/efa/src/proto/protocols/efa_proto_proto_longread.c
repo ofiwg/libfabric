@@ -61,7 +61,7 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * The receiver RDMA reads the message straight from the source buffers, so they
  * must be reachable over p2p and registered, and the peer must support RDMA read.
  */
-static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_protocol *proto,
 						    struct efa_proto_ope *txe,
 						    int req_pkt_type,
 						    uint16_t header_flags,
@@ -83,7 +83,7 @@ static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *pr
 	return efa_proto_interop_rdma_read(txe->ep, txe->peer);
 }
 
-static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static bool efa_proto_proto_longread_set_bounds(struct efa_proto_protocol *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	switch (bounds_profile_iface) {
 	case FI_HMEM_SYSTEM:
 		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
@@ -97,7 +97,7 @@ static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, e
 	}
 }
 
-EFA_PROTO_PROTO_DEF(longread,
+EFA_PROTO_PROTOCOL_DEF(longread,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_longread_set_bounds,

@@ -189,7 +189,7 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 	case EFA_TEST_CTRL_PEER_ERROR_TXE_PROTO:
 		/* A protocol on the ope must not divert a non-REQ
 		 * packet into that protocol's construct_tx_pkes(). */
-		ope->proto = &efa_proto_proto_eager;
+		ope->proto = &efa_proto_protocol_eager;
 		ope->req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT;
 		ope->peer_error_prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
 		out->ids.prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
@@ -530,7 +530,7 @@ int efa_test_ctrl_setup_longcts_continuation(struct fid_ep *ep,
 	g_ctrl.ope = rxe;
 
 	efa_test_ctrl_set_source(rxe, len);
-	rxe->proto = &efa_proto_proto_longcts_rtr;
+	rxe->proto = &efa_proto_protocol_longcts_rtr;
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 
 	/*
@@ -620,7 +620,7 @@ int efa_test_ctrl_setup_longcts_write_continuation(
 	g_ctrl.ope = txe;
 
 	efa_test_ctrl_set_source(txe, len);
-	txe->proto = &efa_proto_proto_longcts_write;
+	txe->proto = &efa_proto_protocol_longcts_write;
 
 	/*
 	 * Mid-transfer: the first half was already sent, and the peer's CTS

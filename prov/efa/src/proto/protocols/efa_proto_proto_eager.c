@@ -50,7 +50,7 @@ ssize_t efa_proto_pke_proc_matched_eager_rtm(struct efa_proto_pke *pkt_entry)
  * Returns true if the message fits in a single MTU-sized packet after
  * accounting for the request header size.
  */
-static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_protocol *proto,
 						 struct efa_proto_ope *txe,
 						 int req_pkt_type,
 						 uint16_t header_flags,
@@ -73,7 +73,7 @@ static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto
 	return txe->total_len <= max_rtm_data_capacity;
 }
 
-EFA_PROTO_PROTO_DEF(eager,
+EFA_PROTO_PROTOCOL_DEF(eager,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_message_size",
 	.release_txe_on_error = true,
@@ -161,7 +161,7 @@ int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(!efa_proto_peer_expects_zero_hdr_data_transfer(txe->peer));
 
 	delivery_complete_requested =
-		efa_proto_proto_get_dc(txe, &efa_proto_proto_eager);
+		efa_proto_proto_get_dc(txe, &efa_proto_protocol_eager);
 
 	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))

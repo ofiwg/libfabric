@@ -510,31 +510,31 @@ void efa_proto_pke_proc_received(struct efa_proto_pke *pkt_entry)
 	case EFA_PROTO_EAGER_TAGRTM_PKT:
 	case EFA_PROTO_DC_EAGER_MSGRTM_PKT:
 	case EFA_PROTO_DC_EAGER_TAGRTM_PKT:
-		efa_proto_pke_handle_rtm_recv(pkt_entry, &efa_proto_proto_eager);
+		efa_proto_pke_handle_rtm_recv(pkt_entry, &efa_proto_protocol_eager);
 		return;
 	case EFA_PROTO_MEDIUM_MSGRTM_PKT:
 	case EFA_PROTO_MEDIUM_TAGRTM_PKT:
 	case EFA_PROTO_DC_MEDIUM_MSGRTM_PKT:
 	case EFA_PROTO_DC_MEDIUM_TAGRTM_PKT:
 		efa_proto_pke_handle_mulreq_rtm_recv(pkt_entry,
-						  &efa_proto_proto_medium);
+						  &efa_proto_protocol_medium);
 		return;
 	case EFA_PROTO_LONGCTS_MSGRTM_PKT:
 	case EFA_PROTO_LONGCTS_TAGRTM_PKT:
 	case EFA_PROTO_DC_LONGCTS_MSGRTM_PKT:
 	case EFA_PROTO_DC_LONGCTS_TAGRTM_PKT:
 		efa_proto_pke_handle_rtm_recv(pkt_entry,
-					    &efa_proto_proto_longcts);
+					    &efa_proto_protocol_longcts);
 		return;
 	case EFA_PROTO_LONGREAD_MSGRTM_PKT:
 	case EFA_PROTO_LONGREAD_TAGRTM_PKT:
 		efa_proto_pke_handle_rtm_recv(pkt_entry,
-					    &efa_proto_proto_longread);
+					    &efa_proto_protocol_longread);
 		return;
 	case EFA_PROTO_RUNTREAD_MSGRTM_PKT:
 	case EFA_PROTO_RUNTREAD_TAGRTM_PKT:
 		efa_proto_pke_handle_mulreq_rtm_recv(pkt_entry,
-						  &efa_proto_proto_runtread);
+						  &efa_proto_protocol_runtread);
 		return;
 	case EFA_PROTO_WRITE_RTA_PKT:
 		efa_proto_pke_handle_rta_recv(pkt_entry, &efa_proto_pke_proc_write_rta);

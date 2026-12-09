@@ -6,7 +6,7 @@
 
 #include "efa_proto_proto.h"
 
-extern struct efa_proto_proto efa_proto_proto_longread;
+extern struct efa_proto_protocol efa_proto_protocol_longread;
 
 int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 					    struct efa_proto_ope *txe,

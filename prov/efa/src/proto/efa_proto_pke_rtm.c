@@ -278,7 +278,7 @@ efa_proto_pke_proc_tagrtm_with_callback(
 
 ssize_t efa_proto_pke_proc_rtm_after_robuf(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_proto_proto *proto = pkt_entry->proto;
+	struct efa_proto_protocol *proto = pkt_entry->proto;
 
 	assert(proto);
 	assert(proto->handle_unexp_pke_match);
@@ -344,7 +344,7 @@ static inline bool
 efa_proto_pke_handle_existing_mulreq_rxe(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_peer *peer = pkt_entry->peer;
-	struct efa_proto_proto *proto = pkt_entry->proto;
+	struct efa_proto_protocol *proto = pkt_entry->proto;
 	struct efa_proto_ope *rxe = efa_proto_rxe_map_lookup(
 		&peer->rxe_map, efa_proto_pke_get_rtm_msg_id(pkt_entry));
 	struct efa_proto_pke *unexp_pkt_entry = NULL;
@@ -366,7 +366,7 @@ efa_proto_pke_handle_existing_mulreq_rxe(struct efa_proto_pke *pkt_entry)
 }
 
 void efa_proto_pke_handle_rtm_recv(struct efa_proto_pke *pkt_entry,
-				 struct efa_proto_proto *proto)
+				 struct efa_proto_protocol *proto)
 {
 	assert(efa_proto_pkt_type_is_rtm(
 		efa_proto_pke_get_base_hdr(pkt_entry)->type));
@@ -380,7 +380,7 @@ void efa_proto_pke_handle_rtm_recv(struct efa_proto_pke *pkt_entry,
 }
 
 void efa_proto_pke_handle_mulreq_rtm_recv(struct efa_proto_pke *pkt_entry,
-					struct efa_proto_proto *proto)
+					struct efa_proto_protocol *proto)
 {
 	assert(pkt_entry->peer);
 	assert(efa_proto_pkt_type_is_mulreq(

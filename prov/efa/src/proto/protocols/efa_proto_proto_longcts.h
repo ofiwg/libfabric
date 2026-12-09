@@ -6,7 +6,7 @@
 
 #include "efa_proto_proto.h"
 
-extern struct efa_proto_proto efa_proto_proto_longcts;
+extern struct efa_proto_protocol efa_proto_protocol_longcts;
 
 void efa_proto_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry);
 void efa_proto_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry);

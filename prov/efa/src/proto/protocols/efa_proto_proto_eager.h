@@ -6,7 +6,7 @@
 
 #include "efa_proto_proto.h"
 
-extern struct efa_proto_proto efa_proto_proto_eager;
+extern struct efa_proto_protocol efa_proto_protocol_eager;
 
 int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 					  struct efa_proto_ope *txe,

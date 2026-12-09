@@ -8,7 +8,7 @@
 #include "efa_proto_protocol.h"
 #include "efa_proto_pke_req.h"
 
-struct efa_proto_proto;
+struct efa_proto_protocol;
 
 /**
  * @brief get the RTM base_hdr of a RTM pakcet entry
@@ -93,10 +93,10 @@ void efa_proto_pke_rtm_update_rxe(struct efa_proto_pke *pkt_entry,
 				struct efa_proto_ope *rxe);
 
 void efa_proto_pke_handle_rtm_recv(struct efa_proto_pke *pkt_entry,
-				 struct efa_proto_proto *proto);
+				 struct efa_proto_protocol *proto);
 
 void efa_proto_pke_handle_mulreq_rtm_recv(struct efa_proto_pke *pkt_entry,
-					struct efa_proto_proto *proto);
+					struct efa_proto_protocol *proto);
 
 void efa_proto_pke_handle_rta_recv(struct efa_proto_pke *pkt_entry, efa_proto_pke_callback handle_rta);
 

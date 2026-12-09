@@ -224,7 +224,7 @@ void efa_proto_txe_release_error_if_drained(struct efa_proto_ope *txe)
  */
 static struct efa_proto_ope *
 efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
-			    struct efa_proto_proto *proto,
+			    struct efa_proto_protocol *proto,
 			    uint32_t req_pkt_type)
 {
 	struct efa_proto_ep *ep = txe->ep;
@@ -292,7 +292,7 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
  */
 void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 {
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 	uint32_t req_pkt_type;
 	bool delivery_complete_requested;
 	ssize_t err;
@@ -306,7 +306,7 @@ void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 		EFA_INFO(FI_LOG_EP_CTRL,
 			 "Sender fallback to emulated long CTS write "
 			 "protocol because p2p is not available\n");
-		proto = &efa_proto_proto_longcts_write;
+		proto = &efa_proto_protocol_longcts_write;
 		req_pkt_type = delivery_complete_requested ?
 				EFA_PROTO_DC_LONGCTS_RTW_PKT :
 				EFA_PROTO_LONGCTS_RTW_PKT;
@@ -316,7 +316,7 @@ void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 			 "protocol because memory registration limit "
 			 "was reached on the receiver\n",
 			 (txe->op == ofi_op_tagged) ? "tagged" : "untagged");
-		proto = &efa_proto_proto_longcts;
+		proto = &efa_proto_protocol_longcts;
 		req_pkt_type = (delivery_complete_requested ?
 					proto->req_pkt_type_dc :
 					proto->req_pkt_type) +

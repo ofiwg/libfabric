@@ -53,7 +53,7 @@ int efa_test_rtm_read_nack_missing_rxe(struct fid_ep *ep, fi_addr_t peer_addr,
 	/* since peer has empty rxe_map, any msg_id can trigger lookup error */
 	rtm_hdr->msg_id = 0x77u;
 
-	pke->proto = &efa_proto_proto_longcts;
+	pke->proto = &efa_proto_protocol_longcts;
 	pke->handle_pke = efa_proto_pke_proc_rtm_after_robuf;
 	*ret = pke->handle_pke(pke);
 	return 1;
@@ -136,7 +136,7 @@ int efa_test_failed_reorder_msg_releases_rx_pkt(struct fid_ep *ep,
 
 	/* efa_rx_pkts_to_post should be incremented by pke_release_rx */
 	*to_post_before = efa_proto_ep->efa_rx_pkts_to_post;
-	efa_proto_pke_handle_rtm_recv(pke, &efa_proto_proto_longcts);
+	efa_proto_pke_handle_rtm_recv(pke, &efa_proto_protocol_longcts);
 	*to_post_after = efa_proto_ep->efa_rx_pkts_to_post;
 	return 0;
 }
@@ -193,7 +193,7 @@ int efa_test_failed_reorder_msg_overflow_releases_rx_pkt_and_entry(
 	*to_post_before = efa_proto_ep->efa_rx_pkts_to_post;
 	*overflow_free_before =
 		efa_test_bufpool_free_count(efa_proto_ep->overflow_pke_pool);
-	efa_proto_pke_handle_rtm_recv(pke, &efa_proto_proto_longcts);
+	efa_proto_pke_handle_rtm_recv(pke, &efa_proto_protocol_longcts);
 	*to_post_after = efa_proto_ep->efa_rx_pkts_to_post;
 	*overflow_free_after =
 		efa_test_bufpool_free_count(efa_proto_ep->overflow_pke_pool);
@@ -252,7 +252,7 @@ int efa_test_reordered_packet_retains_callback(
 	if (!pke)
 		return -FI_EINVAL;
 	out->callback_set = pke->handle_pke != NULL;
-	out->protocol_correct = pke->proto == &efa_proto_proto_eager;
+	out->protocol_correct = pke->proto == &efa_proto_protocol_eager;
 	*ofi_recvwin_get_msg(&peer->robuf, 1) = NULL;
 	efa_proto_pke_release_rx(pke);
 	return 0;
@@ -1390,7 +1390,7 @@ int efa_test_av_remove_releases_unexp_pkt(
 	pke = efa_test_reorder_pke(ep, peer, 0);
 	if (!pke)
 		return -FI_ENOMEM;
-	pke->proto = &efa_proto_proto_eager;
+	pke->proto = &efa_proto_protocol_eager;
 
 	out->unexp_pool_outstanding_before =
 		efa_test_ep_unexp_pool_outstanding(ep_fid);

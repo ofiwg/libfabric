@@ -41,7 +41,7 @@ int efa_test_srx_dispatches_receive_callback(
 	struct efa_proto_ep *ep = container_of(
 		ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	struct util_srx_ctx *srx = efa_proto_ep_get_peer_srx_ctx(ep);
-	struct efa_proto_proto *proto = &efa_proto_proto_eager;
+	struct efa_proto_protocol *proto = &efa_proto_protocol_eager;
 	efa_proto_pke_callback saved_callback = proto->handle_unexp_pke_match;
 	struct efa_proto_ope *rxe;
 	struct iovec iov = {0};

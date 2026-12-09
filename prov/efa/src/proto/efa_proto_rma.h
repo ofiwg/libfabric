@@ -34,7 +34,7 @@ ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *
 
 ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
 				     struct efa_proto_ope *txe,
-				     struct efa_proto_proto *proto);
+				     struct efa_proto_protocol *proto);
 
 ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe);
 

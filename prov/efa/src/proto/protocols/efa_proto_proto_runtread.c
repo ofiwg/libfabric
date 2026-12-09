@@ -75,7 +75,7 @@ efa_proto_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * enough to be worth a read, a source buffer the device can read from directly,
  * a peer that supports RDMA read, and a non-zero runt allowance for that peer.
  */
-static bool efa_proto_proto_runtread_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_proto_runtread_can_use_for_send(struct efa_proto_protocol *proto,
 						    struct efa_proto_ope *txe,
 						    int req_pkt_type,
 						    uint16_t header_flags,
@@ -127,7 +127,7 @@ static bool efa_proto_proto_runtread_can_use_for_send(struct efa_proto_proto *pr
 	return efa_proto_peer_get_runt_size(txe->peer, txe->ep, txe) > 0;
 }
 
-static bool efa_proto_proto_runtread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static bool efa_proto_proto_runtread_set_bounds(struct efa_proto_protocol *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	switch (bounds_profile_iface) {
 	case FI_HMEM_SYSTEM:
 		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
@@ -141,7 +141,7 @@ static bool efa_proto_proto_runtread_set_bounds(struct efa_proto_proto *proto, e
 	}
 }
 
-EFA_PROTO_PROTO_DEF(runtread,
+EFA_PROTO_PROTOCOL_DEF(runtread,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_runtread_set_bounds,

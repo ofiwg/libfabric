@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-struct efa_proto_proto;
+struct efa_proto_protocol;
 static inline
 void efa_proto_msg_construct(struct fi_msg *msg, const struct iovec *iov, void **desc,
 		       size_t count, fi_addr_t addr, void *context, uint64_t data)
@@ -54,7 +54,7 @@ uint64_t efa_proto_msg_get_tx_flags(struct efa_proto_ep *ep, uint64_t fi_flags)
 }
 
 ssize_t efa_proto_msg_post_rtm_proto(struct efa_proto_ep *ep, struct efa_proto_ope *txe,
-				    struct efa_proto_proto *proto);
+				    struct efa_proto_protocol *proto);
 
 ssize_t efa_proto_msg_repost_rtm_proto(struct efa_proto_ep *ep,
 				     struct efa_proto_ope *txe);

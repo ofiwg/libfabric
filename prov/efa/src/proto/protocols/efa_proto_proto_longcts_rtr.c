@@ -33,11 +33,9 @@
  * Long CTS read is the fallback for reads that do not fit in a single response
  * packet, so it always applies once short read has been ruled out.
  */
-static bool efa_proto_proto_longcts_rtr_can_use(struct efa_proto_proto *proto,
-					      struct efa_proto_ope *txe,
-					      int req_pkt_type,
-					      uint16_t header_flags, int iface,
-					      bool use_p2p)
+static bool efa_proto_proto_longcts_rtr_can_use(
+	struct efa_proto_protocol *proto, struct efa_proto_ope *txe,
+	int req_pkt_type, uint16_t header_flags, int iface, bool use_p2p)
 {
 	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
 		return false;
@@ -136,7 +134,7 @@ err:
 	return ret;
 }
 
-struct efa_proto_proto efa_proto_proto_longcts_rtr = {
+struct efa_proto_protocol efa_proto_protocol_longcts_rtr = {
 	.name = "longcts_rtr",
 	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_longcts_rtr_can_use,

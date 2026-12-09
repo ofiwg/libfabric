@@ -93,7 +93,7 @@ struct efa_proto_ope {
 
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
-	struct efa_proto_proto *proto; /**< protocol selected for the operation; NULL when it uses none */
+	struct efa_proto_protocol *proto; /**< protocol selected for the operation; NULL when it uses none */
 	const struct efa_proto_atomic_proto *atomic_proto;
 
 	uint32_t tx_id;

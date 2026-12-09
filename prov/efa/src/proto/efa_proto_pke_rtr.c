@@ -72,8 +72,8 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 
 	rxe->proto = (rtr_hdr->type == EFA_PROTO_SHORT_RTR_PKT) ?
-			     &efa_proto_proto_short_rtr :
-			     &efa_proto_proto_longcts_rtr;
+			     &efa_proto_protocol_short_rtr :
+			     &efa_proto_protocol_longcts_rtr;
 
 	return rxe;
 }

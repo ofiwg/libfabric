@@ -129,7 +129,7 @@ void efa_proto_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry
 }
 
 /** @brief Check whether the message is within the Long CTS size bounds. */
-static bool efa_proto_proto_longcts_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_proto_longcts_can_use_for_send(struct efa_proto_protocol *proto,
 						   struct efa_proto_ope *txe,
 						   int req_pkt_type,
 						   uint16_t header_flags,
@@ -138,7 +138,7 @@ static bool efa_proto_proto_longcts_can_use_for_send(struct efa_proto_proto *pro
 	return efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len);
 }
 
-static bool efa_proto_proto_longcts_set_bounds(struct efa_proto_proto *proto,
+static bool efa_proto_proto_longcts_set_bounds(struct efa_proto_protocol *proto,
 					     enum fi_hmem_iface target_iface,
 					     enum fi_hmem_iface bounds_profile_iface){
 	size_t max_one_packet_size;
@@ -157,14 +157,14 @@ static bool efa_proto_proto_longcts_set_bounds(struct efa_proto_proto *proto,
 	 * require a larger message so every selected long CTS transfer leaves
 	 * data for the CTS phase.
 	 */
-	if (efa_proto_proto_eager.max_size[target_iface] <
+	if (efa_proto_protocol_eager.max_size[target_iface] <
 	    max_one_packet_size)
 		proto->min_size[target_iface] = max_one_packet_size + 1;
 
 	return true;
 }
 
-EFA_PROTO_PROTO_DEF(longcts,
+EFA_PROTO_PROTOCOL_DEF(longcts,
 	.wants_mr = true,
 	.set_bounds = &efa_proto_proto_longcts_set_bounds,
 	.release_txe_on_error = true,
@@ -266,7 +266,7 @@ int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 	/* This protocol does not support injected sends. */
 	assert(!(txe->fi_flags & FI_INJECT));
 
-	if (efa_proto_proto_get_dc(txe, &efa_proto_proto_longcts))
+	if (efa_proto_proto_get_dc(txe, &efa_proto_protocol_longcts))
 		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);

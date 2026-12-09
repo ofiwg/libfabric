@@ -69,19 +69,19 @@ size_t efa_proto_proto_max_eager_msg_size_with_largest_header(void){
  * The protocols listed here will be tried in the order they're listed.
  * The first protocol that can be used for the TX operation will be used.
  */
-static struct efa_proto_proto *efa_proto_protocols[] = {
-	&efa_proto_proto_eager,
-	&efa_proto_proto_medium,
-	&efa_proto_proto_runtread,
-	&efa_proto_proto_longread,
+static struct efa_proto_protocol *efa_proto_protocols[] = {
+	&efa_proto_protocol_eager,
+	&efa_proto_protocol_medium,
+	&efa_proto_protocol_runtread,
+	&efa_proto_protocol_longread,
 	/* Long CTS is the final fallback for messages within its size bounds. */
-	&efa_proto_proto_longcts,
+	&efa_proto_protocol_longcts,
 };
 
 static size_t efa_proto_send_protocol_count = ARRAY_SIZE(efa_proto_protocols);
 
 void efa_proto_proto_configure_force_send(const char *proto_name){
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	size_t i, iface;
 
 	efa_proto_send_protocol_count = proto_name ? 0 : ARRAY_SIZE(efa_proto_protocols);
@@ -122,21 +122,21 @@ void efa_proto_proto_configure_force_send(const char *proto_name){
 /*
  * Emulated write protocols, tried in order during selection.
  */
-static struct efa_proto_proto * const efa_proto_emulated_write_protocols[] = {
-	&efa_proto_proto_eager_write,
-	&efa_proto_proto_longread_write,
-	&efa_proto_proto_longcts_write,
+static struct efa_proto_protocol *const efa_proto_emulated_write_protocols[] = {
+	&efa_proto_protocol_eager_write,
+	&efa_proto_protocol_longread_write,
+	&efa_proto_protocol_longcts_write,
 };
 
 /*
  * Emulated read protocols, tried in order during selection.
  */
-static struct efa_proto_proto * const efa_proto_emulated_read_protocols[] = {
-	&efa_proto_proto_short_rtr,
-	&efa_proto_proto_longcts_rtr,
+static struct efa_proto_protocol * const efa_proto_emulated_read_protocols[] = {
+	&efa_proto_protocol_short_rtr,
+	&efa_proto_protocol_longcts_rtr,
 };
 
-static void efa_proto_proto_define_bound_params_for_proto(struct efa_proto_proto *proto){
+static void efa_proto_proto_define_bound_params_for_proto(struct efa_proto_protocol *proto){
 	if (proto->min_param_name)
 		fi_param_define(&efa_prov, proto->min_param_name, FI_PARAM_SIZE_T,
 				"The inclusive minimum message size eligible for the %s protocol.",
@@ -159,7 +159,7 @@ void efa_proto_proto_define_bound_params(void){
 		efa_proto_proto_define_bound_params_for_proto(efa_proto_emulated_read_protocols[i]);
 }
 
-static void efa_proto_proto_init_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static void efa_proto_proto_init_bounds(struct efa_proto_protocol *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	bool apply_param = true;
 
 	proto->min_size[target_iface] = 0;
@@ -283,9 +283,9 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 				       struct efa_proto_peer *peer,
 				       const struct fi_msg *msg, uint32_t op,
 				       uint64_t flags, struct efa_proto_ope *txe,
-				       struct efa_proto_proto **proto)
+				       struct efa_proto_protocol **proto)
 {
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	int req_pkt_type, iface, err;
 	size_t i;
 	bool use_p2p, mr_attempted = false;
@@ -340,10 +340,11 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 		if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
 			efa_proto_ope_try_fill_desc(txe, 0, mr_access_flags);
 
-		*proto = &efa_proto_proto_longread;
-		txe->proto = &efa_proto_proto_longread;
+		*proto = &efa_proto_protocol_longread;
+		txe->proto = &efa_proto_protocol_longread;
 		txe->req_pkt_type = efa_proto_proto_req_pkt_type(
-			&efa_proto_proto_longread, op, effective_flags, peer);
+			&efa_proto_protocol_longread, op, effective_flags,
+			peer);
 		return FI_SUCCESS;
 	}
 
@@ -461,7 +462,7 @@ ssize_t efa_proto_proto_split_req_data(struct efa_proto_ep *ep,
 void efa_proto_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 			    struct efa_proto_peer *peer, const struct fi_msg *msg,
 			    uint32_t op, uint64_t tag, uint64_t flags,
-			    uint32_t internal_flags, struct efa_proto_proto *proto)
+			    uint32_t internal_flags, struct efa_proto_protocol *proto)
 {
 	/* efa_proto_proto_txe_init_buffers() already filled the buffers */
 	efa_proto_txe_construct_common(txe, ep, peer, msg, op, flags,
@@ -477,9 +478,9 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 						  struct efa_proto_peer *peer,
 						  struct efa_proto_ope *txe,
 						  bool use_p2p,
-						  struct efa_proto_proto **proto)
+						  struct efa_proto_protocol **proto)
 {
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	uint16_t header_flags;
 	int req_pkt_type, iface, i;
 	bool mr_attempted = false;
@@ -535,12 +536,11 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 	txe->proto = NULL;
 }
 
-void efa_proto_proto_select_emulated_read_protocol(struct efa_proto_ep *ep,
-						 struct efa_proto_peer *peer,
-						 struct efa_proto_ope *txe,
-						 struct efa_proto_proto **proto)
+void efa_proto_proto_select_emulated_read_protocol(
+	struct efa_proto_ep *ep, struct efa_proto_peer *peer,
+	struct efa_proto_ope *txe, struct efa_proto_protocol **proto)
 {
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	uint16_t header_flags;
 	int req_pkt_type, iface, i;
 

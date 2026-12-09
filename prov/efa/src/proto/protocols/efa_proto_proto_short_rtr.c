@@ -30,7 +30,7 @@
  * The whole read is returned in a single response packet, so short RTR is only
  * usable when the requested data fits in one READRSP packet after its header.
  */
-static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_proto *proto,
+static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_protocol *proto,
 					    struct efa_proto_ope *txe,
 					    int req_pkt_type,
 					    uint16_t header_flags, int iface,
@@ -43,7 +43,7 @@ static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_proto *proto,
 	       txe->ep->mtu_size - sizeof(struct efa_proto_readrsp_hdr);
 }
 
-EFA_PROTO_PROTO_DEF(short_rtr,
+EFA_PROTO_PROTOCOL_DEF(short_rtr,
 	.release_txe_on_error = true,
 	.can_use_protocol = &efa_proto_proto_short_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_short_rtr_construct_tx_pkes,

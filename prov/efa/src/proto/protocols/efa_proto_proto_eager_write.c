@@ -228,11 +228,9 @@ void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_en
  * the payload fits after the header. Unlike a two-sided send, the header also
  * holds the remote memory region, which grows it.
  */
-static bool efa_proto_proto_eager_write_can_use(struct efa_proto_proto *proto,
-					      struct efa_proto_ope *txe,
-					      int req_pkt_type,
-					      uint16_t header_flags, int iface,
-					      bool use_p2p)
+static bool efa_proto_proto_eager_write_can_use(
+	struct efa_proto_protocol *proto, struct efa_proto_ope *txe,
+	int req_pkt_type, uint16_t header_flags, int iface, bool use_p2p)
 {
 	size_t max_data_offset, max_rtw_data_capacity;
 
@@ -251,7 +249,7 @@ static bool efa_proto_proto_eager_write_can_use(struct efa_proto_proto *proto,
 	return txe->total_len <= max_rtw_data_capacity;
 }
 
-EFA_PROTO_PROTO_DEF(eager_write,
+EFA_PROTO_PROTOCOL_DEF(eager_write,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_write_size",
 	.release_txe_on_error = true,
@@ -326,7 +324,7 @@ int efa_proto_proto_eager_write_construct_tx_pkes(struct efa_proto_ep *ep,
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 
-	if (txe->req_pkt_type == efa_proto_proto_eager_write.req_pkt_type_dc)
+	if (txe->req_pkt_type == efa_proto_protocol_eager_write.req_pkt_type_dc)
 		ret = efa_proto_proto_eager_write_init_dc_rtw(pkt_entry, txe);
 	else
 		ret = efa_proto_proto_eager_write_init_rtw(pkt_entry, txe);

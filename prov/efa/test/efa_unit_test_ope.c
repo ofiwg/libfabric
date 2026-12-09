@@ -195,7 +195,7 @@ void test_efa_proto_rxe_post_local_read_or_queue_impl(struct efa_resource *resou
 
 	if (efa_proto_pke_read_return == FI_SUCCESS) {
 		rxe = efa_unit_test_alloc_txe(resource, ofi_op_read_req);
-		rxe->proto = &efa_proto_proto_longcts_rtr;
+		rxe->proto = &efa_proto_protocol_longcts_rtr;
 	} else {
 		rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_tagged);
 	}
@@ -5895,7 +5895,7 @@ void test_efa_proto_pke_handle_tx_error_medium_no_emit_when_peer_unsupported(voi
 	txe->state = EFA_PROTO_TXE_REQ;
 	txe->cq_entry.flags = FI_SEND | FI_MSG;
 	txe->msg_id = 0x99;
-	txe->proto = &efa_proto_proto_medium;
+	txe->proto = &efa_proto_protocol_medium;
 
 	peer = txe->peer;
 	/* Handshake received but feature bit NOT advertised -- old peer. */

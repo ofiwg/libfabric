@@ -41,7 +41,7 @@
  * restrictive (long CTS) so the most efficient protocol is always
  * selected.
  */
-struct efa_proto_proto {
+struct efa_proto_protocol {
 	/* Human readable protocol name, e.g. "eager". Used for tracing the
 	 * outcome of protocol selection and in unit test assertions.
 	 */
@@ -63,7 +63,7 @@ struct efa_proto_proto {
 	* Use the target interface's bounds profile when P2P is available,
 	* otherwise, use the target hmem iface's min/max settings.
 	*/
-	bool (*set_bounds)(struct efa_proto_proto *proto,
+	bool (*set_bounds)(struct efa_proto_protocol *proto,
 			   enum fi_hmem_iface target_iface,
 			   enum fi_hmem_iface bounds_profile_iface);
 
@@ -76,7 +76,7 @@ struct efa_proto_proto {
 	 * TX operation. use_p2p reports whether peer-to-peer access is
 	 * available; the read based protocols need it.
 	 */
-	bool (*can_use_protocol)(struct efa_proto_proto *proto,
+	bool (*can_use_protocol)(struct efa_proto_protocol *proto,
 				 struct efa_proto_ope *txe,
 				 int req_pkt_type, uint16_t header_flags,
 				 int iface, bool use_p2p);
@@ -136,8 +136,8 @@ static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *t
 	       !(txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
 }
 
-#define EFA_PROTO_PROTO_DEF(_name, ...) \
-	struct efa_proto_proto efa_proto_proto_##_name = { \
+#define EFA_PROTO_PROTOCOL_DEF(_name, ...) \
+	struct efa_proto_protocol efa_proto_protocol_##_name = { \
 		.name = #_name, \
 		__VA_ARGS__ \
 	}
@@ -148,7 +148,7 @@ void efa_proto_proto_define_bound_params(void);
 void efa_proto_proto_init_bounds_for_iface(enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface);
 void efa_proto_proto_configure_force_send(const char *proto_name);
 
-static inline bool efa_proto_proto_msg_size_in_bounds(const struct efa_proto_proto *proto, enum fi_hmem_iface iface, size_t len)
+static inline bool efa_proto_proto_msg_size_in_bounds(const struct efa_proto_protocol *proto, enum fi_hmem_iface iface, size_t len)
 {
 	return len >= proto->min_size[iface] && len <= proto->max_size[iface];
 }
@@ -182,7 +182,7 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 				       struct efa_proto_peer *peer,
 				       const struct fi_msg *msg, uint32_t op,
 				       uint64_t flags, struct efa_proto_ope *txe,
-				       struct efa_proto_proto **proto);
+				       struct efa_proto_protocol **proto);
 
 /**
  * @brief Select the emulated write protocol for a one-sided write.
@@ -200,7 +200,7 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 						  struct efa_proto_peer *peer,
 						  struct efa_proto_ope *txe,
 						  bool use_p2p,
-						  struct efa_proto_proto **proto);
+						  struct efa_proto_protocol **proto);
 
 /**
  * @brief Select the emulated read protocol for a one-sided read.
@@ -218,7 +218,7 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 void efa_proto_proto_select_emulated_read_protocol(struct efa_proto_ep *ep,
 						 struct efa_proto_peer *peer,
 						 struct efa_proto_ope *txe,
-						 struct efa_proto_proto **proto);
+						 struct efa_proto_protocol **proto);
 
 void efa_proto_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry);
 
@@ -294,7 +294,7 @@ efa_proto_proto_max_req_data_capacity(struct efa_proto_ep *ep, size_t req_hdr_si
  *			efa_proto_msg_get_tx_flags()
  * @param[in] peer	peer the operation is addressed to
  */
-static inline int efa_proto_proto_req_pkt_type(struct efa_proto_proto *proto,
+static inline int efa_proto_proto_req_pkt_type(struct efa_proto_protocol *proto,
 					     uint32_t op, uint64_t flags,
 					     struct efa_proto_peer *peer)
 {
@@ -328,7 +328,7 @@ static inline bool efa_proto_proto_get_tagged(struct efa_proto_ope *txe)
 }
 
 static inline bool efa_proto_proto_get_dc(struct efa_proto_ope *txe,
-					struct efa_proto_proto *proto)
+					struct efa_proto_protocol *proto)
 {
 	return (txe->req_pkt_type == proto->req_pkt_type_dc ||
 		txe->req_pkt_type == proto->req_pkt_type_tagged_dc);
@@ -381,6 +381,6 @@ ssize_t efa_proto_proto_split_req_data(struct efa_proto_ep *ep,
 void efa_proto_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 			    struct efa_proto_peer *peer, const struct fi_msg *msg,
 			    uint32_t op, uint64_t tag, uint64_t flags,
-			    uint32_t internal_flags, struct efa_proto_proto *proto);
+			    uint32_t internal_flags, struct efa_proto_protocol *proto);
 
 #endif /* _EFA_PROTO_PROTO_H */

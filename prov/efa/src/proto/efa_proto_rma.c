@@ -150,7 +150,7 @@ efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
  */
 static ssize_t efa_proto_rma_post_read_proto(struct efa_proto_ep *ep,
 					   struct efa_proto_ope *txe,
-					   struct efa_proto_proto *proto)
+					   struct efa_proto_protocol *proto)
 {
 	uint64_t pke_send_flags = 0;
 	ssize_t err;
@@ -214,7 +214,7 @@ static bool efa_proto_rma_needs_handshake(struct efa_proto_ep *ep,
 ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 					 struct efa_proto_ope *txe)
 {
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 	int use_p2p;
 	ssize_t err;
 
@@ -520,7 +520,7 @@ bool efa_proto_rma_should_write_using_longread(struct efa_proto_ep *ep,
  */
 ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
 				     struct efa_proto_ope *txe,
-				     struct efa_proto_proto *proto)
+				     struct efa_proto_protocol *proto)
 {
 	uint64_t pke_send_flags = 0;
 	ssize_t err;
@@ -565,7 +565,7 @@ ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
 {
 	ssize_t err;
 	int use_p2p;
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 
 	err = efa_proto_ep_use_p2p_for_mr(ep, txe->desc[0]);
 	if (err < 0)

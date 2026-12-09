@@ -54,10 +54,9 @@
  * @return 0 on success, negative errno on failure. On failure the packet
  *	   entries have been released and the caller still owns only the txe.
  */
-static inline ssize_t efa_proto_msg_send_constructed_pkes(struct efa_proto_ep *ep,
-						 struct efa_proto_ope *txe,
-						 struct efa_proto_proto *proto,
-						 uint64_t pke_send_flags)
+static inline ssize_t efa_proto_msg_send_constructed_pkes(
+	struct efa_proto_ep *ep, struct efa_proto_ope *txe,
+	struct efa_proto_protocol *proto, uint64_t pke_send_flags)
 {
 	ssize_t err;
 	int i;
@@ -104,7 +103,7 @@ static inline ssize_t efa_proto_msg_send_constructed_pkes(struct efa_proto_ep *e
  */
 ssize_t efa_proto_msg_post_rtm_proto(struct efa_proto_ep *ep,
 				    struct efa_proto_ope *txe,
-				    struct efa_proto_proto *proto)
+				    struct efa_proto_protocol *proto)
 {
 	uint64_t pke_send_flags = 0;
 	ssize_t err;
@@ -139,7 +138,7 @@ ssize_t efa_proto_msg_post_rtm_proto(struct efa_proto_ep *ep,
 ssize_t efa_proto_msg_repost_rtm_proto(struct efa_proto_ep *ep,
 				     struct efa_proto_ope *txe)
 {
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 	uint64_t pke_send_flags = 0;
 	ssize_t err;
 
@@ -183,7 +182,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	struct efa_proto_ope *txe;
 	struct efa_proto_peer *peer;
 	size_t available_tx_pkts;
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 
 	efa_proto_tracepoint(send_begin_msg_context,
 		    (size_t) msg->context, (size_t) msg->addr);
@@ -229,7 +228,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	 * than the MTU size (see efa_proto_ep->peer_may_have_zcpy_rx)
 	 */
 	if (efa_proto_peer_expects_zero_hdr_data_transfer(peer)) {
-		proto = &efa_proto_proto_zero_copy;
+		proto = &efa_proto_protocol_zero_copy;
 		txe->proto = proto;
 		efa_proto_proto_txe_init_buffers(ep, msg, txe);
 	} else {

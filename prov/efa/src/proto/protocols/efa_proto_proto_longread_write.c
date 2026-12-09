@@ -152,7 +152,7 @@ err:
  * The peer RDMA-reads the source buffer, so this is usable when the transfer
  * is large enough and the peer supports RDMA read over p2p.
  */
-static bool efa_proto_proto_longread_write_can_use(struct efa_proto_proto *proto,
+static bool efa_proto_proto_longread_write_can_use(struct efa_proto_protocol *proto,
 						 struct efa_proto_ope *txe,
 						 int req_pkt_type,
 						 uint16_t header_flags, int iface,
@@ -165,7 +165,7 @@ static bool efa_proto_proto_longread_write_can_use(struct efa_proto_proto *proto
 						       use_p2p);
 }
 
-static bool efa_proto_proto_longread_write_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static bool efa_proto_proto_longread_write_set_bounds(struct efa_proto_protocol *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	switch (bounds_profile_iface) {
 	case FI_HMEM_SYSTEM:
 		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_WRITE_SIZE;
@@ -179,7 +179,7 @@ static bool efa_proto_proto_longread_write_set_bounds(struct efa_proto_proto *pr
 	}
 }
 
-EFA_PROTO_PROTO_DEF(longread_write,
+EFA_PROTO_PROTOCOL_DEF(longread_write,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_write_size",
 	.set_bounds = &efa_proto_proto_longread_write_set_bounds,

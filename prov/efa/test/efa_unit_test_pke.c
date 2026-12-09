@@ -36,7 +36,7 @@ efa_unit_test_construct_eager_rtm_pke(struct efa_resource *resource,
 	struct fi_msg msg = {0};
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
-	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_protocol *proto = NULL;
 	struct efa_proto_ope *txe;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -67,7 +67,7 @@ efa_unit_test_construct_eager_rtm_pke(struct efa_resource *resource,
 
 	efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
 					   &proto);
-	assert_ptr_equal(proto, &efa_proto_proto_eager);
+	assert_ptr_equal(proto, &efa_proto_protocol_eager);
 
 	assert_int_equal(efa_proto_proto_eager_construct_tx_pkes(
 				 ep, txe, &pke_send_flags),
@@ -734,7 +734,7 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	pkt_entry2->peer = &peer;
 	efa_proto_pke_set_ope(pkt_entry, rxe);
 	to_post_before = efa_proto_ep->efa_rx_pkts_to_post;
-	err = efa_proto_proto_runtread.handle_unexp_pke_match(pkt_entry);
+	err = efa_proto_protocol_runtread.handle_unexp_pke_match(pkt_entry);
 	assert_int_equal(err, -FI_ETRUNC);
 	assert_int_equal(efa_proto_ep->efa_rx_pkts_to_post, to_post_before + 2);
 	efa_proto_rxe_release(rxe);
@@ -929,7 +929,7 @@ void test_efa_proto_rxe_release_purges_queued_blocking_copy(void **state)
 	efa_proto_ep->pending_recv_counter++;
 #endif
 	efa_proto_ep->queued_copy_num = 2;
-	txe[0]->proto = &efa_proto_proto_eager;
+	txe[0]->proto = &efa_proto_protocol_eager;
 	pkts_to_post_before = efa_proto_ep->efa_rx_pkts_to_post;
 	assert_false(efa_proto_txe_handle_error(txe[0], FI_EIO, EFA_IO_COMP_STATUS_LOCAL_ERROR_UNRESP_REMOTE));
 	assert_int_equal(efa_proto_ep->queued_copy_num, 1);
@@ -1294,7 +1294,7 @@ static void efa_unit_test_recv_late_longcts_pkt(struct efa_proto_ep *ep,
 void test_efa_proto_pke_handle_late_longcts_drains_txe(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_proto proto = { .release_txe_on_error = true };
+	struct efa_proto_protocol proto = { .release_txe_on_error = true };
 	struct efa_proto_ep *ep;
 	struct efa_proto_ope *txe, *rxe;
 	uint32_t tx_id, rx_id;
