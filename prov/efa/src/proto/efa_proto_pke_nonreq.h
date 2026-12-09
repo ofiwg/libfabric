@@ -213,22 +213,20 @@ ssize_t efa_proto_pke_proc_readrsp(struct efa_proto_pke *pkt_entry);
  *  Implementation of the function is in efa_proto_pke_type_misc.c
  */
 struct efa_proto_rma_context_pkt {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	uint8_t type;
 	uint8_t version;
 	uint16_t flags;
 	/* end of efa_proto_base_hdr */
 	uint32_t context_type;
-
+	size_t seg_size;
+	/* tx fast path fields */
 	/* Used by write context */
-	uint32_t local_ope_id;
 	void *local_buf;
 	void *desc;
 	uint64_t remote_buf;
 	size_t remote_key;
-
-	/* used by read context */
-	uint32_t read_id;
-	size_t seg_size;
 };
 
 enum efa_proto_rma_context_pkt_type {
@@ -243,7 +241,6 @@ void efa_proto_pke_init_write_context(struct efa_proto_pke *pkt_entry,
 
 void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 				   struct efa_proto_ope *ope,
-				   int read_id,
 				   size_t seg_size);
 
 ssize_t efa_proto_pke_handle_rma_completion(struct efa_proto_pke *pkt_entry);
