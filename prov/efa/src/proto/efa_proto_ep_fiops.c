@@ -276,7 +276,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 			 txe_pool_size);
 
 	ret = ofi_bufpool_create(&ep->base_ep.txe_pool,
-				 sizeof(struct efa_proto_ope),
+				 sizeof(union efa_proto_txe_slot),
 				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 txe_pool_size, chunk_size, 0);
 	if (ret)

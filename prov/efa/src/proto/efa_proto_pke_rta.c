@@ -37,6 +37,7 @@ ssize_t efa_proto_pke_init_rta_common(struct efa_proto_pke *pkt_entry,
 				    int pkt_type,
 				    struct efa_proto_ope *txe)
 {
+	EFA_PROTO_ATOMIC_TXE *atomic_txe = efa_proto_atomic_txe(txe);
 	struct efa_rma_iov *rma_iov;
 	struct efa_proto_rta_hdr *rta_hdr;
 	char *data;
@@ -47,8 +48,8 @@ ssize_t efa_proto_pke_init_rta_common(struct efa_proto_pke *pkt_entry,
 	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
 	rta_hdr->msg_id = txe->msg_id;
 	rta_hdr->rma_iov_count = txe->rma_iov_count;
-	rta_hdr->atomic_datatype = txe->atomic_hdr.datatype;
-	rta_hdr->atomic_op = txe->atomic_hdr.atomic_op;
+	rta_hdr->atomic_datatype = atomic_txe->atomic_hdr.datatype;
+	rta_hdr->atomic_op = atomic_txe->atomic_hdr.atomic_op;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 	rta_hdr->flags |= EFA_PROTO_REQ_ATOMIC;
 	rma_iov = rta_hdr->rma_iov;
@@ -65,7 +66,7 @@ ssize_t efa_proto_pke_init_rta_common(struct efa_proto_pke *pkt_entry,
 	 * @todo use efa_proto_pke_init_payload_from_ope() to set up
 	 * payload, which can avoid copy under certain condition.
 	 */
-	if (txe->atomic_hdr.atomic_op == FI_ATOMIC_READ) {
+	if (atomic_txe->atomic_hdr.atomic_op == FI_ATOMIC_READ) {
 		memset(data, 0, txe->total_len);
 		data_size = txe->total_len;
 	} else {
@@ -94,6 +95,7 @@ ssize_t efa_proto_pke_init_rta_common(struct efa_proto_pke *pkt_entry,
  */
 struct efa_proto_ope *efa_proto_pke_alloc_rta_rxe(struct efa_proto_pke *pkt_entry, int op)
 {
+	EFA_PROTO_ATOMIC_RXE *atomic_rxe;
 	struct efa_proto_ope *rxe;
 	struct efa_proto_rta_hdr *rta_hdr;
 
@@ -108,13 +110,15 @@ struct efa_proto_ope *efa_proto_pke_alloc_rta_rxe(struct efa_proto_pke *pkt_entr
 	}
 
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
+	atomic_rxe = efa_proto_atomic_rxe(rxe);
+	atomic_rxe->atomrsp_data = NULL;
 
 	if (op == ofi_op_atomic)
 		return rxe;
 
 	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
-	rxe->atomic_hdr.atomic_op = rta_hdr->atomic_op;
-	rxe->atomic_hdr.datatype = rta_hdr->atomic_datatype;
+	atomic_rxe->atomic_hdr.atomic_op = rta_hdr->atomic_op;
+	atomic_rxe->atomic_hdr.datatype = rta_hdr->atomic_datatype;
 
 	rxe->iov_count = rta_hdr->rma_iov_count;
 	return rxe;
@@ -122,6 +126,7 @@ struct efa_proto_ope *efa_proto_pke_alloc_rta_rxe(struct efa_proto_pke *pkt_entr
 
 static int efa_proto_pke_prepare_atomic_response_rxe(
 	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe, uint32_t access){
+	EFA_PROTO_ATOMIC_RXE *atomic_rxe = efa_proto_atomic_rxe(rxe);
 	struct efa_proto_rta_hdr *rta_hdr;
 	int err;
 
@@ -146,8 +151,9 @@ static int efa_proto_pke_prepare_atomic_response_rxe(
 	 * -FI_EAGAIN, we need a buffer to hold response_data.
 	 * The internal RXE owns the buffer through response retry and cleanup.
 	 */
-	rxe->atomrsp_data = ofi_buf_alloc(pkt_entry->ep->rx_atomrsp_pool);
-	if (!rxe->atomrsp_data) {
+	atomic_rxe->atomrsp_data =
+		ofi_buf_alloc(pkt_entry->ep->rx_atomrsp_pool);
+	if (!atomic_rxe->atomrsp_data) {
 		EFA_WARN(FI_LOG_CQ,
 			"atomic response buffer pool exhausted.\n");
 		return -FI_ENOBUFS;
@@ -176,8 +182,9 @@ static int efa_proto_atomic_validate_op_datatype(
 
 static int efa_proto_pke_validate_fetch_compare_atomic(
 	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe, uint64_t flags){
-	uint32_t op = rxe->atomic_hdr.atomic_op;
-	uint32_t datatype = rxe->atomic_hdr.datatype;
+	EFA_PROTO_ATOMIC_RXE *atomic_rxe = efa_proto_atomic_rxe(rxe);
+	uint32_t op = atomic_rxe->atomic_hdr.atomic_op;
+	uint32_t datatype = atomic_rxe->atomic_hdr.datatype;
 	int err;
 
 	err = efa_proto_atomic_validate_op_datatype(op, datatype, flags);
@@ -470,6 +477,7 @@ int efa_proto_fetch_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char *
  */
 ssize_t efa_proto_pke_proc_fetch_rta(struct efa_proto_pke *pkt_entry)
 {
+	EFA_PROTO_ATOMIC_RXE *atomic_rxe;
 	struct efa_proto_ope *rxe;
 	struct efa_mr *efa_mr;
 	char *data;
@@ -487,14 +495,15 @@ ssize_t efa_proto_pke_proc_fetch_rta(struct efa_proto_pke *pkt_entry)
 		return -FI_ENOBUFS;
 	}
 
+	atomic_rxe = efa_proto_atomic_rxe(rxe);
 	rxe->peer_ope_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
-	op = rxe->atomic_hdr.atomic_op;
-	dt = rxe->atomic_hdr.datatype;
+	op = atomic_rxe->atomic_hdr.atomic_op;
+	dt = atomic_rxe->atomic_hdr.datatype;
 	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_FETCH_ATOMIC);
 	if (OFI_UNLIKELY(err))
 		return err;
 
-	dtsize = ofi_datatype_size(rxe->atomic_hdr.datatype);
+	dtsize = ofi_datatype_size(atomic_rxe->atomic_hdr.datatype);
 	if (OFI_UNLIKELY(!dtsize))
 		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, -FI_EINVAL,
@@ -517,13 +526,15 @@ ssize_t efa_proto_pke_proc_fetch_rta(struct efa_proto_pke *pkt_entry)
 		efa_mr = (struct efa_mr *) rxe->desc[i];
 		hmem_iface = efa_mr->iface;
 		if (hmem_iface == FI_HMEM_SYSTEM) {
-			ofi_atomic_readwrite_handlers[op][dt](rxe->iov[i].iov_base,
-			                                      data + offset,
-			                                      rxe->atomrsp_data + offset,
-			                                      rxe->iov[i].iov_len / dtsize);
+			ofi_atomic_readwrite_handlers[op][dt](
+				rxe->iov[i].iov_base, data + offset,
+				atomic_rxe->atomrsp_data + offset,
+				rxe->iov[i].iov_len / dtsize);
 		} else {
-			err = efa_proto_fetch_atomic_hmem(efa_mr, &rxe->iov[i], data + offset,
-							rxe->atomrsp_data + offset, dtsize, op, dt);
+			err = efa_proto_fetch_atomic_hmem(
+				efa_mr, &rxe->iov[i], data + offset,
+				atomic_rxe->atomrsp_data + offset, dtsize, op,
+				dt);
 			if (OFI_UNLIKELY(err))
 				return efa_proto_pke_rta_handle_error(
 					pkt_entry, rxe, err, FI_EFA_ERR_RXE_COPY);
@@ -558,6 +569,7 @@ ssize_t efa_proto_pke_init_compare_rta(struct efa_proto_pke *pkt_entry,
 				     struct efa_proto_ope *txe)
 
 {
+	struct efa_proto_atomic_ex *atomic_ex;
 	char *data;
 	size_t data_size;
 	ssize_t ret;
@@ -573,8 +585,11 @@ ssize_t efa_proto_pke_init_compare_rta(struct efa_proto_pke *pkt_entry,
 	 */
 
 	data = pkt_entry->wiredata + pkt_entry->pkt_size;
-	ret = efa_copy_from_hmem_iov(txe->atomic_ex.compare_desc, data, txe->ep->mtu_size - pkt_entry->pkt_size,
-	                             txe->atomic_ex.comp_iov, txe->atomic_ex.comp_iov_count);
+	atomic_ex = &efa_proto_atomic_txe(txe)->atomic_ex;
+	ret = efa_copy_from_hmem_iov(atomic_ex->compare_desc, data,
+				     txe->ep->mtu_size - pkt_entry->pkt_size,
+				     atomic_ex->comp_iov,
+				     atomic_ex->comp_iov_count);
 
 	if (OFI_UNLIKELY(ret < 0))
 		return ret;
@@ -619,6 +634,7 @@ int efa_proto_compare_atomic_hmem(struct efa_mr *efa_mr, struct iovec *dst, char
  */
 ssize_t efa_proto_pke_proc_compare_rta(struct efa_proto_pke *pkt_entry)
 {
+	EFA_PROTO_ATOMIC_RXE *atomic_rxe;
 	struct efa_mr *efa_mr;
 	struct efa_proto_ope *rxe;
 	char *src_data, *cmp_data;
@@ -634,14 +650,15 @@ ssize_t efa_proto_pke_proc_compare_rta(struct efa_proto_pke *pkt_entry)
 		return -FI_ENOBUFS;
 	}
 
+	atomic_rxe = efa_proto_atomic_rxe(rxe);
 	rxe->peer_ope_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
-	op = rxe->atomic_hdr.atomic_op;
-	dt = rxe->atomic_hdr.datatype;
+	op = atomic_rxe->atomic_hdr.atomic_op;
+	dt = atomic_rxe->atomic_hdr.datatype;
 	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_COMPARE_ATOMIC);
 	if (OFI_UNLIKELY(err))
 		return err;
 
-	dtsize = ofi_datatype_size(rxe->atomic_hdr.datatype);
+	dtsize = ofi_datatype_size(atomic_rxe->atomic_hdr.datatype);
 	if (OFI_UNLIKELY(!dtsize))
 		return efa_proto_pke_rta_handle_error(
 			pkt_entry, rxe, -FI_EINVAL, FI_EFA_ERR_INVALID_DATATYPE);
@@ -660,15 +677,16 @@ ssize_t efa_proto_pke_proc_compare_rta(struct efa_proto_pke *pkt_entry)
 		hmem_iface = efa_mr->iface;
 
 		if (hmem_iface == FI_HMEM_SYSTEM) {
-			ofi_atomic_swap_handler(op, dt, rxe->iov[i].iov_base,
-			                        src_data + offset,
-			                        cmp_data + offset,
-			                        rxe->atomrsp_data + offset,
-			                        rxe->iov[i].iov_len / dtsize);
+			ofi_atomic_swap_handler(
+				op, dt, rxe->iov[i].iov_base,
+				src_data + offset, cmp_data + offset,
+				atomic_rxe->atomrsp_data + offset,
+				rxe->iov[i].iov_len / dtsize);
 		} else {
-			err = efa_proto_compare_atomic_hmem(efa_mr, &rxe->iov[i], src_data + offset,
-							  rxe->atomrsp_data + offset, cmp_data + offset,
-							  dtsize, op, dt);
+			err = efa_proto_compare_atomic_hmem(
+				efa_mr, &rxe->iov[i], src_data + offset,
+				atomic_rxe->atomrsp_data + offset,
+				cmp_data + offset, dtsize, op, dt);
 			if (OFI_UNLIKELY(err))
 				return efa_proto_pke_rta_handle_error(
 					pkt_entry, rxe, err, FI_EFA_ERR_RXE_COPY);

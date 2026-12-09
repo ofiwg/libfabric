@@ -24,6 +24,7 @@
 #include "efa_proto_tracepoint.h"
 #include "protocols/efa_proto_proto_longcts.h"
 #include "protocols/efa_proto_proto_longread.h"
+#include "protocols/efa_proto_proto_atomic.h"
 
 /* Handshake wait timeout in microseconds */
 #define EFA_PROTO_HANDSHAKE_WAIT_TIMEOUT 1000000
@@ -249,7 +250,8 @@ void efa_proto_pke_handle_tx_error(struct efa_proto_pke *pkt_entry, int prov_err
 			 * The handler reports whether peer-abort cleanup owns
 			 * the TXE lifetime after this call.
 			 */
-			bool release_atomic_txe = (txe->atomic_proto != NULL);
+			bool release_atomic_txe =
+				(txe->proto == &efa_proto_protocol_atomic);
 			bool peer_abort_owns_txe = efa_proto_txe_handle_error(txe, err, prov_errno);
 
 			efa_proto_pke_release_tx(pkt_entry);

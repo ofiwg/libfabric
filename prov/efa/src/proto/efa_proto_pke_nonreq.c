@@ -14,6 +14,7 @@
 #include "efa_proto_rma.h"
 #include "protocols/efa_proto_proto_longcts.h"
 #include "protocols/efa_proto_proto_longcts_write.h"
+#include "protocols/efa_proto_proto_atomic.h"
 
 /* This file define functons for the following packet type:
  *       HANDSHAKE
@@ -1224,10 +1225,11 @@ ssize_t efa_proto_pke_handle_receipt_send_completion(struct efa_proto_pke *pkt_e
  */
 int efa_proto_pke_init_atomrsp(struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe)
 {
+	EFA_PROTO_ATOMIC_RXE *atomic_rxe = efa_proto_atomic_rxe(rxe);
 	struct efa_proto_atomrsp_pkt *atomrsp_pkt;
 	struct efa_proto_atomrsp_hdr *atomrsp_hdr;
 
-	assert(rxe->atomrsp_data);
+	assert(atomic_rxe->atomrsp_data);
 	pkt_entry->peer = rxe->peer;
 	efa_proto_pke_set_ope(pkt_entry, rxe);
 
@@ -1242,8 +1244,9 @@ int efa_proto_pke_init_atomrsp(struct efa_proto_pke *pkt_entry, struct efa_proto
 	atomrsp_hdr->connid = efa_proto_ep_raw_addr(rxe->ep)->qkey;
 	assert(sizeof(struct efa_proto_atomrsp_hdr) + atomrsp_hdr->seg_length <= rxe->ep->mtu_size);
 	/* efa_proto_pke_proc_fetch_rta() or efa_proto_pke_proc_compare_rta()
-	 * filled rxe->atomrsp_data */
-	memcpy(atomrsp_pkt->data, rxe->atomrsp_data, atomrsp_hdr->seg_length);
+	 * filled atomrsp_data */
+	memcpy(atomrsp_pkt->data, atomic_rxe->atomrsp_data,
+	       atomrsp_hdr->seg_length);
 	pkt_entry->pkt_size = sizeof(struct efa_proto_atomrsp_hdr) + atomrsp_hdr->seg_length;
 	pkt_entry->handle_pke = &efa_proto_pke_handle_atomrsp_send_completion;
 	return 0;

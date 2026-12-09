@@ -513,6 +513,7 @@ struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uin
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	struct efa_proto_ep *efa_proto_ep;
+	struct efa_proto_ope *rxe;
 
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
@@ -526,8 +527,12 @@ struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uin
 	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, 0);
 
 	/* TODO - peer struct might need more info */
-	return efa_proto_ep_alloc_rxe(efa_proto_ep, peer, op,
-				    efa_unit_test_rxe_proto_of_op(op));
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, op,
+				     efa_unit_test_rxe_proto_of_op(op));
+	/* efa_proto_pke_alloc_rta_rxe() clears the response buffer */
+	if (rxe && rxe->proto == &efa_proto_protocol_atomic)
+		efa_proto_atomic_rxe(rxe)->atomrsp_data = NULL;
+	return rxe;
 }
 
 

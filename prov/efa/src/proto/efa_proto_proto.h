@@ -145,6 +145,11 @@ struct efa_proto_protocol {
 	 */
 	efa_proto_ope_pke_handler handle_rxe_pke;
 
+	/* Frees what only this protocol's rxe holds, when the rxe is
+	 * released. NULL if it holds nothing to free.
+	 */
+	void (*release_rxe)(struct efa_proto_ope *rxe);
+
 	/* Send the next batch of data for a flow-controlled transfer (long
 	 * CTS) if its peer has granted more window, or return 0 if it has
 	 * not. Called from the progress engine for an ope on

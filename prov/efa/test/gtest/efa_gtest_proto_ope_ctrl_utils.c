@@ -130,6 +130,7 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 {
 	struct efa_proto_ep *ep = g_ctrl.ep;
 	struct efa_proto_ope *ope;
+	char *atomrsp_data;
 	size_t len;
 
 	if (efa_test_ctrl_needs_txe(which)) {
@@ -194,10 +195,11 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 	case EFA_TEST_CTRL_ATOMRSP:
 		len = EFA_TEST_CTRL_SOURCE_LEN;
 		efa_test_ctrl_set_source(ope, len);
-		ope->atomrsp_data = ofi_buf_alloc(ep->rx_atomrsp_pool);
-		if (!ope->atomrsp_data)
+		atomrsp_data = ofi_buf_alloc(ep->rx_atomrsp_pool);
+		efa_proto_atomic_rxe(ope)->atomrsp_data = atomrsp_data;
+		if (!atomrsp_data)
 			return -FI_ENOMEM;
-		memcpy(ope->atomrsp_data, g_ctrl.source, len);
+		memcpy(atomrsp_data, g_ctrl.source, len);
 		out->source_len = len;
 		memcpy(out->source_bytes, g_ctrl.source, len);
 		break;
@@ -440,11 +442,6 @@ void efa_test_ctrl_cleanup(void)
 	if (ope->internal_flags & EFA_PROTO_OPE_QUEUED_CTRL) {
 		ope->internal_flags &= ~EFA_PROTO_OPE_QUEUED_CTRL;
 		dlist_remove(&ope->queued_entry);
-	}
-
-	if (ope->atomrsp_data) {
-		ofi_buf_free(ope->atomrsp_data);
-		ope->atomrsp_data = NULL;
 	}
 
 	if (ope->type == EFA_PROTO_TXE)

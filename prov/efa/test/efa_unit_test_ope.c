@@ -1660,8 +1660,9 @@ void test_efa_proto_atomic_compare_desc_persistence(void **state)
 	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
 
 	/* Verify compare_desc was copied, not just pointer stored */
-	assert_ptr_equal(txe->atomic_ex.compare_desc[0], original_desc_value);
-	assert_ptr_equal(txe->atomic_ex.result_desc[0],
+	assert_ptr_equal(efa_proto_atomic_txe(txe)->atomic_ex.compare_desc[0],
+			 original_desc_value);
+	assert_ptr_equal(efa_proto_atomic_txe(txe)->atomic_ex.result_desc[0],
 			 original_result_desc_value);
 	efa_proto_pke_handle_send_completion(efa_proto_ep->send_pkt_entry_vec[0]);
 	efa_proto_txe_release(txe);
@@ -4069,7 +4070,7 @@ void test_efa_proto_pke_handle_peer_error_recv_atomic_txe_dropped(void **state)
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_atomic_fetch);
 	assert_non_null(txe);
 	txe->msg_id = 0x1234;
-	txe->atomic_proto = &efa_proto_atomic_fetch_proto;
+	efa_proto_atomic_txe(txe)->atomic_proto = &efa_proto_atomic_fetch_proto;
 	tx_id = txe->ope_id;
 
 	request_pke = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
@@ -6693,7 +6694,7 @@ void test_efa_proto_ope_txe_pool_cap_fails_send(void **state)
 	 * relies on; the value of the bound is checked elsewhere */
 	assert_true(ep->base_ep.txe_pool->attr.max_cnt > 0);
 	efa_unit_test_shrink_ope_pool(&ep->base_ep.txe_pool,
-				      sizeof(struct efa_proto_ope));
+				      sizeof(union efa_proto_txe_slot));
 
 	/* neither send completes, so each one holds its txe */
 	assert_int_equal(fi_send(resource->ep, NULL, 0, NULL, addr, NULL), 0);
