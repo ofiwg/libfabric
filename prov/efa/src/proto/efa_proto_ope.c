@@ -1955,7 +1955,7 @@ int efa_proto_ope_post_read(struct efa_proto_ope *ope)
 		if (OFI_UNLIKELY(!pkt_entry))
 			return -FI_EAGAIN;
 
-		efa_proto_pke_init_read_context(pkt_entry, ope, ofi_buf_index(ope), 0);
+		efa_proto_pke_init_read_context(pkt_entry, ope, 0);
 		err = efa_proto_pke_read(pkt_entry,
 					 pkt_entry->wiredata,
 					 0,
@@ -2023,7 +2023,7 @@ int efa_proto_ope_post_read(struct efa_proto_ope *ope)
 				    ope->rma_iov[rma_iov_idx].len - rma_iov_offset);
 		read_once_len = MIN(read_once_len, max_read_once_len);
 
-		efa_proto_pke_init_read_context(pkt_entry, ope, ofi_buf_index(ope), read_once_len);
+		efa_proto_pke_init_read_context(pkt_entry, ope, read_once_len);
 		err = efa_proto_pke_read(pkt_entry,
 					 (char *)ope->iov[iov_idx].iov_base + iov_offset,
 					 read_once_len,

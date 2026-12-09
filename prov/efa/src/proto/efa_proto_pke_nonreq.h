@@ -8,6 +8,7 @@
 #include "efa_proto_protocol.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_errno.h"
+#include "efa_cacheline.h"
 
 struct efa_proto_ep;
 struct efa_proto_peer;
@@ -218,16 +219,21 @@ struct efa_proto_rma_context_pkt {
 	uint32_t context_type;
 
 	/* Used by write context */
-	uint32_t tx_id;
 	void *local_buf;
 	void *desc;
 	uint64_t remote_buf;
 	size_t remote_key;
 
-	/* used by read context */
-	uint32_t read_id;
 	size_t seg_size;
 };
+
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_rma_context_pkt, type, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_rma_context_pkt, context_type, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_rma_context_pkt, local_buf, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_rma_context_pkt, desc, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_rma_context_pkt, remote_buf, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_rma_context_pkt, remote_key, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_rma_context_pkt, seg_size, 0);
 
 enum efa_proto_rma_context_pkt_type {
 	EFA_PROTO_RDMA_READ_CONTEXT = 1,
@@ -241,7 +247,6 @@ void efa_proto_pke_init_write_context(struct efa_proto_pke *pkt_entry,
 
 void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 				   struct efa_proto_ope *ope,
-				   int read_id,
 				   size_t seg_size);
 
 ssize_t efa_proto_pke_handle_rma_completion(struct efa_proto_pke *pkt_entry);
