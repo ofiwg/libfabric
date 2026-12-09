@@ -1059,7 +1059,8 @@ void test_efa_proto_txe_prepare_local_read_pkt_entry(void **state)
 
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(txe);
-	efa_proto_txe_construct(txe, efa_proto_ep, NULL, &msg, ofi_op_msg, 0, 0);
+	efa_proto_txe_construct(txe, efa_proto_ep, NULL, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts, 0, 0);
 
 	/* Use ooo rx pkt because it doesn't have mr so a read_copy pkt clone is enforced. */
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->rx_ooo_pkt_pool, EFA_PROTO_PKE_FROM_OOO_POOL);

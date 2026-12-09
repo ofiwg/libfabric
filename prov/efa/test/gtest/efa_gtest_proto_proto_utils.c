@@ -26,6 +26,7 @@
 #include "proto/protocols/efa_proto_proto_longread_write.h"
 #include "proto/protocols/efa_proto_proto_medium.h"
 #include "proto/protocols/efa_proto_proto_runtread.h"
+#include "proto/protocols/efa_proto_proto_rma_pending.h"
 #include "proto/efa_proto_protocol.h"
 #include <rdma/fi_errno.h>
 #include <stdlib.h>
@@ -879,7 +880,10 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 	if (write) {
 		/* efa_proto_rma_choose_write_protocol() picks an emulated write
 		 * protocol for a txe, so build one first */
-		efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg, ofi_op_write, flags, 0);
+		efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg,
+					ofi_op_write,
+					&efa_proto_protocol_rma_pending, flags,
+					0);
 		txe->rma_iov_count = 1;
 		txe->rma_iov[0].len = len;
 		efa_proto_proto_select_emulated_write_protocol(ctx.ep, ctx.peer, txe, false, &proto);
@@ -1707,7 +1711,8 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 		efa_test_proto_teardown_buf(&ctx);
 		return -FI_ENOMEM;
 	}
-	efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg, ofi_op_msg, 0, 0);
+	efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts, 0, 0);
 	txe->fi_flags |= FI_COMPLETION;
 	txe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
 	txe->req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
@@ -1813,7 +1818,8 @@ int efa_test_rma_chooses_protocol_after_handshake(
 		goto out;
 	txe = container_of(ctx.ep->ope_queued_list.next, struct efa_proto_ope,
 			   queued_entry);
-	out->proto_null_before = txe->proto == NULL;
+	out->proto_pending_before =
+		txe->proto == &efa_proto_protocol_rma_pending;
 
 	ctx.peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	proto_cq = container_of(cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid);

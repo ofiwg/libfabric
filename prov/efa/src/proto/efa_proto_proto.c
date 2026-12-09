@@ -395,7 +395,6 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 		 "No send protocol can carry a %" PRIu64 " byte op %u send (flags 0x%" PRIx64 ", iface %d, p2p %d)\n",
 		 txe->total_len, op, effective_flags, iface, use_p2p);
 	*proto = NULL;
-	txe->proto = NULL;
 	return -FI_EOPNOTSUPP;
 }
 
@@ -533,7 +532,6 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 		 "No emulated write protocol can carry a %" PRIu64 " byte write\n",
 		 txe->total_len);
 	*proto = NULL;
-	txe->proto = NULL;
 }
 
 void efa_proto_proto_select_emulated_read_protocol(
@@ -578,5 +576,4 @@ void efa_proto_proto_select_emulated_read_protocol(
 		 "No emulated read protocol can carry a %" PRIu64 " byte read\n",
 		 txe->total_len);
 	*proto = NULL;
-	txe->proto = NULL;
 }

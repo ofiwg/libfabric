@@ -239,13 +239,15 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 	return FI_SUCCESS;
 }
 
+EFA_PROTO_PROTOCOL_DEF(atomic);
+
 ssize_t efa_proto_proto_atomic_post(struct efa_proto_ope *txe)
 {
 	struct efa_proto_ep *ep = txe->ep;
 	ssize_t err;
 
 	assert(txe->atomic_proto);
-	assert(!txe->proto);
+	assert(txe->proto == &efa_proto_protocol_atomic);
 	assert(txe->op == ofi_op_atomic || txe->op == ofi_op_atomic_fetch ||
 	       txe->op == ofi_op_atomic_compare);
 

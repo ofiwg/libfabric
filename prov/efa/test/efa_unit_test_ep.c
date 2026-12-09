@@ -636,6 +636,7 @@ void test_efa_proto_txe_construct_splits_internal_flags(void **state)
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(txe);
 	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts,
 			      fi_flags_in, internal_flags_in);
 
 	/* Every EFA-internal bit requested is set in internal_flags. */
@@ -652,6 +653,7 @@ void test_efa_proto_txe_construct_splits_internal_flags(void **state)
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(txe);
 	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts,
 			      fi_flags_in, 0);
 	assert_int_equal(txe->internal_flags & internal_flags_in, 0);
 	assert_int_equal(txe->fi_flags & fi_flags_in, fi_flags_in);

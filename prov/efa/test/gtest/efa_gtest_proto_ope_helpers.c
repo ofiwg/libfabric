@@ -18,6 +18,8 @@
 #include "proto/efa_proto_rma.h"
 #include "proto/efa_proto_srx.h"
 #include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_proto_longcts_rtr.h"
+#include "proto/protocols/efa_proto_proto_device_read.h"
 #include "ofi_util.h"
 #include <sys/mman.h>
 
@@ -246,9 +248,11 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr = FI_ADDR_NOTAVAIL;
+	struct efa_proto_protocol *proto;
 	struct efa_proto_pke *pkt_entry;
 	struct fi_msg msg = {0};
 	struct iovec iov;
+	uint32_t op;
 	int ret;
 
 	memset(qop, 0, sizeof(*qop));
@@ -274,10 +278,26 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	msg.iov_count = 1;
 	msg.addr = peer_addr;
 
+	switch (flag_kind) {
+	case EFA_TEST_QUEUED_FLAG_CTRL:
+		/* a txe that sends a CTS is the receiver of an emulated read */
+		op = ofi_op_read_req;
+		proto = &efa_proto_protocol_longcts_rtr;
+		break;
+	case EFA_TEST_QUEUED_FLAG_READ:
+		op = ofi_op_read_req;
+		proto = &efa_proto_protocol_device_read;
+		break;
+	default:
+		op = ofi_op_msg;
+		proto = &efa_proto_protocol_longcts;
+		break;
+	}
+
 	qop->txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	if (!qop->txe)
 		return -FI_ENOMEM;
-	efa_proto_txe_construct(qop->txe, ep, qop->peer, &msg, ofi_op_msg, 0, 0);
+	efa_proto_txe_construct(qop->txe, ep, qop->peer, &msg, op, proto, 0, 0);
 
 	switch (flag_kind) {
 	case EFA_TEST_QUEUED_FLAG_RNR:

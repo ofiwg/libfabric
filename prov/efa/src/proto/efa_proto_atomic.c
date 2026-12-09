@@ -108,7 +108,9 @@ efa_proto_atomic_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 	msg.iov_count = msg_atomic->iov_count;
 	msg.data = msg_atomic->data;
 	msg.desc = msg_atomic->desc;
-	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, fi_flags, internal_flags);
+	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op,
+			      &efa_proto_protocol_atomic, fi_flags,
+			      internal_flags);
 
 	assert(msg_atomic->rma_iov_count > 0);
 	txe->rma_iov_count = msg_atomic->rma_iov_count;

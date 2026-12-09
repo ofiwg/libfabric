@@ -436,6 +436,20 @@ void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_proto_pke *pkt
 	}
 }
 
+/* The protocol a test txe of this op is constructed with */
+static struct efa_proto_protocol *efa_unit_test_txe_proto_of_op(uint32_t op)
+{
+	switch (op) {
+	case ofi_op_msg:
+	case ofi_op_tagged:
+		return &efa_proto_protocol_longcts;
+	case ofi_op_write:
+	case ofi_op_read_req:
+		return &efa_proto_protocol_rma_pending;
+	default:
+		return &efa_proto_protocol_atomic;
+	}
+}
 
 struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint32_t op)
 {
@@ -462,7 +476,8 @@ struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uin
 	if (!txe)
 		return NULL;
 
-	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, 0, 0);
+	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op,
+			      efa_unit_test_txe_proto_of_op(op), 0, 0);
 	return txe;
 }
 

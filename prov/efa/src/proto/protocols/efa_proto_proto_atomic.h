@@ -8,6 +8,7 @@
 #include "efa_proto_pke.h"
 
 struct efa_proto_ope;
+struct efa_proto_protocol;
 
 /**
  * @brief Atomic TX protocol interface.
@@ -27,6 +28,9 @@ struct efa_proto_atomic_proto {
 				struct efa_proto_ope *txe);
 	efa_proto_pke_callback handle_send_completion;
 };
+
+/* The protocol of an atomic txe and of the rxe of its RTA */
+extern struct efa_proto_protocol efa_proto_protocol_atomic;
 
 extern const struct efa_proto_atomic_proto efa_proto_atomic_write_proto;
 extern const struct efa_proto_atomic_proto efa_proto_atomic_fetch_proto;

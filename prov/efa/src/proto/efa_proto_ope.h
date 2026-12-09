@@ -93,7 +93,7 @@ struct efa_proto_ope {
 
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
-	struct efa_proto_protocol *proto; /**< protocol selected for the operation; NULL when it uses none */
+	struct efa_proto_protocol *proto; /**< protocol of the operation */
 	const struct efa_proto_atomic_proto *atomic_proto;
 
 	/** this ope's own id, from efa_proto_ope_get_ope_id() */
@@ -344,8 +344,8 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   struct efa_proto_ep *ep,
 		      	   struct efa_proto_peer *peer,
 			   const struct fi_msg *msg,
-			   uint32_t op, uint64_t fi_flags,
-			   uint32_t internal_flags);
+			   uint32_t op, struct efa_proto_protocol *proto,
+			   uint64_t fi_flags, uint32_t internal_flags);
 
 void efa_proto_txe_release(struct efa_proto_ope *txe);
 

@@ -265,8 +265,9 @@ TEST_F(EfaProtoOpeProcessQueuedTest, mr_abort_cancels_without_dispatch)
 	struct efa_test_process_queued_result res = {};
 	struct fi_cq_err_entry err_entry = {};
 
+	/* A device read txe stays allocated after the error, for the checks */
 	ASSERT_EQ(efa_test_queue_ope_with_flag(resource.ep, resource.av,
-					       EFA_TEST_QUEUED_FLAG_CTRL, &qop),
+					       EFA_TEST_QUEUED_FLAG_READ, &qop),
 		  0);
 	efa_test_simulate_source_mr_canceled(&qop);
 

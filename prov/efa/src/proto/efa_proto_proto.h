@@ -131,7 +131,7 @@ struct efa_proto_protocol {
 
 static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *txe)
 {
-	return txe->state == EFA_PROTO_OPE_ERR && txe->proto &&
+	return txe->state == EFA_PROTO_OPE_ERR &&
 	       txe->proto->release_txe_on_error &&
 	       !(txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
 }

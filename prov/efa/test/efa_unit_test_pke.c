@@ -63,7 +63,8 @@ efa_unit_test_construct_eager_rtm_pke(struct efa_resource *resource,
 
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	assert_non_null(txe);
-	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_msg, 0, 0);
+	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts, 0, 0);
 
 	efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
 					   &proto);
@@ -427,7 +428,8 @@ void test_efa_proto_pke_flag_tracking(void **state)
 	assert_non_null(txe);
 	txe->bytes_queued_blocking_copy = 64;
 	txe->cuda_copy_method = EFA_PROTO_CUDA_COPY_LOCALREAD;
-	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg, 0, 0);
+	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts, 0, 0);
 	assert_int_equal(txe->bytes_queued_blocking_copy, 0);
 	assert_int_equal(txe->cuda_copy_method, EFA_PROTO_CUDA_COPY_UNSPEC);
 

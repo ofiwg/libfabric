@@ -23,6 +23,7 @@
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_rtw.h"
 #include "protocols/efa_proto_proto_eager_write.h"
+#include "protocols/efa_proto_proto_handshake.h"
 
 struct efa_ep_addr *efa_proto_ep_raw_addr(struct efa_proto_ep *ep)
 {
@@ -668,7 +669,8 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 		return -FI_EAGAIN;
 	}
 
-	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_write, 0,
+	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_write,
+			      &efa_proto_protocol_handshake, 0,
 			      EFA_PROTO_OPE_INTERNAL | EFA_PROTO_TXE_NO_COMPLETION | EFA_PROTO_TXE_NO_COUNTER);
 
 	/* efa_proto_txe_construct() joins ep->base_ep.util_ep.tx_op_flags with the
