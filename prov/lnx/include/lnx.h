@@ -169,7 +169,10 @@ struct lnx_av {
 struct lnx_mr {
 	struct ofi_mr lm_mr;
 	struct fi_mr_attr lm_attr;
-	struct fid_mr *lm_core_mr;
+	/* One core registration per core domain, indexed like
+	 * lnx_domain::ld_core_domains and created on first use.
+	 */
+	struct fid_mr *lm_core_mr[LNX_MAX_LOCAL_EPS];
 	struct iovec lm_iov[LNX_IOV_LIMIT];
 };
 

@@ -46,31 +46,49 @@ int lnx_mr_regattr_core(struct lnx_core_domain *cd, void *desc,
 			void **core_desc)
 {
 	int rc;
+	ptrdiff_t idx;
 	struct lnx_mr *lm;
+	struct lnx_domain *domain;
 
 	lm = (struct lnx_mr *)desc;
-	if (lm->lm_core_mr)
-		goto out;
+	domain = container_of(lm->lm_mr.domain, struct lnx_domain, ld_domain);
 
-	rc = fi_mr_regattr(cd->cd_domain, &lm->lm_attr, lm->lm_mr.flags,
-			   &lm->lm_core_mr);
-	if (rc)
-		return rc;
+	if (cd < domain->ld_core_domains ||
+	    cd >= domain->ld_core_domains + domain->ld_num_doms) {
+		FI_WARN(&lnx_prov, FI_LOG_MR,
+			"region used outside its lnx domain\n");
+		return -FI_EINVAL;
+	}
 
-out:
-	*core_desc = lm->lm_core_mr->mem_desc;
+	/* A descriptor belongs to the core provider that created it. The
+	 * same LNX region can be used with peers reached through different
+	 * core providers, so keep one core registration per core domain.
+	 */
+	idx = cd - domain->ld_core_domains;
+
+	if (!lm->lm_core_mr[idx]) {
+		rc = fi_mr_regattr(cd->cd_domain, &lm->lm_attr,
+				   lm->lm_mr.flags, &lm->lm_core_mr[idx]);
+		if (rc)
+			return rc;
+	}
+
+	*core_desc = lm->lm_core_mr[idx]->mem_desc;
 	return FI_SUCCESS;
 }
 
 static int lnx_mr_close(struct fid *fid)
 {
-	int rc, frc = FI_SUCCESS;
+	int i, rc, frc = FI_SUCCESS;
 	struct lnx_mr *lm;
 
 	lm = container_of(fid, struct lnx_mr, lm_mr.mr_fid.fid);
 
-	if (lm->lm_core_mr) {
-		rc = fi_close(&lm->lm_core_mr->fid);
+	for (i = 0; i < LNX_MAX_LOCAL_EPS; i++) {
+		if (!lm->lm_core_mr[i])
+			continue;
+
+		rc = fi_close(&lm->lm_core_mr[i]->fid);
 		if (rc)
 			frc = rc;
 	}
