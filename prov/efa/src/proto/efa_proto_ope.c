@@ -640,7 +640,7 @@ void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_err
 
 	assert(rxe->type == EFA_PROTO_RXE);
 
-	switch (rxe->state) {
+	switch ((enum efa_proto_ope_state) rxe->state) {
 	case EFA_PROTO_RXE_INIT:
 	case EFA_PROTO_RXE_UNEXP:
 	case EFA_PROTO_RXE_MATCHED:
@@ -1178,7 +1178,7 @@ static bool efa_proto_txe_handle_error_impl(struct efa_proto_ope *txe, int err, 
 	err_entry.err = err;
 	err_entry.prov_errno = prov_errno;
 
-	switch (txe->state) {
+	switch ((enum efa_proto_ope_state) txe->state) {
 	case EFA_PROTO_TXE_REQ:
 		break;
 	case EFA_PROTO_OPE_SEND:
@@ -1760,7 +1760,7 @@ void efa_proto_ope_handle_recv_completed(struct efa_proto_ope *ope)
 int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope)
 {
 	int err;
-	size_t total_iov_len, total_rma_iov_len;
+	size_t total_iov_len, total_rma_iov_len, iov_count;
 
 	if (ope->type == EFA_PROTO_RXE) {
 		/* Often times, application will provide a receiving buffer that is larger
@@ -1768,8 +1768,10 @@ int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope)
 		 * receiving buffer need to be registered. Thus truncating rxe->iov to
 		 * extact message size to save memory registration pages.
 		 */
-		err = ofi_truncate_iov(ope->iov, &ope->iov_count,
+		iov_count = ope->iov_count;
+		err = ofi_truncate_iov(ope->iov, &iov_count,
 				       ope->total_len + ope->ep->msg_prefix_size);
+		ope->iov_count = iov_count;
 		if (err) {
 			EFA_WARN(FI_LOG_CQ,
 				 "ofi_truncated_iov failed. new_size: %ld\n",

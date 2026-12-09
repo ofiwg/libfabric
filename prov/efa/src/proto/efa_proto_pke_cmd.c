@@ -156,7 +156,7 @@ void efa_proto_pke_handle_tx_error(struct efa_proto_pke *pkt_entry, int prov_err
 		efa_proto_ope_get_ope_id(pkt_entry->ope),
 		efa_strerror(prov_errno), prov_errno);
 
-	switch (pkt_entry->ope->type) {
+	switch ((enum efa_proto_ope_type) pkt_entry->ope->type) {
 	case EFA_PROTO_TXE:
 		txe = pkt_entry->ope;
 		if (efa_proto_pkt_type_of(pkt_entry) == EFA_PROTO_HANDSHAKE_PKT) {
