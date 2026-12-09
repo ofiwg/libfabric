@@ -392,7 +392,7 @@ nodist_prov_efa_test_gtest_efa_gtest_SOURCES = \
 	prov/efa/test/gtest/efa_gtest_xpu.cc \
 	prov/efa/test/gtest/efa_gtest_eq_utils.h \
 	prov/efa/test/gtest/efa_gtest_eq_utils.c \
-	prov/efa/test/gtest/efa_gtest_eq.cc
+	prov/efa/test/gtest/efa_gtest_eq.cc \
 	prov/efa/test/gtest/efa_gtest_xpu_wr.cc
 
 # The rdma-core includes matter here as much as they do for the provider: a
