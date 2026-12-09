@@ -624,7 +624,8 @@ void test_efa_proto_ep_trigger_handshake_reused_slot(void **state)
 	/* Leave a remote iov count in a free slot, as an RMA txe does */
 	dirty = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(dirty);
-	dirty->rma_iov_count = EFA_PROTO_IOV_LIMIT;
+	((struct efa_proto_txe_rma *) dirty)->rma.rma_iov_count =
+		EFA_PROTO_IOV_LIMIT;
 	ofi_buf_free(dirty);
 
 	peer->flags = 0;
@@ -636,7 +637,7 @@ void test_efa_proto_ep_trigger_handshake_reused_slot(void **state)
 	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
 	assert_ptr_equal(txe, dirty);
 	assert_ptr_equal(txe->proto, &efa_proto_protocol_handshake);
-	assert_int_equal(txe->rma_iov_count, 0);
+	assert_int_equal(efa_proto_txe_rma(txe)->rma_iov_count, 0);
 
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
 	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(

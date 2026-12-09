@@ -15,6 +15,9 @@
 #include "protocols/efa_proto_proto_longcts.h"
 #include "protocols/efa_proto_proto_longcts_write.h"
 #include "protocols/efa_proto_proto_atomic.h"
+#include "protocols/efa_proto_proto_device_read.h"
+#include "protocols/efa_proto_proto_device_write.h"
+#include "efa_proto_ope_progress.h"
 
 /* This file define functons for the following packet type:
  *       HANDSHAKE
@@ -580,7 +583,8 @@ void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 /* Cancel unposted work and retire the copy after all accepted reads finish. */
 bool efa_proto_pke_drain_failed_cts_read(struct efa_proto_ope *txe)
 {
-	struct efa_proto_pke *data_pkt = txe->local_read_pkt_entry;
+	struct efa_proto_txe_device_read *reader = efa_proto_txe_reader(txe);
+	struct efa_proto_pke *data_pkt = reader->local_read_pkt_entry;
 	struct efa_proto_ope *rxe;
 
 	if (!data_pkt)
@@ -599,7 +603,7 @@ bool efa_proto_pke_drain_failed_cts_read(struct efa_proto_ope *txe)
 	if (!txe->efa_outstanding_tx_ops) {
 		assert(rxe->efa_outstanding_tx_ops > 0);
 		rxe->efa_outstanding_tx_ops--;
-		txe->local_read_pkt_entry = NULL;
+		reader->local_read_pkt_entry = NULL;
 		efa_proto_pke_release_rx(data_pkt);
 		efa_proto_txe_release(txe);
 		efa_proto_rxe_finish_cts_post_error(rxe);
@@ -611,7 +615,9 @@ bool efa_proto_pke_drain_failed_cts_read(struct efa_proto_ope *txe)
 static
 void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_entry)
 {
+	struct efa_proto_txe_device_read *reader;
 	enum efa_proto_ope_type x_entry_type;
+	struct efa_proto_ope_read *read;
 	struct efa_proto_ope *txe;
 	struct efa_proto_ope *rxe;
 	struct efa_proto_pke *data_pkt_entry;
@@ -629,10 +635,12 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 		if (efa_proto_pke_drain_failed_cts_read(txe))
 			return;
 
-		txe->bytes_read_completed += rma_context_pkt->seg_size;
-		if (txe->bytes_read_total_len == txe->bytes_read_completed) {
+		reader = efa_proto_txe_reader(txe);
+		read = &reader->read;
+		read->bytes_read_completed += rma_context_pkt->seg_size;
+		if (read->bytes_read_total_len == read->bytes_read_completed) {
 			if (txe->peer == NULL) {
-				data_pkt_entry = txe->local_read_pkt_entry;
+				data_pkt_entry = reader->local_read_pkt_entry;
 				assert(data_pkt_entry->payload_size > 0);
 				efa_proto_pke_assert_ope_valid(data_pkt_entry);
 				rxe = data_pkt_entry->ope;
@@ -640,7 +648,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 				/* The copy landed, so drop its rxe reference. */
 				assert(rxe->efa_outstanding_tx_ops > 0);
 				rxe->efa_outstanding_tx_ops--;
-				txe->local_read_pkt_entry = NULL;
+				reader->local_read_pkt_entry = NULL;
 				if (rxe->internal_flags &
 				    EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 					/* Canceled recv: the drain owns its
@@ -690,9 +698,11 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 			return;
 		}
 
-		rxe->bytes_read_completed += rma_context_pkt->seg_size;
-		assert(rxe->bytes_read_completed <= rxe->bytes_read_total_len);
-		if (rxe->bytes_read_completed == rxe->bytes_read_total_len) {
+		read = efa_proto_rxe_read(rxe);
+		read->bytes_read_completed += rma_context_pkt->seg_size;
+		assert(read->bytes_read_completed <=
+		       read->bytes_read_total_len);
+		if (read->bytes_read_completed == read->bytes_read_total_len) {
 			efa_proto_tracepoint(read_completed,
 				    rxe->msg_id, (size_t) rxe->cq_entry.op_context,
 				    rxe->total_len, (size_t) rxe);
@@ -708,8 +718,8 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 			}
 
 			rxe->internal_flags |= EFA_PROTO_RXE_ACK_IN_FLIGHT;
-			rxe->bytes_received += rxe->bytes_read_completed;
-			rxe->bytes_copied += rxe->bytes_read_completed;
+			rxe->bytes_received += read->bytes_read_completed;
+			rxe->bytes_copied += read->bytes_read_completed;
 			if (rxe->bytes_copied == rxe->total_len) {
 				efa_proto_ope_handle_recv_completed(rxe);
 			} else if(rxe->bytes_copied + rxe->bytes_queued_blocking_copy == rxe->total_len) {
@@ -732,6 +742,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
  */
 ssize_t efa_proto_pke_handle_rma_completion(struct efa_proto_pke *context_pkt_entry)
 {
+	struct efa_proto_ope_write *write;
 	struct efa_proto_ope *txe = NULL;
 	struct efa_proto_rma_context_pkt *rma_context_pkt;
 
@@ -753,8 +764,10 @@ ssize_t efa_proto_pke_handle_rma_completion(struct efa_proto_pke *context_pkt_en
 	switch (rma_context_pkt->context_type) {
 	case EFA_PROTO_RDMA_WRITE_CONTEXT:
 		txe = context_pkt_entry->ope;
-		txe->bytes_write_completed += rma_context_pkt->seg_size;
-		if (txe->bytes_write_completed == txe->bytes_write_total_len) {
+		write = &efa_proto_txe_writer(txe)->write;
+		write->bytes_write_completed += rma_context_pkt->seg_size;
+		if (write->bytes_write_completed ==
+		    write->bytes_write_total_len) {
 			if (txe->fi_flags & FI_COMPLETION)
 				efa_proto_txe_report_completion(txe);
 			else if (!(txe->internal_flags & EFA_PROTO_TXE_NO_COUNTER))

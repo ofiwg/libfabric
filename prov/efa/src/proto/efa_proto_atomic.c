@@ -113,14 +113,14 @@ efa_proto_atomic_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 			      &efa_proto_protocol_atomic, fi_flags,
 			      internal_flags);
 
+	atomic_txe = efa_proto_atomic_txe(txe);
 	assert(msg_atomic->rma_iov_count > 0);
-	txe->rma_iov_count = msg_atomic->rma_iov_count;
+	atomic_txe->rma.rma_iov_count = msg_atomic->rma_iov_count;
 	ofi_rma_ioc_to_iov(msg_atomic->rma_iov,
-			   txe->rma_iov,
+			   atomic_txe->rma.rma_iov,
 			   msg_atomic->rma_iov_count,
 			   datatype_size);
 
-	atomic_txe = efa_proto_atomic_txe(txe);
 	atomic_txe->atomic_hdr.atomic_op = msg_atomic->op;
 	atomic_txe->atomic_hdr.datatype = msg_atomic->datatype;
 

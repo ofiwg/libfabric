@@ -836,6 +836,7 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 	bool write = test_case >= EFA_TEST_PROTO_BOUNDS_WRITE_GAP;
 	struct efa_test_proto_ctx ctx = {0};
 	struct efa_proto_protocol *proto = NULL;
+	struct efa_proto_ope_rma *rma;
 	uint64_t flags = 0;
 	struct efa_proto_ope *txe;
 	struct fi_msg msg;
@@ -885,8 +886,9 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 				       ofi_op_write,
 				       &efa_proto_protocol_rma_pending, flags,
 				       0);
-		txe->rma_iov_count = 1;
-		txe->rma_iov[0].len = len;
+		rma = efa_proto_txe_rma(txe);
+		rma->rma_iov_count = 1;
+		rma->rma_iov[0].len = len;
 		efa_proto_proto_select_emulated_write_protocol(ctx.ep, ctx.peer, txe, false, &proto);
 		out->ret = proto ? 0 : -FI_EOPNOTSUPP;
 	} else {
@@ -1899,7 +1901,8 @@ int efa_test_rma_device_read_after_handshake(
 	out->queued_list_empty_after = dlist_empty(&ctx.ep->ope_queued_list);
 	out->device_read = txe->proto == &efa_proto_protocol_device_read;
 	if (out->device_read)
-		out->no_local_read_pkt = !txe->local_read_pkt_entry;
+		out->no_local_read_pkt =
+			!efa_proto_txe_reader(txe)->local_read_pkt_entry;
 out:
 	ctx.ep->homogeneous_peers = saved_homogeneous_peers;
 	efa_test_proto_teardown_buf(&ctx);

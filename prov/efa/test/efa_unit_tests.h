@@ -32,6 +32,9 @@
 #include "protocols/efa_proto_proto_medium.h"
 #include "protocols/efa_proto_proto_handshake.h"
 #include "protocols/efa_proto_proto_rma_pending.h"
+#include "protocols/efa_proto_proto_device_read.h"
+#include "protocols/efa_proto_proto_device_write.h"
+#include "efa_proto_ope_progress.h"
 
 /**
  * Maximum value of hardware completion counters on the EFA device.

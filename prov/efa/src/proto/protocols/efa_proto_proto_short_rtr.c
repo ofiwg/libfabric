@@ -11,6 +11,16 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_protocol.h"
 
+#define EFA_PROTO_SHORT_RTR_TXE struct efa_proto_txe_rtr
+
+static inline EFA_PROTO_SHORT_RTR_TXE *
+efa_proto_short_rtr_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_protocol_short_rtr);
+	return (EFA_PROTO_SHORT_RTR_TXE *) txe;
+}
+
 /*
  * List of packet types used by this protocol
  *
@@ -76,6 +86,7 @@ static void efa_proto_proto_short_rtr_handle_txe_pke(
 EFA_PROTO_PROTOCOL_DEF(short_rtr,
 	.fill_txe = &efa_proto_proto_short_rtr_fill_txe,
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_TXE,
 	.can_use_protocol = &efa_proto_proto_short_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_short_rtr_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_SHORT_RTR_PKT,
@@ -120,6 +131,7 @@ static ssize_t efa_proto_pke_init_short_rtr(struct efa_proto_pke *pkt_entry,
 	efa_proto_pke_init_rtr_common(pkt_entry,
 				    EFA_PROTO_SHORT_RTR_PKT,
 				    txe,
+				    &efa_proto_short_rtr_txe(txe)->rma,
 				    txe->total_len);
 	return 0;
 }

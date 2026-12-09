@@ -734,7 +734,7 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	rxe->desc[0] = NULL;
 	rxe->cq_entry.len = sizeof buf;
 	rxe->total_len = 1024;
-	rxe->bytes_read_total_len = 0;
+	efa_proto_rxe_read(rxe)->bytes_read_total_len = 0;
 	rxe->bytes_received = 0;
 	rxe->bytes_received_via_mulreq = 0;
 	dlist_init(&peer.rxe_list);
@@ -1588,6 +1588,7 @@ static void test_efa_proto_pke_copy_payload_neuron_uses_rdma_read_impl(
 	assert_int_equal(ret, pke_read_return);
 
 	if (pke_read_return == FI_SUCCESS) {
+		struct efa_proto_txe_device_read *reader;
 		struct efa_proto_pke *context_pkt;
 		struct efa_proto_ope *txe;
 
@@ -1604,10 +1605,11 @@ static void test_efa_proto_pke_copy_payload_neuron_uses_rdma_read_impl(
 		txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
 		assert_non_null(txe);
 		assert_true(txe->internal_flags & EFA_PROTO_OPE_INTERNAL);
-		assert_ptr_equal(txe->local_read_pkt_entry, pkt_entry);
+		reader = efa_proto_txe_reader(txe);
+		assert_ptr_equal(reader->local_read_pkt_entry, pkt_entry);
 
 		/* Drive the read completion to release the held pkt and txe. */
-		txe->local_read_pkt_entry->payload_size = sizeof buf;
+		pkt_entry->payload_size = sizeof buf;
 		context_pkt = ofi_bufpool_get_ibuf(efa_proto_ep->efa_tx_pkt_pool, 0);
 		context_pkt->flags |= EFA_PROTO_PKE_LOCAL_READ;
 		efa_proto_pke_handle_rma_completion(context_pkt);

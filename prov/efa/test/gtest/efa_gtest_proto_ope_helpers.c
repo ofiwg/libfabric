@@ -20,6 +20,7 @@
 #include "proto/protocols/efa_proto_proto_longcts.h"
 #include "proto/protocols/efa_proto_proto_longcts_rtr.h"
 #include "proto/protocols/efa_proto_proto_device_read.h"
+#include "proto/efa_proto_ope_progress.h"
 #include "ofi_util.h"
 #include <sys/mman.h>
 
@@ -250,6 +251,7 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr = FI_ADDR_NOTAVAIL;
 	struct efa_proto_protocol *proto;
+	struct efa_proto_ope_rma *rma;
 	struct efa_proto_pke *pkt_entry;
 	struct fi_msg msg = {0};
 	struct iovec iov;
@@ -321,10 +323,11 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 		 * efa_proto_ope_post_read() asserts a non-empty rma_iov, and
 		 * takes its zero-byte branch while bytes_read_total_len is 0.
 		 */
-		qop->txe->rma_iov_count = 1;
-		qop->txe->rma_iov[0].addr = (uint64_t) qop->buf;
-		qop->txe->rma_iov[0].len = sizeof(qop->buf);
-		qop->txe->rma_iov[0].key = 0x1234;
+		rma = efa_proto_txe_rma(qop->txe);
+		rma->rma_iov_count = 1;
+		rma->rma_iov[0].addr = (uint64_t) qop->buf;
+		rma->rma_iov[0].len = sizeof(qop->buf);
+		rma->rma_iov[0].key = 0x1234;
 		qop->txe->internal_flags |= EFA_PROTO_OPE_QUEUED_READ;
 		dlist_insert_tail(&qop->txe->queued_entry, &ep->ope_queued_list);
 		break;
@@ -470,7 +473,8 @@ static struct efa_proto_ope *efa_test_find_local_read_txe(struct efa_proto_ep *e
 	dlist_foreach(&ep->base_ep.ope_list, item) {
 		ope = container_of(item, struct efa_proto_ope, ep_entry);
 		if (ope->type == EFA_PROTO_TXE &&
-		    ope->local_read_pkt_entry == pke)
+		    ope->proto == &efa_proto_protocol_device_read &&
+		    efa_proto_txe_reader(ope)->local_read_pkt_entry == pke)
 			return ope;
 	}
 
@@ -686,6 +690,8 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 {
 	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
+	struct efa_proto_ope_read *read;
+	struct efa_proto_ope_rma *rma;
 	struct efa_proto_ope *rxe;
 	struct fid_mr *mr = NULL;
 	char buf[64];
@@ -717,17 +723,19 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 	rxe->desc[0] = fi_mr_desc(mr);
 	rxe->desc[1] = NULL;
 	rxe->total_len = 2 * sizeof(buf) - ep->msg_prefix_size;
-	rxe->rma_iov_count = 1;
-	rxe->rma_iov[0].addr = 0x1000;
-	rxe->rma_iov[0].len = rxe->total_len;
-	rxe->rma_iov[0].key = 0x1234;
+	rma = efa_proto_rxe_rma(rxe);
+	read = efa_proto_rxe_read(rxe);
+	rma->rma_iov_count = 1;
+	rma->rma_iov[0].addr = 0x1000;
+	rma->rma_iov[0].len = rxe->total_len;
+	rma->rma_iov[0].key = 0x1234;
 
-	ret = efa_proto_ope_prepare_to_post_read(rxe, 0);
+	ret = efa_proto_ope_prepare_to_post_read(rxe, rma, read, 0);
 	if (!ret) {
-		res->ret = efa_proto_ope_post_read(rxe);
+		res->ret = efa_proto_ope_post_read(rxe, rma, read);
 		res->second_desc_filled = rxe->desc[1] != NULL;
 		res->outstanding_tx_ops = rxe->efa_outstanding_tx_ops;
-		res->bytes_read_submitted = rxe->bytes_read_submitted;
+		res->bytes_read_submitted = read->bytes_read_submitted;
 	}
 
 	efa_proto_rxe_release(rxe);

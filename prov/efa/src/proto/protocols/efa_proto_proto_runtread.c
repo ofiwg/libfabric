@@ -12,6 +12,16 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_tracepoint.h"
 
+#define EFA_PROTO_RUNTREAD_RXE struct efa_proto_rxe_msg
+
+static inline EFA_PROTO_RUNTREAD_RXE *
+efa_proto_runtread_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_runtread);
+	return (EFA_PROTO_RUNTREAD_RXE *) rxe;
+}
+
 /*
  * List of packet types used by this protocol
  *
@@ -35,6 +45,7 @@ static ssize_t
 efa_proto_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
+	EFA_PROTO_RUNTREAD_RXE *msg_rxe = efa_proto_runtread_rxe(rxe);
 	struct efa_proto_runtread_rtm_base_hdr *rtm_hdr =
 		efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry);
 	struct fi_rma_iov *read_iov = (struct fi_rma_iov *)
@@ -44,17 +55,19 @@ efa_proto_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 	rxe->bytes_runt = rtm_hdr->runt_length;
 	if (rxe->total_len > rxe->bytes_runt &&
-	    rxe->bytes_read_total_len == 0) {
+	    msg_rxe->read.bytes_read_total_len == 0) {
 		rxe->peer_ope_id = rtm_hdr->send_id;
-		rxe->rma_iov_count = rtm_hdr->read_iov_count;
-		memcpy(rxe->rma_iov, read_iov,
-		       rxe->rma_iov_count * sizeof (struct fi_rma_iov));
+		msg_rxe->rma.rma_iov_count = rtm_hdr->read_iov_count;
+		memcpy(msg_rxe->rma.rma_iov, read_iov,
+		       msg_rxe->rma.rma_iov_count *
+			       sizeof (struct fi_rma_iov));
 		efa_proto_tracepoint(runtread_read_posted, rxe->msg_id,
 				   (size_t) rxe->cq_entry.op_context,
 				   rxe->total_len);
 
 		ret = efa_proto_pke_post_remote_read_or_nack(
-			pkt_entry->ep, pkt_entry, rxe, rxe->bytes_runt);
+			pkt_entry->ep, pkt_entry, rxe, &msg_rxe->rma,
+			&msg_rxe->read, rxe->bytes_runt);
 		if (ret) {
 			EFA_WARN(FI_LOG_CQ,
 				 "runt read: posting RDMA read failed, msg_id %u, total_len %" PRIu64 ", bytes_runt %" PRIu64 ": %s\n",
@@ -165,7 +178,7 @@ static void efa_proto_proto_runtread_fill_txe(struct efa_proto_ope *txe,
  */
 static void efa_proto_proto_runtread_init_rxe(struct efa_proto_ope *rxe)
 {
-	rxe->bytes_read_total_len = 0;
+	efa_proto_runtread_rxe(rxe)->read.bytes_read_total_len = 0;
 }
 
 EFA_PROTO_PROTOCOL_DEF(runtread,
@@ -175,6 +188,7 @@ EFA_PROTO_PROTOCOL_DEF(runtread,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_runtread_set_bounds,
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_RXE,
 	.can_use_protocol = &efa_proto_proto_runtread_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_runtread_construct_tx_pkes,
 	/*

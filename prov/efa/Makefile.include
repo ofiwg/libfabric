@@ -176,6 +176,7 @@ _efa_headers = \
 	prov/efa/src/proto/efa_proto_pkt_type.h \
 	prov/efa/src/proto/efa_proto_atomic.h \
 	prov/efa/src/proto/efa_proto_ope.h \
+	prov/efa/src/proto/efa_proto_ope_progress.h \
 	prov/efa/src/proto/efa_proto_rxe_map.h \
 	prov/efa/src/proto/efa_proto_protocol.h \
 	prov/efa/src/proto/efa_proto_tracepoint_def.h \

@@ -17,6 +17,25 @@
 #include "efa_proto_pke_req.h"
 #include "efa_proto_proto_longread.h"
 
+#define EFA_PROTO_LONGREAD_WRITE_TXE struct efa_proto_txe_rma
+#define EFA_PROTO_LONGREAD_WRITE_RXE struct efa_proto_rxe_write
+
+static inline EFA_PROTO_LONGREAD_WRITE_TXE *
+efa_proto_longread_write_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_protocol_longread_write);
+	return (EFA_PROTO_LONGREAD_WRITE_TXE *) txe;
+}
+
+static inline EFA_PROTO_LONGREAD_WRITE_RXE *
+efa_proto_longread_write_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_longread_write);
+	return (EFA_PROTO_LONGREAD_WRITE_RXE *) rxe;
+}
+
 /*
  * List of packet types used by this protocol
  *
@@ -45,6 +64,7 @@
 static ssize_t efa_proto_proto_longread_write_init_rtw(struct efa_proto_pke *pkt_entry,
 						     struct efa_proto_ope *txe)
 {
+	struct efa_proto_ope_rma *rma = &efa_proto_longread_write_txe(txe)->rma;
 	struct efa_proto_longread_rtw_hdr *rtw_hdr;
 	struct efa_rma_iov *rma_iov;
 	struct fi_rma_iov *read_iov;
@@ -54,17 +74,17 @@ static ssize_t efa_proto_proto_longread_write_init_rtw(struct efa_proto_pke *pkt
 	assert(txe->op == ofi_op_write);
 
 	rtw_hdr = (struct efa_proto_longread_rtw_hdr *)pkt_entry->wiredata;
-	rtw_hdr->rma_iov_count = txe->rma_iov_count;
+	rtw_hdr->rma_iov_count = rma->rma_iov_count;
 	rtw_hdr->msg_length = txe->total_len;
 	rtw_hdr->send_id = txe->ope_id;
 	rtw_hdr->read_iov_count = txe->iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_LONGREAD_RTW_PKT, txe);
 
 	rma_iov = rtw_hdr->rma_iov;
-	for (i = 0; i < txe->rma_iov_count; ++i) {
-		rma_iov[i].addr = txe->rma_iov[i].addr;
-		rma_iov[i].len = txe->rma_iov[i].len;
-		rma_iov[i].key = txe->rma_iov[i].key;
+	for (i = 0; i < rma->rma_iov_count; ++i) {
+		rma_iov[i].addr = rma->rma_iov[i].addr;
+		rma_iov[i].len = rma->rma_iov[i].len;
+		rma_iov[i].key = rma->rma_iov[i].key;
 	}
 
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
@@ -201,6 +221,7 @@ EFA_PROTO_PROTOCOL_DEF(longread_write,
 	.min_param_name = "inter_min_read_write_size",
 	.set_bounds = &efa_proto_proto_longread_write_set_bounds,
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_RXE,
 	.can_use_protocol = &efa_proto_proto_longread_write_can_use,
 	.construct_tx_pkes = &efa_proto_proto_longread_write_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_LONGREAD_RTW_PKT,
@@ -218,6 +239,7 @@ EFA_PROTO_PROTOCOL_DEF(longread_write,
  */
 void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 {
+	EFA_PROTO_LONGREAD_WRITE_RXE *write_rxe;
 	struct efa_proto_ep *ep;
 	struct efa_proto_ope *rxe;
 	struct efa_proto_longread_rtw_hdr *rtw_hdr;
@@ -266,19 +288,22 @@ void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_en
 	read_iov = (struct fi_rma_iov *)(pkt_entry->wiredata + hdr_size);
 	rxe->peer = pkt_entry->peer;
 	rxe->peer_ope_id = rtw_hdr->send_id;
-	rxe->rma_iov_count = rtw_hdr->read_iov_count;
-	memcpy(rxe->rma_iov, read_iov,
-	       rxe->rma_iov_count * sizeof(struct fi_rma_iov));
+	write_rxe = efa_proto_longread_write_rxe(rxe);
+	write_rxe->rma.rma_iov_count = rtw_hdr->read_iov_count;
+	memcpy(write_rxe->rma.rma_iov, read_iov,
+	       write_rxe->rma.rma_iov_count * sizeof(struct fi_rma_iov));
 
 	err = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe,
-						     0);
+						     &write_rxe->rma,
+						     &write_rxe->read, 0);
 
 	efa_proto_pke_release_rx(pkt_entry);
 
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ,
 			"RDMA post read or queue failed, tx_id %u, rma_iov_count %zu, total_len %" PRIu64 ": %s\n",
-			rxe->peer_ope_id, rxe->rma_iov_count, rxe->total_len,
+			rxe->peer_ope_id, write_rxe->rma.rma_iov_count,
+			rxe->total_len,
 			fi_strerror(-err));
 		efa_base_ep_write_eq_error(&ep->base_ep, err, FI_EFA_ERR_RDMA_READ_POST);
 		efa_proto_rxe_release(rxe);

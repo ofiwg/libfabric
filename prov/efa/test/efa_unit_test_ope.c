@@ -78,7 +78,7 @@ void test_efa_proto_ope_post_write_0_byte(void **state)
 	struct efa_resource *resource = *state;
 	struct efa_unit_test_buff local_buff;
 	struct efa_ep_addr raw_addr;
-	struct efa_proto_ope mock_txe;
+	struct efa_proto_txe_device_write mock_txe;
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t addr;
 	uint64_t wr_id;
@@ -99,25 +99,28 @@ void test_efa_proto_ope_post_write_0_byte(void **state)
 
 	efa_unit_test_buff_construct(&local_buff, resource, 4096 /* buff_size */);
 	memset(&mock_txe, 0, sizeof(mock_txe));
-	mock_txe.total_len = 0;
-	mock_txe.peer = peer;
-	mock_txe.iov_count = 1;
-	mock_txe.iov[0].iov_base = local_buff.buff;
-	mock_txe.iov[0].iov_len = 0;
-	mock_txe.desc[0] = fi_mr_desc(local_buff.mr);
-	mock_txe.rma_iov_count = 1;
-	mock_txe.rma_iov[0].addr = 0x87654321;
-	mock_txe.rma_iov[0].key = 123456;
-	mock_txe.rma_iov[0].len = 0;
+	mock_txe.base.total_len = 0;
+	mock_txe.base.peer = peer;
+	mock_txe.base.iov_count = 1;
+	mock_txe.base.iov[0].iov_base = local_buff.buff;
+	mock_txe.base.iov[0].iov_len = 0;
+	mock_txe.base.desc[0] = fi_mr_desc(local_buff.mr);
+	mock_txe.base.type = EFA_PROTO_TXE;
+	mock_txe.base.proto = &efa_proto_protocol_device_write;
+	mock_txe.rma.rma_iov_count = 1;
+	mock_txe.rma.rma_iov[0].addr = 0x87654321;
+	mock_txe.rma.rma_iov[0].key = 123456;
+	mock_txe.rma.rma_iov[0].len = 0;
 
-	mock_txe.ep = efa_proto_ep;
+	mock_txe.base.ep = efa_proto_ep;
 
 	/* Mock general QP post write function to save work request IDs */
 	g_efa_unit_test_mocks.efa_qp_post_write = &efa_mock_efa_qp_post_write_return_mock;
 	will_return(efa_mock_efa_qp_post_write_return_mock, 0);
 
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 0);
-	err = efa_proto_ope_post_remote_write(&mock_txe);
+	err = efa_proto_ope_post_remote_write(&mock_txe.base, &mock_txe.rma,
+					      &mock_txe.write);
 	assert_int_equal(err, 0);
 	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
 
@@ -125,7 +128,7 @@ void test_efa_proto_ope_post_write_0_byte(void **state)
 	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(wr_id);
 
 	efa_proto_pke_release_tx(pkt_entry);
-	mock_txe.ep->efa_outstanding_tx_ops = 0;
+	mock_txe.base.ep->efa_outstanding_tx_ops = 0;
 	efa_unit_test_buff_destruct(&local_buff);
 }
 
@@ -217,6 +220,7 @@ void test_efa_proto_rxe_post_local_read_or_queue_impl(struct efa_resource *resou
 
 	if (efa_proto_pke_read_return == FI_SUCCESS) {
 		/* mark_held fired: held++, flag set */
+		struct efa_proto_txe_device_read *reader;
 		struct efa_proto_pke *context_pkt;
 		struct efa_proto_ope *txe;
 		assert_int_equal(efa_proto_ep->efa_rx_pkts_held, held_before + 1);
@@ -227,9 +231,10 @@ void test_efa_proto_rxe_post_local_read_or_queue_impl(struct efa_resource *resou
 		context_pkt = ofi_bufpool_get_ibuf(efa_proto_ep->efa_tx_pkt_pool, 0);
 		txe = context_pkt->ope;
 		assert_true(txe->internal_flags & EFA_PROTO_OPE_INTERNAL);
-		assert_non_null(txe->local_read_pkt_entry);
+		reader = efa_proto_txe_reader(txe);
+		assert_non_null(reader->local_read_pkt_entry);
 
-		txe->local_read_pkt_entry->payload_size = 16;
+		reader->local_read_pkt_entry->payload_size = 16;
 		rxe->state = EFA_PROTO_OPE_ERR;
 		context_pkt->flags |= EFA_PROTO_PKE_LOCAL_READ;
 		efa_proto_pke_handle_rma_completion(context_pkt);
@@ -1062,8 +1067,9 @@ void test_efa_proto_txe_prepare_local_read_pkt_entry(void **state)
 
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(txe);
-	efa_proto_txe_construct(txe, efa_proto_ep, NULL, &msg, ofi_op_msg,
-				&efa_proto_protocol_longcts, 0, 0);
+	efa_unit_test_txe_construct(txe, efa_proto_ep, NULL, &msg,
+				    ofi_op_read_req,
+				    &efa_proto_protocol_device_read, 0, 0);
 
 	/* Use ooo rx pkt because it doesn't have mr so a read_copy pkt clone is enforced. */
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->rx_ooo_pkt_pool, EFA_PROTO_PKE_FROM_OOO_POOL);
@@ -1071,8 +1077,8 @@ void test_efa_proto_txe_prepare_local_read_pkt_entry(void **state)
 	pkt_entry->payload = pkt_entry->wiredata + 16;
 	pkt_entry->pkt_size = 32;
 	assert_non_null(pkt_entry);
-	txe->local_read_pkt_entry = pkt_entry;
-	txe->rma_iov_count = 1;
+	efa_proto_txe_reader(txe)->local_read_pkt_entry = pkt_entry;
+	efa_proto_txe_rma(txe)->rma_iov_count = 1;
 
 	assert_int_equal(efa_proto_txe_prepare_local_read_pkt_entry(txe), 0);
 
@@ -5220,7 +5226,8 @@ void test_efa_proto_pke_handle_rma_read_completion_drains_recovered_rxe(
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->peer_rxe = peer_rxe;
-	rxe->bytes_read_total_len = 32;	/* two 16-byte READ WRs */
+	/* two 16-byte READ WRs */
+	efa_proto_rxe_read(rxe)->bytes_read_total_len = 32;
 
 	ep->efa_outstanding_tx_ops += 2;
 	peer->efa_outstanding_tx_ops += 2;

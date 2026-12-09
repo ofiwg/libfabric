@@ -186,8 +186,9 @@ const struct efa_proto_atomic_proto *efa_proto_proto_atomic_select(uint32_t op) 
  * other negative libfabric error code if the PKE initialization fails
  */
 static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe){
+	EFA_PROTO_ATOMIC_TXE *atomic_txe = efa_proto_atomic_txe(txe);
 	const struct efa_proto_atomic_proto *atomic_proto =
-		efa_proto_atomic_txe(txe)->atomic_proto;
+		atomic_txe->atomic_proto;
 	struct efa_proto_ep *ep = txe->ep;
 	struct efa_proto_pke *pkt_entry;
 	size_t max_payload;
@@ -209,7 +210,7 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 		ep, efa_proto_pkt_type_get_req_hdr_size(
 			    txe->req_pkt_type,
 			    efa_proto_proto_req_header_flags(txe->peer, txe->fi_flags),
-			    txe->rma_iov_count));
+			    atomic_txe->rma.rma_iov_count));
 	if (OFI_UNLIKELY(req_data_size > max_payload)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "atomic op %u: request data size %zu exceeds the %zu bytes one pkt type %u can carry\n",

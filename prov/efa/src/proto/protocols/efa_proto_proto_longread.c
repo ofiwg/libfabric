@@ -11,6 +11,16 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_tracepoint.h"
 
+#define EFA_PROTO_LONGREAD_RXE struct efa_proto_rxe_msg
+
+static inline EFA_PROTO_LONGREAD_RXE *
+efa_proto_longread_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_longread);
+	return (EFA_PROTO_LONGREAD_RXE *) rxe;
+}
+
 /*
  * List of packet types used by this protocol
  *
@@ -34,6 +44,7 @@ static ssize_t
 efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
+	EFA_PROTO_LONGREAD_RXE *msg_rxe = efa_proto_longread_rxe(rxe);
 	struct efa_proto_longread_rtm_base_hdr *rtm_hdr =
 		efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
 	struct fi_rma_iov *read_iov = (struct fi_rma_iov *)
@@ -43,15 +54,16 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 
 	rxe->peer_ope_id = rtm_hdr->send_id;
-	rxe->rma_iov_count = rtm_hdr->read_iov_count;
-	memcpy(rxe->rma_iov, read_iov,
-	       rxe->rma_iov_count * sizeof (struct fi_rma_iov));
+	msg_rxe->rma.rma_iov_count = rtm_hdr->read_iov_count;
+	memcpy(msg_rxe->rma.rma_iov, read_iov,
+	       msg_rxe->rma.rma_iov_count * sizeof (struct fi_rma_iov));
 
 	efa_proto_tracepoint(longread_read_posted, rxe->msg_id,
 			   (size_t) rxe->cq_entry.op_context, rxe->total_len);
 
 	ret = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe,
-						     0);
+						     &msg_rxe->rma,
+						     &msg_rxe->read, 0);
 	efa_proto_pke_release_rx(pkt_entry);
 	return ret;
 }
@@ -118,6 +130,7 @@ EFA_PROTO_PROTOCOL_DEF(longread,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_longread_set_bounds,
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_RXE,
 	.can_use_protocol = &efa_proto_proto_longread_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_longread_construct_tx_pkes,
 	/* Long read has no DC variant, so the DC entries reuse the non-DC types. */

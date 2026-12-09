@@ -78,6 +78,12 @@ struct efa_proto_protocol {
 	/* Fatal errors can release the TXE after all of its WRs drain. */
 	bool release_txe_on_error;
 
+	/* The type of ope that receives the data: EFA_PROTO_RXE for a message
+	 * or write protocol, EFA_PROTO_TXE for an emulated read. 0 if no ope
+	 * of this protocol receives data.
+	 */
+	enum efa_proto_ope_type receiver_type;
+
 	/* TX path handlers */
 
 	/* This function determines whether the protocol can be used for a given
@@ -176,6 +182,14 @@ static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *t
 	return txe->state == EFA_PROTO_OPE_ERR &&
 	       txe->proto->release_txe_on_error &&
 	       !(txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
+}
+
+/**
+ * @brief Whether an ope receives its data
+ */
+static inline bool efa_proto_ope_has_receiver(const struct efa_proto_ope *ope)
+{
+	return ope->type == ope->proto->receiver_type;
 }
 
 #define EFA_PROTO_PROTOCOL_DEF(_name, ...) \
