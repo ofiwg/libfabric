@@ -8,6 +8,7 @@
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
+#include "efa_cacheline.h"
 
 /**
  * @brief Interface for EFA proto protocols.
@@ -42,36 +43,8 @@
  * selected.
  */
 struct efa_proto_iface {
-	/* Human readable protocol name, e.g. "eager". Used for tracing the
-	 * outcome of protocol selection and in unit test assertions.
-	 */
-	char name[32];
-
-	/* Bool set to true if this protocol benefits from the source buffer
-	 * being registered */
-	bool wants_mr;
-
-	/* Inclusive message size window for each HMEM interface. */
-	size_t min_size[OFI_HMEM_MAX];
-	size_t max_size[OFI_HMEM_MAX];
-
-	/* Optional provider arguments that override the message size window. */
-	const char *min_param_name;
-	const char *max_param_name;
-
-	/*
-	* Use the target interface's bounds profile when P2P is available,
-	* otherwise, use the target hmem hmem_iface's min/max settings.
-	*/
-	bool (*set_bounds)(struct efa_proto_iface *proto,
-			   enum fi_hmem_iface target_hmem_iface,
-			   enum fi_hmem_iface bounds_profile_hmem_iface);
-
-	/* Fatal errors can release the TXE after all of its WRs drain. */
-	bool release_txe_on_error;
-
-	/* TX path handlers */
-
+	/* cache line 1 start */
+	/* tx fast path fields */
 	/* This function determines whether the protocol can be used for a given
 	 * TX operation. use_p2p reports whether peer-to-peer access is
 	 * available; the read based protocols need it.
@@ -80,6 +53,21 @@ struct efa_proto_iface {
 				 struct efa_proto_ope *txe,
 				 int req_pkt_type, uint16_t header_flags,
 				 int hmem_iface, bool use_p2p);
+
+	/* TX utilities */
+	int req_pkt_type;
+	int req_pkt_type_dc;
+	int req_pkt_type_tagged_dc;
+
+	/* Bool set to true if this protocol benefits from the source buffer
+	 * being registered */
+	bool wants_mr;
+
+	/* cache line 2 starts inside following struct */
+	/* Inclusive message size window for each HMEM interface. */
+	size_t min_size[OFI_HMEM_MAX];
+	/* cache line 3 starts inside following struct */
+	size_t max_size[OFI_HMEM_MAX];
 
 	/* This function fills a txe after this protocol is chosen for it. The
 	 * txe's buffers are already filled. It sets the txe's type and the
@@ -124,8 +112,11 @@ struct efa_proto_iface {
 	void (*handle_tx_pkes_posted)(struct efa_proto_ep *ep,
 				      struct efa_proto_ope *txe);
 
-	/* RX path handler */
-	efa_proto_pke_callback handle_unexp_pke_match;
+	/* progress fast path fields */
+	/* Called by efa_proto_txe_release(). Releases what only this
+	 * protocol's txe holds. NULL if there is nothing to release.
+	 */
+	void (*release_txe)(struct efa_proto_ope *txe);
 
 	/* Handle a received packet that names a txe of this protocol by its
 	 * id. pkt_entry->ope is that txe. Releases the packet. NULL if no txe
@@ -133,11 +124,22 @@ struct efa_proto_iface {
 	 */
 	efa_proto_pke_callback handle_txe_pke;
 
+	/* Send the next batch of data for a flow-controlled transfer (long
+	 * CTS) if its peer has granted more window, or return 0 if it has
+	 * not. Called from the progress engine for an ope on
+	 * ep->ope_longcts_send_list, so every protocol whose ope can go on
+	 * that list must set it.
+	 */
+	ssize_t (*post_continuation)(struct efa_proto_ope *ope);
+
 	/* Handle a received packet that names an rxe of this protocol by its
 	 * id. pkt_entry->ope is that rxe. Releases the packet. NULL if no rxe
 	 * of this protocol takes such a packet.
 	 */
 	efa_proto_pke_callback handle_rxe_pke;
+
+	/* cache line 4 start */
+	efa_proto_pke_callback handle_unexp_pke_match;
 
 	/* Called by efa_proto_ep_alloc_rxe(). Clears the fields only this
 	 * protocol's rxe reads before it writes them. NULL if there are none.
@@ -148,26 +150,30 @@ struct efa_proto_iface {
 	 * this protocol's rxe holds. NULL if there is nothing to release.
 	 */
 	void (*release_rxe)(struct efa_proto_ope *rxe);
-
-	/* Called by efa_proto_txe_release(). Releases what only this
-	 * protocol's txe holds. NULL if there is nothing to release.
-	 */
-	void (*release_txe)(struct efa_proto_ope *txe);
-
-	/* Send the next batch of data for a flow-controlled transfer (long
-	 * CTS) if its peer has granted more window, or return 0 if it has
-	 * not. Called from the progress engine for an ope on
-	 * ep->ope_longcts_send_list, so every protocol whose ope can go on
-	 * that list must set it.
-	 */
-	ssize_t (*post_continuation)(struct efa_proto_ope *ope);
-
-	/* TX utitlities */
-	int req_pkt_type;
+	/* slow path fields */
 	int req_pkt_type_tagged;
-	int req_pkt_type_dc;
-	int req_pkt_type_tagged_dc;
-};
+
+	/* Fatal errors can release the TXE after all of its WRs drain. */
+	bool release_txe_on_error;
+
+	/* Human readable protocol name, e.g. "eager". Used for tracing the
+	 * outcome of protocol selection and in unit test assertions.
+	 */
+	char name[32];
+
+	/* cache line 5 start */
+	/* Optional provider arguments that override the message size window. */
+	const char *min_param_name;
+	const char *max_param_name;
+
+	/*
+	* Use the target interface's bounds profile when P2P is available,
+	* otherwise, use the target hmem hmem_iface's min/max settings.
+	*/
+	bool (*set_bounds)(struct efa_proto_iface *proto,
+			   enum fi_hmem_iface target_hmem_iface,
+			   enum fi_hmem_iface bounds_profile_hmem_iface);
+} __attribute__((aligned(EFA_CACHELINE_SIZE)));
 
 static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *txe)
 {
