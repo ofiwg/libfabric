@@ -308,6 +308,27 @@ TEST_F(EfaXpuWrTest, prepare_recv_formats_rx_descs)
 	EXPECT_EQ(lkey, xpu_desc.lkey);
 }
 
+/*
+ * A receive with two buffers is formatted as two descriptors, FIRST on the
+ * first only and LAST on the last only, as the host formats them.
+ */
+TEST_F(EfaXpuWrTest, prepare_recv_marks_only_the_first_descriptor_first)
+{
+	const struct efa_io_rx_desc *rqe;
+
+	build_recv(2);
+
+	ASSERT_EQ(fi_xpu_wr_prepare(&ep_handle, &dev_attr, dev_wr.data(),
+				    &dev_len, FI_XPU_WORK_ITEM, 0),
+		  0);
+	EXPECT_EQ(dev_len, efa_test_wr_rx_size(2));
+	rqe = (const struct efa_io_rx_desc *) dev_wr.data();
+	EXPECT_TRUE(rqe[0].lkey_ctrl & EFA_IO_RX_DESC_FIRST_MASK);
+	EXPECT_FALSE(rqe[0].lkey_ctrl & EFA_IO_RX_DESC_LAST_MASK);
+	EXPECT_FALSE(rqe[1].lkey_ctrl & EFA_IO_RX_DESC_FIRST_MASK);
+	EXPECT_TRUE(rqe[1].lkey_ctrl & EFA_IO_RX_DESC_LAST_MASK);
+}
+
 TEST_F(EfaXpuWrTest, prepare_recv_rejects_too_small_buffer)
 {
 	build_recv();

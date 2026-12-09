@@ -204,7 +204,7 @@ efa_xpu_wr_prepare_recv(struct efa_io_rx_desc *rqe, const struct fi_op_msg *op)
 				    (uint64_t) (uintptr_t) msg->msg_iov[i].iov_base,
 				    msg->msg_iov[i].iov_len,
 				    ((struct efa_xpu_desc *) msg->desc[i])->lkey,
-				    0, i == msg->iov_count - 1);
+				    0, i == 0, i == msg->iov_count - 1);
 	}
 	return 0;
 }
