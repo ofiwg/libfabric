@@ -5,6 +5,7 @@
 #define _EFA_ENV_H
 
 #include "efa_prov.h"
+#include "efa_cacheline.h"
 
 enum efa_env_huge_page_setting
 {
@@ -14,33 +15,63 @@ enum efa_env_huge_page_setting
 };
 
 struct efa_env {
-	char *iface;
+	/* cache line 1 start */
+	/* shared fast path fields */
+	/**
+	 * Enable tracking of memory registrations to detect if any outstanding
+	 * operations still reference an MR when it is closed.
+	 */
+	int track_mr;
 	int tx_min_credits;
+	size_t efa_max_gdrcopy_from_hmem_size;
+	size_t efa_read_segment_size;
+	/* tx fast path fields */
+	size_t efa_write_segment_size;
+	/* cq fast path fields */
+	size_t efa_cq_read_size;
+	/* progress fast path fields */
+	/**
+	 * The threshold that EFA provider will refill the internal rx pkt pool.
+	 * When the number of internal rx pkts to post is lower than this threshold,
+	 * the refill will be skipped.
+	 */
+	size_t internal_rx_refill_threshold;
+	size_t max_queued_copy;
+	int recvwin_size;
+	int rx_copy_unexp;
+	/* cache line 2 start */
+	int rx_copy_ooo;
+	int rnr_backoff_wait_time_cap; /* unit is us */
+	int rnr_backoff_initial_wait_time; /* unit is us */
+	/* slow path fields */
 	int tx_queue_size;
 	int use_zcpy_rx;
 	int enable_shm_transfer;
 	int shm_av_size;
-	int recvwin_size;
 	int ooo_pool_chunk_size;
 	int unexp_pool_chunk_size;
 	int readcopy_pool_size;
 	int atomrsp_pool_size;
 	int cq_size;
+	int use_sm2;
+	enum efa_env_huge_page_setting huge_page_setting;
+	int use_unsolicited_write_recv;
+	int use_data_path_direct;
+	/* cache line 3 start */
+	int strict_mode;
+	int use_hw_cntr;
+	int use_sq_req_id_64_bit;
+	/**
+	 * Enable completion actions (FI_EFA_ENABLE_COMP_ACTION, default 0).
+	 * Left off while the rdma-core and firmware interfaces are still
+	 * changing; when 0 the provider reports no completion action support.
+	 */
+	int enable_comp_action;
+	char *iface;
 	size_t max_memcpy_size;
-	size_t mtu_size;
 	size_t tx_size;
 	size_t rx_size;
-	size_t tx_iov_limit;
-	size_t rx_iov_limit;
-	int rx_copy_unexp;
-	int rx_copy_ooo;
-	int rnr_backoff_wait_time_cap; /* unit is us */
-	int rnr_backoff_initial_wait_time; /* unit is us */
-	size_t efa_cq_read_size;
 	size_t shm_cq_read_size;
-	size_t efa_max_gdrcopy_from_hmem_size;
-	size_t efa_read_segment_size;
-	size_t efa_write_segment_size;
 	/**
 	 * The absolute path to a file that contains an EC2 instance id-like string.
 	 * If host_id_file is provided, the program will attempt to read the
@@ -58,23 +89,14 @@ struct efa_env {
 	 * is malformatted, the program should proceed with a default host id, e.g. 0.
 	 */
 	char *host_id_file;
+	/* cache line 4 start */
 	/**
 	 * The absolute path to a file that contains the EC2 instance type,
 	 * e.g. "p5.48xlarge".
 	 */
 	char *instance_type_file;
-	int use_sm2;
-	enum efa_env_huge_page_setting huge_page_setting;
-	int use_unsolicited_write_recv;
-	/**
-	 * The threshold that EFA provider will refill the internal rx pkt pool.
-	 * When the number of internal rx pkts to post is lower than this threshold,
-	 * the refill will be skipped.
-	 */
-	size_t internal_rx_refill_threshold;
 	/* Cap on the efa-proto txe pool, see FI_EFA_RDM_TXE_POOL_SIZE. */
 	size_t rdm_txe_pool_size;
-	int use_data_path_direct;
 	/**
 	 * The maximum size of the implicit AV used to store AV entries of peers
 	 * that were not explicitly inserted into the AV by the application.
@@ -82,26 +104,11 @@ struct efa_env {
 	 */
 	size_t implicit_av_size;
 	/**
-	 * Enable tracking of memory registrations to detect if any outstanding
-	 * operations still reference an MR when it is closed.
-	 */
-	int track_mr;
-	int strict_mode;
-	int use_hw_cntr;
-	int use_sq_req_id_64_bit;
-	/**
-	 * Enable completion actions (FI_EFA_ENABLE_COMP_ACTION, default 0).
-	 * Left off while the rdma-core and firmware interfaces are still
-	 * changing; when 0 the provider reports no completion action support.
-	 */
-	int enable_comp_action;
-	/**
 	 * Name of the RDM send protocol to try first, as set by
 	 * FI_EFA_RDM_FORCE_SEND_PROTO, or NULL for normal selection.
 	 */
 	char *rdm_force_send_proto;
-	size_t max_queued_copy;
-};
+} __attribute__((aligned(EFA_CACHELINE_SIZE)));
 
 extern struct efa_env efa_env;
 
