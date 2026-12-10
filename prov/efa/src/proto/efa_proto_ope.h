@@ -515,7 +515,9 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 
 void efa_proto_txe_release(struct efa_proto_ope *txe);
 
-void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe);
+void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe,
+					    uint64_t bytes_sent,
+					    uint64_t bytes_acked);
 
 void efa_proto_rxe_release(struct efa_proto_ope *rxe);
 

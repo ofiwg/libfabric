@@ -182,7 +182,7 @@ ssize_t efa_proto_proto_longread_handle_rtm_send_completion(
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if ((txe->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_drained(txe))
-		efa_proto_txe_continue_after_read_nack(txe);
+		efa_proto_txe_continue_after_read_nack(txe, 0, 0);
 
 	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
@@ -302,7 +302,7 @@ void efa_proto_proto_longread_handle_txe_pke(
 	case EFA_PROTO_READ_NACK_PKT:
 		/* Otherwise its REQ send completion continues it. */
 		if (efa_proto_proto_longread_mark_read_nack(pkt_entry, txe))
-			efa_proto_txe_continue_after_read_nack(txe);
+			efa_proto_txe_continue_after_read_nack(txe, 0, 0);
 		return;
 	default:
 		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);

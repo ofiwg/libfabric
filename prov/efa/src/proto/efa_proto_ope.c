@@ -210,8 +210,8 @@ void efa_proto_txe_release_error_if_drained(struct efa_proto_ope *txe)
  * Releases the txe, which bumps its slot generation so its id stops
  * resolving, and constructs a new txe in the same pool slot. The new
  * txe takes over the operation: its buffers, MRs, completion context, tag,
- * msg_id, flags and send progress. It has a new ope_id, which the peer learns
- * from the new protocol's REQ packet.
+ * msg_id and flags. It has a new ope_id, which the peer learns from the new
+ * protocol's REQ packet.
  *
  * @param[in]	txe		txe with no packet in flight or queued
  * @param[in]	proto		protocol the operation continues with
@@ -259,6 +259,7 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 
 	msg.context = old.cq_entry.op_context;
 	msg.data = old.cq_entry.data;
+	new_txe->proto = proto;
 	proto->fill_txe(new_txe, ep, old.peer, &msg, old.op, old.fi_flags,
 			old.internal_flags);
 
@@ -270,11 +271,7 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 	new_txe->peer_ope_id = old.peer_ope_id;
 	if (old.op == ofi_op_write)
 		*efa_proto_txe_rma(new_txe) = old_rma;
-	new_txe->bytes_sent = old.bytes_sent;
-	new_txe->bytes_acked = old.bytes_acked;
-	new_txe->bytes_runt = old.bytes_runt;
 	new_txe->peer_error_prov_errno = old.peer_error_prov_errno;
-	new_txe->proto = proto;
 	new_txe->req_pkt_type = req_pkt_type;
 
 	return new_txe;
@@ -285,12 +282,18 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
  *
  * Moves the operation to a new txe of the long CTS (or long CTS write)
  * protocol and posts its REQ. The txe must have drained, so no packet of the
- * read protocol still refers to it.
+ * read protocol still refers to it. The long CTS message continues from the
+ * bytes the read protocol sent and had acked.
  *
- * @param[in,out]	txe	drained txe with EFA_PROTO_OPE_READ_NACK set,
- *				continued in place as a txe of the new protocol
+ * @param[in,out]	txe		drained txe with EFA_PROTO_OPE_READ_NACK
+ *					set, continued in place as a txe of
+ *					the new protocol
+ * @param[in]		bytes_sent	bytes of the message the txe sent
+ * @param[in]		bytes_acked	bytes of the message the txe had acked
  */
-void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
+void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe,
+					    uint64_t bytes_sent,
+					    uint64_t bytes_acked)
 {
 	struct efa_proto_protocol *proto;
 	uint32_t req_pkt_type;
@@ -324,6 +327,10 @@ void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 	}
 
 	txe = efa_proto_txe_switch_protocol(txe, proto, req_pkt_type);
+	if (txe->op == ofi_op_write)
+		assert(!bytes_sent && !bytes_acked);
+	else
+		efa_proto_proto_longcts_set_sent(txe, bytes_sent, bytes_acked);
 	err = efa_proto_ope_post_send_or_queue(txe, txe->req_pkt_type);
 	if (OFI_UNLIKELY(err)) {
 		if (txe->op == ofi_op_write)

@@ -884,6 +884,7 @@ TEST_P(EfaProtoProtoReadNackOrderTest, longcts_read_nack_continues_in_api_path)
 	EXPECT_TRUE(res.req_ope_set);
 	EXPECT_EQ(res.req_payload_size, 0u);
 	EXPECT_EQ(res.bytes_sent_after, res.bytes_sent_before);
+	EXPECT_EQ(res.bytes_acked_after, res.bytes_runt);
 
 	EXPECT_EQ(res.hdr_type, res.expected_req_pkt_type);
 	EXPECT_TRUE(res.hdr_read_nack_flag);

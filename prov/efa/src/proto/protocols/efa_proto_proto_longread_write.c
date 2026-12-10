@@ -116,7 +116,7 @@ ssize_t efa_proto_proto_longread_write_handle_rtw_send_completion(struct efa_pro
 		efa_proto_txe_progress_peer_abort_if_drained(pkt_entry->ope);
 	else if ((pkt_entry->ope->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_drained(pkt_entry->ope))
-		efa_proto_txe_continue_after_read_nack(pkt_entry->ope);
+		efa_proto_txe_continue_after_read_nack(pkt_entry->ope, 0, 0);
 
 	efa_proto_pke_release_tx(pkt_entry);
 	return 0;

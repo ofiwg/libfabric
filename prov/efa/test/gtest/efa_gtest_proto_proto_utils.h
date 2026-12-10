@@ -375,6 +375,7 @@ struct efa_test_proto_read_nack_result {
 	int req_ope_set;
 	size_t req_payload_size;
 	uint64_t bytes_sent_after;
+	uint64_t bytes_acked_after;
 	int hdr_type;
 	int hdr_read_nack_flag;
 	uint32_t hdr_msg_id;

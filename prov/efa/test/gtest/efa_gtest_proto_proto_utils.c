@@ -1534,6 +1534,7 @@ int efa_test_longcts_read_nack_continues_in_api_path(
 	out->req_ope_set = req_pke->ope == txe;
 	out->req_payload_size = req_pke->payload_size;
 	out->bytes_sent_after = txe->bytes_sent;
+	out->bytes_acked_after = txe->bytes_acked;
 
 	rtm_hdr = efa_proto_pke_get_rtm_base_hdr(req_pke);
 	out->hdr_type = rtm_hdr->type;

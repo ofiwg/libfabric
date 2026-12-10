@@ -26,6 +26,10 @@ void efa_proto_proto_longcts_handle_req_posted(
 ssize_t efa_proto_proto_longcts_handle_req_send_completion(
 	struct efa_proto_pke *pkt_entry);
 
+void efa_proto_proto_longcts_set_sent(struct efa_proto_ope *txe,
+				      uint64_t bytes_sent,
+				      uint64_t bytes_acked);
+
 ssize_t efa_proto_proto_ctsdata_handle_send_completion(
 	struct efa_proto_pke *pkt_entry);
 

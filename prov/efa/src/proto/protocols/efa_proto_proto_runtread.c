@@ -195,6 +195,17 @@ static void efa_proto_proto_runtread_release_txe(struct efa_proto_ope *txe)
 	txe->peer->num_runt_bytes_in_flight -= txe->bytes_runt_in_flight;
 }
 
+/**
+ * @brief Continue a drained runt read txe on the long CTS protocol from the
+ * bytes it sent
+ */
+static void
+efa_proto_proto_runtread_continue_after_read_nack(struct efa_proto_ope *txe)
+{
+	efa_proto_txe_continue_after_read_nack(txe, txe->bytes_sent,
+					       txe->bytes_acked);
+}
+
 EFA_PROTO_PROTOCOL_DEF(runtread,
 	.fill_txe = &efa_proto_proto_runtread_fill_txe,
 	.init_rxe = &efa_proto_proto_runtread_init_rxe,
@@ -310,7 +321,7 @@ ssize_t efa_proto_proto_runtread_handle_rtm_send_completion(
 		efa_proto_ope_handle_send_completed(txe);
 	else if ((txe->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_drained(txe))
-		efa_proto_txe_continue_after_read_nack(txe);
+		efa_proto_proto_runtread_continue_after_read_nack(txe);
 
 	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
@@ -547,7 +558,7 @@ void efa_proto_proto_runtread_handle_txe_pke(
 	case EFA_PROTO_READ_NACK_PKT:
 		/* Otherwise the last runt send completion continues it. */
 		if (efa_proto_proto_longread_mark_read_nack(pkt_entry, txe))
-			efa_proto_txe_continue_after_read_nack(txe);
+			efa_proto_proto_runtread_continue_after_read_nack(txe);
 		return;
 	default:
 		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);

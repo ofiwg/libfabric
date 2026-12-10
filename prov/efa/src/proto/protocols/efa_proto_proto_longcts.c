@@ -269,6 +269,22 @@ EFA_PROTO_PROTOCOL_DEF(longcts,
 /* TX path callbacks */
 
 /**
+ * @brief Set the bytes a long CTS message's txe takes over from the runt
+ * read txe it continues after a READ_NACK
+ *
+ * @param[in,out]	txe		the long CTS message's txe
+ * @param[in]		bytes_sent	bytes the runt read sent
+ * @param[in]		bytes_acked	bytes of those that were acked
+ */
+void efa_proto_proto_longcts_set_sent(struct efa_proto_ope *txe,
+				      uint64_t bytes_sent,
+				      uint64_t bytes_acked)
+{
+	txe->bytes_sent = bytes_sent;
+	txe->bytes_acked = bytes_acked;
+}
+
+/**
  * @brief Record the user data carried by the REQ in bytes_sent.
  *
  * Only the REQ goes through this hook.
