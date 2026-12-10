@@ -395,9 +395,14 @@ static int alloc_bufs(void)
 	if (ret)
 		return ret;
 
+	/* The CQ data buffer uses the iov buffer's hmem iface, so -R covers it. */
+	ret = ft_hmem_alloc(opts.iface, opts.device, (void **) &data_buf,
+			    MI_GAP);
+	if (ret)
+		return ret;
+
 	stage = malloc(alloc_len);
-	data_buf = calloc(1, MI_GAP);
-	if (!stage || !data_buf)
+	if (!stage)
 		return -FI_ENOMEM;
 
 	ret = ft_reg_mr(fi, mi_buf, alloc_len, access, FT_MR_KEY, opts.iface,
@@ -406,7 +411,7 @@ static int alloc_bufs(void)
 		return ret;
 
 	return ft_reg_mr(fi, data_buf, MI_GAP, access, FT_MR_KEY + 1,
-			 FI_HMEM_SYSTEM, 0, &data_mr, &data_desc);
+			 opts.iface, opts.device, &data_mr, &data_desc);
 }
 
 static void free_bufs(void)
@@ -415,8 +420,9 @@ static void free_bufs(void)
 	FT_CLOSE_FID(buf_mr);
 	if (mi_buf)
 		ft_hmem_free(opts.iface, mi_buf);
+	if (data_buf)
+		ft_hmem_free(opts.iface, data_buf);
 	free(stage);
-	free(data_buf);
 }
 
 static int exchange_info(void)
