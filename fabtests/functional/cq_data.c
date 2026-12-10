@@ -40,7 +40,7 @@
 static int run_test()
 {
 	int ret;
-	size_t size = 1000;
+	size_t size = opts.transfer_size;
 	struct fi_cq_data_entry comp = {0};
 	struct fi_rma_iov remote;
 	uint64_t mask = UINT64_MAX;
@@ -144,15 +144,18 @@ int main(int argc, char **argv)
 
 	opts = INIT_OPTS;
 	opts.options |= FT_OPT_SIZE;
+	opts.transfer_size = 1000;
+	/* one window keeps the buffer at ~transfer_size for -S 2 GiB */
+	opts.window_size = 1;
 
 	hints = fi_allocinfo();
 	if (!hints)
 		return EXIT_FAILURE;
 
-	while ((op = getopt(argc, argv, "h" ADDR_OPTS API_OPTS INFO_OPTS)) != -1) {
+	while ((op = getopt(argc, argv, "h" CS_OPTS API_OPTS INFO_OPTS)) != -1) {
 		switch (op) {
 		default:
-			ft_parse_addr_opts(op, optarg, &opts);
+			ft_parsecsopts(op, optarg, &opts);
 			ft_parse_api_opts(op, optarg, hints, &opts);
 			ft_parseinfo(op, optarg, hints, &opts);
 			break;
