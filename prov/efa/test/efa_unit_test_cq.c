@@ -499,8 +499,8 @@ void test_ibv_cq_ex_read_bad_recv_status(void **state)
 }
 
 /**
- * @brief verify that fi_cq_read/fi_eq_read works properly when rdma-core return bad status for
- * recv rdma with imm.
+ * @brief verify that a bad status for recv rdma with imm is reported as a CQ
+ * error, not an EQ error, with both unsolicited and solicited write recv.
  *
  * libfabric allows NULL op_context for target-side CQ events from RMA writes with CQ data.
  * EFA-PROTO does not require FI_RX_CQ_DATA, so NULL context is safe here.
@@ -514,6 +514,10 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 	struct efa_resource *resource = *state;
 	struct fi_cq_data_entry cq_entry;
 	struct fi_eq_err_entry eq_err_entry = {0};
+	struct fi_cq_err_entry cq_err_entry = {0};
+	struct fi_cntr_attr cntr_attr = {0};
+	struct fid_cntr *cntr;
+	size_t rx_pkts_posted_before;
 	int ret;
 	struct efa_proto_cq *efa_proto_cq;
 	struct efa_ibv_cq *ibv_cq;
@@ -524,7 +528,11 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 #if !HAVE_CAPS_UNSOLICITED_WRITE_RECV
 	(void) use_unsolicited_recv;
 #endif
-	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
+	/* Bind a remote write counter before enabling the endpoint */
+	efa_unit_test_resource_construct_ep_not_enabled(resource, FI_EP_RDM, EFA_FABRIC_NAME);
+	assert_int_equal(fi_cntr_open(resource->domain, &cntr_attr, &cntr, NULL), 0);
+	assert_int_equal(fi_ep_bind(resource->ep, &cntr->fid, FI_REMOTE_WRITE), 0);
+	assert_int_equal(fi_enable(resource->ep), 0);
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 
 	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
@@ -580,39 +588,35 @@ void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_impl(void **state, bool u
 	efa_proto_ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&efa_proto_ep->base_ep);
 	ibv_cq->ibv_cq_ex->wr_id = (uint64_t)pkt_entry | (uint64_t)pkt_entry->gen;
 #endif
-	/* Unsolicited: no RX pkt --> CQ err w/ NULL op_context.
-	 * Solicited: RX pkt consumed; mock has no ope --> falls back to EQ.
-	 */
+	/* Both modes report a CQ error with a NULL op_context and nothing on
+	 * the EQ. A solicited write also returns the rx pkt it consumed. */
+	rx_pkts_posted_before = efa_proto_ep->efa_rx_pkts_posted;
 	ibv_cq->ibv_cq_ex->status = IBV_WC_GENERAL_ERR;
 	ret = fi_cq_read(resource->cq, &cq_entry, 1);
 
-#if HAVE_CAPS_UNSOLICITED_WRITE_RECV
-	if (use_unsolicited_recv) {
-		struct fi_cq_err_entry cq_err_entry = {0};
-
-		assert_int_equal(ret, -FI_EAVAIL);
-		ret = fi_cq_readerr(resource->cq, &cq_err_entry, 0);
-		assert_int_equal(ret, 1);
-		assert_null(cq_err_entry.op_context);
-		assert_true((cq_err_entry.flags & (FI_REMOTE_CQ_DATA | FI_RMA | FI_REMOTE_WRITE)) == (FI_REMOTE_CQ_DATA | FI_RMA | FI_REMOTE_WRITE));
-		assert_int_not_equal(cq_err_entry.err, FI_SUCCESS);
-		assert_int_equal(cq_err_entry.prov_errno, EFA_IO_COMP_STATUS_FLUSHED);
-		ret = fi_eq_readerr(resource->eq, &eq_err_entry, 0);
-		assert_int_equal(ret, -FI_EAGAIN);
-	} else
-#endif
-	{
-		assert_int_equal(ret, -FI_EAGAIN);
-		ret = fi_eq_readerr(resource->eq, &eq_err_entry, 0);
-		assert_int_equal(ret, sizeof(eq_err_entry));
-		assert_int_not_equal(eq_err_entry.err, FI_SUCCESS);
-		assert_int_equal(eq_err_entry.prov_errno, EFA_IO_COMP_STATUS_FLUSHED);
-	}
-
-	/* reset the mocked cq before it's polled by ep close */
+	assert_int_equal(ret, -FI_EAVAIL);
+	ret = fi_cq_readerr(resource->cq, &cq_err_entry, 0);
+	assert_int_equal(ret, 1);
+	assert_null(cq_err_entry.op_context);
+	assert_true((cq_err_entry.flags & (FI_REMOTE_CQ_DATA | FI_RMA | FI_REMOTE_WRITE)) == (FI_REMOTE_CQ_DATA | FI_RMA | FI_REMOTE_WRITE));
+	assert_int_not_equal(cq_err_entry.err, FI_SUCCESS);
+	assert_int_equal(cq_err_entry.prov_errno, EFA_IO_COMP_STATUS_FLUSHED);
+	ret = fi_eq_readerr(resource->eq, &eq_err_entry, 0);
+	assert_int_equal(ret, -FI_EAGAIN);
+	/* Reading the counter and closing the ep progress the CQ, now empty */
 	will_return_int_always(efa_mock_efa_ibv_cq_start_poll_return_mock, ENOENT);
+
+	/* The failed write counts as an error on the remote write counter */
+	assert_int_equal(fi_cntr_read(cntr), 0);
+	assert_int_equal(fi_cntr_readerr(cntr), 1);
+	if (!ibv_cq->unsolicited_write_recv_enabled)
+		assert_int_equal(efa_proto_ep->efa_rx_pkts_posted,
+				 rx_pkts_posted_before - 1);
+
+	/* ep must be closed before the counter */
 	assert_int_equal(fi_close(&resource->ep->fid), 0);
 	resource->ep = NULL;
+	assert_int_equal(fi_close(&cntr->fid), 0);
 }
 
 void test_ibv_cq_ex_read_bad_recv_rdma_with_imm_status_use_unsolicited_recv(void **state)
