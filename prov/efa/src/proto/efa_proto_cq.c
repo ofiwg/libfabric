@@ -248,6 +248,38 @@ static void efa_proto_cq_proc_ibv_recv_rdma_with_imm_completion(
 }
 
 /**
+ * @brief report a failed RDMA write with immediate data at the target
+ *
+ * @details The target posts no operation for a write, so the error is reported
+ * in the shape of a successful completion: libfabric allows a NULL op_context
+ * for target-side events of RMA writes with CQ data, and EFA-PROTO does not
+ * require FI_RX_CQ_DATA. The failure does not affect the endpoint, so it goes
+ * to the CQ rather than the EQ, whether or not the write consumed an internal
+ * rx pkt.
+ *
+ * @param[in]	ep		efa_proto_ep
+ * @param[in]	prov_errno	provider error code
+ */
+static void efa_proto_cq_write_recv_rdma_with_imm_error(struct efa_proto_ep *ep,
+							int prov_errno)
+{
+	struct fi_cq_err_entry err_entry = {
+		.op_context = NULL,
+		/* Same flags as the success path; the man page only requires
+		 * FI_REMOTE_WRITE | FI_REMOTE_CQ_DATA */
+		.flags = FI_REMOTE_CQ_DATA | FI_RMA | FI_REMOTE_WRITE,
+		.err = to_fi_errno(prov_errno),
+		.prov_errno = prov_errno,
+	};
+
+	EFA_INFO(FI_LOG_CQ, "Receive error %s (%d) for RDMA write with immediate data\n",
+		 efa_strerror(prov_errno), prov_errno);
+	efa_proto_cq_write_error(&ep->base_ep, ep->base_ep.util_ep.rx_cq,
+				 &err_entry, "write recv");
+	efa_cntr_report_error(&ep->base_ep.util_ep, err_entry.flags);
+}
+
+/**
  * @brief Populate the efa_ep_addr struct with the raw address, QPN and QKEY
  * This function tries to read the raw address first from the packet header
  * If the packet header does not have the raw address, it uses
@@ -886,26 +918,19 @@ enum ibv_wc_status efa_proto_cq_process_wc(struct efa_ibv_cq *cq, struct efa_pro
 			efa_proto_cq_increment_pkt_entry_gen(pkt_entry);
 			efa_proto_pke_handle_tx_error(pkt_entry, prov_errno);
 			break;
-		case IBV_WC_RECV: /* fall through */
 		case IBV_WC_RECV_RDMA_WITH_IMM:
-			if (efa_cq_wc_is_unsolicited(cq)) {
-				/*
-				 * libfabric allows NULL op_context for target-side CQ events from RMA writes with CQ data.
-				 * EFA-PROTO does not require FI_RX_CQ_DATA, so NULL context is safe here.
-				 */
-				struct fi_cq_err_entry err_entry = {0};
-
-				EFA_INFO(FI_LOG_CQ, "Receive error %s (%d) for unsolicited write recv\n",
-					efa_strerror(prov_errno), prov_errno);
-				err_entry.op_context = NULL;
-				/*To be consistent with the succeed path. Although man page only referred to: FI_REMOTE_WRITE | FI_REMOTE_CQ_DATA)*/
-				err_entry.flags = FI_REMOTE_CQ_DATA | FI_RMA | FI_REMOTE_WRITE;
-				err_entry.err = to_fi_errno(prov_errno);
-				err_entry.prov_errno = prov_errno;
-
-				efa_proto_cq_write_error(&ep->base_ep, ep->base_ep.util_ep.rx_cq, &err_entry, "unsolicited recv");
+			efa_proto_cq_write_recv_rdma_with_imm_error(ep, prov_errno);
+			if (efa_cq_wc_is_unsolicited(cq))
 				break;
-			}
+			/* A solicited write consumed an internal rx pkt that has no
+			 * ope, as on the success path. */
+			assert(pkt_entry);
+			assert(ep->efa_rx_pkts_posted > 0);
+			ep->efa_rx_pkts_posted--;
+			efa_proto_cq_increment_pkt_entry_gen(pkt_entry);
+			efa_proto_pke_release_rx(pkt_entry);
+			break;
+		case IBV_WC_RECV:
 			assert(pkt_entry);
 			efa_proto_pke_handle_rx_error(pkt_entry, prov_errno);
 			efa_proto_cq_increment_pkt_entry_gen(pkt_entry);
