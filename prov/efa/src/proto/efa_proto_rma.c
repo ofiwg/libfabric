@@ -280,7 +280,7 @@ ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *t
 	if (txe->proto != &efa_proto_protocol_device_read)
 		return efa_proto_rma_post_read_proto(ep, txe, txe->proto);
 
-	ret = efa_proto_ope_prepare_to_post_read(txe);
+	ret = efa_proto_ope_prepare_to_post_read(txe, 0);
 	if (ret)
 		return ret;
 

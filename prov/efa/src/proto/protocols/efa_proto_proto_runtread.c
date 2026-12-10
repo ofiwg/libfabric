@@ -54,7 +54,7 @@ efa_proto_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 				   rxe->total_len);
 
 		ret = efa_proto_pke_post_remote_read_or_nack(
-			pkt_entry->ep, pkt_entry, rxe);
+			pkt_entry->ep, pkt_entry, rxe, rxe->bytes_runt);
 		if (ret) {
 			EFA_WARN(FI_LOG_CQ,
 				 "runt read: posting RDMA read failed, msg_id %u, total_len %" PRIu64 ", bytes_runt %" PRIu64 ": %s\n",

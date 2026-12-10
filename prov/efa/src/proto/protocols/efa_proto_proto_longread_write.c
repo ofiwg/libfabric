@@ -270,7 +270,8 @@ void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_en
 	memcpy(rxe->rma_iov, read_iov,
 	       rxe->rma_iov_count * sizeof(struct fi_rma_iov));
 
-	err = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe);
+	err = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe,
+						     0);
 
 	efa_proto_pke_release_rx(pkt_entry);
 

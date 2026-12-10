@@ -1747,10 +1747,13 @@ void efa_proto_ope_handle_recv_completed(struct efa_proto_ope *ope)
  *
  * @param[in,out]		ep		endpoint
  * @param[in,out]		ope	information of the operation the needs to post a read
+ * @param[in]		offset	bytes of the data the ope does not read, which
+ *				a runt read message receives in its REQs
  * @return		0 if the read request is posted successfully.
  * 			negative libfabric error code on failure.
  */
-int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope)
+int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope,
+				       uint64_t offset)
 {
 	int err;
 	size_t total_iov_len, total_rma_iov_len, iov_count;
@@ -1776,11 +1779,7 @@ int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope)
 	total_iov_len = ofi_total_iov_len(ope->iov, ope->iov_count);
 	total_rma_iov_len = ofi_total_rma_iov_len(ope->rma_iov, ope->rma_iov_count);
 
-	if (ope->type == EFA_PROTO_TXE)
-		ope->bytes_read_offset = 0;
-	else
-		ope->bytes_read_offset = ope->bytes_runt;
-
+	ope->bytes_read_offset = offset;
 	ope->bytes_read_total_len = MIN(total_iov_len, total_rma_iov_len) - ope->bytes_read_offset;
 	ope->bytes_read_submitted = 0;
 	ope->bytes_read_completed = 0;
@@ -2217,11 +2216,12 @@ int efa_proto_ope_post_remote_write(struct efa_proto_ope *ope)
 	return 0;
 }
 
-int efa_proto_ope_post_remote_read_or_queue(struct efa_proto_ope *ope)
+int efa_proto_ope_post_remote_read_or_queue(struct efa_proto_ope *ope,
+					    uint64_t offset)
 {
 	int err;
 
-	err = efa_proto_ope_prepare_to_post_read(ope);
+	err = efa_proto_ope_prepare_to_post_read(ope, offset);
 	if (err) {
 		EFA_WARN(FI_LOG_CQ, "Prepare to post read failed. err=%d\n", err);
 		return err;
@@ -2329,7 +2329,7 @@ int efa_proto_rxe_post_local_read_or_queue(struct efa_proto_ope *rxe,
 	txe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 	/* Clear FI_MORE inherited from tx_op_flags so the local read rings the doorbell */
 	txe->fi_flags &= ~FI_MORE;
-	err = efa_proto_ope_post_remote_read_or_queue(txe);
+	err = efa_proto_ope_post_remote_read_or_queue(txe, 0);
 	/* The rx pkts are held until the local read completes */
 	if (err) {
 		efa_proto_pke_release_rx(txe->local_read_pkt_entry);

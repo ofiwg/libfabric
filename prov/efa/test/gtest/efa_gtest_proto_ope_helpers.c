@@ -722,7 +722,7 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 	rxe->rma_iov[0].len = rxe->total_len;
 	rxe->rma_iov[0].key = 0x1234;
 
-	ret = efa_proto_ope_prepare_to_post_read(rxe);
+	ret = efa_proto_ope_prepare_to_post_read(rxe, 0);
 	if (!ret) {
 		res->ret = efa_proto_ope_post_read(rxe);
 		res->second_desc_filled = rxe->desc[1] != NULL;

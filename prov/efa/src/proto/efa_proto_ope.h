@@ -711,7 +711,8 @@ static inline bool efa_proto_txe_emulated_read_ready_for_release(struct efa_prot
 	       (txe->internal_flags & EFA_PROTO_OPE_RECV_COMPLETED));
 }
 
-int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope);
+int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope,
+				       uint64_t offset);
 
 void efa_proto_ope_prepare_to_post_write(struct efa_proto_ope *ope);
 
@@ -719,7 +720,8 @@ int efa_proto_ope_post_read(struct efa_proto_ope *ope);
 
 int efa_proto_ope_post_remote_write(struct efa_proto_ope *ope);
 
-int efa_proto_ope_post_remote_read_or_queue(struct efa_proto_ope *ope);
+int efa_proto_ope_post_remote_read_or_queue(struct efa_proto_ope *ope,
+					    uint64_t offset);
 
 int efa_proto_rxe_post_local_read_or_queue(struct efa_proto_ope *rxe,
 					  size_t rx_data_offset,

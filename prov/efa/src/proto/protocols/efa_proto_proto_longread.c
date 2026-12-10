@@ -50,7 +50,8 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	efa_proto_tracepoint(longread_read_posted, rxe->msg_id,
 			   (size_t) rxe->cq_entry.op_context, rxe->total_len);
 
-	ret = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe);
+	ret = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe,
+						     0);
 	efa_proto_pke_release_rx(pkt_entry);
 	return ret;
 }
