@@ -158,6 +158,11 @@ static bool efa_proto_proto_longread_write_can_use(struct efa_proto_proto *proto
 						 uint16_t header_flags, int iface,
 						 bool use_p2p)
 {
+	/* A write that only long read can carry takes it whatever its size */
+	if (efa_proto_proto_txe_needs_longread(txe))
+		return use_p2p && efa_proto_proto_txe_iovs_registered(txe) &&
+		       efa_proto_interop_rdma_read(txe->ep, txe->peer);
+
 	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
 		return false;
 

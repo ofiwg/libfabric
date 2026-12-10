@@ -605,6 +605,106 @@ TEST_F(EfaProtoProtoReadTest, mixed_iov_read_without_p2p_is_emulated)
 	EXPECT_STRNE(res.proto_name, "");
 }
 
+/*
+ * A send from several iovs that includes memory the host cannot copy from is
+ * carried by long read whatever its size, since a packet spanning two iovs would
+ * be copied through host memory. 128 bytes is far below long read's minimum.
+ */
+TEST_F(EfaProtoProtoReadTest, multi_iov_send_with_neuron_iov_uses_longread)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_SEND, FI_HMEM_NEURON, 1, true, 0, 128,
+			  &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STREQ(res.proto_name, "longread");
+}
+
+TEST_F(EfaProtoProtoReadTest, multi_iov_send_with_neuron_first_uses_longread)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_SEND, FI_HMEM_NEURON, 0, true, 0, 128,
+			  &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STREQ(res.proto_name, "longread");
+}
+
+TEST_F(EfaProtoProtoReadTest, multi_iov_host_send_keeps_packet_protocol)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_SEND, FI_HMEM_NEURON, -1, true, 0, 128,
+			  &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STRNE(res.proto_name, "longread");
+}
+
+TEST_F(EfaProtoProtoReadTest, multi_iov_neuron_send_needs_rdma_read_peer)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 0,
+			  EFA_TEST_PROTO_OP_SEND, FI_HMEM_NEURON, 1, true, 0, 128,
+			  &res),
+		  0);
+	EXPECT_EQ(res.ret, -FI_EOPNOTSUPP);
+	EXPECT_STREQ(res.proto_name, "");
+}
+
+/*
+ * A write with remote CQ data from several iovs is emulated, and the packet
+ * protocols cannot stage Neuron memory.
+ */
+TEST_F(EfaProtoProtoReadTest, multi_iov_neuron_write_uses_longread_write)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_WRITE, FI_HMEM_NEURON, 1, true, FI_REMOTE_CQ_DATA, 128,
+			  &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STREQ(res.proto_name, "longread_write");
+}
+
+TEST_F(EfaProtoProtoReadTest, multi_iov_host_write_keeps_packet_protocol)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_WRITE, FI_HMEM_NEURON, -1, true, FI_REMOTE_CQ_DATA, 128,
+			  &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STRNE(res.proto_name, "longread_write");
+}
+
+TEST_F(EfaProtoProtoReadTest, multi_iov_neuron_write_needs_rdma_read_peer)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 0,
+			  EFA_TEST_PROTO_OP_WRITE, FI_HMEM_NEURON, 1, true, FI_REMOTE_CQ_DATA, 128,
+			  &res),
+		  0);
+	EXPECT_EQ(res.ret, -FI_EOPNOTSUPP);
+	EXPECT_STREQ(res.proto_name, "");
+}
+
 TEST_F(EfaProtoProtoReadTest, longread_declined_without_mr)
 {
 	struct efa_test_proto_select_result res = {};

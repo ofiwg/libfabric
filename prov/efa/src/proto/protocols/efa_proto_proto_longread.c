@@ -60,6 +60,9 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  *
  * The receiver RDMA reads the message straight from the source buffers, so they
  * must be reachable over p2p and registered, and the peer must support RDMA read.
+ * A send that only long read can carry (efa_proto_proto_txe_needs_longread())
+ * takes it whatever its size. Such a send is never FI_INJECT: it includes device
+ * memory, which fi_msg(3) does not allow with FI_INJECT under FI_MR_HMEM.
  */
 static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *proto,
 						    struct efa_proto_ope *txe,
@@ -67,20 +70,16 @@ static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *pr
 						    uint16_t header_flags,
 						    int iface, bool use_p2p)
 {
-	int i;
+	bool needs_longread = efa_proto_proto_txe_needs_longread(txe);
 
-	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	assert(!needs_longread || !(txe->fi_flags & FI_INJECT));
+
+	if (!needs_longread &&
+	    !efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
 		return false;
 
-	if (!use_p2p)
-		return false;
-
-	/* The REQ describes every iov to the receiver, so all must be registered. */
-	for (i = 0; i < txe->iov_count; ++i)
-		if (!txe->desc[i])
-			return false;
-
-	return efa_proto_interop_rdma_read(txe->ep, txe->peer);
+	return use_p2p && efa_proto_proto_txe_iovs_registered(txe) &&
+	       efa_proto_interop_rdma_read(txe->ep, txe->peer);
 }
 
 static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
