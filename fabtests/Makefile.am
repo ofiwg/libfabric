@@ -199,7 +199,6 @@ nobase_dist_config_DATA = \
 	pytest/efa/test_rma_pingpong.py \
 	pytest/efa/test_unexpected_msg.py \
 	pytest/efa/test_directed_recv.py \
-	pytest/efa/test_multi_iov.py \
 	pytest/efa/test_multi_recv.py \
 	pytest/efa/test_rnr.py \
 	pytest/efa/test_remote_exit_early.py \
