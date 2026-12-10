@@ -136,14 +136,12 @@ void efa_proto_txe_release(struct efa_proto_ope *txe)
 	efa_proto_ope_remove_pending_recv(txe);
 #endif
 
+	if (txe->proto->release_txe)
+		txe->proto->release_txe(txe);
+
 	/* txe->peer would be NULL for local read operation */
-	if (txe->peer) {
-		assert(txe->peer->num_runt_bytes_in_flight >=
-		       txe->bytes_runt_in_flight);
-		txe->peer->num_runt_bytes_in_flight -=
-			txe->bytes_runt_in_flight;
+	if (txe->peer)
 		dlist_remove(&txe->peer_entry);
-	}
 
 	for (i = 0; i < txe->iov_count; i++) {
 		if (txe->mr[i]) {

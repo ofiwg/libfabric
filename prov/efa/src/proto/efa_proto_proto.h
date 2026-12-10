@@ -162,6 +162,11 @@ struct efa_proto_protocol {
 	 */
 	void (*release_rxe)(struct efa_proto_ope *rxe);
 
+	/* Returns what only this protocol's txe holds of its peer, when the
+	 * txe is released. NULL if it holds nothing of the peer.
+	 */
+	void (*release_txe)(struct efa_proto_ope *txe);
+
 	/* Send the next batch of data for a flow-controlled transfer (long
 	 * CTS) if its peer has granted more window, or return 0 if it has
 	 * not. Called from the progress engine for an ope on

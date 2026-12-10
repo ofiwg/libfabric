@@ -181,9 +181,24 @@ static void efa_proto_proto_runtread_init_rxe(struct efa_proto_ope *rxe)
 	efa_proto_runtread_rxe(rxe)->read.bytes_read_total_len = 0;
 }
 
+/**
+ * @brief Return the runt bytes of a released runt read txe that are still in
+ * flight to the peer's runt allowance
+ *
+ * A packet whose send completed already returned its bytes.
+ */
+static void efa_proto_proto_runtread_release_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->peer);
+	assert(txe->peer->num_runt_bytes_in_flight >=
+	       txe->bytes_runt_in_flight);
+	txe->peer->num_runt_bytes_in_flight -= txe->bytes_runt_in_flight;
+}
+
 EFA_PROTO_PROTOCOL_DEF(runtread,
 	.fill_txe = &efa_proto_proto_runtread_fill_txe,
 	.init_rxe = &efa_proto_proto_runtread_init_rxe,
+	.release_txe = &efa_proto_proto_runtread_release_txe,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_runtread_set_bounds,
