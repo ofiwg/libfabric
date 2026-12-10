@@ -486,9 +486,31 @@ int efa_test_rma_chooses_protocol_after_handshake(
 	struct fid_domain *domain, bool read,
 	struct efa_test_proto_rma_handshake_result *out);
 
+struct efa_test_proto_rma_long_handshake_result {
+	ssize_t ret;
+	int queued_before;
+	int queued_list_empty_after;
+	int proto_chosen;
+	int progress_cleared;
+};
+
+/**
+ * @brief Post a long RMA write, or read, to a peer whose handshake has not
+ * arrived, into a txe slot filled with nonzero bytes, then deliver the
+ * handshake and progress the endpoint's queues. The peer supports no device
+ * RMA, so the RMA takes long CTS write or long CTS read in place.
+ * progress_cleared tells whether the txe's sender or receiver holds only what
+ * posting its REQ wrote. The caller must arm efa_qp_post_send.
+ */
+int efa_test_rma_long_after_handshake_clears_progress(
+	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
+	struct fid_domain *domain, bool read,
+	struct efa_test_proto_rma_long_handshake_result *out);
+
 struct efa_test_proto_rma_device_read_result {
 	ssize_t ret;
 	int queued_before;
+	int after_rma_cleared;
 	int queued_list_empty_after;
 	int device_read;
 	int no_local_read_pkt;
@@ -497,8 +519,9 @@ struct efa_test_proto_rma_device_read_result {
 /**
  * @brief Post a 64 byte read to a peer whose handshake has not arrived, into
  * a txe slot filled with nonzero bytes, then deliver a handshake that allows
- * a device read and progress the endpoint's queues. The caller must arm
- * efa_qp_post_send and efa_qp_post_read.
+ * a device read and progress the endpoint's queues. after_rma_cleared tells
+ * whether the space after the waiting read's rma group was cleared. The
+ * caller must arm efa_qp_post_send and efa_qp_post_read.
  */
 int efa_test_rma_device_read_after_handshake(
 	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,

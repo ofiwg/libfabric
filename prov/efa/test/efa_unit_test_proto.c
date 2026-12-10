@@ -2874,6 +2874,7 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 	struct efa_unit_test_buff send_buff;
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
+	struct efa_proto_ope_runt_sender *runt;
 	struct efa_proto_ope *txe;
 	struct efa_proto_protocol *proto = NULL;
 	struct efa_proto_runtread_rtm_base_hdr *rtm_hdr;
@@ -2903,6 +2904,7 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 	assert_ptr_equal(proto, &efa_proto_protocol_runtread);
 
 	efa_proto_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0, proto);
+	runt = efa_unit_test_runt_sender(txe);
 	txe->msg_id = peer->next_msg_id++;
 
 	err = proto->construct_tx_pkes(ep, txe, &pke_send_flags);
@@ -2913,8 +2915,8 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 	 * The runt is only the head of the message; if it covered all of it the
 	 * medium protocol should have won the selection.
 	 */
-	assert_int_equal(txe->bytes_runt, EFA_UNIT_TEST_PROTO_RUNT_SIZE);
-	assert_true(txe->bytes_runt < txe->total_len);
+	assert_int_equal(runt->bytes_runt, EFA_UNIT_TEST_PROTO_RUNT_SIZE);
+	assert_true(runt->bytes_runt < txe->total_len);
 	assert_true(ep->send_pkt_entry_vec_size > 1);
 	assert_true(ep->send_pkt_entry_vec_size <= EFA_UNIT_TEST_PROTO_MAX_PKES);
 
@@ -2937,7 +2939,7 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 
 		rtm_hdr = efa_proto_pke_get_runtread_rtm_base_hdr(pke);
 		assert_int_equal(rtm_hdr->msg_length, txe->total_len);
-		assert_int_equal(rtm_hdr->runt_length, txe->bytes_runt);
+		assert_int_equal(rtm_hdr->runt_length, runt->bytes_runt);
 		assert_int_equal(rtm_hdr->send_id, txe->ope_id);
 		assert_int_equal(rtm_hdr->read_iov_count, txe->iov_count);
 		assert_int_equal(rtm_hdr->seg_offset, expected_offset);
@@ -2953,9 +2955,9 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 	}
 
 	/* The REQ packets carry exactly the runt, no more and no less. */
-	assert_int_equal(expected_offset, txe->bytes_runt);
+	assert_int_equal(expected_offset, runt->bytes_runt);
 	proto->handle_tx_pkes_posted(ep, txe);
-	assert_int_equal(peer->num_runt_bytes_in_flight, txe->bytes_runt);
+	assert_int_equal(peer->num_runt_bytes_in_flight, runt->bytes_runt);
 
 	for (i = 0; i < ep->send_pkt_entry_vec_size; ++i)
 		efa_proto_pke_release_tx(ep->send_pkt_entry_vec[i]);

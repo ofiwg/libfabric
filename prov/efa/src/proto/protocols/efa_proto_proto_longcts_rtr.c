@@ -15,6 +15,7 @@
 #include "efa_proto_protocol.h"
 
 #define EFA_PROTO_LONGCTS_RTR_TXE struct efa_proto_txe_rtr
+#define EFA_PROTO_LONGCTS_RTR_RXE struct efa_proto_rxe_read_rsp
 
 static inline EFA_PROTO_LONGCTS_RTR_TXE *
 efa_proto_longcts_rtr_txe(struct efa_proto_ope *txe)
@@ -22,6 +23,14 @@ efa_proto_longcts_rtr_txe(struct efa_proto_ope *txe)
 	assert(txe->type == EFA_PROTO_TXE);
 	assert(txe->proto == &efa_proto_protocol_longcts_rtr);
 	return (EFA_PROTO_LONGCTS_RTR_TXE *) txe;
+}
+
+static inline EFA_PROTO_LONGCTS_RTR_RXE *
+efa_proto_longcts_rtr_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_longcts_rtr);
+	return (EFA_PROTO_LONGCTS_RTR_RXE *) rxe;
 }
 
 /*
@@ -88,11 +97,13 @@ ssize_t efa_proto_proto_longcts_rtr_handle_send_completion(struct efa_proto_pke 
 static ssize_t efa_proto_pke_init_longcts_rtr(struct efa_proto_pke *pkt_entry,
 					    struct efa_proto_ope *txe)
 {
+	EFA_PROTO_LONGCTS_RTR_TXE *rtr_txe = efa_proto_longcts_rtr_txe(txe);
+
 	efa_proto_pke_init_rtr_common(pkt_entry,
 				    EFA_PROTO_LONGCTS_RTR_PKT,
 				    txe,
-				    &efa_proto_longcts_rtr_txe(txe)->rma,
-				    txe->window);
+				    &rtr_txe->rma,
+				    rtr_txe->receiver.window);
 	return 0;
 }
 
@@ -120,8 +131,9 @@ int efa_proto_proto_longcts_rtr_construct_tx_pkes(struct efa_proto_ep *ep,
 	       0);
 
 	assert(efa_env.tx_min_credits > 0);
-	txe->window = MIN(txe->total_len,
-			  efa_env.tx_min_credits * ep->max_data_payload_size);
+	efa_proto_longcts_rtr_txe(txe)->receiver.window =
+		MIN(txe->total_len,
+		    efa_env.tx_min_credits * ep->max_data_payload_size);
 
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
 				      EFA_PROTO_PKE_FROM_EFA_TX_POOL);
@@ -147,16 +159,31 @@ err:
 }
 
 /**
+ * @brief Handle the send completion of a read responder's CTSDATA packet
+ */
+static ssize_t efa_proto_proto_longcts_rtr_handle_ctsdata_send_completion(
+	struct efa_proto_pke *pkt_entry)
+{
+	return efa_proto_proto_ctsdata_handle_send_completion(
+		pkt_entry, &efa_proto_longcts_rtr_rxe(pkt_entry->ope)->sender);
+}
+
+/**
  * @brief Send the next window of an emulated long CTS read's response, if the
  * requester granted one
  */
 static ssize_t efa_proto_proto_longcts_rtr_post_continuation(
 	struct efa_proto_ope *rxe)
 {
-	if (rxe->window <= 0)
+	struct efa_proto_ope_ctsdata_sender *sender =
+		&efa_proto_longcts_rtr_rxe(rxe)->sender;
+
+	if (sender->window <= 0)
 		return 0;
 
-	return efa_proto_proto_post_ctsdata(rxe);
+	return efa_proto_proto_post_ctsdata(
+		rxe, sender,
+		&efa_proto_proto_longcts_rtr_handle_ctsdata_send_completion);
 }
 
 /**
@@ -166,12 +193,16 @@ static ssize_t efa_proto_proto_longcts_rtr_post_continuation(
 static void efa_proto_proto_longcts_rtr_handle_txe_pke(
 	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
 {
+	struct efa_proto_ope_receiver *receiver =
+		&efa_proto_longcts_rtr_txe(txe)->receiver;
+
 	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
 	case EFA_PROTO_CTSDATA_PKT:
-		efa_proto_proto_ctsdata_receiver_handle_ctsdata(pkt_entry, txe);
+		efa_proto_proto_ctsdata_receiver_handle_ctsdata(pkt_entry, txe,
+								receiver);
 		return;
 	case EFA_PROTO_READRSP_PKT:
-		efa_proto_pke_proc_readrsp(pkt_entry, txe);
+		efa_proto_pke_proc_readrsp(pkt_entry, txe, receiver);
 		return;
 	default:
 		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);
@@ -185,9 +216,13 @@ static void efa_proto_proto_longcts_rtr_handle_txe_pke(
 static void efa_proto_proto_longcts_rtr_handle_rxe_pke(
 	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *rxe)
 {
+	struct efa_proto_ope_ctsdata_sender *sender =
+		&efa_proto_longcts_rtr_rxe(rxe)->sender;
+
 	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
 	case EFA_PROTO_CTS_PKT:
-		efa_proto_proto_ctsdata_sender_handle_cts(pkt_entry, rxe);
+		efa_proto_proto_ctsdata_sender_handle_cts(pkt_entry, rxe,
+							  sender);
 		return;
 	default:
 		efa_proto_proto_report_unexpected_pke(pkt_entry, rxe);
@@ -206,6 +241,8 @@ static void efa_proto_proto_longcts_rtr_fill_txe(struct efa_proto_ope *txe,
 {
 	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
 				     internal_flags);
+	memset(&efa_proto_longcts_rtr_txe(txe)->receiver, 0,
+	       sizeof(struct efa_proto_ope_receiver));
 }
 
 struct efa_proto_protocol efa_proto_protocol_longcts_rtr = {

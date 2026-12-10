@@ -2212,9 +2212,8 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	/* The send went out eager; continue it as a long CTS send that has
 	 * sent nothing yet. */
 	txe->proto = &efa_proto_protocol_longcts;
-	txe->bytes_sent = 0;
-	txe->bytes_acked = 0;
-	txe->window = 0;
+	memset(efa_unit_test_longcts_sender(txe), 0,
+	       sizeof(struct efa_proto_ope_ctsdata_sender));
 
 	/*
 	 * Simulate receiving a CTS: craft a CTS pke and call the handler,
@@ -2238,7 +2237,7 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 
 	/* Verify ope is on the longcts list */
 	assert_int_equal(txe->state, EFA_PROTO_OPE_SEND);
-	assert_true(txe->window > 0);
+	assert_true(efa_unit_test_longcts_sender(txe)->window > 0);
 	assert_false(dlist_empty(&efa_proto_ep->ope_longcts_send_list));
 	assert_true(efa_proto_ep->needs_progress);
 	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));

@@ -13,6 +13,7 @@
 #include "efa_proto_rma.h"
 
 #define EFA_PROTO_EAGER_WRITE_TXE struct efa_proto_txe_rma
+#define EFA_PROTO_EAGER_WRITE_RXE struct efa_proto_rxe_write
 
 /* A handshake trigger is sent as an eager RTW, so it may own the txe too */
 static inline EFA_PROTO_EAGER_WRITE_TXE *
@@ -22,6 +23,14 @@ efa_proto_eager_write_txe(struct efa_proto_ope *txe)
 	assert(txe->proto == &efa_proto_protocol_eager_write ||
 	       txe->proto == &efa_proto_protocol_handshake);
 	return (EFA_PROTO_EAGER_WRITE_TXE *) txe;
+}
+
+static inline EFA_PROTO_EAGER_WRITE_RXE *
+efa_proto_eager_write_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_eager_write);
+	return (EFA_PROTO_EAGER_WRITE_RXE *) rxe;
 }
 
 /*
@@ -145,7 +154,8 @@ static void efa_proto_proto_eager_write_proc_rtw(struct efa_proto_pke *pkt_entry
 	rxe->cq_entry.buf = rxe->iov[0].iov_base;
 	rxe->total_len = rxe->cq_entry.len;
 
-	rxe->bytes_received += pkt_entry->payload_size;
+	efa_proto_eager_write_rxe(rxe)->receiver.bytes_received +=
+		pkt_entry->payload_size;
 	if (pkt_entry->payload_size != rxe->total_len) {
 		EFA_WARN(FI_LOG_CQ, "Eager RTW size mismatch! payload_size: %ld total_len: %ld, pkt type %d.\n",
 			 pkt_entry->payload_size, rxe->total_len,

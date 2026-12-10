@@ -619,7 +619,7 @@ void efa_unit_test_set_pke_handler(struct efa_proto_pke *pkt_entry) {
 			pkt_entry->handle_pke = &efa_proto_proto_longcts_write_handle_send_completion;
 			break;
 		case EFA_PROTO_CTSDATA_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_ctsdata_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_proto_longcts_handle_ctsdata_send_completion;
 			break;
 		case EFA_PROTO_RMA_CONTEXT_PKT:
 			pkt_entry->handle_pke = &efa_proto_pke_handle_rma_completion;

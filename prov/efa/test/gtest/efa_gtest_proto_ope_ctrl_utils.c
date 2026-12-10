@@ -20,6 +20,7 @@
 #include "proto/protocols/efa_proto_proto_short_rtr.h"
 #include "proto/protocols/efa_proto_proto_longcts_rtr.h"
 #include "proto/protocols/efa_proto_proto_longcts_write.h"
+#include "proto/efa_proto_ope_progress.h"
 #include "ofi_util.h"
 
 #define EFA_TEST_CTRL_SOURCE_LEN 64
@@ -126,6 +127,20 @@ static void efa_test_ctrl_set_source(struct efa_proto_ope *ope, size_t len)
 	ope->cq_entry.len = len;
 }
 
+/*
+ * The sender of a continuation test's ope: a long CTS read's responder rxe or
+ * a long CTS write's txe
+ */
+static struct efa_proto_ope_ctsdata_sender *
+efa_test_ctrl_sender(struct efa_proto_ope *ope)
+{
+	if (ope->type == EFA_PROTO_RXE)
+		return efa_proto_rxe_read_rsp_sender(ope);
+
+	assert(ope->proto == &efa_proto_protocol_longcts_write);
+	return &((struct efa_proto_txe_longcts_write *) ope)->sender;
+}
+
 static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 {
 	struct efa_proto_ep *ep = g_ctrl.ep;
@@ -141,8 +156,18 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		ope = ofi_buf_alloc(ep->base_ep.txe_pool);
 		if (!ope)
 			return -FI_ENOMEM;
-		efa_test_txe_construct(ope, ep, g_ctrl.peer, &msg, ofi_op_msg,
-				       &efa_proto_protocol_longcts, 0, 0);
+		/* The emulated long CTS read sends CTS from its txe. */
+		if (which == EFA_TEST_CTRL_CTS_TXE)
+			efa_test_txe_construct(ope, ep, g_ctrl.peer, &msg,
+					       ofi_op_read_req,
+					       &efa_proto_protocol_longcts_rtr,
+					       0,
+					       0);
+		else
+			efa_test_txe_construct(ope, ep, g_ctrl.peer, &msg,
+					       ofi_op_msg,
+					       &efa_proto_protocol_longcts, 0,
+					       0);
 	} else {
 		ope = efa_proto_ep_alloc_rxe(ep, g_ctrl.peer,
 					   efa_test_ctrl_op_for(which),
@@ -164,12 +189,12 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 	switch (which) {
 	case EFA_TEST_CTRL_CTS_RXE:
 		ope->total_len = EFA_TEST_CTRL_SOURCE_LEN;
-		ope->bytes_received = 0;
+		efa_proto_ope_receiver(ope)->bytes_received = 0;
 		break;
 	case EFA_TEST_CTRL_CTS_TXE:
 		/* The emulated long CTS read sends CTS from a txe. */
 		ope->total_len = EFA_TEST_CTRL_SOURCE_LEN;
-		ope->bytes_received = 0;
+		efa_proto_ope_receiver(ope)->bytes_received = 0;
 		ope->cq_entry.flags |= FI_READ;
 		break;
 	case EFA_TEST_CTRL_READRSP_FITS:
@@ -177,7 +202,7 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		efa_test_ctrl_set_source(ope, len);
 		/* The RTR carries the window, as efa_proto_pke_alloc_rtr_rxe()
 		 * sets it; handle_readrsp_sent() draws the response down. */
-		ope->window = len;
+		efa_proto_rxe_read_rsp_sender(ope)->window = len;
 		out->source_len = len;
 		memcpy(out->source_bytes, g_ctrl.source, len);
 		break;
@@ -188,7 +213,7 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 			      &ep->base_ep.util_ep.ep_fid) +
 		      1;
 		efa_test_ctrl_set_source(ope, len);
-		ope->window = len;
+		efa_proto_rxe_read_rsp_sender(ope)->window = len;
 		out->source_len = len;
 		break;
 	case EFA_TEST_CTRL_ATOMRSP:
@@ -261,6 +286,7 @@ static int efa_test_ctrl_on_list(struct dlist_entry *head,
 int efa_test_ctrl_post(struct fid_ep *ep, struct fid_av *av, int which,
 		       int perturb, struct efa_test_ctrl_result *out)
 {
+	struct efa_proto_ope_ctsdata_sender *sender;
 	struct efa_proto_ep *efa_proto_ep = efa_test_ctrl_ep(ep);
 	int pkt_type, ret;
 
@@ -308,8 +334,20 @@ int efa_test_ctrl_post(struct fid_ep *ep, struct fid_av *av, int which,
 	out->on_longcts_send_list =
 		efa_test_ctrl_on_list(&efa_proto_ep->ope_longcts_send_list,
 				      &g_ctrl.ope->entry);
-	out->ope_window = g_ctrl.ope->window;
-	out->ope_bytes_sent = g_ctrl.ope->bytes_sent;
+	switch (which) {
+	case EFA_TEST_CTRL_READRSP_FITS:
+	case EFA_TEST_CTRL_READRSP_REMAINDER:
+		sender = efa_proto_rxe_read_rsp_sender(g_ctrl.ope);
+		out->ope_window = sender->window;
+		out->ope_bytes_sent = sender->bytes_sent;
+		break;
+	case EFA_TEST_CTRL_CTS_RXE:
+	case EFA_TEST_CTRL_CTS_TXE:
+		out->ope_window = efa_proto_ope_receiver(g_ctrl.ope)->window;
+		break;
+	default:
+		break;
+	}
 	out->ope_state = g_ctrl.ope->state;
 	out->outstanding_tx_ops = efa_proto_ep->efa_outstanding_tx_ops;
 	return 0;
@@ -530,6 +568,7 @@ int efa_test_ctrl_setup_longcts_continuation(struct fid_ep *ep,
 					     struct fid_av *av,
 					     struct efa_test_cont_result *out)
 {
+	struct efa_proto_ope_ctsdata_sender *sender;
 	struct efa_proto_ope *rxe;
 	size_t len = 128;
 	int ret;
@@ -556,14 +595,15 @@ int efa_test_ctrl_setup_longcts_continuation(struct fid_ep *ep,
 	 * granted a window for the rest. The remaining window is one packet's
 	 * worth, so the continuation posts exactly one CTSDATA.
 	 */
-	rxe->bytes_sent = len / 2;
-	rxe->window = len - rxe->bytes_sent;
-	assert(rxe->window <= g_ctrl.ep->max_data_payload_size);
+	sender = efa_proto_rxe_read_rsp_sender(rxe);
+	sender->bytes_sent = len / 2;
+	sender->window = len - sender->bytes_sent;
+	assert(sender->window <= g_ctrl.ep->max_data_payload_size);
 	rxe->state = EFA_PROTO_OPE_SEND;
 	dlist_insert_tail(&rxe->entry, &g_ctrl.ep->ope_longcts_send_list);
 
 	out->on_longcts_send_list = 1;
-	out->ope_bytes_sent = rxe->bytes_sent;
+	out->ope_bytes_sent = sender->bytes_sent;
 	return 0;
 }
 
@@ -606,13 +646,14 @@ void efa_test_ctrl_drive_continuation(struct fid_ep *ep, int tx_full,
 	out->on_longcts_send_list =
 		efa_test_ctrl_on_list(&efa_proto_ep->ope_longcts_send_list,
 				      &g_ctrl.ope->entry);
-	out->ope_bytes_sent = g_ctrl.ope->bytes_sent;
+	out->ope_bytes_sent = efa_test_ctrl_sender(g_ctrl.ope)->bytes_sent;
 }
 
 int efa_test_ctrl_setup_longcts_write_continuation(
 	struct fid_ep *ep, struct fid_av *av,
 	struct efa_test_cont_result *out)
 {
+	struct efa_proto_ope_ctsdata_sender *sender;
 	struct efa_proto_ope *txe;
 	size_t len = 128;
 	struct iovec iov;
@@ -644,13 +685,14 @@ int efa_test_ctrl_setup_longcts_write_continuation(
 	 * granted a window for the rest. The remaining window is one packet's
 	 * worth, so the continuation posts exactly one CTSDATA.
 	 */
-	txe->bytes_sent = len / 2;
-	txe->window = len - txe->bytes_sent;
-	assert(txe->window <= g_ctrl.ep->max_data_payload_size);
+	sender = efa_test_ctrl_sender(txe);
+	sender->bytes_sent = len / 2;
+	sender->window = len - sender->bytes_sent;
+	assert(sender->window <= g_ctrl.ep->max_data_payload_size);
 	txe->state = EFA_PROTO_OPE_SEND;
 	dlist_insert_tail(&txe->entry, &g_ctrl.ep->ope_longcts_send_list);
 
 	out->on_longcts_send_list = 1;
-	out->ope_bytes_sent = txe->bytes_sent;
+	out->ope_bytes_sent = sender->bytes_sent;
 	return 0;
 }

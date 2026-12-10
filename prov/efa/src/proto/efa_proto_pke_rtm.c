@@ -427,8 +427,11 @@ void efa_proto_pke_handle_rta_recv(struct efa_proto_pke *pkt_entry, efa_proto_pk
  * RTM and 2 types of RUNTREAD RTM.
  *
  * @param[in,out]	pkt_entry	packet entry
+ * @param[in,out]	receiver	the receiver of the packet's rxe
  */
-ssize_t efa_proto_pke_proc_matched_mulreq_rtm(struct efa_proto_pke *pkt_entry)
+ssize_t efa_proto_pke_proc_matched_mulreq_rtm(
+	struct efa_proto_pke *pkt_entry,
+	struct efa_proto_ope_receiver *receiver)
 {
 	struct efa_proto_ope *rxe;
 	struct efa_proto_pke *cur, *nxt;
@@ -447,10 +450,10 @@ ssize_t efa_proto_pke_proc_matched_mulreq_rtm(struct efa_proto_pke *pkt_entry)
 		/* efa_proto_pke_copy_payload_to_ope() can release rxe, so
 		 * bytes_received must be calculated before it.
 		 */
-		rxe->bytes_received += cur->payload_size;
-		rxe->bytes_received_via_mulreq += cur->payload_size;
+		receiver->bytes_received += cur->payload_size;
+		receiver->bytes_received_via_mulreq += cur->payload_size;
 		if (efa_proto_ope_mulreq_total_data_size(rxe, pkt_type) ==
-		    rxe->bytes_received_via_mulreq) {
+		    receiver->bytes_received_via_mulreq) {
 			if (rxe->internal_flags & EFA_PROTO_OPE_READ_NACK) {
 				EFA_INFO(FI_LOG_EP_CTRL,
 					 "Receiver sending long read NACK "

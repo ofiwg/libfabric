@@ -167,7 +167,7 @@ void efa_test_mr_abort_set_aborting_with_wr_in_flight(void)
 
 	txe->state = EFA_PROTO_OPE_ERR;
 	txe->total_len = 4096;
-	txe->bytes_acked = 4096;
+	efa_test_longcts_sender(txe)->bytes_acked = 4096;
 	txe->internal_flags |= EFA_PROTO_OPE_PEER_ABORT_PENDING;
 	txe->efa_outstanding_tx_ops = 1;
 }
@@ -182,7 +182,7 @@ int efa_test_mr_abort_complete_ctsdata(void)
 	if (!pkt_entry)
 		return -FI_ENOMEM;
 	efa_proto_pke_set_ope(pkt_entry, g_mr_abort.txe);
-	efa_proto_proto_ctsdata_handle_send_completion(pkt_entry);
+	efa_proto_proto_longcts_handle_ctsdata_send_completion(pkt_entry);
 	return 0;
 }
 

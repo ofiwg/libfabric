@@ -17,6 +17,7 @@
 #include "efa_proto_pke_req.h"
 #include "protocols/efa_proto_proto_short_rtr.h"
 #include "protocols/efa_proto_proto_longcts_rtr.h"
+#include "efa_proto_ope_progress.h"
 
 void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry,
 				 int pkt_type,
@@ -71,7 +72,7 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
 		return NULL;
 
 	rxe->peer_ope_id = rtr_hdr->recv_id;
-	rxe->window = rtr_hdr->recv_length;
+	efa_proto_rxe_read_rsp_sender(rxe)->window = rtr_hdr->recv_length;
 	rxe->iov_count = rtr_hdr->rma_iov_count;
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 

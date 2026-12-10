@@ -42,12 +42,6 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	}
 
 	txe->internal_flags = internal_flags;
-	txe->bytes_received = 0;
-	txe->bytes_copied = 0;
-	txe->bytes_queued_blocking_copy = 0;
-	txe->bytes_acked = 0;
-	txe->bytes_sent = 0;
-	txe->window = 0;
 	txe->msg_id = 0;
 	txe->efa_outstanding_tx_ops = 0;
 	dlist_init(&txe->queued_pkts);
@@ -60,9 +54,6 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 
 	/* set flags */
 	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
-	txe->bytes_runt = 0;
-	txe->bytes_runt_in_flight = 0;
-	txe->cuda_copy_method = EFA_PROTO_CUDA_COPY_UNSPEC;
 	dlist_init(&txe->entry);
 
 	switch (op) {
@@ -684,7 +675,7 @@ void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_err
 		rxe->unexp_pkt = NULL;
 	}
 
-	if (!rxe->cts_post_err)
+	if (!efa_proto_rxe_cts_post_err(rxe))
 		efa_proto_rxe_report_error(rxe, err, prov_errno, prev_state == EFA_PROTO_RXE_UNEXP);
 }
 
@@ -743,17 +734,22 @@ static void efa_proto_rxe_report_error(struct efa_proto_ope *rxe, int err, int p
 }
 
 void efa_proto_rxe_finish_cts_post_error(struct efa_proto_ope *rxe) {
-	assert(rxe->cts_post_err);
+	struct efa_proto_ope_receiver *receiver = efa_proto_ope_receiver(rxe);
+
+	assert(receiver->cts_post_err);
 	if (rxe->efa_outstanding_tx_ops)
 		return;
 
-	efa_proto_rxe_report_error(rxe, rxe->cts_post_err, FI_EFA_ERR_PKT_POST, false);
+	efa_proto_rxe_report_error(rxe, receiver->cts_post_err,
+				  FI_EFA_ERR_PKT_POST, false);
 	efa_proto_rxe_release(rxe);
 }
 
 void efa_proto_rxe_handle_cts_post_error(struct efa_proto_ope *rxe, int err) {
+	struct efa_proto_ope_receiver *receiver = efa_proto_ope_receiver(rxe);
+
 	/* The previous grant is exhausted and the next one never posted. */
-	assert(!rxe->window);
+	assert(!receiver->window);
 	if (rxe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 		efa_proto_rxe_release_peer_abort_if_drained(rxe);
 		return;
@@ -763,7 +759,7 @@ void efa_proto_rxe_handle_cts_post_error(struct efa_proto_ope *rxe, int err) {
 		return;
 
 	/* The error completion lets the app reuse its receive buffer. */
-	rxe->cts_post_err = err;
+	receiver->cts_post_err = err;
 	efa_proto_rxe_handle_error(rxe, err, FI_EFA_ERR_PKT_POST);
 	efa_proto_ep_purge_queued_blocking_copy_for_ope(rxe);
 	efa_proto_rxe_finish_cts_post_error(rxe);
@@ -2454,8 +2450,8 @@ static ssize_t efa_proto_ope_post_nonreq_ctrl(struct efa_proto_ope *ope, int pkt
 		pke_handle_sent = &efa_proto_pke_handle_cts_sent;
 		break;
 	case EFA_PROTO_READRSP_PKT:
-		/* READRSP and ATOMRSP carry data from the start of the buffer. */
-		assert(ope->bytes_sent == 0);
+		/* READRSP carries data from the start of the buffer. */
+		assert(efa_proto_rxe_read_rsp_sender(ope)->bytes_sent == 0);
 		err = efa_proto_pke_init_readrsp(pkt_entry, ope);
 		pke_handle_sent = &efa_proto_pke_handle_readrsp_sent;
 		break;
@@ -2463,7 +2459,6 @@ static ssize_t efa_proto_ope_post_nonreq_ctrl(struct efa_proto_ope *ope, int pkt
 		err = efa_proto_pke_init_eor(pkt_entry, ope);
 		break;
 	case EFA_PROTO_ATOMRSP_PKT:
-		assert(ope->bytes_sent == 0);
 		err = efa_proto_pke_init_atomrsp(pkt_entry, ope);
 		break;
 	case EFA_PROTO_RECEIPT_PKT:

@@ -1009,6 +1009,23 @@ TEST_P(EfaProtoProtoRmaChoiceTest, rma_chooses_protocol_after_handshake)
 	EXPECT_EQ(res.req_pkt_type, res.expected_req_pkt_type);
 }
 
+TEST_P(EfaProtoProtoRmaChoiceTest, long_rma_after_handshake_clears_progress)
+{
+	struct efa_test_proto_rma_long_handshake_result res = {};
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).WillRepeatedly(Return(0));
+
+	ASSERT_EQ(efa_test_rma_long_after_handshake_clears_progress(
+			  resource.ep, resource.av, resource.cq,
+			  resource.domain, GetParam(), &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	ASSERT_TRUE(res.queued_before);
+	EXPECT_TRUE(res.queued_list_empty_after);
+	ASSERT_TRUE(res.proto_chosen);
+	EXPECT_TRUE(res.progress_cleared);
+}
+
 TEST_F(EfaProtoProtoRmaChoiceTest,
        device_read_after_handshake_has_no_local_read_pkt)
 {
@@ -1028,6 +1045,7 @@ TEST_F(EfaProtoProtoRmaChoiceTest,
 	efa_test_proto_restore_globals();
 	ASSERT_EQ(res.ret, 0);
 	ASSERT_TRUE(res.queued_before);
+	EXPECT_TRUE(res.after_rma_cleared);
 	EXPECT_TRUE(res.queued_list_empty_after);
 	ASSERT_TRUE(res.device_read);
 	EXPECT_TRUE(res.no_local_read_pkt);

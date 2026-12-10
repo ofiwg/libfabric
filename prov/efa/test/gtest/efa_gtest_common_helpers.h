@@ -27,6 +27,8 @@ extern "C" {
 struct efa_ep_addr;
 struct efa_proto_ep;
 struct efa_proto_ope;
+struct efa_proto_ope_ctsdata_sender;
+struct efa_proto_ope_runt_sender;
 struct efa_proto_peer;
 struct efa_proto_protocol;
 
@@ -41,6 +43,23 @@ void efa_test_txe_construct(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 			    const struct fi_msg *msg, uint32_t op,
 			    struct efa_proto_protocol *proto, uint64_t fi_flags,
 			    uint32_t internal_flags);
+
+/**
+ * @brief The sender of a long CTS message txe
+ */
+struct efa_proto_ope_ctsdata_sender *
+efa_test_longcts_sender(struct efa_proto_ope *txe);
+
+/**
+ * @brief The runt sender of a runt read message txe
+ */
+struct efa_proto_ope_runt_sender *
+efa_test_runt_sender(struct efa_proto_ope *txe);
+
+/**
+ * @brief The acked bytes of a medium message txe
+ */
+uint64_t *efa_test_medium_bytes_acked(struct efa_proto_ope *txe);
 
 /**
  * @brief Fabricate a unique peer address from the ep's own address, perturbed
