@@ -939,6 +939,25 @@ static const char *side_str(void)
 	return close_side == CLOSE_INITIATOR ? "initiator" : "target";
 }
 
+/*
+ * Remote close, target side: with unsolicited write recv off, a
+ * write-with-imm that reaches a closed MR consumes a recv buffer and
+ * fails on the target too.
+ */
+static struct expected_err mr_abort_target_write_errs[] = {
+	{ .err = FI_EINVAL, .prov_errno = 5 },  /* local MR invalid */
+};
+
+static bool is_target_closed_write_err(struct fi_cq_err_entry *wc_err)
+{
+	return close_side == CLOSE_TARGET &&
+	       opts.rma_op == FT_RMA_WRITEDATA &&
+	       !wc_err->op_context &&
+	       (wc_err->flags & FI_REMOTE_WRITE) &&
+	       is_expected_err(wc_err, mr_abort_target_write_errs,
+			       ARRAY_SIZE(mr_abort_target_write_errs));
+}
+
 /* Drain all available rxcq entries, across every local domain, without blocking. */
 static int flush_rxcq(void)
 {
@@ -959,6 +978,8 @@ static int flush_rxcq(void)
 			if (ret == -FI_EAVAIL) {
 				memset(&wc_err, 0, sizeof(wc_err));
 				fi_cq_readerr(rx, &wc_err, 0);
+				if (is_target_closed_write_err(&wc_err))
+					continue;
 				FT_ERR("Unexpected target rxcq error:");
 				FT_CQ_ERR(rx, wc_err, NULL, 0);
 				return -FI_EOTHER;
