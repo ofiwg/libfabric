@@ -8,6 +8,8 @@
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 
+#define EFA_PROTO_EAGER_TXE struct efa_proto_txe_msg
+
 /*
  * List of packet types used by this protocol
  *

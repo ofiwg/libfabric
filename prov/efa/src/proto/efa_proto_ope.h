@@ -161,26 +161,6 @@ struct efa_proto_ope {
 	/* linked with ope_recv_list in efa_proto_ep */
 	struct dlist_entry pending_recv_entry;
 #endif
-
-	/* bytes the sender sent in the REQ packets of a runt read */
-	uint64_t bytes_runt;
-
-	struct efa_proto_pke *unexp_pkt;
-	/* the rxe_map that the rxe is ever inserted */
-	struct efa_proto_rxe_map *rxe_map;
-
-	/* used by peer SRX ops */
-	struct fi_peer_rx_entry *peer_rxe;
-
-	/**
-	 * @brief Provider errno to attach when emitting an EFA_PROTO_PEER_ERROR_PKT
-	 *
-	 * Set by efa_proto_rxe_emit_peer_error (LONGREAD direction), by the LONGCTS
-	 * sender-side abort path, and read by efa_proto_pke_init_peer_error to
-	 * populate the wire header's prov_errno field. Has no meaning if no
-	 * PEER_ERROR_PKT is being emitted from this ope.
-	 */
-	int peer_error_prov_errno;
 };
 
 /* Every bit set is reserved as an ope id that is never legal, so a peer-owned
@@ -311,10 +291,22 @@ struct efa_proto_ope_receiver {
 };
 
 /**
+ * @brief The txe of an eager, zero copy or long read message
+ *
+ * Every message txe struct starts with these fields.
+ */
+struct efa_proto_txe_msg {
+	struct efa_proto_ope base;
+	/** provider errno the PEER_ERROR packet of an aborted send carries */
+	int peer_error_prov_errno;
+};
+
+/**
  * @brief The txe of a medium message
  */
 struct efa_proto_txe_medium_msg {
 	struct efa_proto_ope base;
+	int peer_error_prov_errno;
 	uint64_t bytes_acked;
 };
 
@@ -323,6 +315,7 @@ struct efa_proto_txe_medium_msg {
  */
 struct efa_proto_txe_longcts_msg {
 	struct efa_proto_ope base;
+	int peer_error_prov_errno;
 	struct efa_proto_ope_ctsdata_sender sender;
 };
 
@@ -331,8 +324,28 @@ struct efa_proto_txe_longcts_msg {
  */
 struct efa_proto_txe_runtread_msg {
 	struct efa_proto_ope base;
+	int peer_error_prov_errno;
 	struct efa_proto_ope_runt_sender runt;
 };
+
+/*
+ * Code that has any message txe, such as the peer abort and READ NACK paths,
+ * reaches its PEER_ERROR errno through struct efa_proto_txe_msg, so every
+ * message txe struct keeps it at the same offset, and a txe whose message
+ * protocol changes in place keeps it.
+ */
+#define EFA_PROTO_TXE_ASSERT_MSG_OFFSETS(type)				\
+	static_assert(offsetof(type, peer_error_prov_errno) ==		\
+		      offsetof(struct efa_proto_txe_msg,		\
+			       peer_error_prov_errno),			\
+		      #type " must keep the message fields where "	\
+		      "every message txe does")
+EFA_PROTO_TXE_ASSERT_MSG_OFFSETS(struct efa_proto_txe_medium_msg);
+EFA_PROTO_TXE_ASSERT_MSG_OFFSETS(struct efa_proto_txe_longcts_msg);
+EFA_PROTO_TXE_ASSERT_MSG_OFFSETS(struct efa_proto_txe_runtread_msg);
+static_assert(offsetof(struct efa_proto_txe_msg, peer_error_prov_errno) ==
+	      sizeof(struct efa_proto_ope),
+	      "a message txe must keep its PEER_ERROR errno right after base");
 
 /*
  * An RMA txe sets its remote iovs before its protocol is chosen, and takes
@@ -436,6 +449,16 @@ struct efa_proto_rxe_msg {
 	struct efa_proto_ope_receiver receiver;
 	struct efa_proto_ope_rma rma;
 	struct efa_proto_ope_read read;
+	/** the head of the list of the unexpected packets of the message */
+	struct efa_proto_pke *unexp_pkt;
+	/** the peer SRX entry of the message */
+	struct fi_peer_rx_entry *peer_rxe;
+	/** the rxe_map the rxe is in, or NULL */
+	struct efa_proto_rxe_map *rxe_map;
+	/** bytes the sender sent in the REQ packets of a runt read */
+	uint64_t bytes_runt;
+	/** provider errno the PEER_ERROR packet of an aborted read carries */
+	int peer_error_prov_errno;
 };
 
 /**
@@ -494,6 +517,7 @@ struct efa_proto_rxe_atomic {
  */
 union efa_proto_txe_slot {
 	struct efa_proto_ope txe;
+	struct efa_proto_txe_msg msg;
 	struct efa_proto_txe_medium_msg medium_msg;
 	struct efa_proto_txe_longcts_msg longcts_msg;
 	struct efa_proto_txe_runtread_msg runtread_msg;
@@ -536,6 +560,36 @@ efa_proto_txe_rma(struct efa_proto_ope *txe)
 	       txe->op == ofi_op_atomic || txe->op == ofi_op_atomic_fetch ||
 	       txe->op == ofi_op_atomic_compare);
 	return &((struct efa_proto_txe_rma *) txe)->rma;
+}
+
+/**
+ * @brief The message state of a message txe, whatever its protocol
+ */
+static inline struct efa_proto_txe_msg *
+efa_proto_txe_msg(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->op == ofi_op_msg || txe->op == ofi_op_tagged);
+	return (struct efa_proto_txe_msg *) txe;
+}
+
+/**
+ * @brief Whether an rxe receives a message
+ */
+static inline bool efa_proto_rxe_is_msg(const struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	return rxe->op == ofi_op_msg || rxe->op == ofi_op_tagged;
+}
+
+/**
+ * @brief The message state of a message rxe, whatever its protocol
+ */
+static inline struct efa_proto_rxe_msg *
+efa_proto_rxe_msg(struct efa_proto_ope *rxe)
+{
+	assert(efa_proto_rxe_is_msg(rxe));
+	return (struct efa_proto_rxe_msg *) rxe;
 }
 
 /**

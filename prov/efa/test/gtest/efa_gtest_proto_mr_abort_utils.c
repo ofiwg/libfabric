@@ -280,7 +280,8 @@ void efa_test_mr_abort_snapshot(struct efa_test_mr_abort_state *out)
 	out->read_msg_counted =
 		txe->internal_flags & EFA_PROTO_TXE_READ_MSG_COUNTED;
 	out->peer_error_prov_errno_is_pkt_post =
-		txe->peer_error_prov_errno == FI_EFA_ERR_PKT_POST;
+		efa_proto_txe_msg(txe)->peer_error_prov_errno ==
+			FI_EFA_ERR_PKT_POST;
 }
 
 void efa_test_mr_abort_complete_send(uintptr_t wr_id)

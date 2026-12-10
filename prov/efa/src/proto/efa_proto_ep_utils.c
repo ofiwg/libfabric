@@ -242,6 +242,7 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
 					     uint32_t op,
 					     struct efa_proto_protocol *proto)
 {
+	struct efa_proto_rxe_msg *msg_rxe;
 	struct efa_proto_ope *rxe;
 
 	rxe = ofi_buf_alloc(ep->base_ep.rxe_pool);
@@ -286,12 +287,15 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
 	 */
 	memset((char *) rxe + sizeof(struct efa_proto_rxe), 0,
 	       sizeof(struct efa_proto_ope_receiver));
-	rxe->bytes_runt = 0;
 	rxe->efa_outstanding_tx_ops = 0;
 	rxe->op = op;
-	rxe->peer_rxe = NULL;
-	rxe->unexp_pkt = NULL;
-	rxe->rxe_map = NULL;
+	if (efa_proto_rxe_is_msg(rxe)) {
+		msg_rxe = efa_proto_rxe_msg(rxe);
+		msg_rxe->unexp_pkt = NULL;
+		msg_rxe->peer_rxe = NULL;
+		msg_rxe->rxe_map = NULL;
+		msg_rxe->bytes_runt = 0;
+	}
 	if (proto->init_rxe)
 		proto->init_rxe(rxe);
 

@@ -216,6 +216,7 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 {
 	struct efa_proto_ep *ep = txe->ep;
 	struct efa_proto_ope_rma old_rma = {0};
+	int old_peer_error_prov_errno = 0;
 	struct efa_proto_ope *new_txe;
 	struct efa_proto_ope old;
 	struct fi_msg msg = {0};
@@ -229,6 +230,9 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 	/* a long read write continues as a long CTS write to the same iovs */
 	if (old.op == ofi_op_write)
 		old_rma = *efa_proto_txe_rma(txe);
+	else
+		old_peer_error_prov_errno =
+			efa_proto_txe_msg(txe)->peer_error_prov_errno;
 
 	/* the new txe owns the MRs, so release must not close them */
 	for (i = 0; i < txe->iov_count; i++)
@@ -261,7 +265,9 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 	new_txe->peer_ope_id = old.peer_ope_id;
 	if (old.op == ofi_op_write)
 		*efa_proto_txe_rma(new_txe) = old_rma;
-	new_txe->peer_error_prov_errno = old.peer_error_prov_errno;
+	else
+		efa_proto_txe_msg(new_txe)->peer_error_prov_errno =
+			old_peer_error_prov_errno;
 	new_txe->req_pkt_type = req_pkt_type;
 
 	return new_txe;
@@ -344,6 +350,7 @@ void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe,
  */
 void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 {
+	struct efa_proto_rxe_msg *msg_rxe;
 	struct efa_proto_pke *pkt_entry;
 	struct dlist_entry *tmp;
 	int i, err;
@@ -368,8 +375,12 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 	if (rxe->state == EFA_PROTO_OPE_SEND)
 		dlist_remove(&rxe->entry);
 
-	if (rxe->rxe_map)
-		efa_proto_rxe_map_remove(rxe->rxe_map, rxe->msg_id, rxe);
+	if (efa_proto_rxe_is_msg(rxe)) {
+		msg_rxe = efa_proto_rxe_msg(rxe);
+		if (msg_rxe->rxe_map)
+			efa_proto_rxe_map_remove(msg_rxe->rxe_map,
+						 rxe->msg_id, rxe);
+	}
 
 	if (rxe->proto->release_rxe)
 		rxe->proto->release_rxe(rxe);
@@ -415,10 +426,17 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 
 void efa_proto_rxe_release(struct efa_proto_ope *rxe)
 {
+	struct efa_proto_rxe_msg *msg_rxe;
+	struct fid_peer_srx *peer_srx;
+
 	/* release the resource created by util srx */
-	if (rxe->peer_rxe) {
-		efa_proto_ep_get_peer_srx(rxe->ep)->owner_ops->free_entry(rxe->peer_rxe);
-		rxe->peer_rxe = NULL;
+	if (efa_proto_rxe_is_msg(rxe)) {
+		msg_rxe = efa_proto_rxe_msg(rxe);
+		if (msg_rxe->peer_rxe) {
+			peer_srx = efa_proto_ep_get_peer_srx(rxe->ep);
+			peer_srx->owner_ops->free_entry(msg_rxe->peer_rxe);
+			msg_rxe->peer_rxe = NULL;
+		}
 	}
 
 	/* release efa specific resources in rxe */
@@ -595,7 +613,7 @@ size_t efa_proto_ope_mulreq_total_data_size(struct efa_proto_ope *ope, int pkt_t
 	}
 
 	assert(efa_proto_pkt_type_is_runt(pkt_type));
-	return ope->bytes_runt;
+	return efa_proto_rxe_msg(ope)->bytes_runt;
 }
 
 static void efa_proto_rxe_report_error(struct efa_proto_ope *rxe, int err,
@@ -628,6 +646,7 @@ static void efa_proto_rxe_report_error(struct efa_proto_ope *rxe, int err,
  */
 void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_errno)
 {
+	struct efa_proto_rxe_msg *msg_rxe;
 	struct dlist_entry *tmp;
 	struct efa_proto_pke *pkt_entry;
 	enum efa_proto_ope_state prev_state;
@@ -669,9 +688,12 @@ void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_err
 		rxe->internal_flags &= ~EFA_PROTO_OPE_QUEUED_FLAGS;
 	}
 
-	if (rxe->unexp_pkt) {
-		efa_proto_pke_release_rx_list(rxe->unexp_pkt);
-		rxe->unexp_pkt = NULL;
+	if (efa_proto_rxe_is_msg(rxe)) {
+		msg_rxe = efa_proto_rxe_msg(rxe);
+		if (msg_rxe->unexp_pkt) {
+			efa_proto_pke_release_rx_list(msg_rxe->unexp_pkt);
+			msg_rxe->unexp_pkt = NULL;
+		}
 	}
 
 	if (!efa_proto_rxe_cts_post_err(rxe))
@@ -893,7 +915,7 @@ void efa_proto_rxe_emit_peer_error(struct efa_proto_ope *rxe, int prov_errno)
 		return;
 	}
 
-	rxe->peer_error_prov_errno = prov_errno;
+	efa_proto_rxe_msg(rxe)->peer_error_prov_errno = prov_errno;
 	err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_PEER_ERROR_PKT);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ,
@@ -1119,7 +1141,7 @@ static bool efa_proto_txe_mark_peer_abort_if_needed(struct efa_proto_ope *txe,
 	if (!efa_proto_pkt_type_is_rtm(txe->req_pkt_type))
 		return false;
 
-	txe->peer_error_prov_errno = prov_errno;
+	efa_proto_txe_msg(txe)->peer_error_prov_errno = prov_errno;
 	txe->internal_flags |= EFA_PROTO_OPE_PEER_ABORT_PENDING;
 
 	/*

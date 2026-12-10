@@ -953,18 +953,22 @@ int efa_proto_pke_init_peer_error_for_ope(struct efa_proto_pke *pkt_entry,
 					struct efa_proto_ope *ope)
 {
 	uint32_t op_id = EFA_PROTO_OPE_ID_INVALID;
+	int prov_errno;
 	uint32_t connid;
 
+	/* only a message ope is peer aborted */
 	if (ope->type == EFA_PROTO_RXE) {
 		/* An aborting receiver in the read based protocols carries the
 		 * peer's txe id, learned from the RTM, which the TX side needs
 		 * to resolve its txe. It is still the sentinel if no RTM ever
 		 * carried one. */
 		op_id = ope->peer_ope_id;
+		prov_errno = efa_proto_rxe_msg(ope)->peer_error_prov_errno;
 	} else {
 		/* An aborting sender never learns the receiver's rxe id, so
 		 * msg_id is the only key it can offer. */
 		assert(ope->type == EFA_PROTO_TXE);
+		prov_errno = efa_proto_txe_msg(ope)->peer_error_prov_errno;
 	}
 
 	connid = efa_proto_ep_raw_addr(ope->ep)->qkey;
@@ -973,8 +977,7 @@ int efa_proto_pke_init_peer_error_for_ope(struct efa_proto_pke *pkt_entry,
 	pkt_entry->peer = ope->peer;
 	pkt_entry->handle_pke = &efa_proto_pke_handle_peer_error_send_completion;
 	return efa_proto_pke_init_peer_error(pkt_entry, ope->msg_id, op_id,
-					   ope->type,
-					   ope->peer_error_prov_errno, connid);
+					   ope->type, prov_errno, connid);
 }
 
 /**
@@ -1005,6 +1008,8 @@ ssize_t efa_proto_pke_handle_peer_error_send_completion(struct efa_proto_pke *pk
 static void efa_proto_pke_peer_error_handle_rxe(struct efa_proto_ope *rxe,
 						      int prov_errno)
 {
+	struct efa_proto_rxe_msg *msg_rxe;
+
 	if (efa_proto_rxe_cts_post_err(rxe))
 		return;
 
@@ -1022,9 +1027,10 @@ static void efa_proto_pke_peer_error_handle_rxe(struct efa_proto_ope *rxe,
 		 * segments, then the rxe (efa_proto_rxe_release frees peer_rxe via
 		 * free_entry, then release_internal).
 		 */
-		if (rxe->unexp_pkt) {
-			efa_proto_pke_release_rx_list(rxe->unexp_pkt);
-			rxe->unexp_pkt = NULL;
+		msg_rxe = efa_proto_rxe_msg(rxe);
+		if (msg_rxe->unexp_pkt) {
+			efa_proto_pke_release_rx_list(msg_rxe->unexp_pkt);
+			msg_rxe->unexp_pkt = NULL;
 		}
 		efa_proto_rxe_release(rxe);
 		return;

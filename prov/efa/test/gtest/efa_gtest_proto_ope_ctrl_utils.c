@@ -228,7 +228,8 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		memcpy(out->source_bytes, g_ctrl.source, len);
 		break;
 	case EFA_TEST_CTRL_PEER_ERROR_RXE:
-		ope->peer_error_prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
+		efa_proto_rxe_msg(ope)->peer_error_prov_errno =
+			EFA_TEST_CTRL_PROV_ERRNO;
 		out->ids.prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
 		break;
 	case EFA_TEST_CTRL_PEER_ERROR_TXE_PROTO:
@@ -236,7 +237,8 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		 * packet into that protocol's construct_tx_pkes(). */
 		ope->proto = &efa_proto_protocol_eager;
 		ope->req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT;
-		ope->peer_error_prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
+		efa_proto_txe_msg(ope)->peer_error_prov_errno =
+			EFA_TEST_CTRL_PROV_ERRNO;
 		out->ids.prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
 		break;
 	default:

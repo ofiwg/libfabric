@@ -765,7 +765,7 @@ struct efa_proto_ope *efa_proto_msg_alloc_unexp_rxe_for_rtm(struct efa_proto_ep 
 
 	rxe->internal_flags = 0;
 	rxe->state = EFA_PROTO_RXE_UNEXP;
-	rxe->unexp_pkt = unexp_pkt_entry;
+	efa_proto_rxe_msg(rxe)->unexp_pkt = unexp_pkt_entry;
 	efa_proto_pke_rtm_update_rxe(unexp_pkt_entry, rxe);
 	return rxe;
 }
@@ -872,7 +872,7 @@ efa_proto_msg_alloc_rxe_for_msgrtm(struct efa_proto_ep *ep,
 		}
 		efa_proto_pke_set_ope(*pkt_entry_ptr, rxe);
 		peer_rxe->peer_context = (*pkt_entry_ptr);
-		rxe->peer_rxe = peer_rxe;
+		efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 
 #if HAVE_LTTNG
 		efa_proto_tracepoint(msg_recv_unexpected_nontagged, (uint64_t) orig_pke_ptr,
@@ -975,7 +975,7 @@ efa_proto_msg_alloc_rxe_for_tagrtm(struct efa_proto_ep *ep,
 		}
 
 		peer_rxe->peer_context = *pkt_entry_ptr;
-		rxe->peer_rxe = peer_rxe;
+		efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 
 #if HAVE_LTTNG
 		efa_proto_tracepoint(msg_recv_unexpected_tagged, (uint64_t) orig_pke_ptr,
