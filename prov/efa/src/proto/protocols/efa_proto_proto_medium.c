@@ -98,21 +98,9 @@ EFA_PROTO_PROTOCOL_DEF(medium,
 	.req_pkt_type_dc = EFA_PROTO_DC_MEDIUM_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_MEDIUM_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_PROTO_DC_MEDIUM_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_medium_handle_tx_pkes_posted,
+	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 	.handle_unexp_pke_match = &efa_proto_proto_medium_handle_matched_rtm,
 );
-
-/**
- * @brief Account for the medium packets that just reached the device.
- *
- * This function runs once per successful operation after all pkes are
- * posted. So it is OK to directly assign bytes_sent here.
- */
-void efa_proto_proto_medium_handle_tx_pkes_posted(struct efa_proto_ep *ep,
-						struct efa_proto_ope *txe)
-{
-	txe->bytes_sent = txe->total_len;
-}
 
 /* TX path callbacks - one callback per protocol, which reads the txe to tell
  * the transmit complete and delivery complete variants apart

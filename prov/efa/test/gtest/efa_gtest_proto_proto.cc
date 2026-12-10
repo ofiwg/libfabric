@@ -119,8 +119,6 @@ TEST_F(EfaProtoProtoTest, medium_construct_is_idempotent_on_repost)
 	for (size_t i = 0; i < first.pke_cnt; ++i)
 		EXPECT_EQ(second.seg_offsets[i], first.seg_offsets[i])
 			<< "packet " << i;
-
-	EXPECT_EQ(second.bytes_sent, second.total_len);
 }
 
 struct EfaProtoProtoPlanCase {

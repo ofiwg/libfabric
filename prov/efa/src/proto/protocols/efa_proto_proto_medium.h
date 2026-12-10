@@ -21,9 +21,6 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 					   struct efa_proto_ope *txe,
 					   uint64_t *pke_send_flags);
 
-void efa_proto_proto_medium_handle_tx_pkes_posted(struct efa_proto_ep *ep,
-						struct efa_proto_ope *txe);
-
 ssize_t efa_proto_proto_medium_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry);
 

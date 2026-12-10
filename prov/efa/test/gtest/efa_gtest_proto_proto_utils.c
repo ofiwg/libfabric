@@ -428,15 +428,6 @@ int efa_test_proto_medium_construct_repost(
 	if (!err && !first->ret)
 		err = efa_test_proto_medium_build(&ctx, txe, 0, second);
 
-	/*
-	 * The second attempt is the one that reaches the device, so it is also
-	 * the only one that runs the post-send hook.
-	 */
-	if (!err && !second->ret) {
-		txe->proto->handle_tx_pkes_posted(ctx.ep, txe);
-		second->bytes_sent = txe->bytes_sent;
-	}
-
 	if (first->txe_filled)
 		efa_proto_txe_release(txe);
 	else

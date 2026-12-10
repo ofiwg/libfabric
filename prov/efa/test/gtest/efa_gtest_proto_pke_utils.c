@@ -1043,13 +1043,7 @@ void efa_test_rtm_sent_build(struct fid_ep *ep, struct fid_av *av,
 
 		switch (family) {
 		case EFA_TEST_RTM_FAM_MEDIUM:
-			/*
-			 * The medium protocol posts every packet of
-			 * the message in one go, so its post-send hook accounts
-			 * for the whole message rather than for one packet.
-			 */
-			efa_proto_proto_medium_handle_tx_pkes_posted(efa_proto_ep,
-								   txe);
+			/* The medium protocol counts acks, not posted bytes. */
 			break;
 		case EFA_TEST_RTM_FAM_LONGCTS:
 			efa_proto_ep->send_pkt_entry_vec[0] = pkt_entry;
