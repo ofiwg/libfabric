@@ -152,7 +152,7 @@ def abort_case_params():
 # --- Test: abort (RMA) ---
 def run_mr_abort(cmdline_args, rma_fabric, rma_op, cancel_order, close_side,
                  ops_per_mr, high_pps, sl_low_latency, message_size,
-                 memory_type):
+                 memory_type, additional_env=''):
     command = (f"fi_mr_abort -T abort -o {rma_op} -C {cancel_order}"
                f" --close-side {close_side} -N {ops_per_mr} -W {mr_abort_num_mrs(ops_per_mr)}"
                f" -S {message_size}{MR_ABORT_EP_ARGS}")
@@ -165,7 +165,8 @@ def run_mr_abort(cmdline_args, rma_fabric, rma_op, cancel_order, close_side,
         assert(message_size <= SL_LOW_LATENCY_MAX_WRITE_SIZE)
         command += " --sl-low-latency"
 
-    test = ClientServerTest(cmdline_args, command, timeout=300, fabric=rma_fabric, memory_type=memory_type)
+    test = ClientServerTest(cmdline_args, command, timeout=300, fabric=rma_fabric,
+                            memory_type=memory_type, additional_env=additional_env)
     test.run()
 
 
@@ -202,6 +203,24 @@ def test_mr_abort_efa(cmdline_args, rma_fabric, rma_op, cancel_order,
     run_mr_abort(cmdline_args, rma_fabric, rma_op, cancel_order, close_side,
                  ops_per_mr, high_pps, sl_low_latency, message_size,
                  memory_type)
+
+
+# With unsolicited write recv off, each write-with-imm consumes a receive
+# buffer on the target, so a write that reaches a closed MR fails there too.
+# The target must get a CQ error for it rather than an EQ error.
+@pytest.mark.functional
+@pytest.mark.fabric(params=["efa"])
+@pytest.mark.memory_type(memory_type_list_symm)
+@pytest.mark.parametrize("message_size", [MSG_SIZE_4KIB, MSG_SIZE_1MIB])
+@pytest.mark.parametrize("cancel_order", ["reverse", "random"])
+def test_mr_abort_efa_solicited_write_recv(cmdline_args, rma_fabric,
+                                           cancel_order, message_size,
+                                           memory_type):
+    if cmdline_args.server_id == cmdline_args.client_id:
+        pytest.skip("fi_mr_abort not supported with efa with SHM")
+    run_mr_abort(cmdline_args, rma_fabric, "writedata", cancel_order, "target",
+                 4, None, None, message_size, memory_type,
+                 additional_env="FI_EFA_USE_UNSOLICITED_WRITE_RECV=0")
 
 
 # --- Test: partial (2 MRs on same buffer) ---
