@@ -3055,7 +3055,7 @@ void test_efa_proto_pke_handle_tx_error_longread_tagged_peer_aborts(void **state
 	rxe->peer_rxe = peer_rxe;
 	rxe->cq_entry.flags = FI_RECV | FI_TAGGED;
 	rxe->cq_entry.op_context = (void *) 0xa1;
-	rxe->tag = tag_value;
+	rxe->cq_entry.tag = tag_value;
 
 	run_longread_read_error(resource, rxe,
 				EFA_IO_COMP_STATUS_REMOTE_ERROR_BAD_ADDRESS);
@@ -4301,7 +4301,7 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_tagged(void **state)
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->peer_rxe = peer_rxe;
 	rxe->cq_entry.flags = FI_RECV | FI_TAGGED;
-	rxe->tag = tag_value;
+	rxe->cq_entry.tag = tag_value;
 
 	/* Build the inbound PEER_ERROR_PKT pointing at our tagged rxe via recv_id. */
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
@@ -5523,7 +5523,7 @@ static void run_medium_inbound_peer_abort(struct efa_resource *resource,
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->peer_rxe = peer_rxe;
 	rxe->msg_id = msg_id;
-	rxe->tag = tag;
+	rxe->cq_entry.tag = tag;
 	rxe->cq_entry.flags = (op == ofi_op_tagged) ? (FI_RECV | FI_TAGGED)
 						    : (FI_RECV | FI_MSG);
 	/* A medium message inserts its rxe into the peer's rxe_map
@@ -7067,4 +7067,31 @@ void test_efa_proto_ep_alloc_rxe_clears_read_rsp_sender(void **state)
 	test_efa_proto_ep_alloc_rxe_clears_group(
 		*state, ofi_op_read_rsp, &efa_proto_protocol_longcts_rtr,
 		sizeof(struct efa_proto_ope_ctsdata_sender));
+}
+
+/**
+ * @brief Fill a dirty txe slot through each message protocol for a tagged
+ * send and check that the txe's cq_entry carries the tag
+ */
+void test_efa_proto_txe_fill_stores_msg_tag(void **state)
+{
+	struct efa_resource *resource = *state;
+	struct efa_proto_protocol *protos[] = {
+		&efa_proto_protocol_eager, &efa_proto_protocol_medium,
+		&efa_proto_protocol_longcts, &efa_proto_protocol_longread,
+		&efa_proto_protocol_runtread,
+	};
+	uint64_t tag = 0x1234abcd5678ef90;
+	struct efa_proto_ope *txe;
+	fi_addr_t peer_addr;
+	size_t i;
+
+	peer_addr = efa_unit_test_fill_txe_setup(resource);
+	for (i = 0; i < ARRAY_SIZE(protos); i++) {
+		txe = efa_unit_test_fill_dirty_txe(resource, peer_addr,
+						   protos[i], ofi_op_tagged,
+						   tag);
+		assert_int_equal(txe->cq_entry.tag, tag);
+		efa_proto_txe_release(txe);
+	}
 }

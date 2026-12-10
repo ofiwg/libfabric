@@ -416,6 +416,7 @@ void test_efa_proto_txe_fill_clears_longcts_rtr_progress(void **state);
 void test_efa_proto_ep_alloc_rxe_clears_msg_receiver(void **state);
 void test_efa_proto_ep_alloc_rxe_clears_write_receiver(void **state);
 void test_efa_proto_ep_alloc_rxe_clears_read_rsp_sender(void **state);
+void test_efa_proto_txe_fill_stores_msg_tag(void **state);
 void test_efa_proto_ope_id_carries_ope_type(void **state);
 void test_efa_proto_ope_id_selects_pool(void **state);
 void test_efa_proto_ope_txe_pool_capped(void **state);

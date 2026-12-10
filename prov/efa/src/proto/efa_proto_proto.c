@@ -503,10 +503,8 @@ void efa_proto_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep
 	assert(txe->proto == proto);
 	proto->fill_txe(txe, ep, peer, msg, op, flags, internal_flags);
 
-	if (op == ofi_op_tagged) {
+	if (op == ofi_op_tagged)
 		txe->cq_entry.tag = tag;
-		txe->tag = tag;
-	}
 }
 
 void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,

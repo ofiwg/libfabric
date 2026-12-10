@@ -605,7 +605,7 @@ static struct efa_proto_ope *efa_test_rtm_alloc_txe(
 
 	txe->msg_id = EFA_TEST_RTM_MSG_ID;
 	txe->ope_id = EFA_TEST_RTM_SEND_ID;
-	txe->tag = EFA_TEST_RTM_TAG;
+	txe->cq_entry.tag = EFA_TEST_RTM_TAG;
 	return txe;
 }
 
@@ -650,7 +650,7 @@ static ssize_t efa_test_rtm_init_eager(struct efa_proto_pke *pkt_entry,
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
 		efa_proto_pke_get_base_hdr(pkt_entry)->flags |= EFA_PROTO_REQ_TAGGED;
-		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->cq_entry.tag);
 	}
 
 	/* Only the DC eager header carries send_id. */
@@ -689,7 +689,7 @@ static ssize_t efa_test_rtm_init_medium(struct efa_proto_pke *pkt_entry,
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
 		rtm_hdr->flags |= EFA_PROTO_REQ_TAGGED;
-		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->cq_entry.tag);
 	}
 
 	if (EFA_TEST_RTM_IS_DC(variant)) {
@@ -734,7 +734,7 @@ static ssize_t efa_test_rtm_init_longcts(struct efa_proto_pke *pkt_entry,
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
 		rtm_hdr->hdr.flags |= EFA_PROTO_REQ_TAGGED;
-		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->cq_entry.tag);
 	}
 
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
@@ -767,7 +767,7 @@ static ssize_t efa_test_rtm_init_longread(struct efa_proto_pke *pkt_entry,
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
 		rtm_hdr->hdr.flags |= EFA_PROTO_REQ_TAGGED;
-		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->cq_entry.tag);
 	}
 
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
@@ -815,7 +815,7 @@ static ssize_t efa_test_rtm_init_runtread(struct efa_proto_pke *pkt_entry,
 
 	if (EFA_TEST_RTM_IS_TAGGED(variant)) {
 		rtm_hdr->hdr.flags |= EFA_PROTO_REQ_TAGGED;
-		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->cq_entry.tag);
 	}
 
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);

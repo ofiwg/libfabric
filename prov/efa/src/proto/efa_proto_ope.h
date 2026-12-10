@@ -105,8 +105,6 @@ struct efa_proto_ope {
 	uint8_t iov_count;
 	uint8_t queued_ctrl_type;
 
-	uint64_t tag;
-
 	/**
 	 * @brief used by EFA provider to check status of an operation entry
 	 * @details

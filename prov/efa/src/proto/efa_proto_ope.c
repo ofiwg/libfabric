@@ -255,7 +255,6 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 			old.internal_flags);
 
 	new_txe->fi_flags = old.fi_flags;
-	new_txe->tag = old.tag;
 	new_txe->cq_entry.tag = old.cq_entry.tag;
 	new_txe->state = old.state;
 	new_txe->msg_id = old.msg_id;
