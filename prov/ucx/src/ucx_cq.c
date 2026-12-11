@@ -67,6 +67,24 @@ static ssize_t ucx_cq_sread(struct fid_cq *cq_fid, void *buf, size_t count,
 	return ucx_cq_sreadfrom(cq_fid, buf, count, NULL, cond, timeout);
 }
 
+static const char *ucx_cq_strerror(struct fid_cq *cq, int prov_errno,
+				   const void *err_data, char *buf, size_t len)
+{
+	const char *str;
+
+	/* ucx error entries carry the ucs_status_t in prov_errno */
+	if (prov_errno > UCS_INPROGRESS || prov_errno <= UCS_ERR_LAST)
+		return ofi_cq_strerror(cq, prov_errno, err_data, buf, len);
+
+	str = ucs_status_string((ucs_status_t) prov_errno);
+	if (buf && len) {
+		strncpy(buf, str, len);
+		buf[len - 1] = '\0';
+		return buf;
+	}
+	return str;
+}
+
 static struct fi_ops_cq ucx_cq_ops = {
 	.size = sizeof(struct fi_ops_cq),
 	.read = ofi_cq_read,
@@ -75,7 +93,7 @@ static struct fi_ops_cq ucx_cq_ops = {
 	.sread = ucx_cq_sread,
 	.sreadfrom = ucx_cq_sreadfrom,
 	.signal = ofi_cq_signal,
-	.strerror = ofi_cq_strerror,
+	.strerror = ucx_cq_strerror,
 };
 
 int ucx_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
