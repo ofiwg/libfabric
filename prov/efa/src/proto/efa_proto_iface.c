@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 #include "efa.h"
 #include "efa_proto_domain.h"
 #include "efa_proto_ope.h"
@@ -361,7 +361,7 @@ int efa_proto_select_send_protocol(struct efa_proto_ep *ep,
 		 * Ask for FI_REMOTE_READ whenever p2p is available, because
 		 * read based protocols require it.
 		 *
-		 * TODO: Move efa_proto_ope_try_fill_desc to efa_proto_proto.c
+		 * TODO: Move efa_proto_ope_try_fill_desc to efa_proto_iface.c
 		 */
 		if (!mr_attempted && selected_proto->wants_mr) {
 

@@ -915,7 +915,7 @@
     <ClCompile Include="prov\efa\src\proto\efa_proto_pke_nonreq.c" />
     <ClCompile Include="prov\efa\src\proto\efa_proto_pke_req.c" />
     <ClCompile Include="prov\efa\src\proto\efa_proto_pke_rtm.c" />
-    <ClCompile Include="prov\efa\src\proto\efa_proto_proto.c" />
+    <ClCompile Include="prov\efa\src\proto\efa_proto_iface.c" />
     <ClCompile Include="prov\efa\src\proto\protocols\efa_proto_eager.c" />
     <ClCompile Include="prov\efa\src\proto\protocols\efa_proto_medium.c" />
     <ClCompile Include="prov\efa\src\proto\protocols\efa_proto_runtread.c" />
@@ -1048,7 +1048,7 @@
     <ClInclude Include="prov\efa\src\proto\efa_proto_cntr.h" />
     <ClInclude Include="prov\efa\src\proto\efa_proto_pke_utils.h" />
     <ClInclude Include="prov\efa\src\proto\efa_proto_pke_nonreq.h" />
-    <ClInclude Include="prov\efa\src\proto\efa_proto_proto.h" />
+    <ClInclude Include="prov\efa\src\proto\efa_proto_iface.h" />
     <ClInclude Include="prov\efa\src\proto\protocols\efa_proto_eager.h" />
     <ClInclude Include="prov\efa\src\proto\protocols\efa_proto_medium.h" />
     <ClInclude Include="prov\efa\src\proto\protocols\efa_proto_runtread.h" />

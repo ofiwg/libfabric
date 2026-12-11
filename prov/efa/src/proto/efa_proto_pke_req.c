@@ -11,7 +11,7 @@
 #include "efa_proto_pke_rtw.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 
 /**
  * @brief initialize the packet header of a REQ packet entry

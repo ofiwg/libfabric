@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_PROTO_PROTO_H
-#define _EFA_PROTO_PROTO_H
+#ifndef _EFA_PROTO_IFACE_H
+#define _EFA_PROTO_IFACE_H
 
 #include "efa.h"
 #include "efa_proto_pke_rtm.h"
@@ -384,4 +384,4 @@ void efa_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 			    uint32_t op, uint64_t tag, uint64_t flags,
 			    uint32_t internal_flags, struct efa_proto_proto *proto);
 
-#endif /* _EFA_PROTO_PROTO_H */
+#endif /* _EFA_PROTO_IFACE_H */

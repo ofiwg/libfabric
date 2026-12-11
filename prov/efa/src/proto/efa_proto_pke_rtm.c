@@ -17,7 +17,7 @@
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_wire.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 #include "efa_proto_tracepoint.h"
 #include "efa_proto_pke_req.h"
 

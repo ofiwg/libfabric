@@ -14,7 +14,7 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_mr.h"
 #include "efa_proto_cq.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 #include "protocols/efa_proto_atomic.h"
 #include "protocols/efa_proto_longcts.h"
 #include "protocols/efa_proto_longcts_write.h"

@@ -7,7 +7,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_peer.h"
 #include "efa_proto_pke_rta.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 #include <ofi_proto.h>
 #include <rdma/fi_errno.h>
 #include <stdint.h>
