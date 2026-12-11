@@ -5,7 +5,7 @@
 #include "efa_cq.h"
 #include "efa_cntr.h"
 #include "proto/efa_proto_cntr.h"
-#include "proto/efa_proto_atomic.h"
+#include "proto/efa_proto_atomic_fiops.h"
 
 
 /**

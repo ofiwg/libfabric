@@ -11,9 +11,9 @@
 #include "efa.h"
 #include "efa_av.h"
 #include "efa_proto_av.h"
-#include "efa_proto_msg.h"
-#include "efa_proto_rma.h"
-#include "efa_proto_atomic.h"
+#include "efa_proto_msg_fiops.h"
+#include "efa_proto_rma_fiops.h"
+#include "efa_proto_atomic_fiops.h"
 #include "efa_proto_pke_cmd.h"
 #include <infiniband/verbs.h>
 #include "efa_proto_tracepoint.h"

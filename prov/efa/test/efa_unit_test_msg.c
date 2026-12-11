@@ -4,7 +4,7 @@
 
 #include "efa_unit_tests.h"
 #include "ofi_util.h"
-#include "efa_proto_msg.h"
+#include "efa_proto_msg_fiops.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_protocol.h"
 

@@ -3,7 +3,7 @@
 
 #include "efa.h"
 
-#include "efa_proto_msg.h"
+#include "efa_proto_msg_fiops.h"
 #include "efa_cntr.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_proto_pke_utils.h"
@@ -11,7 +11,7 @@
 #include "efa_proto_peer.h"
 
 #include "efa_proto_tracepoint.h"
-#include "efa_proto_rma.h"
+#include "efa_proto_rma_fiops.h"
 #include "protocols/efa_proto_proto_longcts.h"
 #include "protocols/efa_proto_proto_longcts_write.h"
 

@@ -14,8 +14,8 @@
 #include "efa_data_path_ops.h"
 #include "efa_tp.h"
 
-#include "efa_proto_msg.h"
-#include "efa_proto_rma.h"
+#include "efa_proto_msg_fiops.h"
+#include "efa_proto_rma_fiops.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_proto_pke_rtm.h"

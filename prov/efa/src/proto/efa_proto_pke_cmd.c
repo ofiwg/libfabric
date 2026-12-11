@@ -5,7 +5,7 @@
 #include "efa_av.h"
 #include "efa_cntr.h"
 #include "efa_proto_mr.h"
-#include "efa_proto_msg.h"
+#include "efa_proto_msg_fiops.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_rtw.h"

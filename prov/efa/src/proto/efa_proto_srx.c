@@ -3,7 +3,7 @@
 
 #include "efa.h"
 #include "efa_proto_srx.h"
-#include "efa_proto_msg.h"
+#include "efa_proto_msg_fiops.h"
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_ope.h"

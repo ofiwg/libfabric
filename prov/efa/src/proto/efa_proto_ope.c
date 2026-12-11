@@ -4,9 +4,9 @@
 #include <assert.h>
 #include "efa.h"
 #include "efa_cntr.h"
-#include "efa_proto_msg.h"
-#include "efa_proto_rma.h"
-#include "efa_proto_atomic.h"
+#include "efa_proto_msg_fiops.h"
+#include "efa_proto_rma_fiops.h"
+#include "efa_proto_atomic_fiops.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_tracepoint.h"

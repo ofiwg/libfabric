@@ -9,7 +9,7 @@
 #include "efa_proto_proto_write.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
-#include "efa_proto_rma.h"
+#include "efa_proto_rma_fiops.h"
 
 /*
  * List of packet types used by this protocol

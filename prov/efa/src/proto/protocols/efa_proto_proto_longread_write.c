@@ -7,7 +7,7 @@
 #include "efa.h"
 #include "efa_base_ep.h"
 #include "efa_proto_ep.h"
-#include "efa_proto_rma.h"
+#include "efa_proto_rma_fiops.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtw.h"
