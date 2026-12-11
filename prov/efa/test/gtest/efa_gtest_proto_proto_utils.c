@@ -71,6 +71,30 @@ static struct efa_proto_ep *efa_test_proto_ep(struct fid_ep *ep)
 	return container_of(ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 }
 
+int efa_test_proto_use_p2p_for_host_and_cuda(struct fid_ep *ep, bool cuda_p2p,
+					     int p2p_opt)
+{
+	struct efa_proto_ep *efa_proto_ep = efa_test_proto_ep(ep);
+	struct efa_proto_mr cuda_mr = {0};
+	void *desc[2] = { NULL, &cuda_mr };
+	bool saved_p2p;
+	int saved_opt, ret;
+
+	/* efa_proto_ep_use_p2p_for_mr() reads only the iface of the MR */
+	cuda_mr.efa_mr.iface = FI_HMEM_CUDA;
+
+	saved_p2p = g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device;
+	saved_opt = efa_proto_ep->hmem_p2p_opt;
+	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = cuda_p2p;
+	efa_proto_ep->hmem_p2p_opt = p2p_opt;
+
+	ret = efa_proto_ep_use_p2p_for_iovs(efa_proto_ep, desc, 2);
+
+	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = saved_p2p;
+	efa_proto_ep->hmem_p2p_opt = saved_opt;
+	return ret;
+}
+
 static size_t efa_test_proto_ope_list_count(struct efa_proto_ep *ep)
 {
 	struct dlist_entry *item;
@@ -820,6 +844,100 @@ int efa_test_proto_select(struct fid_ep *ep, struct fid_av *av,
 	return 0;
 }
 
+
+int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
+				    struct fid_domain *domain, int read_peer,
+				    enum efa_test_proto_op op,
+				    enum fi_hmem_iface dev_iface, int dev_iov,
+				    bool dev_p2p, uint64_t flags, size_t len,
+				    struct efa_test_proto_select_result *out)
+{
+	struct efa_test_proto_ctx ctx = {0};
+	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_ope *txe;
+	struct efa_proto_mr dev_mr;
+	struct iovec iov[2];
+	void *desc[2];
+	struct fi_msg msg = {0};
+	bool saved_p2p;
+	int saved_opt, err, i;
+
+	memset(out, 0, sizeof(*out));
+	assert(len >= 2 && len <= EFA_TEST_PROTO_LARGE_LEN);
+
+	err = efa_test_proto_setup(ep, av, domain, read_peer, 0,
+				   EFA_TEST_PROTO_LARGE_LEN, &ctx);
+	if (err)
+		return err;
+
+	for (i = 0; i < 2; i++) {
+		iov[i].iov_base = (char *) ctx.buf + i * (len / 2);
+		iov[i].iov_len = i ? len - len / 2 : len / 2;
+		desc[i] = fi_mr_desc(ctx.mr);
+	}
+
+	/*
+	 * Stand in a device registration of the same buffer. Copy the whole
+	 * efa_proto_mr, whose MR generation selection also reads, and change
+	 * only the iface; p2p for it comes from g_efa_hmem_info.
+	 */
+	dev_mr = *(struct efa_proto_mr *) desc[0];
+	dev_mr.efa_mr.iface = dev_iface;
+	if (dev_iov >= 0)
+		desc[dev_iov] = &dev_mr;
+
+	msg.msg_iov = iov;
+	msg.desc = desc;
+	msg.iov_count = 2;
+	msg.addr = ctx.peer_addr;
+
+	txe = ofi_buf_alloc(ctx.ep->base_ep.txe_pool);
+	if (!txe) {
+		efa_test_proto_teardown_buf(&ctx);
+		return -FI_ENOMEM;
+	}
+
+	saved_p2p = g_efa_hmem_info[dev_iface].p2p_supported_by_device;
+	saved_opt = ctx.ep->hmem_p2p_opt;
+	g_efa_hmem_info[dev_iface].p2p_supported_by_device = dev_p2p;
+	/*
+	 * Match the endpoint's default for this p2p support
+	 * (efa_proto_ep_open()): FI_HMEM_P2P_REQUIRED with a p2p capable
+	 * device, FI_HMEM_P2P_DISABLED without one. The host the test runs on
+	 * may have either.
+	 */
+	ctx.ep->hmem_p2p_opt = dev_p2p ? FI_HMEM_P2P_REQUIRED :
+					 FI_HMEM_P2P_DISABLED;
+
+	if (op == EFA_TEST_PROTO_OP_SEND) {
+		out->ret = efa_proto_proto_select_send_protocol(
+			ctx.ep, ctx.peer, &msg, ofi_op_msg, flags, txe, &proto);
+	} else {
+		efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg,
+					op == EFA_TEST_PROTO_OP_WRITE ?
+						ofi_op_write : ofi_op_read_req,
+					flags, 0);
+		txe->rma_iov_count = 1;
+		txe->rma_iov[0].len = txe->total_len;
+		out->ret = op == EFA_TEST_PROTO_OP_WRITE ?
+				   efa_proto_rma_choose_write_protocol(ctx.ep, txe) :
+				   efa_proto_rma_choose_read_protocol(ctx.ep, txe);
+		proto = txe->proto;
+	}
+
+	g_efa_hmem_info[dev_iface].p2p_supported_by_device = saved_p2p;
+	ctx.ep->hmem_p2p_opt = saved_opt;
+
+	efa_test_proto_copy_name(out->proto_name, sizeof(out->proto_name),
+				 proto);
+
+	if (op == EFA_TEST_PROTO_OP_SEND)
+		ofi_buf_free(txe);
+	else
+		efa_proto_txe_release(txe);
+	efa_test_proto_teardown_buf(&ctx);
+	return 0;
+}
 
 static void efa_test_proto_set_system_bounds(struct efa_proto_proto *proto, size_t min, size_t max)
 {

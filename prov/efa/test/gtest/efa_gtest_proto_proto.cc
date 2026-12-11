@@ -485,6 +485,23 @@ INSTANTIATE_TEST_SUITE_P(
 		return std::string(info.param.name);
 	});
 
+/*
+ * p2p must be usable for every iov, not only the first: a host iov followed by
+ * a CUDA iov the device cannot reach rules out the RDMA based protocols.
+ */
+TEST_F(EfaProtoProtoTest, use_p2p_for_iovs_checks_every_iov)
+{
+	EXPECT_EQ(efa_test_proto_use_p2p_for_host_and_cuda(
+			  resource.ep, false, FI_HMEM_P2P_ENABLED),
+		  0);
+	EXPECT_EQ(efa_test_proto_use_p2p_for_host_and_cuda(
+			  resource.ep, false, FI_HMEM_P2P_REQUIRED),
+		  -FI_ENOSYS);
+	EXPECT_EQ(efa_test_proto_use_p2p_for_host_and_cuda(
+			  resource.ep, true, FI_HMEM_P2P_ENABLED),
+		  1);
+}
+
 class EfaProtoProtoReadTest : public Test
 {
 	protected:
@@ -527,6 +544,65 @@ TEST_F(EfaProtoProtoReadTest, longread_selected_for_large_msg)
 		  0);
 	ASSERT_EQ(res.ret, 0);
 	EXPECT_STREQ(res.proto_name, "longread");
+}
+
+/*
+ * A host iov followed by a CUDA iov the device cannot reach over p2p: the read
+ * based protocols and device RDMA would have the device touch the CUDA iov, so
+ * none may be selected. With p2p, the same send takes long read.
+ */
+TEST_F(EfaProtoProtoReadTest, mixed_iov_send_without_p2p_avoids_read_protocols)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_SEND, FI_HMEM_CUDA, 1, false, 0,
+			  EFA_TEST_PROTO_LARGE_LEN, &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STRNE(res.proto_name, "longread");
+	EXPECT_STRNE(res.proto_name, "runtread");
+}
+
+TEST_F(EfaProtoProtoReadTest, mixed_iov_send_with_p2p_uses_longread)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_SEND, FI_HMEM_CUDA, 1, true, 0,
+			  EFA_TEST_PROTO_LARGE_LEN, &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STREQ(res.proto_name, "longread");
+}
+
+TEST_F(EfaProtoProtoReadTest, mixed_iov_write_without_p2p_is_emulated)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_WRITE, FI_HMEM_CUDA, 1, false, 0,
+			  EFA_TEST_PROTO_LARGE_LEN, &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STRNE(res.proto_name, "");
+	EXPECT_STRNE(res.proto_name, "longread_write");
+}
+
+TEST_F(EfaProtoProtoReadTest, mixed_iov_read_without_p2p_is_emulated)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_multi_iov(
+			  resource.ep, resource.av, resource.domain, 1,
+			  EFA_TEST_PROTO_OP_READ, FI_HMEM_CUDA, 1, false, 0,
+			  EFA_TEST_PROTO_LARGE_LEN, &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	EXPECT_STRNE(res.proto_name, "");
 }
 
 TEST_F(EfaProtoProtoReadTest, longread_declined_without_mr)

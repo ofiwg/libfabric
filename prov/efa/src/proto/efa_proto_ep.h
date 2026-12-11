@@ -484,6 +484,32 @@ int efa_proto_ep_use_p2p_for_mr(struct efa_proto_ep *efa_proto_ep, struct efa_mr
 }
 
 /**
+ * @brief Check whether p2p can be used for every iov of a transfer.
+ *
+ * An RDMA based protocol reaches every iov, so p2p must be usable for all of
+ * them, not only the first.
+ *
+ * @return: 0 if p2p should not be used, 1 if it should, and negative FI code
+ * if the transfer should fail.
+ */
+static inline
+int efa_proto_ep_use_p2p_for_iovs(struct efa_proto_ep *efa_proto_ep,
+				  void **desc, size_t iov_count)
+{
+	int ret, use_p2p = 1;
+	size_t i;
+
+	for (i = 0; i < iov_count; i++) {
+		ret = efa_proto_ep_use_p2p_for_mr(efa_proto_ep, desc[i]);
+		if (ret < 0)
+			return ret;
+		use_p2p &= ret;
+	}
+
+	return use_p2p;
+}
+
+/**
  * @brief Endpoint-level p2p capability check.
  *
  * Unlike efa_proto_ep_use_p2p_for_mr() which checks a specific memory

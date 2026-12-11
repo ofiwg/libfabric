@@ -269,7 +269,7 @@ efa_proto_pke_post_remote_read_or_nack(struct efa_proto_ep *ep,
 	int p2p_avail;
 
 	pkt_type = efa_proto_pke_get_base_hdr(pkt_entry)->type;
-	err = efa_proto_ep_use_p2p_for_mr(ep, rxe->desc[0]);
+	err = efa_proto_ep_use_p2p_for_iovs(ep, rxe->desc, rxe->iov_count);
 	if (err < 0)
 		return err;
 

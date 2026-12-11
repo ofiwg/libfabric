@@ -269,6 +269,7 @@ void test_proto_eager_construct_pkes_host_then_device_iov(void **state)
 	void *desc[2];
 	char head[24], payload[256];
 	size_t hdr_size;
+	bool saved_cuda_p2p;
 	int err;
 	uint64_t pke_send_flags;
 
@@ -278,6 +279,12 @@ void test_proto_eager_construct_pkes_host_then_device_iov(void **state)
 	/* a registration of device memory, as far as the copy can tell */
 	memset(&dev_mr, 0, sizeof(dev_mr));
 	dev_mr.efa_mr.iface = FI_HMEM_CUDA;
+	/*
+	 * Protocol selection checks p2p for every iov, so make it hold for the
+	 * CUDA buffer whatever the test host has.
+	 */
+	saved_cuda_p2p = g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device;
+	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = true;
 
 	g_hmem_copy_count = 0;
 	g_efa_unit_test_mocks.ofi_copy_from_hmem_iov =
@@ -336,6 +343,7 @@ void test_proto_eager_construct_pkes_host_then_device_iov(void **state)
 
 	efa_proto_pke_release_tx(pke);
 	efa_proto_txe_release(txe);
+	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = saved_cuda_p2p;
 }
 
 /**

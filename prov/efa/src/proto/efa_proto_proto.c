@@ -329,7 +329,7 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 	 * instead of in each predicate. A negative return means the transfer
 	 * cannot be performed at all.
 	 */
-	err = efa_proto_ep_use_p2p_for_mr(ep, txe->desc[0]);
+	err = efa_proto_ep_use_p2p_for_iovs(ep, txe->desc, txe->iov_count);
 	if (err < 0)
 		return err;
 	use_p2p = err;
