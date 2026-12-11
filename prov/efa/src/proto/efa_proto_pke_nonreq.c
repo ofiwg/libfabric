@@ -545,7 +545,6 @@ void efa_proto_pke_init_write_context(struct efa_proto_pke *pkt_entry,
 	rma_context_pkt->type = EFA_PROTO_RMA_CONTEXT_PKT;
 	rma_context_pkt->version = EFA_PROTO_PROTOCOL_VERSION;
 	rma_context_pkt->context_type = EFA_PROTO_RDMA_WRITE_CONTEXT;
-	rma_context_pkt->tx_id = txe->tx_id;
 
 	rma_context_pkt->local_buf = local_buf;
 	rma_context_pkt->seg_size = seg_size;
@@ -557,7 +556,6 @@ void efa_proto_pke_init_write_context(struct efa_proto_pke *pkt_entry,
 
 void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 				   struct efa_proto_ope *ope,
-				   int read_id,
 				   size_t seg_size)
 {
 	struct efa_proto_rma_context_pkt *ctx_pkt;
@@ -571,7 +569,6 @@ void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 	ctx_pkt->flags = 0;
 	ctx_pkt->version = EFA_PROTO_PROTOCOL_VERSION;
 	ctx_pkt->context_type = EFA_PROTO_RDMA_READ_CONTEXT;
-	ctx_pkt->read_id = read_id;
 	ctx_pkt->seg_size = seg_size;
 	pkt_entry->handle_pke = &efa_proto_pke_handle_rma_completion;
 }

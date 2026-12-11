@@ -8,6 +8,7 @@
 #include <uthash.h>
 #include <ofi_mem.h>
 #include <ofi_list.h>
+#include "efa_cacheline.h"
 
 #define EFA_PROTO_PKE_IN_USE		BIT_ULL(0) /**< this packet entry is being used */
 #define EFA_PROTO_PKE_RNR_RETRANSMIT	BIT_ULL(1) /**< this packet entry encountered RNR and is being retransmitted*/
@@ -145,40 +146,8 @@ struct efa_proto_pke_debug_info_buffer {
 #endif
 
 struct efa_proto_pke {
-	/**
-	 * entry to the linked list of outstanding/queued packet entries
-	 *
-	 * `entry` is used for sending only.
-	 * It is either linked to `peer->outstanding_tx_pkts` (after a packet has been successfully sent, but it get a completion),
-	 * or linked to `ope->queued_pkts` (after it encountered RNR error completion).
-	 */
-	struct dlist_entry entry;
-#if ENABLE_DEBUG
-	/** @brief entry to a linked list of posted buf list */
-	struct dlist_entry dbg_entry;
-#endif
 	/** @brief pointer to #efa_proto_ep */
 	struct efa_proto_ep *ep;
-
-	/** @brief pointer to #efa_proto_ope */
-	struct efa_proto_ope *ope;
-	/** @brief generation of ope when this pke was associated with it */
-	uint8_t ope_gen;
-
-	/** @brief number of bytes sent/received over wire */
-	size_t pkt_size;
-
-	/**
-	 * @brief memory registration
-	 *
-	 * @details
-	 * If this packet is used by EFA device, `mr` the memory registration of wiredata over the EFA device.
-	 * If this packet is used by SHM, `mr` is NULL because SHM does not require memory registration
-	 *
-	 * @todo
-	 * Use type `struct ibv_mr` instead of `struct fid_mr` for this field
-	 */
-	struct fid_mr *mr;
 	/**
 	 * @brief pointer to peer struct
 	 *
@@ -196,10 +165,23 @@ struct efa_proto_pke {
 	 * resources associated with peer has been released.
 	 */
 	struct efa_proto_peer *peer;
-
-	/** @brief indicate where the memory of this packet entry reside */
-	enum efa_proto_pke_alloc_type alloc_type;
-
+	/** @brief pointer to #efa_proto_ope */
+	struct efa_proto_ope *ope;
+	/**@brief Callback function called in TX and RX paths */
+	efa_proto_pke_callback handle_pke;
+	/**
+	 * entry to the linked list of outstanding/queued packet entries
+	 *
+	 * `entry` is used for sending only.
+	 * It is either linked to `peer->outstanding_tx_pkts` (after a packet has been successfully sent, but it get a completion),
+	 * or linked to `ope->queued_pkts` (after it encountered RNR error completion).
+	 */
+	struct dlist_entry entry;
+	/**
+	 * @brief size of payload buffer
+	 *
+	 */
+	size_t payload_size;
 	/**
 	 * @brief flags indicating the status of the packet entry
 	 *
@@ -214,16 +196,24 @@ struct efa_proto_pke {
 	 * @see #EFA_PROTO_PKE_IN_OPE_QUEUED_PKTS
 	 */
 	uint32_t flags;
-
+	/**@brief Generation counter. It is incremented every time the packet is posted to rdma-core */
+	uint8_t gen;
+	/** @brief indicate where the memory of this packet entry reside */
+	uint8_t alloc_type;	/* enum efa_proto_pke_alloc_type */
+	/* --- cacheline 1 boundary (64 bytes) --- */
+	/** @brief number of bytes sent/received over wire */
+	size_t pkt_size;
 	/**
-	 * @brief link multiple MEDIUM/RUNTREAD RTM with same
-	 * message ID together
+	 * @brief memory registration
 	 *
 	 * @details
-	 * used on receiver side only
+	 * If this packet is used by EFA device, `mr` the memory registration of wiredata over the EFA device.
+	 * If this packet is used by SHM, `mr` is NULL because SHM does not require memory registration
+	 *
+	 * @todo
+	 * Use type `struct ibv_mr` instead of `struct fid_mr` for this field
 	 */
-	struct efa_proto_pke *next;
-
+	struct fid_mr *mr;
 	/**
 	 * @brief a buffer that contains actual user data that is going over wire
 	 *
@@ -235,7 +225,6 @@ struct efa_proto_pke {
 	 * always avoidable.
 	 */
 	char *payload;
-
 	/**
 	 * @brief memory regstration for user buffer
 	 *
@@ -244,26 +233,27 @@ struct efa_proto_pke {
 	 * a location inside wiredata.
 	 */
 	struct fid_mr *payload_mr;
-
-	/**
-	 * @brief size of payload buffer
-	 *
-	 */
-	size_t payload_size;
-
-	/**@brief Generation counter. It is incremented every time the packet is posted to rdma-core */
-	uint8_t gen;
-
-	/**@brief Callback function called in TX and RX paths */
-	efa_proto_pke_callback handle_pke;
-
 	/** @brief Protocol selected for a received RTM packet */
 	struct efa_proto_proto *proto;
-
+	/**
+	 * @brief link multiple MEDIUM/RUNTREAD RTM with same
+	 * message ID together
+	 *
+	 * @details
+	 * used on receiver side only
+	 */
+	struct efa_proto_pke *next;
 #if ENABLE_DEBUG
+	/** @brief generation of ope when this pke was associated with it */
+	uint8_t ope_gen;
+	/** @brief entry to a linked list of posted buf list */
+	struct dlist_entry dbg_entry;
 	struct efa_proto_pke_debug_info_buffer *debug_info; /**< Pointer to debug info buffer */
 #endif
 
+	/* wiredata starts at offset EFA_PROTO_PKE_ALIGNMENT, so the space
+	 * between the last member and wiredata is padding, not a hole. */
+	/* --- cacheline 2 boundary (128 bytes) --- */
 	/** @brief buffer that contains data that is going over wire
 	 *
 	 * @details
@@ -283,6 +273,22 @@ struct efa_proto_pke {
 	 */
 	_Alignas(EFA_PROTO_PKE_ALIGNMENT) char wiredata[0];
 };
+
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, ep, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, peer, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, ope, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, handle_pke, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, entry, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, payload_size, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, flags, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, gen, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, alloc_type, 0);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, pkt_size, 1);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, mr, 1);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, payload, 1);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, payload_mr, 1);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, proto, 1);
+EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_pke, next, 1);
 
 #if defined(static_assert)
 static_assert(sizeof (struct efa_proto_pke) % EFA_PROTO_PKE_ALIGNMENT == 0, "efa_proto_pke alignment check");

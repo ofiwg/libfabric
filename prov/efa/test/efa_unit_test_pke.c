@@ -776,8 +776,7 @@ void test_efa_proto_pke_flush_queued_blocking_copy_to_hmem_copy_size_mismatch(vo
 		assert_non_null(pkt_entry[i]);
 		pkt_entry[i]->payload = pkt_entry[i]->wiredata;
 		pkt_entry[i]->payload_size = 64;
-		pkt_entry[i]->ope = rxe;
-		pkt_entry[i]->ope_gen = rxe->gen;
+		efa_proto_pke_set_ope(pkt_entry[i], rxe);
 
 		/* Replicate efa_proto_pke_queued_copy_payload_to_hmem() */
 		efa_proto_ep->queued_copy_vec[i].pkt_entry = pkt_entry[i];
@@ -864,8 +863,7 @@ void test_efa_proto_rxe_release_purges_queued_blocking_copy(void **state)
 		assert_non_null(pkt_a[i]);
 		pkt_a[i]->payload = pkt_a[i]->wiredata;
 		pkt_a[i]->payload_size = 64;
-		pkt_a[i]->ope = rxe_a;
-		pkt_a[i]->ope_gen = rxe_a->gen;
+		efa_proto_pke_set_ope(pkt_a[i], rxe_a);
 		efa_proto_ep->queued_copy_vec[efa_proto_ep->queued_copy_num].pkt_entry = pkt_a[i];
 		efa_proto_ep->queued_copy_vec[efa_proto_ep->queued_copy_num].data = pkt_a[i]->payload;
 		efa_proto_ep->queued_copy_vec[efa_proto_ep->queued_copy_num].data_size = pkt_a[i]->payload_size;
@@ -879,8 +877,7 @@ void test_efa_proto_rxe_release_purges_queued_blocking_copy(void **state)
 	assert_non_null(pkt_b);
 	pkt_b->payload = pkt_b->wiredata;
 	pkt_b->payload_size = 64;
-	pkt_b->ope = rxe_b;
-	pkt_b->ope_gen = rxe_b->gen;
+	efa_proto_pke_set_ope(pkt_b, rxe_b);
 	efa_proto_ep->queued_copy_vec[efa_proto_ep->queued_copy_num].pkt_entry = pkt_b;
 	efa_proto_ep->queued_copy_vec[efa_proto_ep->queued_copy_num].data = pkt_b->payload;
 	efa_proto_ep->queued_copy_vec[efa_proto_ep->queued_copy_num].data_size = pkt_b->payload_size;
