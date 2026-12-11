@@ -1817,12 +1817,12 @@ int efa_test_rma_chooses_protocol_after_handshake(
 
 	ctx.peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 	proto_cq = container_of(cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid);
-	EFA_GENLOCK_LOCK(&proto_cq->progress_ep_list_lock,
+	EFA_GENLOCK_LOCK(&proto_cq->progress.lock,
 			 efa_progress_ep_list_lock_sym);
 	EFA_GENLOCK_LOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
 	efa_proto_ep_progress_peers_and_queues(ctx.ep);
 	EFA_GENLOCK_UNLOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
-	EFA_GENLOCK_UNLOCK(&proto_cq->progress_ep_list_lock,
+	EFA_GENLOCK_UNLOCK(&proto_cq->progress.lock,
 			   efa_progress_ep_list_lock_sym);
 
 	out->queued_cnt_after = ctx.ep->ope_queued_before_handshake_cnt;

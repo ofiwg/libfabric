@@ -6,7 +6,6 @@
 
 #include "efa.h"
 
-#include "efa_cacheline.h"
 #include "efa_data_path_direct_structs.h"
 enum ibv_cq_ex_type {
 	IBV_CQ,
@@ -14,6 +13,7 @@ enum ibv_cq_ex_type {
 };
 
 struct efa_ibv_cq {
+	/* CQ polling state. */
 	struct ibv_cq_ex *ibv_cq_ex;
 	int poll_err;
 	bool data_path_direct_enabled;
@@ -24,8 +24,7 @@ struct efa_ibv_cq {
 	struct efa_data_path_direct_cq_control data_path_direct_control;
 #endif
 	enum context_mode context_mode;
-	/* Members above are used on the hot path. Put new hot path members
-	 * above this line and setup-only members below it. */
+	/* Source-address fallback and completion notifications. */
 	enum ibv_cq_ex_type ibv_cq_ex_type;
 	struct ibv_comp_channel *channel;
 };
@@ -43,22 +42,17 @@ struct efa_cq_polling {
 };
 
 struct efa_cq {
-	_Alignas(EFA_CACHELINE_SIZE) struct efa_ibv_cq ibv_cq;
+	/* CQ polling state. */
+	_Alignas(EFA_MEM_ALIGNMENT) struct efa_ibv_cq ibv_cq;
 	struct efa_cq_polling poll;
-	/* The size of util_cq depends on the core lock layout and the
-	 * platform, so the members below it have no fixed cache line. */
 	struct util_cq util_cq;
-	/* Members above are used on the hot path. Put new hot path members
-	 * above this line and setup-only members below it. */
+	/* Error reporting and blocking waits. */
 	char *err_buf;
 	struct fd_signal signal;
 	ofi_atomic32_t nevents;
 	enum fi_wait_obj wait_obj;
 	enum fi_cq_wait_cond wait_cond;
 };
-
-static_assert(offsetof(struct efa_cq, ibv_cq) == 0,
-	      "efa_cq.ibv_cq must preserve the IBV CQ cache line layout");
 
 extern struct fi_ops_cq efa_cq_ops;
 extern struct fi_ops_cq efa_cq_bypass_util_cq_ops;

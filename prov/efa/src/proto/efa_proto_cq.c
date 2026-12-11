@@ -1020,7 +1020,7 @@ int efa_proto_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq)
 	size_t i = 0;
 	struct efa_proto_ep *ep = NULL;
 	struct efa_cq *efa_cq = container_of(ibv_cq, struct efa_cq, ibv_cq);
-	struct efa_proto_cq *efa_proto_cq = (struct efa_proto_cq *)efa_cq;
+	struct efa_proto_cq *efa_proto_cq = container_of(efa_cq, struct efa_proto_cq, efa_cq);
 	struct efa_domain *efa_domain = container_of(efa_cq->util_cq.domain, struct efa_domain, util_domain);
 
 	struct dlist_entry rx_progressed_ep_list, *tmp;
