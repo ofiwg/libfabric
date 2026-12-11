@@ -4,7 +4,10 @@
 #include "efa_gtest_proto_mr_utils.h"
 #include "efa.h"
 #include "proto/efa_proto_domain.h"
+#include "proto/efa_proto_ep.h"
 #include "proto/efa_proto_mr.h"
+#include "proto/efa_proto_ope.h"
+#include "proto/efa_proto_rma_fiops.h"
 
 typedef int (*efa_test_monitor_start_fn)(struct ofi_mem_monitor *monitor);
 
@@ -154,6 +157,25 @@ efa_test_proto_domain_mr_cache_monitor(struct fid_domain *domain_fid)
 bool efa_test_memhooks_monitor_built(void)
 {
 	return HAVE_MEMHOOKS_MONITOR;
+}
+
+int efa_test_proto_longread_accepts_missing_desc(struct fid_ep *ep)
+{
+	struct efa_proto_ep *proto_ep = container_of(ep, struct efa_proto_ep,
+						   base_ep.util_ep.ep_fid);
+	struct efa_proto_peer peer = { .is_self = true };
+	struct efa_proto_mr readable_mr = { .has_remote_read = true };
+	struct efa_proto_ope txe = {
+		.ep = proto_ep,
+		.iov_count = 2,
+		.desc = { &readable_mr, NULL },
+	};
+
+	proto_ep->use_device_rdma = true;
+	if (!efa_proto_ep_support_rdma_read(proto_ep))
+		return -FI_EOPNOTSUPP;
+	return efa_proto_rma_should_write_using_longread(proto_ep, &txe, &peer,
+						       true);
 }
 
 int efa_test_proto_mr_cache_reg(struct fid_domain *domain_fid, void *buf,

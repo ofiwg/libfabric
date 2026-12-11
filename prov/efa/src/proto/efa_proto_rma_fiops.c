@@ -10,6 +10,7 @@
 #include "efa_proto_fabric.h"
 #include "efa_proto_msg_fiops.h"
 #include "efa_proto_rma_fiops.h"
+#include "efa_proto_mr.h"
 #include "efa_proto_iface.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_cntr.h"
@@ -504,7 +505,7 @@ ssize_t efa_proto_rma_read(struct fid_ep *ep, void *buf, size_t len, void *desc,
  * @brief Determine if an emulated write should use the read based protocol.
  *
  * The peer RDMA-reads the source buffer, so this requires local p2p, a read
- * capable peer, and a registrable source buffer. The write size is checked
+ * capable peer, and registered source buffers. The write size is checked
  * against longread_write.MIN by efa_proto_longread_write_can_use().
  */
 bool efa_proto_rma_should_write_using_longread(struct efa_proto_ep *ep,
@@ -512,9 +513,27 @@ bool efa_proto_rma_should_write_using_longread(struct efa_proto_ep *ep,
 					     struct efa_proto_peer *peer,
 					     bool use_p2p)
 {
-	return use_p2p &&
-	       efa_proto_interop_rdma_read(ep, peer) &&
-	       (txe->desc[0] || efa_is_cache_available(efa_proto_ep_proto_domain(ep)));
+	if (!use_p2p || !efa_proto_interop_rdma_read(ep, peer))
+		return false;
+
+	/* The target needs remote-read access to every source IOV. */
+	for (size_t i = 0; i < txe->iov_count; i++) {
+		const struct efa_proto_mr *mr = txe->desc[i];
+
+		if (mr && !mr->has_remote_read)
+			return false;
+	}
+
+	if (efa_proto_txe_iovs_registered(txe))
+		return true;
+
+	/* The selector already tried registration if a cache is available. */
+	if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
+		return false;
+
+	/* Any new descriptor here is registered with remote-read access. */
+	efa_proto_ope_try_fill_desc(txe, 0, FI_REMOTE_READ);
+	return efa_proto_txe_iovs_registered(txe);
 }
 
 /**

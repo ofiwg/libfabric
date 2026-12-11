@@ -31,6 +31,8 @@ struct efa_proto_mr {
 	 */
 	uint32_t		gen;
 	bool			needs_sync;
+	/* Effective IBV_ACCESS_REMOTE_READ on the device MR. */
+	bool			has_remote_read;
 	/* slow path fields */
 	bool			inserted_to_mr_map;
 	/* Used only in MR cache */
