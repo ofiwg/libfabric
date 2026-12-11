@@ -301,4 +301,62 @@ efa_xpu_wr_prepare(void *ep, const struct fi_wr_attr *attr, void *wr,
 	return efa_xpu_group_leave(&g, ret);
 }
 
+FI_XPU_FUNC int
+efa_xpu_wr_queue_tx(void *ep, const void *wr, void *context, int scope,
+		    int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	if (!wr)
+		return -FI_EINVAL;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		struct efa_io_tx_wqe_128 wqe;
+
+		memcpy(&wqe, wr, sizeof(wqe));
+		ret = efa_xpu_post_wqe(e, &wqe, context, FI_MORE,
+				       sharing_mode);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_wr_queue_recv(void *ep, const void *wr, void *context, int scope,
+		      int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	const struct efa_io_rx_desc *prepared = (const struct efa_io_rx_desc *) wr;
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	if (!wr)
+		return -FI_EINVAL;
+
+	if (!(prepared[0].lkey_ctrl & EFA_IO_RX_DESC_LAST_MASK))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader)
+		ret = efa_xpu_post_rqe(e, prepared, context, FI_MORE,
+				       sharing_mode);
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
 #endif /* FI_XPU_DEVICE_EFA_WR_H */
