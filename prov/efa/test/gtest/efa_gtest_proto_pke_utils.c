@@ -15,7 +15,7 @@
 #include "proto/efa_proto_pke_rta.h"
 #include "proto/efa_proto_pke_rtm.h"
 #include "proto/efa_proto_pke_utils.h"
-#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_wire.h"
 #include "proto/efa_proto_srx.h"
 #include "proto/protocols/efa_proto_eager.h"
 #include "proto/protocols/efa_proto_longcts.h"

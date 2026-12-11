@@ -4,7 +4,7 @@
 #include <assert.h>
 #include <ofi_atomic.h>
 #include "efa.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_pke_rtr.h"

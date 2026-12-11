@@ -11,7 +11,7 @@
 #include "proto/efa_proto_peer.h"
 #include "proto/efa_proto_pke.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_wire.h"
 #include "efa_gtest_proto_cq_utils.h"
 
 static struct efa_proto_ep *efa_test_proto_cq_ep(struct fid_ep *ep)

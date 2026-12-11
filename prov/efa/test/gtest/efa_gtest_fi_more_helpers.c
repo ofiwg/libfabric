@@ -12,7 +12,7 @@
 #include "efa_io_defs.h"
 #include "proto/efa_proto_ep.h"
 #include "proto/efa_proto_peer.h"
-#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_wire.h"
 #include "proto/efa_proto_ope.h"
 #include "proto/efa_proto_srx.h"
 

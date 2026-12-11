@@ -11,7 +11,7 @@
 #include "efa_proto_pke_rtr.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 
 /*
  * List of packet types used by this protocol

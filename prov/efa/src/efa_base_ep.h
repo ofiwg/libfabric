@@ -12,7 +12,7 @@
 #include "ofi_util.h"
 #include "efa_av.h"
 #include "efa_thread_annotations.h"
-#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_wire.h"
 #include "efa_data_path_direct_structs.h"
 
 #define EFA_QP_DEFAULT_SERVICE_LEVEL 0

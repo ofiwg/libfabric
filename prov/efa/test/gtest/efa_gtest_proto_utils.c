@@ -26,7 +26,7 @@
 #include "proto/protocols/efa_proto_longread_write.h"
 #include "proto/protocols/efa_proto_medium.h"
 #include "proto/protocols/efa_proto_runtread.h"
-#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_wire.h"
 #include <rdma/fi_errno.h>
 #include <stdlib.h>
 #include <string.h>

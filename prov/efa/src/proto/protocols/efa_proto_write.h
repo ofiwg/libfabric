@@ -7,7 +7,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_utils.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 
 /**
  * @brief initialize the payload and rma_iov of a RTW packet

@@ -5,7 +5,7 @@
 #define EFA_PROTO_PKE_RTR_H
 
 #include "efa_proto_pke.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 
 static inline
 struct efa_proto_rtr_hdr *efa_proto_pke_get_rtr_hdr(struct efa_proto_pke *pkt_entry)

@@ -12,7 +12,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_rma_fiops.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_pke_utils.h"
