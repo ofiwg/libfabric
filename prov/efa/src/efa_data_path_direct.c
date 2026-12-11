@@ -183,11 +183,13 @@ int efa_data_path_direct_cq_initialize(struct efa_ibv_cq *ibv_cq)
 {
 	struct efadv_cq_attr attr = {0};  /* Hardware CQ attributes */
 	struct efa_data_path_direct_cq *data_path_direct = &ibv_cq->data_path_direct;
+	struct efa_data_path_direct_cq_control *control =
+		&ibv_cq->data_path_direct_control;
 	int ret;
 
 	/* Initialize the direct completion queue structure */
 	memset(data_path_direct, 0, sizeof(*data_path_direct));
-
+	memset(control, 0, sizeof(*control));
 
 	/**
 	 * Direct CQ operations are disabled if:
@@ -214,17 +216,15 @@ int efa_data_path_direct_cq_initialize(struct efa_ibv_cq *ibv_cq)
 	/* Configure completion queue with hardware attributes */
 	data_path_direct->buffer = attr.buffer;           /* Hardware CQ buffer */
 	data_path_direct->entry_size = attr.entry_size;   /* Size of each CQ entry */
-	data_path_direct->num_entries = attr.num_entries; /* Total number of entries */
+	control->num_entries = attr.num_entries;          /* Total number of entries */
 #if HAVE_EFADV_CQ_ATTR_DB
-	data_path_direct->db = attr.doorbell;
-#else
-	data_path_direct->db = NULL;
+	control->db = attr.doorbell;
 #endif
 
 	/* Initialize completion processing state */
 	data_path_direct->phase = 1;                      /* Start with phase 1 */
 	data_path_direct->consumed_cnt = 0;               /* No completions consumed yet */
-	data_path_direct->qmask = data_path_direct->num_entries - 1; /* Mask for index wrapping */
+	data_path_direct->qmask = control->num_entries - 1; /* Mask for index wrapping */
 
 	return FI_SUCCESS;
 }

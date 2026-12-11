@@ -274,16 +274,17 @@ static inline int efa_data_path_direct_next_poll_unsafe(struct efa_ibv_cq *ibv_c
 
 #if HAVE_EFADV_CQ_ATTR_DB
 static inline void
-efa_update_cq_doorbell(struct efa_data_path_direct_cq *data_path_direct,
-		       bool arm)
+efa_update_cq_doorbell(struct efa_ibv_cq *ibv_cq, bool arm)
 {
+	const struct efa_data_path_direct_cq_control *control =
+		&ibv_cq->data_path_direct_control;
 	uint32_t db = 0;
 
-	EFA_SET(&db, EFA_IO_REGS_CQ_DB_CONSUMER_INDEX, data_path_direct->cc);
-	EFA_SET(&db, EFA_IO_REGS_CQ_DB_CMD_SN, data_path_direct->cmd_sn & 0x3);
+	EFA_SET(&db, EFA_IO_REGS_CQ_DB_CONSUMER_INDEX, ibv_cq->data_path_direct.cc);
+	EFA_SET(&db, EFA_IO_REGS_CQ_DB_CMD_SN, control->cmd_sn & 0x3);
 	EFA_SET(&db, EFA_IO_REGS_CQ_DB_ARM, arm);
 
-	mmio_write32(data_path_direct->db, db);
+	mmio_write32(control->db, db);
 }
 #endif /* HAVE_EFADV_CQ_ATTR_DB */
 
@@ -306,8 +307,8 @@ static inline void efa_data_path_direct_end_poll_common(struct efa_ibv_cq *ibv_c
 				efa_wq_cqe_finalize(ibv_cq->data_path_direct.cur_wq, cqe);
 		}
 #if HAVE_EFADV_CQ_ATTR_DB
-		if (ibv_cq->data_path_direct.db)
-			efa_update_cq_doorbell(&ibv_cq->data_path_direct, false);
+		if (ibv_cq->data_path_direct_control.db)
+			efa_update_cq_doorbell(ibv_cq, false);
 #endif
 	}
 }
@@ -430,7 +431,7 @@ static inline int efa_data_path_direct_get_cq_event(struct efa_ibv_cq *ibv_cq,
 	*cq = (struct ibv_cq *) (uintptr_t) ev.cq_handle;
 	*cq_context = (*cq)->cq_context;
 
-	ibv_cq->data_path_direct.cmd_sn++;
+	ibv_cq->data_path_direct_control.cmd_sn++;
 
 	return 0;
 }
@@ -442,8 +443,8 @@ static inline int efa_data_path_direct_req_notify_cq(struct efa_ibv_cq *ibv_cq,
 		return EOPNOTSUPP;
 
 #if HAVE_EFADV_CQ_ATTR_DB
-	if (ibv_cq->data_path_direct.db)
-		efa_update_cq_doorbell(&ibv_cq->data_path_direct, true);
+	if (ibv_cq->data_path_direct_control.db)
+		efa_update_cq_doorbell(ibv_cq, true);
 #endif
 
 	return 0;

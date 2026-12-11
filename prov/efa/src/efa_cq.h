@@ -13,17 +13,20 @@ enum ibv_cq_ex_type {
 };
 
 struct efa_ibv_cq {
+	/* CQ polling state. */
 	struct ibv_cq_ex *ibv_cq_ex;
-	enum ibv_cq_ex_type ibv_cq_ex_type;
+	int poll_err;
 	bool data_path_direct_enabled;
 	bool poll_active;
-	int poll_err;
+	bool unsolicited_write_recv_enabled;
 #if HAVE_EFA_DATA_PATH_DIRECT
 	struct efa_data_path_direct_cq data_path_direct;
+	struct efa_data_path_direct_cq_control data_path_direct_control;
 #endif
-	struct ibv_comp_channel	*channel;
-	bool unsolicited_write_recv_enabled;
 	enum context_mode context_mode;
+	/* Source-address fallback and completion notifications. */
+	enum ibv_cq_ex_type ibv_cq_ex_type;
+	struct ibv_comp_channel *channel;
 };
 
 struct efa_ibv_cq_poll_list_entry {
@@ -31,18 +34,24 @@ struct efa_ibv_cq_poll_list_entry {
 	struct efa_ibv_cq	*cq;
 };
 
-struct efa_cq {
-	struct util_cq			util_cq;
-	struct efa_ibv_cq		ibv_cq;
-	int	(*poll_ibv_cq)(ssize_t cqe_to_progress, struct efa_ibv_cq *ibv_cq);
-	struct fd_signal		signal;
-	size_t					entry_size;
-	ofi_atomic32_t			nevents;
-	enum fi_wait_obj		wait_obj;
-	enum fi_cq_wait_cond	wait_cond;
-	/* Only used by efa-direct cq on util cq bypass path */
+struct efa_cq_polling {
+	int (*poll_ibv_cq)(ssize_t cqe_to_progress, struct efa_ibv_cq *ibv_cq);
+	/* Used by efa-direct when bypassing the util CQ. */
 	void (*read_entry)(struct efa_ibv_cq *ibv_cq, void *buf, int opcode);
+	size_t entry_size;
+};
+
+struct efa_cq {
+	/* CQ polling state. */
+	_Alignas(EFA_MEM_ALIGNMENT) struct efa_ibv_cq ibv_cq;
+	struct efa_cq_polling poll;
+	struct util_cq util_cq;
+	/* Error reporting and blocking waits. */
 	char *err_buf;
+	struct fd_signal signal;
+	ofi_atomic32_t nevents;
+	enum fi_wait_obj wait_obj;
+	enum fi_cq_wait_cond wait_cond;
 };
 
 extern struct fi_ops_cq efa_cq_ops;

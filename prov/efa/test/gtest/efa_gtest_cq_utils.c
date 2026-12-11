@@ -29,7 +29,6 @@ void efa_test_dropped_completion_advances_cc(
 	memset(direct_cq, 0, sizeof(*direct_cq));
 	direct_cq->buffer = (uint8_t *) cqes;
 	direct_cq->entry_size = sizeof(cqes[0]);
-	direct_cq->num_entries = 2;
 	direct_cq->qmask = 1;
 	direct_cq->phase = 1;
 

@@ -105,20 +105,24 @@ struct efa_data_path_direct_wq {
 struct efa_data_path_direct_cq {
 	/* Combines fi_efa_cq_attr (public) with rdma-core's private efa_device_cq */
 
-	uint8_t *buffer;        /**< Hardware completion queue buffer */
-	uint32_t entry_size;    /**< Size of each completion queue entry */
-	uint32_t num_entries;   /**< Total number of completion queue entries */
+	/* Ring fields used by the empty check and completion polling. */
+	uint8_t *buffer;       /**< Hardware completion queue buffer */
+	uint32_t entry_size;   /**< Size of each completion queue entry */
+	int qmask;             /**< Mask for queue index wrapping */
+	int phase;             /**< Current phase bit for queue wrapping */
+	uint16_t consumed_cnt; /**< Number of completions consumed */
 
+	/* Completion processing state. */
+	uint16_t cc;           /**< Consumer counter */
 	/** Current completion queue entry being processed */
 	struct efa_io_cdesc_common *cur_cqe;
-	struct efa_qp *cur_qp;                    /**< Current queue pair being processed */
-	struct efa_data_path_direct_wq *cur_wq;   /**< Current work queue being processed */
-	int phase;                                /**< Current phase bit for queue wrapping */
-	int qmask;                                /**< Mask for queue index wrapping */
-	uint16_t consumed_cnt;                    /**< Number of completions consumed */
+	struct efa_qp *cur_qp;                  /**< Current queue pair being processed */
+	struct efa_data_path_direct_wq *cur_wq; /**< Current work queue being processed */
+};
 
-	uint32_t *db; /**< Doorbell */
-	uint16_t cc; /**< Consumer Counter */
+struct efa_data_path_direct_cq_control {
+	uint32_t *db;          /**< Doorbell */
+	uint32_t num_entries; /**< Total number of completion queue entries */
 	uint8_t cmd_sn;
 };
 
