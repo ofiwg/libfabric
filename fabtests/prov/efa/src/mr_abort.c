@@ -1301,6 +1301,30 @@ static int run_fill_abort_target(void)
  */
 
 /*
+ * Post one partial-close write, retrying -FI_EAGAIN until CQ_FIRST_TIMEOUT_MS.
+ * Earlier slots' writes may still hold the TX queue, so a full queue is
+ * expected here. A zero-count fi_cq_read() drives progress to free TX slots
+ * without consuming a completion: the caller's drain reaps both of this slot's
+ * writes and counts them.
+ */
+static ssize_t partial_post_write(struct fid_ep *ep, struct fid_cq *txcq,
+				  void *buf, void *desc, fi_addr_t addr,
+				  uint64_t raddr, uint64_t key, void *context)
+{
+	uint64_t deadline = ft_gettime_ms() + CQ_FIRST_TIMEOUT_MS;
+	ssize_t ret;
+
+	do {
+		ret = fi_write(ep, buf, opts.transfer_size, desc, addr, raddr,
+			       key, context);
+		if (ret == -FI_EAGAIN)
+			(void) fi_cq_read(txcq, NULL, 0);
+	} while (ret == -FI_EAGAIN && ft_gettime_ms() < deadline);
+
+	return ret;
+}
+
+/*
  * Post both writes for one slot and close the alias MR. Slot mr_idx owns
  * op_arr[2 * mr_idx] (op on the surviving slot MR) and op_arr[2 * mr_idx + 1]
  * (op on the closed alias); max_ops() sizes op_arr to match.
@@ -1322,6 +1346,7 @@ static int partial_post_one_slot(int mr_idx)
 	struct op_ctx *closed = &op_arr[2 * mr_idx + 1];
 	struct fid_ep *closed_ep;
 	struct fid_domain *closed_dom;
+	struct fid_cq *closed_txcq;
 	fi_addr_t closed_peer_addr;
 	int ret;
 
@@ -1330,11 +1355,13 @@ static int partial_post_one_slot(int mr_idx)
 
 		closed_ep = eps[split_ep_idx];
 		closed_dom = doms[dom_of(split_ep_idx)].domain;
+		closed_txcq = doms[dom_of(split_ep_idx)].txcq;
 		closed_peer_addr = doms[dom_of(split_ep_idx)]
 				.peer_addrs[target_ep_for_pair[mr_idx]];
 	} else {
 		closed_ep = op_local_ep(mr_idx);
 		closed_dom = op_dom(mr_idx)->domain;
+		closed_txcq = op_dom(mr_idx)->txcq;
 		closed_peer_addr = op_peer_addr(mr_idx);
 	}
 
@@ -1368,10 +1395,10 @@ static int partial_post_one_slot(int mr_idx)
 
 	/* Post write using this slot's MR (will survive) */
 	surviving->mr_idx = mr_idx;
-	ret = fi_write(op_local_ep(mr_idx), slots[mr_idx].buf,
-		       opts.transfer_size, slots[mr_idx].desc,
-		       op_peer_addr(mr_idx), remote_arr[mr_idx].addr,
-		       remote_arr[mr_idx].key, &surviving->context);
+	ret = partial_post_write(op_local_ep(mr_idx), op_dom(mr_idx)->txcq,
+				 slots[mr_idx].buf, slots[mr_idx].desc,
+				 op_peer_addr(mr_idx), remote_arr[mr_idx].addr,
+				 remote_arr[mr_idx].key, &surviving->context);
 	if (ret) {
 		FT_PRINTERR("fi_write (slot MR)", ret);
 		goto close_extra;
@@ -1379,9 +1406,9 @@ static int partial_post_one_slot(int mr_idx)
 
 	/* Post write using extra MR (will be closed) */
 	closed->mr_idx = mr_idx;
-	ret = fi_write(closed_ep, extra_slot.buf, opts.transfer_size,
-		       extra_slot.desc, closed_peer_addr,
-		       remote_iov.addr, remote_iov.key, &closed->context);
+	ret = partial_post_write(closed_ep, closed_txcq, extra_slot.buf,
+				 extra_slot.desc, closed_peer_addr,
+				 remote_iov.addr, remote_iov.key, &closed->context);
 	if (ret) {
 		FT_PRINTERR("fi_write (extra)", ret);
 		goto close_extra;
