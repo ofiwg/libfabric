@@ -124,9 +124,29 @@ static void efa_proto_ope_remove_pending_recv(struct efa_proto_ope *ope)
 }
 #endif
 
+/**
+ * @brief Close the MRs the provider registered for an ope's buffers
+ */
+static void efa_proto_ope_close_mrs(struct efa_proto_ope *ope)
+{
+	size_t i;
+	int err;
+
+	for (i = 0; i < ope->iov_count; i++) {
+		if (ope->mr[i]) {
+			err = fi_close((struct fid *)ope->mr[i]);
+			if (OFI_UNLIKELY(err)) {
+				EFA_WARN(FI_LOG_CQ, "mr dereg failed. err=%d\n", err);
+				efa_base_ep_write_eq_error(&ope->ep->base_ep, err, FI_EFA_ERR_MR_DEREG);
+			}
+
+			ope->mr[i] = NULL;
+		}
+	}
+}
+
 void efa_proto_txe_release(struct efa_proto_ope *txe)
 {
-	int i, err = 0;
 	uint8_t gen;
 	struct dlist_entry *tmp;
 	struct efa_proto_pke *pkt_entry;
@@ -146,17 +166,7 @@ void efa_proto_txe_release(struct efa_proto_ope *txe)
 		dlist_remove(&txe->peer_entry);
 	}
 
-	for (i = 0; i < txe->iov_count; i++) {
-		if (txe->mr[i]) {
-			err = fi_close((struct fid *)txe->mr[i]);
-			if (OFI_UNLIKELY(err)) {
-				EFA_WARN(FI_LOG_CQ, "mr dereg failed. err=%d\n", err);
-				efa_base_ep_write_eq_error(&txe->ep->base_ep, err, FI_EFA_ERR_MR_DEREG);
-			}
-
-			txe->mr[i] = NULL;
-		}
-	}
+	efa_proto_ope_close_mrs(txe);
 
 	efa_proto_domain_ope_list_lock(efa_proto_ep_proto_domain(txe->ep));
 	dlist_remove(&txe->ep_entry);
@@ -349,7 +359,6 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 {
 	struct efa_proto_pke *pkt_entry;
 	struct dlist_entry *tmp;
-	int i, err;
 	uint8_t gen;
 
 #if ENABLE_DEBUG
@@ -387,17 +396,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 	 */
 	efa_proto_ep_purge_queued_blocking_copy_for_ope(rxe);
 
-	for (i = 0; i < rxe->iov_count; i++) {
-		if (rxe->mr[i]) {
-			err = fi_close((struct fid *)rxe->mr[i]);
-			if (OFI_UNLIKELY(err)) {
-				EFA_WARN(FI_LOG_CQ, "mr dereg failed. err=%d\n", err);
-				efa_base_ep_write_eq_error(&rxe->ep->base_ep, err, FI_EFA_ERR_MR_DEREG);
-			}
-
-			rxe->mr[i] = NULL;
-		}
-	}
+	efa_proto_ope_close_mrs(rxe);
 
 	dlist_foreach_container_safe(&rxe->queued_pkts,
 				     struct efa_proto_pke,
@@ -1006,7 +1005,10 @@ void efa_proto_txe_progress_peer_abort_if_drained(struct efa_proto_ope *txe)
 		/* The PEER_ERROR_PKT carries no user payload, and from here on
 		 * this txe only ever (re)posts that packet. Drop its source-MR
 		 * association so the requeue-path MR gen check cannot cancel the
-		 * very notification that tells the peer to recover. */
+		 * very notification that tells the peer to recover. Release
+		 * only closes the MRs of the iovs it still sees, so close them
+		 * now; every data WR has drained. */
+		efa_proto_ope_close_mrs(txe);
 		txe->iov_count = 0;
 		err = efa_proto_ope_post_send_or_queue(txe, EFA_PROTO_PEER_ERROR_PKT);
 		if (OFI_UNLIKELY(err)) {

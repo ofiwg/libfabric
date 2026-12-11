@@ -5,6 +5,7 @@
 #include "efa_gtest_common_mocks.h"
 #include "efa_gtest_common_resource.h"
 #include "efa_gtest_proto_mr_abort_utils.h"
+#include "efa_gtest_proto_mr_utils.h"
 #include "efa_gtest_proto_ope_helpers.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_errno.h>
@@ -340,6 +341,69 @@ TEST_F(EfaProtoMrAbortTest, longread_abort_before_post_keeps_read_count)
 
 	efa_test_mr_abort_complete_send(wr_id);
 	expect_peer_aborted_completion();
+}
+
+/* A domain with an MR cache, so the provider can register a send buffer. */
+class EfaProtoMrAbortMrCacheTest : public EfaProtoMrAbortTest
+{
+	protected:
+	bool saved = false;
+
+	void SetUp() override
+	{
+		struct fi_info *hints;
+
+		hints = efa_test_alloc_default_hints(FI_EP_RDM, EFA_FABRIC_NAME);
+		ASSERT_NE(hints, nullptr);
+		/* a domain that needs local MRs has no MR cache */
+		hints->domain_attr->mr_mode &= ~FI_MR_LOCAL;
+		ASSERT_NO_FATAL_FAILURE(efa_test_resource_getinfo(&resource, hints));
+		efa_test_mr_monitor_save();
+		saved = true;
+		ASSERT_NO_FATAL_FAILURE(efa_test_resource_open(&resource));
+		ASSERT_EQ(fi_enable(resource.ep), 0);
+		MockEfa::set(&mock_efa);
+	}
+
+	void TearDown() override
+	{
+		EfaProtoMrAbortTest::TearDown();
+		if (saved)
+			efa_test_mr_monitor_restore();
+	}
+};
+
+/*
+ * The sender-side abort clears iov_count before it posts PEER_ERROR, so it
+ * must close the MRs the provider registered first; release no longer sees
+ * them.
+ */
+TEST_F(EfaProtoMrAbortMrCacheTest, abort_releases_provider_mr)
+{
+	static char buf[4096];
+	uintptr_t wr_id = 0;
+	size_t lru_before;
+
+	ASSERT_NO_FATAL_FAILURE(
+		setup_txe(EFA_TEST_MR_ABORT_PKT_MEDIUM_TAGRTM, true));
+	ASSERT_EQ(efa_test_mr_abort_add_provider_mr_iov(buf, sizeof(buf)), 0);
+	lru_before = efa_test_mr_abort_cache_lru_len();
+	void *pke = efa_test_mr_abort_forge_tx_pke(
+		EFA_TEST_MR_ABORT_PKT_MEDIUM_TAGRTM);
+	ASSERT_NE(pke, nullptr);
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send)
+		.WillOnce(DoAll(SaveArg<5>(&wr_id), Return(0)));
+
+	efa_test_mr_abort_handle_tx_error(pke, EFA_TEST_MR_ABORT_ERR_RNR);
+	ASSERT_NE(wr_id, 0u);
+	EXPECT_EQ(efa_test_wire_pkt_type_from_wr_id(wr_id),
+		  efa_test_mr_abort_wire_type(EFA_TEST_MR_ABORT_PKT_PEER_ERROR));
+	efa_test_mr_abort_complete_send(wr_id);
+	expect_peer_aborted_completion();
+
+	/* the registration was handed back to the cache, not leaked */
+	EXPECT_EQ(efa_test_mr_abort_cache_lru_len(), lru_before + 1);
 }
 
 } // namespace
