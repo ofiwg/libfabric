@@ -3,6 +3,9 @@
 
 #include "efa_proto_iface.h"
 #include "efa_proto_rma_pending.h"
+#include "efa_proto_rma_fiops.h"
 
 /* The protocol of an RMA txe until it chooses its protocol */
-EFA_PROTO_IFACE_DEF(rma_pending);
+EFA_PROTO_IFACE_DEF(rma_pending,
+	.fill_txe = &efa_proto_rma_fill_txe,
+);

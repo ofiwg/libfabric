@@ -463,8 +463,8 @@ void efa_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 			    uint32_t internal_flags, struct efa_proto_iface *proto)
 {
 	/* efa_proto_txe_init_buffers() already filled the buffers */
-	efa_proto_txe_construct_common(txe, ep, peer, msg, op, flags,
-				     internal_flags);
+	assert(txe->proto == proto);
+	proto->fill_txe(txe, ep, peer, msg, op, flags, internal_flags);
 
 	if (op == ofi_op_tagged) {
 		txe->cq_entry.tag = tag;
