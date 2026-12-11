@@ -8,6 +8,8 @@
 #include "efa_proto_peer.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_iface.h"
+#include "efa_hmem.h"
+#include "efa_proto_pke_nonreq.h"
 #include <ofi_proto.h>
 #include <rdma/fi_errno.h>
 #include <stdint.h>
@@ -239,7 +241,73 @@ static ssize_t efa_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe){
 	return FI_SUCCESS;
 }
 
-EFA_PROTO_IFACE_DEF(atomic);
+/**
+ * @brief Copy an ATOMRSP's result to a fetch or compare atomic's buffer and
+ * complete the atomic
+ *
+ * Reports any other packet type that names an atomic txe as an EQ error.
+ */
+static ssize_t efa_proto_atomic_handle_atomrsp(
+	struct efa_proto_pke *pkt_entry)
+{
+	struct efa_proto_ope *txe = pkt_entry->ope;
+	struct efa_proto_atomrsp_pkt *atomrsp_pkt;
+	struct efa_proto_atomrsp_hdr *atomrsp_hdr;
+	ssize_t ret;
+
+	if (OFI_UNLIKELY(efa_proto_pke_get_base_hdr(pkt_entry)->type !=
+			 EFA_PROTO_ATOMRSP_PKT)) {
+		efa_proto_report_unexpected_pke(pkt_entry, txe);
+		return 0;
+	}
+
+	atomrsp_pkt = (struct efa_proto_atomrsp_pkt *)pkt_entry->wiredata;
+	atomrsp_hdr = &atomrsp_pkt->hdr;
+
+	if (pkt_entry->pkt_size - sizeof(*atomrsp_hdr) !=
+		    atomrsp_hdr->seg_length ||
+	    ofi_total_iov_len(txe->atomic_ex.resp_iov,
+			      txe->atomic_ex.resp_iov_count) !=
+		    atomrsp_hdr->seg_length)
+		ret = -FI_ETRUNC;
+	else
+		ret = efa_copy_to_hmem_iov(txe->atomic_ex.result_desc,
+					   txe->atomic_ex.resp_iov,
+					   txe->atomic_ex.resp_iov_count,
+					   atomrsp_pkt->data,
+					   atomrsp_hdr->seg_length);
+	if (OFI_UNLIKELY(ret < 0)) {
+		efa_proto_txe_handle_error(
+			txe, -ret,
+			ret == -FI_ETRUNC ?
+				EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH :
+				FI_EFA_ERR_RXE_COPY);
+		txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
+		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+			efa_proto_txe_release(txe);
+		efa_proto_pke_release_rx(pkt_entry);
+		return 0;
+	}
+
+	efa_proto_txe_report_completion(txe);
+
+	/*
+	 * Mark that the remote response (ATOMRSP) has arrived.
+	 * The txe is released either here or in
+	 * efa_proto_pke_handle_send_completion() for the
+	 * FETCH_RTA/COMPARE_RTA packet, whichever happens last.
+	 * Release here if the send completion already arrived.
+	 */
+	txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
+	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+		efa_proto_txe_release(txe);
+	efa_proto_pke_release_rx(pkt_entry);
+	return 0;
+}
+
+EFA_PROTO_IFACE_DEF(atomic,
+	.handle_txe_pke = &efa_proto_atomic_handle_atomrsp,
+);
 
 ssize_t efa_proto_atomic_post(struct efa_proto_ope *txe)
 {

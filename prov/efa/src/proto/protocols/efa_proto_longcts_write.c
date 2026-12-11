@@ -277,6 +277,8 @@ EFA_PROTO_IFACE_DEF(longcts_write,
 	.construct_tx_pkes = &efa_proto_longcts_write_construct_tx_pkes,
 	.post_continuation =
 		&efa_proto_longcts_write_post_continuation,
+	.handle_txe_pke = &efa_proto_ctsdata_sender_handle_cts,
+	.handle_rxe_pke = &efa_proto_ctsdata_receiver_handle_ctsdata,
 	.req_pkt_type = EFA_PROTO_LONGCTS_RTW_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_RTW_PKT,
 	.handle_tx_pkes_posted = &efa_proto_longcts_write_handle_tx_pkes_posted,

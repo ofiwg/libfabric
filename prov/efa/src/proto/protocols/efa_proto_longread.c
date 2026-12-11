@@ -127,6 +127,7 @@ EFA_PROTO_IFACE_DEF(longread,
 	.req_pkt_type_tagged_dc = EFA_PROTO_LONGREAD_TAGRTM_PKT,
 	.handle_tx_pkes_posted = &efa_proto_longread_handle_tx_pkes_posted,
 	.handle_unexp_pke_match = &efa_proto_longread_handle_matched_rtm,
+	.handle_txe_pke = &efa_proto_longread_handle_txe_pke,
 );
 
 /* TX path callbacks */
@@ -235,4 +236,66 @@ int efa_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 err_release_pke:
 	efa_proto_pke_release_tx(pkt_entry);
 	return ret;
+}
+
+/**
+ * @brief Complete a long read message or long read write txe on its EOR
+ *
+ * The receiver has read all of the txe's data, and the txe sends nothing
+ * else, so the EOR completes it.
+ */
+static ssize_t efa_proto_longread_handle_eor(
+	struct efa_proto_pke *pkt_entry)
+{
+	struct efa_proto_ope *txe = pkt_entry->ope;
+
+	efa_proto_txe_release_read_msg_slot(txe);
+	efa_proto_txe_report_completion(txe);
+	txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
+	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+		efa_proto_txe_release(txe);
+
+	efa_proto_pke_release_rx(pkt_entry);
+	return 0;
+}
+
+/**
+ * @brief Mark a long read, long read write or runt read txe as NACKed by its
+ * receiver, and continue it on the long CTS protocol once it has drained
+ *
+ * Reports any other packet type that names the txe as an EQ error.
+ */
+ssize_t efa_proto_longread_handle_read_nack(
+	struct efa_proto_pke *pkt_entry)
+{
+	struct efa_proto_ope *txe = pkt_entry->ope;
+
+	if (OFI_UNLIKELY(efa_proto_pke_get_base_hdr(pkt_entry)->type !=
+			 EFA_PROTO_READ_NACK_PKT)) {
+		efa_proto_report_unexpected_pke(pkt_entry, txe);
+		return 0;
+	}
+
+	efa_proto_txe_release_read_msg_slot(txe);
+
+	efa_proto_pke_release_rx(pkt_entry);
+	txe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
+
+	/* Otherwise the read protocol's last send completion continues it. */
+	if (efa_proto_ope_drained(txe))
+		efa_proto_txe_continue_after_read_nack(txe);
+	return 0;
+}
+
+/**
+ * @brief Handle a packet that names a long read message or long read write
+ * txe: an EOR or a READ_NACK
+ */
+ssize_t efa_proto_longread_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry)
+{
+	if (efa_proto_pke_get_base_hdr(pkt_entry)->type == EFA_PROTO_EOR_PKT)
+		return efa_proto_longread_handle_eor(pkt_entry);
+
+	return efa_proto_longread_handle_read_nack(pkt_entry);
 }

@@ -127,6 +127,18 @@ struct efa_proto_iface {
 	/* RX path handler */
 	efa_proto_pke_callback handle_unexp_pke_match;
 
+	/* Handle a received packet that names a txe of this protocol by its
+	 * id. pkt_entry->ope is that txe. Releases the packet. NULL if no txe
+	 * of this protocol takes such a packet.
+	 */
+	efa_proto_pke_callback handle_txe_pke;
+
+	/* Handle a received packet that names an rxe of this protocol by its
+	 * id. pkt_entry->ope is that rxe. Releases the packet. NULL if no rxe
+	 * of this protocol takes such a packet.
+	 */
+	efa_proto_pke_callback handle_rxe_pke;
+
 	/* Send the next batch of data for a flow-controlled transfer (long
 	 * CTS) if its peer has granted more window, or return 0 if it has
 	 * not. Called from the progress engine for an ope on
@@ -237,6 +249,12 @@ void efa_proto_select_emulated_read_protocol(struct efa_proto_ep *ep,
 void efa_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry);
 
 void efa_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry);
+
+void efa_proto_handle_ope_pke(struct efa_proto_pke *pkt_entry,
+			      struct efa_proto_ope *ope);
+
+void efa_proto_report_unexpected_pke(struct efa_proto_pke *pkt_entry,
+				     struct efa_proto_ope *ope);
 
 /* Utility funcions */
 

@@ -469,6 +469,17 @@ static struct efa_proto_iface *efa_unit_test_rxe_proto_of_op(uint32_t op)
 
 struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uint32_t op)
 {
+	return efa_unit_test_alloc_txe_of_proto(
+		resource, op, efa_unit_test_txe_proto_of_op(op));
+}
+
+/**
+ * @brief Allocate a txe of a protocol
+ */
+struct efa_proto_ope *
+efa_unit_test_alloc_txe_of_proto(struct efa_resource *resource, uint32_t op,
+				 struct efa_proto_iface *proto)
+{
 	fi_addr_t peer_addr = 0;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -492,8 +503,7 @@ struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uin
 	if (!txe)
 		return NULL;
 
-	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op,
-			      efa_unit_test_txe_proto_of_op(op), 0, 0);
+	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, proto, 0, 0);
 	return txe;
 }
 

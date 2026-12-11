@@ -18,4 +18,7 @@ void efa_proto_runtread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 ssize_t efa_proto_runtread_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry);
 
+ssize_t efa_proto_runtread_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry);
+
 #endif /* _EFA_PROTO_RUNTREAD_H */
