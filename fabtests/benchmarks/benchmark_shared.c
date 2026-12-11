@@ -54,6 +54,12 @@ static int inject_size_set;
  */
 static int offset_rma_start = 0;
 
+/* Number of additional receive buffers (-x) kept posted during pingpong
+ * tests, on top of the single one fabtests normally keeps posted.
+ */
+static size_t extra_rx;
+static size_t extra_rx_posted;
+
 void ft_parse_benchmark_opts(int op, char *optarg)
 {
 	switch (op) {
@@ -74,6 +80,9 @@ void ft_parse_benchmark_opts(int op, char *optarg)
 	case 'r':
 		opts.options |= FT_OPT_NO_PRE_POSTED_RX;
 		break;
+	case 'x':
+		extra_rx = strtoul(optarg, NULL, 0);
+		break;
 	default:
 		break;
 	}
@@ -92,6 +101,51 @@ void ft_benchmark_usage(void)
 	FT_PRINT_OPTS_USAGE("", "Only the following tests support this option for now:");
 	FT_PRINT_OPTS_USAGE("", "\tfi_rdm_tagged_pingpong");
 	FT_PRINT_OPTS_USAGE("", "\tfi_rdm_pingpong");
+	FT_PRINT_OPTS_USAGE("-x <num>", "keep <num> extra RX buffers posted in "
+			    "pingpong tests (msg/rdm pingpong, rma pingpong "
+			    "writedata; not tagged)");
+}
+
+/*
+ * Keep extra_rx additional receive buffers posted, so that the receiver
+ * always has more than one RX WQE ready when the next message arrives.
+ * With only a single, just re-posted RX buffer some NICs (e.g. mlx5) add
+ * several microseconds to multi-packet messages, which skews latency.
+ *
+ * Every message still completes exactly one receive and ft_rx() re-posts
+ * exactly one, so the number of outstanding receives stays constant at
+ * 1 + extra_rx. rx_seq counts posted receives and is used as the target
+ * for ft_get_rx_comp(); it is decremented here so that it keeps
+ * representing the receives that are expected to complete.
+ */
+static int ft_post_extra_rx(void)
+{
+	size_t target = extra_rx;
+	int ret;
+
+	if (extra_rx_posted >= target)
+		return 0;
+
+	if (fi->caps & FI_TAGGED) {
+		FT_ERR("-x is not supported with tagged receives");
+		return -FI_EINVAL;
+	}
+
+	if (fi->rx_attr->size && target >= fi->rx_attr->size) {
+		target = fi->rx_attr->size - 1;
+		FT_WARN("-x %zu exceeds RX queue size %zu, using %zu",
+			extra_rx, fi->rx_attr->size, target);
+		extra_rx = target;
+	}
+
+	while (extra_rx_posted < target) {
+		ret = ft_post_rx(ep, rx_size, &rx_ctx);
+		if (ret)
+			return ret;
+		rx_seq--;
+		extra_rx_posted++;
+	}
+	return 0;
 }
 
 /* Pingpong latency test with pre-posted receive buffers. */
@@ -245,6 +299,10 @@ int pingpong(void)
 		if (ret)
 			return ret;
 
+		ret = ft_post_extra_rx();
+		if (ret)
+			return ret;
+
 		ret = pingpong_pre_posted_rx(inject_size);
 		if (ret)
 			return ret;
@@ -331,6 +389,12 @@ int pingpong_rma_write(enum ft_rma_opcodes rma_op, struct fi_rma_iov *remote)
 	ret = ft_sync();
 	if (ret)
 		return ret;
+
+	if (rma_op == FT_RMA_WRITEDATA) {
+		ret = ft_post_extra_rx();
+		if (ret)
+			return ret;
+	}
 
 	if (opts.dst_addr) {
 		for (i = 0; i < opts.iterations + opts.warmup_iterations; i++) {
@@ -557,16 +621,84 @@ static int bw_rx_comp(int window)
 	return ft_tx(ep, remote_fi_addr, FT_RMA_SYNC_MSG_BYTES, &tx_ctx);
 }
 
-static int rma_bw_rx_comp()
+/*
+ * writedata server: when set, the receives for a window are posted before the
+ * client is acked for the previous window (acks are deferred), so the client's
+ * writes never hit an empty receive queue (RNR NAK).
+ */
+static bool rma_bw_prepost;
+static int rma_bw_acks_pending;
+
+static int rma_bw_rx_comp(int num_completions)
 {
 	int ret;
 
 	/* rx_seq is always one ahead */
-	ret = ft_get_rx_comp(rx_seq - 1);
+	if (!rma_bw_prepost || num_completions > 0) {
+		ret = ft_get_rx_comp(rx_seq - 1);
+		if (ret)
+			return ret;
+	}
+
+	if (rma_bw_prepost) {
+		rma_bw_acks_pending++;
+		return 0;
+	}
+
+	return ft_tx(ep, remote_fi_addr, FT_RMA_SYNC_MSG_BYTES, &tx_ctx);
+}
+
+static int rma_bw_send_acks(void)
+{
+	int ret;
+
+	for (; rma_bw_acks_pending > 0; rma_bw_acks_pending--) {
+		ret = ft_tx(ep, remote_fi_addr, FT_RMA_SYNC_MSG_BYTES, &tx_ctx);
+		if (ret)
+			return ret;
+	}
+	return 0;
+}
+
+static int rma_bw_post_rx_window(int start)
+{
+	int ret, k, end;
+
+	end = start < opts.warmup_iterations ? opts.warmup_iterations :
+	      opts.iterations + opts.warmup_iterations;
+	end = MIN(end, start + opts.window_size);
+
+	for (k = 0; k < end - start; k++) {
+		if (fi->rx_attr->mode & FI_RX_CQ_DATA) {
+			ret = ft_post_rx(ep, 0, &rx_ctx_arr[k].context);
+			if (ret)
+				return ret;
+		} else {
+			rx_seq++;
+		}
+	}
+	return ft_wr_flush_rx_queued(ep);
+}
+
+/* Server side of ft_sync_inband() that also preposts the first window. */
+static int rma_bw_server_sync(void)
+{
+	int ret;
+
+	ret = ft_get_rx_comp(rx_seq);
 	if (ret)
 		return ret;
 
-	return ft_tx(ep, remote_fi_addr, FT_RMA_SYNC_MSG_BYTES, &tx_ctx);
+	ret = ft_post_rx(ep, rx_size, &rx_ctx);
+	if (ret)
+		return ret;
+
+	ret = rma_bw_post_rx_window(0);
+	if (ret)
+		return ret;
+
+	return ft_tx_msg(ep, remote_fi_addr, tx_buf, 0, &tx_ctx,
+			 opts.sync_comp_flags);
 }
 
 static bool fi_more_last_post(int i, int j)
@@ -868,7 +1000,7 @@ static int bw_rma_comp(enum ft_rma_opcodes rma_op, int num_completions)
 		 * and only the server verifies. */
 		if (opts.dst_addr)
 			return bw_tx_comp();
-		ret = rma_bw_rx_comp();
+		ret = rma_bw_rx_comp(num_completions);
 	} else {
 		ret = ft_get_tx_comp(tx_seq);
 	}
@@ -910,7 +1042,12 @@ int bandwidth_rma(enum ft_rma_opcodes rma_op, struct fi_rma_iov *remote)
 	if (ft_check_opts(FT_OPT_VERIFY_DATA))
 		inject_size = 0;
 
-	ret = ft_sync();
+	rma_bw_prepost = rma_op == FT_RMA_WRITEDATA && !opts.dst_addr &&
+			 !ft_check_opts(FT_OPT_VERIFY_DATA) &&
+			 !ft_check_opts(FT_OPT_OOB_SYNC);
+	rma_bw_acks_pending = 0;
+
+	ret = rma_bw_prepost ? rma_bw_server_sync() : ft_sync();
 	if (ret)
 		return ret;
 
@@ -940,6 +1077,16 @@ int bandwidth_rma(enum ft_rma_opcodes rma_op, struct fi_rma_iov *remote)
 					return ret;
 
 				ft_sync();
+			}
+			if (rma_bw_prepost) {
+				if (i > 0) {
+					ret = rma_bw_post_rx_window(i);
+					if (ret)
+						return ret;
+				}
+				ret = rma_bw_send_acks();
+				if (ret)
+					return ret;
 			}
 		}
 		switch (rma_op) {
@@ -983,7 +1130,9 @@ int bandwidth_rma(enum ft_rma_opcodes rma_op, struct fi_rma_iov *remote)
 					return ret;
 			}
 
-			if (!opts.dst_addr) {
+			if (rma_bw_prepost) {
+				ret = 0;
+			} else if (!opts.dst_addr) {
 				if (fi->rx_attr->mode & FI_RX_CQ_DATA)
 					ret = ft_post_rx(ep, 0, &rx_ctx_arr[j].context);
 				else
@@ -1042,8 +1191,12 @@ int bandwidth_rma(enum ft_rma_opcodes rma_op, struct fi_rma_iov *remote)
 	ret = bw_rma_comp(rma_op, j);
 	if (ret)
 		return ret;
-	ft_wr_batching_enabled = false;
 	ft_stop();
+	ret = rma_bw_send_acks();
+	if (ret)
+		return ret;
+	rma_bw_prepost = false;
+	ft_wr_batching_enabled = false;
 
 	if (opts.machr)
 		show_perf_mr(opts.transfer_size, opts.iterations, &start, &end,	1,

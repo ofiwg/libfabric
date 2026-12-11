@@ -1129,6 +1129,11 @@ int ft_getinfo(struct fi_info *hints, struct fi_info **info)
 	uint64_t flags = 0;
 	int ret;
 
+	/* Set before ft_read_addr_opts(), whose src address lookup also
+	 * calls fi_getinfo() with these hints. */
+	if (opts.cqdata_op && allow_rx_cq_data)
+		hints->mode |= FI_RX_CQ_DATA;
+
 	ret = ft_read_addr_opts(&node, &service, hints, &flags, &opts);
 	if (ret)
 		return ret;
@@ -1150,10 +1155,6 @@ int ft_getinfo(struct fi_info *hints, struct fi_info **info)
 		hints->ep_attr->max_msg_size = opts.transfer_size;
 	else if (opts.sizes_enabled == FT_ENABLE_SIZES && test_size != def_test_sizes)
 		hints->ep_attr->max_msg_size = test_size[TEST_CNT-1].size;
-
-	/* ft_cqdata_opcodes enum start from 1, 0 means no cq data */
-	if (opts.cqdata_op && allow_rx_cq_data)
-		hints->mode |= FI_RX_CQ_DATA;
 
 	if (opts.options & FT_OPT_NO_CONTEXT2)
 		hints->mode &= ~FI_CONTEXT2;
@@ -1941,9 +1942,17 @@ int ft_exchange_keys(struct fi_rma_iov *peer_iov)
 	if (ret)
 		return ret;
 
-	ret = ft_tx(ep, remote_fi_addr, len + ft_tx_prefix_size(), &tx_ctx);
-	if (ret)
-		return ret;
+	/*
+	 * The server replies only after it has consumed the client's keys and
+	 * reposted its receive buffer.  Otherwise the client's following
+	 * in-band sync message can hit an empty receive queue (RNR NAK).
+	 */
+	if (opts.dst_addr) {
+		ret = ft_tx(ep, remote_fi_addr, len + ft_tx_prefix_size(),
+			    &tx_ctx);
+		if (ret)
+			return ret;
+	}
 
 	ret = ft_get_rx_comp(rx_seq);
 	if (ret)
@@ -1961,6 +1970,13 @@ int ft_exchange_keys(struct fi_rma_iov *peer_iov)
 	ret = ft_post_rx(ep, rx_size, &rx_ctx);
 	if (ret)
 		return ret;
+
+	if (!opts.dst_addr) {
+		ret = ft_tx(ep, remote_fi_addr, len + ft_tx_prefix_size(),
+			    &tx_ctx);
+		if (ret)
+			return ret;
+	}
 
 	return ft_sync();
 }
@@ -3292,10 +3308,15 @@ int ft_sync_inband(bool repost_rx)
 		if (ret)
 			return ret;
 
-		ret = ft_tx_msg(ep, remote_fi_addr, tx_buf, 0, &tx_ctx,
-				opts.sync_comp_flags);
-		if (ret)
-			return ret;
+		/* Repost before replying so the client's next send can't RNR. */
+		if (repost_rx) {
+			ret = ft_post_rx(ep, rx_size, &rx_ctx);
+			if (ret)
+				return ret;
+		}
+
+		return ft_tx_msg(ep, remote_fi_addr, tx_buf, 0, &tx_ctx,
+				 opts.sync_comp_flags);
 	}
 
 	if (repost_rx) {
