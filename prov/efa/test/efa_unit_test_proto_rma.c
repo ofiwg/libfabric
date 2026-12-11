@@ -294,6 +294,38 @@ void test_efa_proto_rma_should_write_using_rdma_unsolicited_write_recv_not_match
 	assert_false(result);
 }
 
+void test_efa_proto_rma_should_write_using_rdma_writedata_cap(void **state)
+{
+	struct efa_resource *resource = *state;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
+	struct efa_proto_ep *ep;
+	size_t max_rdma_size_orig;
+
+	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
+	ep = container_of(resource->ep, struct efa_proto_ep,
+			  base_ep.util_ep.ep_fid.fid);
+
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE |
+			     EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	txe.fi_flags = FI_REMOTE_CQ_DATA;
+	txe.iov_count = 1;
+	txe.rma_iov_count = 1;
+
+	max_rdma_size_orig = efa_proto_ep_domain(ep)->device->max_rdma_size;
+	efa_proto_ep_domain(ep)->device->max_rdma_size = 64;
+
+	txe.total_len = 64;
+	assert_true(test_efa_proto_rma_should_write_using_rdma_helper(
+			ep, &peer, &txe, true, true, true, true));
+	txe.total_len = 65;
+	assert_false(test_efa_proto_rma_should_write_using_rdma_helper(
+			ep, &peer, &txe, true, true, true, true));
+
+	efa_proto_ep_domain(ep)->device->max_rdma_size = max_rdma_size_orig;
+}
+
 void test_efa_proto_rma_should_write_using_longread_write_only_mr(void **state)
 {
 	struct efa_resource *resource = *state;
