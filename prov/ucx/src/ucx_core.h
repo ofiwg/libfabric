@@ -142,7 +142,14 @@ static inline ssize_t ucx_do_inject(struct fid_ep *ep, const void *buf,
 
 	ucx_req_release(status);
 
-	return -ucx_translate_errcode(ret);
+	if (OFI_UNLIKELY(ret != UCS_OK)) {
+		FI_WARN(&ucx_prov, FI_LOG_EP_DATA,
+			"inject send of %zu bytes failed: %s\n", len,
+			ucs_status_string(ret));
+		ucx_ep_cntr_err(u_ep, CNTR_TX);
+	}
+
+	return ucx_translate_errcode(ret);
 }
 
 ssize_t ucx_do_sendmsg(struct fid_ep *ep, const struct fi_msg_tagged *msg,

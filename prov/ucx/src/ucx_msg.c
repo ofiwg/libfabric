@@ -50,8 +50,8 @@ ssize_t ucx_mrecv_repost(struct ucx_ep *ep, struct ucx_mrecv_ctx *mctx)
 	if (UCS_PTR_IS_ERR(status)) {
 		FI_DBG(&ucx_prov,FI_LOG_CORE,
 		       "Send operation returns error: %s",
-		       ucs_status_string(*(ucs_status_t*)status));
-		return ucx_translate_errcode(*(ucs_status_t*)status);
+		       ucs_status_string(UCS_PTR_STATUS(status)));
+		return ucx_translate_errcode(UCS_PTR_STATUS(status));
 	}
 
 	ctx = (struct fi_context*) mctx->context;

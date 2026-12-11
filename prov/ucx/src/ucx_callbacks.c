@@ -47,8 +47,15 @@ void ucx_send_callback_no_compl(void *request, ucs_status_t status)
 {
 	struct ucx_request *ucx_req = request;
 
-	if (ucx_req->ep)
+	if (OFI_UNLIKELY(status != UCS_OK)) {
+		FI_WARN(&ucx_prov, FI_LOG_CQ,
+			"send without completion entry failed: %s\n",
+			ucs_status_string(status));
+		if (ucx_req->ep)
+			ucx_ep_cntr_err(ucx_req->ep, CNTR_TX);
+	} else if (ucx_req->ep) {
 		ofi_ep_cntr_inc(&ucx_req->ep->ep, CNTR_TX);
+	}
 
 	ucx_req_release(request);
 }
@@ -61,6 +68,8 @@ void ucx_send_callback(void *request, ucs_status_t status)
 
 	cq = ucx_req->cq;
 	if (status != UCS_OK){
+		FI_WARN(&ucx_prov, FI_LOG_CQ, "send failed: %s\n",
+			ucs_status_string(status));
 		ucx_write_error_completion(cq, tc->op_context, tc->flags,
 					   (int) status,
 					   -ucx_translate_errcode(status),
@@ -78,8 +87,15 @@ void ucx_recv_callback_no_compl(void *request, ucs_status_t status,
 {
 	struct ucx_request *ucx_req = request;
 
-	if (ucx_req->ep)
+	if (OFI_UNLIKELY(status != UCS_OK)) {
+		FI_WARN(&ucx_prov, FI_LOG_CQ,
+			"receive without completion entry failed: %s\n",
+			ucs_status_string(status));
+		if (ucx_req->ep)
+			ucx_ep_cntr_err(ucx_req->ep, CNTR_RX);
+	} else if (ucx_req->ep) {
 		ofi_ep_cntr_inc(&ucx_req->ep->ep, CNTR_RX);
+	}
 
 	ucx_req_release(request);
 }
@@ -108,6 +124,9 @@ void ucx_recv_callback(void *request, ucs_status_t status,
 	if (status != UCS_OK) {
 		size_t olen = (info->length > ucx_req->posted_size) ?
 					info->length - ucx_req->posted_size : 0;
+
+		FI_WARN(&ucx_prov, FI_LOG_CQ, "receive failed: %s\n",
+			ucs_status_string(status));
 		ucx_write_error_completion(cq, tc->op_context, tc->flags,
 					   (int) status,
 					   -ucx_translate_errcode(status),
