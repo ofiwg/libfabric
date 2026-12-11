@@ -810,6 +810,7 @@ void test_efa_proto_rma_should_write_using_rdma_no_p2p_support_returns_false(voi
 void test_efa_proto_rma_should_write_using_rdma_p2p_and_rdma_write_support_returns_true(void **state);
 void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_rdma_support(void **state);
 void test_efa_proto_rma_should_write_using_rdma_unsolicited_write_recv_not_match(void **state);
+void test_efa_proto_rma_should_write_using_longread_write_only_mr(void **state);
 void test_efa_proto_rma_post_remote_write_partial_fail_no_txe_release(void **state);
 void test_efa_proto_rma_post_remote_read_partial_fail_no_txe_release(void **state);
 void test_efa_proto_rma_partial_post_retry_no_double_free(void **state);
