@@ -17,7 +17,7 @@
 #include "proto/efa_proto_pke_nonreq.h"
 #include "proto/efa_proto_rma_fiops.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
 #include "ofi_util.h"
 #include <sys/mman.h>
 
@@ -618,7 +618,7 @@ int efa_test_fail_cts_replenishment(struct fid_ep *ep_fid, struct fid_av *av,
 	hdr = efa_proto_pke_get_ctsdata_hdr(pke);
 	*hdr = (struct efa_proto_ctsdata_hdr) {
 		.type = EFA_PROTO_CTSDATA_PKT,
-		.version = EFA_PROTO_PROTOCOL_VERSION,
+		.version = EFA_PROTO_VERSION,
 		.recv_id = rxe->rx_id,
 		.seg_length = seg_size,
 		.seg_offset = seg_size,
@@ -631,7 +631,7 @@ int efa_test_fail_cts_replenishment(struct fid_ep *ep_fid, struct fid_av *av,
 	ep->use_device_rdma = true;
 	ep->hmem_p2p_opt = FI_HMEM_P2P_ENABLED;
 	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = true;
-	efa_proto_proto_longcts_handle_ctsdata_recv(pke);
+	efa_proto_longcts_handle_ctsdata_recv(pke);
 	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = cuda_p2p;
 	ep->hmem_p2p_opt = hmem_p2p_opt;
 	ep->use_device_rdma = use_device_rdma;

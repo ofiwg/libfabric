@@ -14,9 +14,9 @@
 #include "proto/efa_proto_peer.h"
 #include "proto/efa_proto_protocol.h"
 #include "proto/efa_proto_proto.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_longcts_rtr.h"
-#include "proto/protocols/efa_proto_proto_longcts_write.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_longcts_rtr.h"
+#include "proto/protocols/efa_proto_longcts_write.h"
 #include "ofi_util.h"
 
 #define EFA_TEST_CTRL_SOURCE_LEN 64
@@ -463,7 +463,7 @@ size_t efa_test_ctrl_expected_hdr_size(int which)
 
 int efa_test_ctrl_protocol_version(void)
 {
-	return EFA_PROTO_PROTOCOL_VERSION;
+	return EFA_PROTO_VERSION;
 }
 
 uint16_t efa_test_ctrl_connid_hdr_flag(void)

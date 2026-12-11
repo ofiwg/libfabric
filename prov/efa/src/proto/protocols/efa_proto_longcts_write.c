@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longcts_write.h"
-#include "efa_proto_proto_longcts.h"
+#include "efa_proto_longcts_write.h"
+#include "efa_proto_longcts.h"
 #include "ofi_iov.h"
 #include "ofi_proto.h"
 #include "efa_errno.h"
@@ -15,7 +15,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtw.h"
-#include "efa_proto_proto_write.h"
+#include "efa_proto_write.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_protocol.h"
@@ -33,7 +33,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#emulated-longcts-write-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#emulated-longcts-write-featuresubprotocol
  */
 
 /* TX path functions */
@@ -45,7 +45,7 @@
  * EFA_PROTO_DC_LONGCTS_RTW_PKT
  */
 static inline
-void efa_proto_proto_longcts_write_init_rtw_hdr(struct efa_proto_pke *pkt_entry,
+void efa_proto_longcts_write_init_rtw_hdr(struct efa_proto_pke *pkt_entry,
 					      int pkt_type,
 					      struct efa_proto_ope *txe)
 {
@@ -69,7 +69,7 @@ void efa_proto_proto_longcts_write_init_rtw_hdr(struct efa_proto_pke *pkt_entry,
  * 0 on success.
  * negative libfabric error code on failure
  */
-static ssize_t efa_proto_proto_longcts_write_init_rtw(struct efa_proto_pke *pkt_entry,
+static ssize_t efa_proto_longcts_write_init_rtw(struct efa_proto_pke *pkt_entry,
 						    struct efa_proto_ope *txe)
 {
 	struct efa_proto_longcts_rtw_hdr *rtw_hdr;
@@ -77,8 +77,8 @@ static ssize_t efa_proto_proto_longcts_write_init_rtw(struct efa_proto_pke *pkt_
 	assert(txe->op == ofi_op_write);
 
 	rtw_hdr = (struct efa_proto_longcts_rtw_hdr *)pkt_entry->wiredata;
-	efa_proto_proto_longcts_write_init_rtw_hdr(pkt_entry, EFA_PROTO_LONGCTS_RTW_PKT, txe);
-	return efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe,
+	efa_proto_longcts_write_init_rtw_hdr(pkt_entry, EFA_PROTO_LONGCTS_RTW_PKT, txe);
+	return efa_proto_write_rtw_pke_init_common(pkt_entry, txe,
 						      rtw_hdr->rma_iov);
 }
 
@@ -92,7 +92,7 @@ static ssize_t efa_proto_proto_longcts_write_init_rtw(struct efa_proto_pke *pkt_
  * 0 on success.
  * negative libfabric error code on failure
  */
-static ssize_t efa_proto_proto_longcts_write_init_dc_rtw(struct efa_proto_pke *pkt_entry,
+static ssize_t efa_proto_longcts_write_init_dc_rtw(struct efa_proto_pke *pkt_entry,
 						       struct efa_proto_ope *txe)
 {
 	struct efa_proto_longcts_rtw_hdr *rtw_hdr;
@@ -101,8 +101,8 @@ static ssize_t efa_proto_proto_longcts_write_init_dc_rtw(struct efa_proto_pke *p
 
 	txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 	rtw_hdr = (struct efa_proto_longcts_rtw_hdr *)pkt_entry->wiredata;
-	efa_proto_proto_longcts_write_init_rtw_hdr(pkt_entry, EFA_PROTO_DC_LONGCTS_RTW_PKT, txe);
-	return efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe,
+	efa_proto_longcts_write_init_rtw_hdr(pkt_entry, EFA_PROTO_DC_LONGCTS_RTW_PKT, txe);
+	return efa_proto_write_rtw_pke_init_common(pkt_entry, txe,
 						      rtw_hdr->rma_iov);
 }
 
@@ -111,7 +111,7 @@ static ssize_t efa_proto_proto_longcts_write_init_dc_rtw(struct efa_proto_pke *p
  *
  * @param[in]	pkt_entry	LONGCTS RTW packet entry
  */
-static void efa_proto_proto_longcts_write_handle_rtw_send_completion(struct efa_proto_pke *pkt_entry)
+static void efa_proto_longcts_write_handle_rtw_send_completion(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
 
@@ -128,7 +128,7 @@ static void efa_proto_proto_longcts_write_handle_rtw_send_completion(struct efa_
  * delivery complete write must also wait for the peer's RECEIPT, so it only
  * releases the TXE here if that RECEIPT already arrived.
  */
-ssize_t efa_proto_proto_longcts_write_handle_send_completion(struct efa_proto_pke *pkt_entry)
+ssize_t efa_proto_longcts_write_handle_send_completion(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
 
@@ -141,7 +141,7 @@ ssize_t efa_proto_proto_longcts_write_handle_send_completion(struct efa_proto_pk
 		else if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 			efa_proto_txe_release(txe);
 	} else {
-		efa_proto_proto_longcts_write_handle_rtw_send_completion(pkt_entry);
+		efa_proto_longcts_write_handle_rtw_send_completion(pkt_entry);
 	}
 
 	efa_proto_pke_release_tx(pkt_entry);
@@ -154,7 +154,7 @@ ssize_t efa_proto_proto_longcts_write_handle_send_completion(struct efa_proto_pk
  * The peer pulls the remaining payload with CTS, so account for the bytes in
  * the initial packet and pre-fill the source descriptor for the CTSDATA pkts.
  */
-static void efa_proto_proto_longcts_write_handle_tx_pkes_posted(struct efa_proto_ep *ep,
+static void efa_proto_longcts_write_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 							      struct efa_proto_ope *txe)
 {
 	struct efa_proto_pke *pkt_entry = ep->send_pkt_entry_vec[0];
@@ -175,7 +175,7 @@ static void efa_proto_proto_longcts_write_handle_tx_pkes_posted(struct efa_proto
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_proto_proto_longcts_write_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_longcts_write_construct_tx_pkes(struct efa_proto_ep *ep,
 						  struct efa_proto_ope *txe,
 						  uint64_t *pke_send_flags)
 {
@@ -195,12 +195,12 @@ int efa_proto_proto_longcts_write_construct_tx_pkes(struct efa_proto_ep *ep,
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 	pkt_entry->handle_pke =
-		&efa_proto_proto_longcts_write_handle_send_completion;
+		&efa_proto_longcts_write_handle_send_completion;
 
 	if (txe->req_pkt_type == efa_proto_proto_longcts_write.req_pkt_type_dc)
-		ret = efa_proto_proto_longcts_write_init_dc_rtw(pkt_entry, txe);
+		ret = efa_proto_longcts_write_init_dc_rtw(pkt_entry, txe);
 	else
-		ret = efa_proto_proto_longcts_write_init_rtw(pkt_entry, txe);
+		ret = efa_proto_longcts_write_init_rtw(pkt_entry, txe);
 	if (ret)
 		goto err;
 
@@ -220,19 +220,20 @@ err:
  * nor can use the read based protocol. SynapseAI is served by the read based
  * protocol, so it is rejected here.
  */
-static bool efa_proto_proto_longcts_write_can_use(struct efa_proto_proto *proto,
+static bool efa_proto_longcts_write_can_use(struct efa_proto_proto *proto,
 						struct efa_proto_ope *txe,
 						int req_pkt_type,
-						uint16_t header_flags, int iface,
+						uint16_t header_flags,
+						int hmem_iface,
 						bool use_p2p)
 {
 	size_t max_data_offset;
 
-	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
 	/* TODO: remove interface-specific run-time checks for protocol usage */
-	if (iface == FI_HMEM_SYNAPSEAI)
+	if (hmem_iface == FI_HMEM_SYNAPSEAI)
 		return false;
 
 	max_data_offset = efa_proto_pkt_type_get_req_hdr_size(
@@ -243,12 +244,12 @@ static bool efa_proto_proto_longcts_write_can_use(struct efa_proto_proto *proto,
 EFA_PROTO_PROTO_DEF(longcts_write,
 	.wants_mr = false,
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_longcts_write_can_use,
-	.construct_tx_pkes = &efa_proto_proto_longcts_write_construct_tx_pkes,
-	.post_continuation = &efa_proto_proto_post_ctsdata,
+	.can_use_protocol = &efa_proto_longcts_write_can_use,
+	.construct_tx_pkes = &efa_proto_longcts_write_construct_tx_pkes,
+	.post_continuation = &efa_proto_post_ctsdata,
 	.req_pkt_type = EFA_PROTO_LONGCTS_RTW_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_RTW_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_longcts_write_handle_tx_pkes_posted,
+	.handle_tx_pkes_posted = &efa_proto_longcts_write_handle_tx_pkes_posted,
 );
 
 /* RX path functions */
@@ -260,7 +261,7 @@ EFA_PROTO_PROTO_DEF(longcts_write,
  *
  * @param[in]	pkt_entry	received LONGCTS RTW paket entry
  */
-void efa_proto_proto_longcts_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
+void efa_proto_longcts_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ep *ep;
 	struct efa_proto_ope *rxe;

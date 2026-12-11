@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_zero_copy.h"
+#include "efa_proto_zero_copy.h"
 #include "efa.h"
 #include "efa_proto_pke_utils.h"
 
@@ -11,18 +11,18 @@
  * a dedicated user_recv_qp and rejects data packets sent to its control QP, so
  * the user data must be sent with no protocol header at all.
  *
- * The protocol is deliberately not registered in efa_proto_protocols[] so that
+ * The protocol is deliberately not registered in efa_proto_ifaces[] so that
  * it is not checked for all other message operations.
  */
 
 EFA_PROTO_PROTO_DEF(zero_copy,
 	.wants_mr = false,
 	.release_txe_on_error = true,
-	.construct_tx_pkes = &efa_proto_proto_zero_copy_construct_tx_pkes,
-	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
+	.construct_tx_pkes = &efa_proto_zero_copy_construct_tx_pkes,
+	.handle_tx_pkes_posted = &efa_proto_handle_tx_pkes_posted_no_op,
 );
 
-void efa_proto_proto_zero_copy_reselect_queued_before_handshake(
+void efa_proto_zero_copy_reselect_queued_before_handshake(
 	struct efa_proto_ope *txe)
 {
 	assert(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
@@ -36,7 +36,7 @@ void efa_proto_proto_zero_copy_reselect_queued_before_handshake(
 /**
  * @brief Handle the send completion of a zero-copy packet.
  */
-ssize_t efa_proto_proto_zero_copy_handle_send_completion(
+ssize_t efa_proto_zero_copy_handle_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
@@ -58,7 +58,7 @@ ssize_t efa_proto_proto_zero_copy_handle_send_completion(
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_proto_proto_zero_copy_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_zero_copy_construct_tx_pkes(struct efa_proto_ep *ep,
 					      struct efa_proto_ope *txe,
 					      uint64_t *pke_send_flags)
 {
@@ -89,7 +89,7 @@ int efa_proto_proto_zero_copy_construct_tx_pkes(struct efa_proto_ep *ep,
 
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
-	pkt_entry->handle_pke = &efa_proto_proto_zero_copy_handle_send_completion;
+	pkt_entry->handle_pke = &efa_proto_zero_copy_handle_send_completion;
 	pkt_entry->flags |= EFA_PROTO_PKE_SEND_TO_USER_RECV_QP |
 			    EFA_PROTO_PKE_HAS_NO_BASE_HDR;
 

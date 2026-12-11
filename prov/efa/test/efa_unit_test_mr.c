@@ -3,7 +3,7 @@
 
 #include "efa_unit_tests.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
 #include "proto/efa_proto_cq.h"
 
 static void test_efa_mr_impl(struct efa_domain *efa_domain, struct fid_mr *mr,
@@ -2222,7 +2222,7 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	cts_hdr->recv_id = 0;
 	cts_hdr->recv_length = 4096;
 
-	efa_proto_proto_longcts_handle_cts_recv(cts_pke);
+	efa_proto_longcts_handle_cts_recv(cts_pke);
 
 	/* Force RX counters to satisfy invariant after CTS handler released the pke */
 	efa_proto_ep->efa_rx_pkts_to_post = 0;

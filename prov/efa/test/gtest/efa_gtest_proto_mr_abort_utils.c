@@ -15,7 +15,7 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_proto.h"
 #include "proto/efa_proto_protocol.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
 
 static struct {
 	struct efa_proto_ep *ep;
@@ -180,7 +180,7 @@ int efa_test_mr_abort_complete_ctsdata(void)
 	if (!pkt_entry)
 		return -FI_ENOMEM;
 	efa_proto_pke_set_ope(pkt_entry, g_mr_abort.txe);
-	efa_proto_proto_ctsdata_handle_send_completion(pkt_entry);
+	efa_proto_ctsdata_handle_send_completion(pkt_entry);
 	return 0;
 }
 
@@ -216,7 +216,7 @@ void *efa_test_mr_abort_forge_tx_pke(int pkt)
 
 	base_hdr = (struct efa_proto_base_hdr *) pkt_entry->wiredata;
 	base_hdr->type = efa_test_mr_abort_pkt_type(pkt);
-	base_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	base_hdr->version = EFA_PROTO_VERSION;
 	base_hdr->flags = 0;
 
 	ep->efa_outstanding_tx_ops++;

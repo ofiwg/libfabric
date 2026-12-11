@@ -92,7 +92,7 @@ static int efa_hmem_info_init_protocol_thresholds(enum fi_hmem_iface iface)
 		break;
 	}
 
-	efa_proto_proto_init_bounds_for_iface(iface, bounds_profile_iface);
+	efa_proto_init_bounds_for_hmem_iface(iface, bounds_profile_iface);
 	return 0;
 }
 

@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_eager.h"
+#include "efa_proto_eager.h"
 #include "efa.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_pke_rtm.h"
@@ -23,11 +23,11 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#eager-message-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#eager-message-featuresubprotocol
  */
 
 static ssize_t
-efa_proto_proto_eager_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
+efa_proto_eager_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
 
@@ -50,16 +50,16 @@ ssize_t efa_proto_pke_proc_matched_eager_rtm(struct efa_proto_pke *pkt_entry)
  * Returns true if the message fits in a single MTU-sized packet after
  * accounting for the request header size.
  */
-static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_eager_can_use_for_send(struct efa_proto_proto *proto,
 						 struct efa_proto_ope *txe,
 						 int req_pkt_type,
 						 uint16_t header_flags,
-						 int iface, bool use_p2p)
+						 int hmem_iface, bool use_p2p)
 {
 	size_t max_data_offset, max_rtm_data_capacity;
 
 	/* A valid injected send fits eager, so the bounds must not reject it. */
-	if (!(txe->fi_flags & FI_INJECT) && !efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!(txe->fi_flags & FI_INJECT) && !efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
 	/* TODO: For emulated read and atomics, need to consider RMA
@@ -77,14 +77,14 @@ EFA_PROTO_PROTO_DEF(eager,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_message_size",
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_eager_can_use_for_send,
-	.construct_tx_pkes = &efa_proto_proto_eager_construct_tx_pkes,
+	.can_use_protocol = &efa_proto_eager_can_use_for_send,
+	.construct_tx_pkes = &efa_proto_eager_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_EAGER_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_EAGER_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_PROTO_DC_EAGER_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
-	.handle_unexp_pke_match = &efa_proto_proto_eager_handle_matched_rtm,
+	.handle_tx_pkes_posted = &efa_proto_handle_tx_pkes_posted_no_op,
+	.handle_unexp_pke_match = &efa_proto_eager_handle_matched_rtm,
 );
 
 /* TX path callbacks - one callback for each packet type that this protocol uses
@@ -97,9 +97,9 @@ EFA_PROTO_PROTO_DEF(eager,
  * reports the completion and releases the TXE here. A delivery complete send
  * must also wait for the peer's RECEIPT, so it only releases the TXE here if
  * that RECEIPT already arrived; otherwise
- * efa_proto_proto_handle_receipt_recv() reports the completion and releases it.
+ * efa_proto_handle_receipt_recv() reports the completion and releases it.
  */
-ssize_t efa_proto_proto_eager_handle_rtm_send_completion(
+ssize_t efa_proto_eager_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
@@ -131,7 +131,7 @@ ssize_t efa_proto_proto_eager_handle_rtm_send_completion(
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 					  struct efa_proto_ope *txe,
 					  uint64_t *pke_send_flags)
 {
@@ -161,17 +161,17 @@ int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(!efa_proto_peer_expects_zero_hdr_data_transfer(txe->peer));
 
 	delivery_complete_requested =
-		efa_proto_proto_get_dc(txe, &efa_proto_proto_eager);
+		efa_proto_get_dc(txe, &efa_proto_proto_eager);
 
-	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
+	pkt_entry = efa_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
-	pkt_entry->handle_pke = &efa_proto_proto_eager_handle_rtm_send_completion;
+	pkt_entry->handle_pke = &efa_proto_eager_handle_rtm_send_completion;
 
 	EFA_DBG(FI_LOG_EP_DATA,
 		"eager protocol: dc_requested=%d tagged=%d req_pkt_type=%d\n",
-		delivery_complete_requested, efa_proto_proto_get_tagged(txe),
+		delivery_complete_requested, efa_proto_get_tagged(txe),
 		txe->req_pkt_type);
 
 	if (delivery_complete_requested) {

@@ -15,9 +15,9 @@
 #include "efa_proto_mr.h"
 #include "efa_proto_cq.h"
 #include "efa_proto_proto.h"
-#include "protocols/efa_proto_proto_atomic.h"
-#include "protocols/efa_proto_proto_longcts.h"
-#include "protocols/efa_proto_proto_longcts_write.h"
+#include "protocols/efa_proto_atomic.h"
+#include "protocols/efa_proto_longcts.h"
+#include "protocols/efa_proto_longcts_write.h"
 
 void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 				  struct efa_proto_ep *ep,
@@ -103,7 +103,7 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   uint32_t op, uint64_t fi_flags,
 			   uint32_t internal_flags)
 {
-	efa_proto_proto_txe_init_buffers(ep, msg, txe);
+	efa_proto_txe_init_buffers(ep, msg, txe);
 	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
 				     internal_flags);
 
@@ -320,7 +320,7 @@ void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 		req_pkt_type = (delivery_complete_requested ?
 					proto->req_pkt_type_dc :
 					proto->req_pkt_type) +
-			       efa_proto_proto_get_tagged(txe);
+			       efa_proto_get_tagged(txe);
 	}
 
 	txe = efa_proto_txe_switch_protocol(txe, proto, req_pkt_type);
@@ -2561,7 +2561,7 @@ ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *o
 	case ofi_op_atomic: /* fall through */
 	case ofi_op_atomic_fetch: /* fall through */
 	case ofi_op_atomic_compare:
-		return efa_proto_proto_atomic_post(ope);
+		return efa_proto_atomic_post(ope);
 	default:
 		EFA_WARN(FI_LOG_EP_DATA, "Unknown operation type: %d\n", ope->op);
 		return -FI_EINVAL;

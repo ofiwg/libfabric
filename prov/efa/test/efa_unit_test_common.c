@@ -6,7 +6,7 @@
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_req.h"
-#include "protocols/efa_proto_proto_longcts.h"
+#include "protocols/efa_proto_longcts.h"
 
 void efa_unit_test_construct_msg(struct fi_msg *msg, struct iovec *iov,
 				 size_t iov_count, fi_addr_t addr,
@@ -350,7 +350,7 @@ void efa_unit_test_eager_msgrtm_pkt_construct(struct efa_proto_pke *pkt_entry, s
 	struct efa_proto_req_opt_connid_hdr opt_connid_hdr = {0};
 	uint32_t *connid = NULL;
 
-	base_hdr.hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	base_hdr.hdr.version = EFA_PROTO_VERSION;
 	base_hdr.hdr.type = EFA_PROTO_EAGER_MSGRTM_PKT;
 	base_hdr.hdr.flags |= EFA_PROTO_PKT_CONNID_HDR | EFA_PROTO_REQ_MSG;
 	base_hdr.hdr.msg_id = attr->msg_id;
@@ -370,7 +370,7 @@ void efa_unit_test_eager_tagrtm_pkt_construct(struct efa_proto_pke *pkt_entry, s
 	struct efa_proto_req_opt_connid_hdr opt_connid_hdr = {0};
 	uint32_t *connid = NULL;
 
-	base_hdr.hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	base_hdr.hdr.version = EFA_PROTO_VERSION;
 	base_hdr.hdr.type = EFA_PROTO_EAGER_TAGRTM_PKT;
 	/* a tagged rtm carries msg_id too, so it sets both request flags */
 	base_hdr.hdr.flags |= EFA_PROTO_PKT_CONNID_HDR | EFA_PROTO_REQ_MSG |
@@ -414,7 +414,7 @@ void efa_unit_test_construct_handshake_pkt_for_receive(struct efa_proto_pke *pkt
 	struct efa_proto_handshake_hdr *handshake_hdr = (struct efa_proto_handshake_hdr *)pkt_entry->wiredata;
 
 	handshake_hdr->type = EFA_PROTO_HANDSHAKE_PKT;
-	handshake_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	handshake_hdr->version = EFA_PROTO_VERSION;
 	handshake_hdr->nextra_p3 = nex + 3;
 	handshake_hdr->flags = 0;
 	memset(handshake_hdr->extra_info, 0, nex * sizeof(uint64_t));
@@ -528,31 +528,31 @@ void efa_unit_test_set_pke_handler(struct efa_proto_pke *pkt_entry) {
 		case EFA_PROTO_EAGER_TAGRTM_PKT:
 		case EFA_PROTO_DC_EAGER_MSGRTM_PKT:
 		case EFA_PROTO_DC_EAGER_TAGRTM_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_eager_handle_rtm_send_completion;
+			pkt_entry->handle_pke = &efa_proto_eager_handle_rtm_send_completion;
 			break;
 		case EFA_PROTO_LONGREAD_MSGRTM_PKT:
 		case EFA_PROTO_LONGREAD_TAGRTM_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_longread_handle_rtm_send_completion;
+			pkt_entry->handle_pke = &efa_proto_longread_handle_rtm_send_completion;
 			break;
 		case EFA_PROTO_EAGER_RTW_PKT:
 		case EFA_PROTO_DC_EAGER_RTW_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_eager_write_handle_rtw_send_completion;
+			pkt_entry->handle_pke = &efa_proto_eager_write_handle_rtw_send_completion;
 			break;
 		case EFA_PROTO_SHORT_RTR_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_short_rtr_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_short_rtr_handle_send_completion;
 			break;
 		case EFA_PROTO_LONGCTS_RTR_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_longcts_rtr_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_longcts_rtr_handle_send_completion;
 			break;
 		case EFA_PROTO_LONGREAD_RTW_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_longread_write_handle_rtw_send_completion;
+			pkt_entry->handle_pke = &efa_proto_longread_write_handle_rtw_send_completion;
 			break;
 		case EFA_PROTO_LONGCTS_RTW_PKT:
 		case EFA_PROTO_DC_LONGCTS_RTW_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_longcts_write_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_longcts_write_handle_send_completion;
 			break;
 		case EFA_PROTO_CTSDATA_PKT:
-			pkt_entry->handle_pke = &efa_proto_proto_ctsdata_handle_send_completion;
+			pkt_entry->handle_pke = &efa_proto_ctsdata_handle_send_completion;
 			break;
 		case EFA_PROTO_RMA_CONTEXT_PKT:
 			pkt_entry->handle_pke = &efa_proto_pke_handle_rma_completion;

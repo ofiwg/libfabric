@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longread.h"
+#include "efa_proto_longread.h"
 #include "efa.h"
 #include "efa_proto_domain.h"
 #include "efa_proto_ope.h"
@@ -27,11 +27,11 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#long-read-message-subprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#long-read-message-subprotocol
  */
 
 static ssize_t
-efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
+efa_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
 	struct efa_proto_longread_rtm_base_hdr *rtm_hdr =
@@ -61,15 +61,16 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * The receiver RDMA reads the message straight from the source buffers, so they
  * must be reachable over p2p and registered, and the peer must support RDMA read.
  */
-static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_longread_can_use_for_send(struct efa_proto_proto *proto,
 						    struct efa_proto_ope *txe,
 						    int req_pkt_type,
 						    uint16_t header_flags,
-						    int iface, bool use_p2p)
+						    int hmem_iface,
+						    bool use_p2p)
 {
 	int i;
 
-	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
 	if (!use_p2p)
@@ -83,16 +84,16 @@ static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *pr
 	return efa_proto_interop_rdma_read(txe->ep, txe->peer);
 }
 
-static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
-	switch (bounds_profile_iface) {
+static bool efa_proto_longread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_hmem_iface, enum fi_hmem_iface bounds_profile_hmem_iface){
+	switch (bounds_profile_hmem_iface) {
 	case FI_HMEM_SYSTEM:
-		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
+		proto->min_size[target_hmem_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
 		return true;
 	case FI_HMEM_SYNAPSEAI:
-		proto->min_size[target_iface] = 1;
+		proto->min_size[target_hmem_iface] = 1;
 		return false;
 	default:
-		proto->min_size[target_iface] = efa_proto_proto_max_eager_msg_size_with_largest_header() + 1;
+		proto->min_size[target_hmem_iface] = efa_proto_max_eager_msg_size_with_largest_header() + 1;
 		return true;
 	}
 }
@@ -100,17 +101,17 @@ static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, e
 EFA_PROTO_PROTO_DEF(longread,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
-	.set_bounds = &efa_proto_proto_longread_set_bounds,
+	.set_bounds = &efa_proto_longread_set_bounds,
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_longread_can_use_for_send,
-	.construct_tx_pkes = &efa_proto_proto_longread_construct_tx_pkes,
+	.can_use_protocol = &efa_proto_longread_can_use_for_send,
+	.construct_tx_pkes = &efa_proto_longread_construct_tx_pkes,
 	/* Long read has no DC variant, so the DC entries reuse the non-DC types. */
 	.req_pkt_type = EFA_PROTO_LONGREAD_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_LONGREAD_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_LONGREAD_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_PROTO_LONGREAD_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_longread_handle_tx_pkes_posted,
-	.handle_unexp_pke_match = &efa_proto_proto_longread_handle_matched_rtm,
+	.handle_tx_pkes_posted = &efa_proto_longread_handle_tx_pkes_posted,
+	.handle_unexp_pke_match = &efa_proto_longread_handle_matched_rtm,
 );
 
 /* TX path callbacks */
@@ -120,7 +121,7 @@ EFA_PROTO_PROTO_DEF(longread,
  *
  * EFA_PROTO_TXE_READ_MSG_COUNTED ensures it is counted only once per message.
  */
-void efa_proto_proto_longread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
+void efa_proto_longread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 						 struct efa_proto_ope *txe)
 {
 	if (txe->internal_flags & EFA_PROTO_TXE_READ_MSG_COUNTED)
@@ -138,7 +139,7 @@ void efa_proto_proto_longread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
  * read NACK, the operation continues on the long CTS protocol once this
  * completion has arrived.
  */
-ssize_t efa_proto_proto_longread_handle_rtm_send_completion(
+ssize_t efa_proto_longread_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
@@ -164,7 +165,7 @@ ssize_t efa_proto_proto_longread_handle_rtm_send_completion(
  * The packet holds the REQ header followed by the read iov array the receiver
  * uses to RDMA read the message.
  */
-int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 					    struct efa_proto_ope *txe,
 					    uint64_t *pke_send_flags)
 {
@@ -180,11 +181,11 @@ int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 	/* This protocol does not support injected sends. */
 	assert(!(txe->fi_flags & FI_INJECT));
 
-	assert(txe->req_pkt_type == (efa_proto_proto_get_tagged(txe) ?
+	assert(txe->req_pkt_type == (efa_proto_get_tagged(txe) ?
 					EFA_PROTO_LONGREAD_TAGRTM_PKT :
 					EFA_PROTO_LONGREAD_MSGRTM_PKT));
 
-	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
+	pkt_entry = efa_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
@@ -192,7 +193,7 @@ int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 	ep->send_pkt_entry_vec_size = 1;
 
 	pkt_entry->handle_pke =
-		&efa_proto_proto_longread_handle_rtm_send_completion;
+		&efa_proto_longread_handle_rtm_send_completion;
 
 	rtm_hdr = efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
 	rtm_hdr->msg_length = txe->total_len;

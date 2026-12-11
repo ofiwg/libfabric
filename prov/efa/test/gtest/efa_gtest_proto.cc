@@ -5,7 +5,7 @@
 #include "efa_gtest_common_helpers.h"
 #include "efa_gtest_common_mocks.h"
 #include "efa_gtest_common_resource.h"
-#include "efa_gtest_proto_proto_utils.h"
+#include "efa_gtest_proto_utils.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_errno.h>
 #include <string>
@@ -19,7 +19,7 @@ using testing::Test;
 using testing::TestWithParam;
 using testing::Values;
 
-TEST(EfaProtoProtoRxTest, callbacks_preserve_return_values)
+TEST(EfaProtoRxTest, callbacks_preserve_return_values)
 {
 	struct efa_test_proto_rx_callback_result res = {};
 
@@ -28,7 +28,7 @@ TEST(EfaProtoProtoRxTest, callbacks_preserve_return_values)
 	EXPECT_EQ(res.unexpected_match_ret, 0);
 }
 
-class EfaProtoProtoTest : public Test
+class EfaProtoTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
@@ -60,7 +60,7 @@ class EfaProtoProtoTest : public Test
  * The receiver reassembles from msg_length and seg_offset alone, so a gap or an
  * overlap silently corrupts the peer's copy.
  */
-TEST_F(EfaProtoProtoTest, medium_construct_tiles_message_over_packets)
+TEST_F(EfaProtoTest, medium_construct_tiles_message_over_packets)
 {
 	struct efa_test_proto_construct_result res = {};
 
@@ -101,7 +101,7 @@ TEST_F(EfaProtoProtoTest, medium_construct_tiles_message_over_packets)
  * first attempt already set up, and efa_proto_ope_process_queued_ope() retries a
  * txe that returned -FI_EAGAIN without clearing its queued state.
  */
-TEST_F(EfaProtoProtoTest, medium_construct_is_idempotent_on_repost)
+TEST_F(EfaProtoTest, medium_construct_is_idempotent_on_repost)
 {
 	struct efa_test_proto_construct_result first = {}, second = {};
 
@@ -123,7 +123,7 @@ TEST_F(EfaProtoProtoTest, medium_construct_is_idempotent_on_repost)
 	EXPECT_EQ(second.bytes_sent, second.total_len);
 }
 
-struct EfaProtoProtoPlanCase {
+struct EfaProtoPlanCase {
 	const char *name;
 	enum fi_hmem_iface iface;
 	int align128;
@@ -141,7 +141,7 @@ struct EfaProtoProtoPlanCase {
  * FI_OPT_EFA_SENDRECV_IN_ORDER_ALIGNED_128_BYTES overrides both with 128, and
  * every packet but the last carries an aligned size.
  */
-class EfaProtoProtoMediumPlanTest : public TestWithParam<EfaProtoProtoPlanCase>
+class EfaProtoMediumPlanTest : public TestWithParam<EfaProtoPlanCase>
 {
 	protected:
 	struct efa_resource resource = {};
@@ -161,9 +161,9 @@ class EfaProtoProtoMediumPlanTest : public TestWithParam<EfaProtoProtoPlanCase>
 	}
 };
 
-TEST_P(EfaProtoProtoMediumPlanTest, packet_count_and_sizes)
+TEST_P(EfaProtoMediumPlanTest, packet_count_and_sizes)
 {
-	const EfaProtoProtoPlanCase &c = GetParam();
+	const EfaProtoPlanCase &c = GetParam();
 	struct efa_test_proto_plan_result res = {};
 
 	ASSERT_EQ(efa_test_proto_medium_plan(resource.ep, resource.av, c.iface,
@@ -186,35 +186,35 @@ TEST_P(EfaProtoProtoMediumPlanTest, packet_count_and_sizes)
 }
 
 INSTANTIATE_TEST_SUITE_P(
-	, EfaProtoProtoMediumPlanTest,
-	Values(EfaProtoProtoPlanCase{"host_9000", FI_HMEM_SYSTEM, 0, 9000, 0, 0,
+	, EfaProtoMediumPlanTest,
+	Values(EfaProtoPlanCase{"host_9000", FI_HMEM_SYSTEM, 0, 9000, 0, 0,
 				   2, {4496, 4504}},
-	       EfaProtoProtoPlanCase{"host_12000", FI_HMEM_SYSTEM, 0, 12000, 0, 0,
+	       EfaProtoPlanCase{"host_12000", FI_HMEM_SYSTEM, 0, 12000, 0, 0,
 				   2, {6000, 6000}},
-	       EfaProtoProtoPlanCase{"host_18004", FI_HMEM_SYSTEM, 0, 18004, 0, 0,
+	       EfaProtoPlanCase{"host_18004", FI_HMEM_SYSTEM, 0, 18004, 0, 0,
 				   3, {6000, 6000, 6004}},
-	       EfaProtoProtoPlanCase{"host_align128_9000", FI_HMEM_SYSTEM, 1, 9000,
+	       EfaProtoPlanCase{"host_align128_9000", FI_HMEM_SYSTEM, 1, 9000,
 				   0, 0, 2, {4480, 4520}},
-	       EfaProtoProtoPlanCase{"host_align128_12000", FI_HMEM_SYSTEM, 1,
+	       EfaProtoPlanCase{"host_align128_12000", FI_HMEM_SYSTEM, 1,
 				   12000, 0, 0, 2, {5888, 6112}},
-	       EfaProtoProtoPlanCase{"host_align128_18004", FI_HMEM_SYSTEM, 1,
+	       EfaProtoPlanCase{"host_align128_18004", FI_HMEM_SYSTEM, 1,
 				   18004, 0, 0, 3, {5888, 5888, 6228}},
-	       EfaProtoProtoPlanCase{"cuda_12000", FI_HMEM_CUDA, 0, 12000, 0, 0, 2,
+	       EfaProtoPlanCase{"cuda_12000", FI_HMEM_CUDA, 0, 12000, 0, 0, 2,
 				   {5952, 6048}},
-	       EfaProtoProtoPlanCase{"cuda_align128_12000", FI_HMEM_CUDA, 1, 12000,
+	       EfaProtoPlanCase{"cuda_align128_12000", FI_HMEM_CUDA, 1, 12000,
 				   0, 0, 2, {5888, 6112}},
 	       /* One packet below the alignment, as when eager.MAX keeps a small message from eager */
-	       EfaProtoProtoPlanCase{"host_4", FI_HMEM_SYSTEM, 0, 4, 0, 0, 1, {4}},
-	       EfaProtoProtoPlanCase{"host_align128_100", FI_HMEM_SYSTEM, 1, 100, 0, 0, 1, {100}},
-	       EfaProtoProtoPlanCase{"cuda_32", FI_HMEM_CUDA, 0, 32, 0, 0, 1, {32}},
-	       EfaProtoProtoPlanCase{"declines_without_enough_tx_pkts",
+	       EfaProtoPlanCase{"host_4", FI_HMEM_SYSTEM, 0, 4, 0, 0, 1, {4}},
+	       EfaProtoPlanCase{"host_align128_100", FI_HMEM_SYSTEM, 1, 100, 0, 0, 1, {100}},
+	       EfaProtoPlanCase{"cuda_32", FI_HMEM_CUDA, 0, 32, 0, 0, 1, {32}},
+	       EfaProtoPlanCase{"declines_without_enough_tx_pkts",
 				   FI_HMEM_SYSTEM, 0, 9000, 1, -FI_EAGAIN, 0,
 				   {}}),
-	[](const testing::TestParamInfo<EfaProtoProtoPlanCase> &info) {
+	[](const testing::TestParamInfo<EfaProtoPlanCase> &info) {
 		return std::string(info.param.name);
 	});
 
-class EfaProtoProtoMediumCompletionTest : public Test
+class EfaProtoMediumCompletionTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
@@ -250,7 +250,7 @@ class EfaProtoProtoMediumCompletionTest : public Test
  * An early completion has to leave the txe on the endpoint's list; releasing it
  * there would free a txe the packets still in flight hold a reference to.
  */
-TEST_F(EfaProtoProtoMediumCompletionTest, completes_only_after_last_packet)
+TEST_F(EfaProtoMediumCompletionTest, completes_only_after_last_packet)
 {
 	struct efa_test_proto_completion_result res = {};
 
@@ -293,7 +293,7 @@ TEST_F(EfaProtoProtoMediumCompletionTest, completes_only_after_last_packet)
  * efa_proto_ope_handle_send_completed(), which asserts the flag is clear and
  * double-completes the txe.
  */
-TEST_F(EfaProtoProtoMediumCompletionTest, peer_abort_completes_txe_once)
+TEST_F(EfaProtoMediumCompletionTest, peer_abort_completes_txe_once)
 {
 	struct efa_test_proto_peer_abort_result res = {};
 
@@ -329,7 +329,7 @@ TEST_F(EfaProtoProtoMediumCompletionTest, peer_abort_completes_txe_once)
 	EXPECT_EQ(res.final_prov_errno, efa_test_proto_peer_abort_prov_errno());
 }
 
-class EfaProtoProtoZeroCopyTest : public Test
+class EfaProtoZeroCopyTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
@@ -352,7 +352,7 @@ class EfaProtoProtoZeroCopyTest : public Test
 	}
 };
 
-TEST_F(EfaProtoProtoZeroCopyTest, zero_copy_send_end_to_end)
+TEST_F(EfaProtoZeroCopyTest, zero_copy_send_end_to_end)
 {
 	struct efa_test_proto_zero_copy_result res = {};
 
@@ -374,7 +374,7 @@ TEST_F(EfaProtoProtoZeroCopyTest, zero_copy_send_end_to_end)
 	EXPECT_EQ(res.cq_readerr_after_completion, -FI_EAGAIN);
 }
 
-struct EfaProtoProtoBoundsCase {
+struct EfaProtoBoundsCase {
 	const char *name;
 	enum efa_test_proto_bounds_case input;
 	ssize_t expected_ret;
@@ -382,7 +382,7 @@ struct EfaProtoProtoBoundsCase {
 	const char *expected_proto;
 };
 
-class EfaProtoProtoBoundsTest : public TestWithParam<EfaProtoProtoBoundsCase>
+class EfaProtoBoundsTest : public TestWithParam<EfaProtoBoundsCase>
 {
 	protected:
 	struct efa_resource resource = {};
@@ -411,9 +411,9 @@ class EfaProtoProtoBoundsTest : public TestWithParam<EfaProtoProtoBoundsCase>
  * bounds, since only those protocols can carry it. A one-packet write rejected
  * by eager_write does not fall through to the multi-packet long CTS protocol.
  */
-TEST_P(EfaProtoProtoBoundsTest, selection)
+TEST_P(EfaProtoBoundsTest, selection)
 {
-	const EfaProtoProtoBoundsCase &c = GetParam();
+	const EfaProtoBoundsCase &c = GetParam();
 	struct efa_test_proto_select_result res = {};
 
 	ASSERT_EQ(efa_test_proto_bounds_select(resource.ep, resource.av, resource.domain, c.input, &res), 0);
@@ -422,25 +422,25 @@ TEST_P(EfaProtoProtoBoundsTest, selection)
 }
 
 INSTANTIATE_TEST_SUITE_P(
-	, EfaProtoProtoBoundsTest,
-	Values(EfaProtoProtoBoundsCase{"overlap_prefers_eager", EFA_TEST_PROTO_BOUNDS_OVERLAP, 0, "eager"},
-	       EfaProtoProtoBoundsCase{"eager_max_lets_medium_win", EFA_TEST_PROTO_BOUNDS_MEDIUM_MIN, 0, "medium"},
-	       EfaProtoProtoBoundsCase{"gap", EFA_TEST_PROTO_BOUNDS_GAP, -FI_EOPNOTSUPP, ""},
-	       EfaProtoProtoBoundsCase{"inject_ignores_eager_max", EFA_TEST_PROTO_BOUNDS_INJECT, 0, "eager"},
-	       EfaProtoProtoBoundsCase{"small_write_gap", EFA_TEST_PROTO_BOUNDS_WRITE_GAP, -FI_EOPNOTSUPP, ""},
-	       EfaProtoProtoBoundsCase{"inject_write_ignores_eager_write_max", EFA_TEST_PROTO_BOUNDS_WRITE_INJECT, 0, "eager_write"}),
-	[](const testing::TestParamInfo<EfaProtoProtoBoundsCase> &info) {
+	, EfaProtoBoundsTest,
+	Values(EfaProtoBoundsCase{"overlap_prefers_eager", EFA_TEST_PROTO_BOUNDS_OVERLAP, 0, "eager"},
+	       EfaProtoBoundsCase{"eager_max_lets_medium_win", EFA_TEST_PROTO_BOUNDS_MEDIUM_MIN, 0, "medium"},
+	       EfaProtoBoundsCase{"gap", EFA_TEST_PROTO_BOUNDS_GAP, -FI_EOPNOTSUPP, ""},
+	       EfaProtoBoundsCase{"inject_ignores_eager_max", EFA_TEST_PROTO_BOUNDS_INJECT, 0, "eager"},
+	       EfaProtoBoundsCase{"small_write_gap", EFA_TEST_PROTO_BOUNDS_WRITE_GAP, -FI_EOPNOTSUPP, ""},
+	       EfaProtoBoundsCase{"inject_write_ignores_eager_write_max", EFA_TEST_PROTO_BOUNDS_WRITE_INJECT, 0, "eager_write"}),
+	[](const testing::TestParamInfo<EfaProtoBoundsCase> &info) {
 		return std::string(info.param.name);
 	});
 
-struct EfaProtoProtoForceCase {
+struct EfaProtoForceCase {
 	const char *name;
 	const char *forced;
 	ssize_t expected_ret;
 	const char *expected_proto;
 };
 
-class EfaProtoProtoForceTest : public TestWithParam<EfaProtoProtoForceCase>
+class EfaProtoForceTest : public TestWithParam<EfaProtoForceCase>
 {
 	protected:
 	struct efa_resource resource = {};
@@ -460,9 +460,9 @@ class EfaProtoProtoForceTest : public TestWithParam<EfaProtoProtoForceCase>
 	}
 };
 
-TEST_P(EfaProtoProtoForceTest, forced_protocol_is_used_or_selection_fails)
+TEST_P(EfaProtoForceTest, forced_protocol_is_used_or_selection_fails)
 {
-	const EfaProtoProtoForceCase &c = GetParam();
+	const EfaProtoForceCase &c = GetParam();
 	struct efa_test_proto_select_result res = {};
 
 	ASSERT_EQ(efa_test_proto_force_select_send(resource.ep, resource.av,
@@ -474,18 +474,18 @@ TEST_P(EfaProtoProtoForceTest, forced_protocol_is_used_or_selection_fails)
 }
 
 INSTANTIATE_TEST_SUITE_P(
-	, EfaProtoProtoForceTest,
-	Values(EfaProtoProtoForceCase{"medium_ignores_size_bound", "medium", 0,
+	, EfaProtoForceTest,
+	Values(EfaProtoForceCase{"medium_ignores_size_bound", "medium", 0,
 				    "medium"},
-	       EfaProtoProtoForceCase{"unsupported_longread_fails", "longread",
+	       EfaProtoForceCase{"unsupported_longread_fails", "longread",
 				    -FI_EOPNOTSUPP, ""},
-	       EfaProtoProtoForceCase{"unknown_name_fails", "no_such_proto",
+	       EfaProtoForceCase{"unknown_name_fails", "no_such_proto",
 				    -FI_EOPNOTSUPP, ""}),
-	[](const testing::TestParamInfo<EfaProtoProtoForceCase> &info) {
+	[](const testing::TestParamInfo<EfaProtoForceCase> &info) {
 		return std::string(info.param.name);
 	});
 
-class EfaProtoProtoReadTest : public Test
+class EfaProtoReadTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
@@ -518,7 +518,7 @@ class EfaProtoProtoReadTest : public Test
 	}
 };
 
-TEST_F(EfaProtoProtoReadTest, longread_selected_for_large_msg)
+TEST_F(EfaProtoReadTest, longread_selected_for_large_msg)
 {
 	struct efa_test_proto_select_result res = {};
 
@@ -529,7 +529,7 @@ TEST_F(EfaProtoProtoReadTest, longread_selected_for_large_msg)
 	EXPECT_STREQ(res.proto_name, "longread");
 }
 
-TEST_F(EfaProtoProtoReadTest, longread_declined_without_mr)
+TEST_F(EfaProtoReadTest, longread_declined_without_mr)
 {
 	struct efa_test_proto_select_result res = {};
 
@@ -541,7 +541,7 @@ TEST_F(EfaProtoProtoReadTest, longread_declined_without_mr)
 	EXPECT_STRNE(res.proto_name, "runtread");
 }
 
-TEST_F(EfaProtoProtoReadTest, runtread_declined_for_delivery_complete)
+TEST_F(EfaProtoReadTest, runtread_declined_for_delivery_complete)
 {
 	struct efa_test_proto_select_result res = {};
 
@@ -554,21 +554,21 @@ TEST_F(EfaProtoProtoReadTest, runtread_declined_for_delivery_complete)
 	EXPECT_STREQ(res.proto_name, "longread");
 }
 
-struct EfaProtoProtoBeforeHandshakeCase {
+struct EfaProtoBeforeHandshakeCase {
 	const char *name;
 	int homogeneous_peers;
 	const char *expected_proto;
 };
 
-class EfaProtoProtoBeforeHandshakeTest
-	: public EfaProtoProtoReadTest,
-	  public testing::WithParamInterface<EfaProtoProtoBeforeHandshakeCase>
+class EfaProtoBeforeHandshakeTest
+	: public EfaProtoReadTest,
+	  public testing::WithParamInterface<EfaProtoBeforeHandshakeCase>
 {
 };
 
-TEST_P(EfaProtoProtoBeforeHandshakeTest, selects_before_handshake)
+TEST_P(EfaProtoBeforeHandshakeTest, selects_before_handshake)
 {
-	const EfaProtoProtoBeforeHandshakeCase &c = GetParam();
+	const EfaProtoBeforeHandshakeCase &c = GetParam();
 	struct efa_test_proto_select_result res = {};
 
 	ASSERT_EQ(efa_test_proto_select_before_handshake(
@@ -580,15 +580,15 @@ TEST_P(EfaProtoProtoBeforeHandshakeTest, selects_before_handshake)
 }
 
 INSTANTIATE_TEST_SUITE_P(
-	, EfaProtoProtoBeforeHandshakeTest,
-	Values(EfaProtoProtoBeforeHandshakeCase{"longcts", 0, "longcts"},
-	       EfaProtoProtoBeforeHandshakeCase{"homogeneous_peers_runtread", 1,
+	, EfaProtoBeforeHandshakeTest,
+	Values(EfaProtoBeforeHandshakeCase{"longcts", 0, "longcts"},
+	       EfaProtoBeforeHandshakeCase{"homogeneous_peers_runtread", 1,
 					      "runtread"}),
-	[](const testing::TestParamInfo<EfaProtoProtoBeforeHandshakeCase> &info) {
+	[](const testing::TestParamInfo<EfaProtoBeforeHandshakeCase> &info) {
 		return std::string(info.param.name);
 	});
 
-TEST_F(EfaProtoProtoReadTest, longread_construct_builds_one_pke)
+TEST_F(EfaProtoReadTest, longread_construct_builds_one_pke)
 {
 	struct efa_test_proto_longread_construct_result res = {};
 
@@ -612,7 +612,7 @@ TEST_F(EfaProtoProtoReadTest, longread_construct_builds_one_pke)
 	EXPECT_EQ(res.pkt_size, res.expected_pkt_size);
 }
 
-TEST_F(EfaProtoProtoReadTest, longread_construct_is_repeatable)
+TEST_F(EfaProtoReadTest, longread_construct_is_repeatable)
 {
 	struct efa_test_proto_repeat_result res = {};
 
@@ -633,7 +633,7 @@ TEST_F(EfaProtoProtoReadTest, longread_construct_is_repeatable)
 	EXPECT_EQ(res.read_msg_in_flight_after_second_hook, 1);
 }
 
-TEST_F(EfaProtoProtoReadTest, runtread_construct_is_repeatable)
+TEST_F(EfaProtoReadTest, runtread_construct_is_repeatable)
 {
 	struct efa_test_proto_repeat_result res = {};
 
@@ -662,7 +662,7 @@ TEST_F(EfaProtoProtoReadTest, runtread_construct_is_repeatable)
 	EXPECT_STREQ(res.next_proto_name, "longread");
 }
 
-class EfaProtoProtoLongctsTest : public Test
+class EfaProtoLongctsTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
@@ -690,7 +690,7 @@ class EfaProtoProtoLongctsTest : public Test
 	}
 };
 
-TEST_F(EfaProtoProtoLongctsTest, longcts_selected_for_large_msg)
+TEST_F(EfaProtoLongctsTest, longcts_selected_for_large_msg)
 {
 	struct efa_test_proto_select_result res = {};
 
@@ -701,7 +701,7 @@ TEST_F(EfaProtoProtoLongctsTest, longcts_selected_for_large_msg)
 	EXPECT_STREQ(res.proto_name, "longcts");
 }
 
-TEST_F(EfaProtoProtoLongctsTest, longcts_construct_builds_one_pke)
+TEST_F(EfaProtoLongctsTest, longcts_construct_builds_one_pke)
 {
 	struct efa_test_proto_longcts_construct_result res = {};
 
@@ -722,7 +722,7 @@ TEST_F(EfaProtoProtoLongctsTest, longcts_construct_builds_one_pke)
 	EXPECT_EQ(res.credit_request, res.expected_credit_request);
 }
 
-TEST_F(EfaProtoProtoLongctsTest, longcts_construct_is_repeatable)
+TEST_F(EfaProtoLongctsTest, longcts_construct_is_repeatable)
 {
 	struct efa_test_proto_repeat_result res = {};
 
@@ -743,7 +743,7 @@ TEST_F(EfaProtoProtoLongctsTest, longcts_construct_is_repeatable)
 	EXPECT_EQ(res.bytes_sent_after_second_hook, res.first_payload_size);
 }
 
-TEST_F(EfaProtoProtoLongctsTest, longcts_peer_abort_completes_txe_once)
+TEST_F(EfaProtoLongctsTest, longcts_peer_abort_completes_txe_once)
 {
 	struct efa_test_proto_longcts_peer_abort_result res = {};
 
@@ -775,7 +775,7 @@ TEST_F(EfaProtoProtoLongctsTest, longcts_peer_abort_completes_txe_once)
 	EXPECT_EQ(res.ope_list_final, 0u);
 }
 
-class EfaProtoProtoReadNackReqTest : public Test
+class EfaProtoReadNackReqTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
@@ -795,7 +795,7 @@ class EfaProtoProtoReadNackReqTest : public Test
 	}
 };
 
-TEST_F(EfaProtoProtoReadNackReqTest, longcts_read_nack_req_completes_txe_last)
+TEST_F(EfaProtoReadNackReqTest, longcts_read_nack_req_completes_txe_last)
 {
 	struct efa_test_proto_read_nack_req_result res = {};
 
@@ -818,14 +818,14 @@ TEST_F(EfaProtoProtoReadNackReqTest, longcts_read_nack_req_completes_txe_last)
 	EXPECT_TRUE(res.cq_entry_is_send);
 }
 
-class EfaProtoProtoReadNackTest : public EfaProtoProtoReadTest
+class EfaProtoReadNackTest : public EfaProtoReadTest
 {
 	protected:
 	StrictMock<MockEfa> mock_efa;
 
 	void SetUp() override
 	{
-		EfaProtoProtoReadTest::SetUp();
+		EfaProtoReadTest::SetUp();
 		if (IsSkipped() || HasFatalFailure())
 			return;
 		MockEfa::set(&mock_efa);
@@ -834,19 +834,19 @@ class EfaProtoProtoReadNackTest : public EfaProtoProtoReadTest
 	void TearDown() override
 	{
 		MockEfa::set(nullptr);
-		EfaProtoProtoReadTest::TearDown();
+		EfaProtoReadTest::TearDown();
 	}
 };
 
 /* Parameters: whether the send is a runt read (else a long read), and
  * whether the READ_NACK arrives after its REQ packets complete. */
-class EfaProtoProtoReadNackOrderTest
-	: public EfaProtoProtoReadNackTest,
+class EfaProtoReadNackOrderTest
+	: public EfaProtoReadNackTest,
 	  public testing::WithParamInterface<std::tuple<bool, bool>>
 {
 };
 
-TEST_P(EfaProtoProtoReadNackOrderTest, longcts_read_nack_continues_in_api_path)
+TEST_P(EfaProtoReadNackOrderTest, longcts_read_nack_continues_in_api_path)
 {
 	struct efa_test_proto_read_nack_result res = {};
 	bool runt = std::get<0>(GetParam());
@@ -899,7 +899,7 @@ TEST_P(EfaProtoProtoReadNackOrderTest, longcts_read_nack_continues_in_api_path)
 }
 
 INSTANTIATE_TEST_SUITE_P(
-	, EfaProtoProtoReadNackOrderTest,
+	, EfaProtoReadNackOrderTest,
 	testing::Combine(testing::Bool(), testing::Bool()),
 	[](const testing::TestParamInfo<std::tuple<bool, bool>> &info) {
 		return std::string(std::get<0>(info.param) ? "runtread_" :
@@ -909,13 +909,13 @@ INSTANTIATE_TEST_SUITE_P(
 	});
 
 /* Parameter: whether the READ_NACK arrives after the RTW packet completes. */
-class EfaProtoProtoReadNackWriteTest
-	: public EfaProtoProtoReadNackTest,
+class EfaProtoReadNackWriteTest
+	: public EfaProtoReadNackTest,
 	  public testing::WithParamInterface<bool>
 {
 };
 
-TEST_P(EfaProtoProtoReadNackWriteTest, longread_write_read_nack_continues_on_longcts_write)
+TEST_P(EfaProtoReadNackWriteTest, longread_write_read_nack_continues_on_longcts_write)
 {
 	struct efa_test_proto_read_nack_write_result res = {};
 	bool nack_after_rtw_completion = GetParam();
@@ -957,7 +957,7 @@ TEST_P(EfaProtoProtoReadNackWriteTest, longread_write_read_nack_continues_on_lon
 	EXPECT_EQ(posts, 2u);
 }
 
-INSTANTIATE_TEST_SUITE_P(, EfaProtoProtoReadNackWriteTest, testing::Bool(),
+INSTANTIATE_TEST_SUITE_P(, EfaProtoReadNackWriteTest, testing::Bool(),
 			 [](const testing::TestParamInfo<bool> &info) {
 				 return std::string(info.param ?
 						    "nack_after_rtw_completion" :
@@ -965,7 +965,7 @@ INSTANTIATE_TEST_SUITE_P(, EfaProtoProtoReadNackWriteTest, testing::Bool(),
 			 });
 
 /* Parameter: whether the RMA is a read (else a write). */
-class EfaProtoProtoRmaChoiceTest : public Test,
+class EfaProtoRmaChoiceTest : public Test,
 				   public testing::WithParamInterface<bool>
 {
 	protected:
@@ -989,7 +989,7 @@ class EfaProtoProtoRmaChoiceTest : public Test,
 	}
 };
 
-TEST_P(EfaProtoProtoRmaChoiceTest, rma_chooses_protocol_after_handshake)
+TEST_P(EfaProtoRmaChoiceTest, rma_chooses_protocol_after_handshake)
 {
 	struct efa_test_proto_rma_handshake_result res = {};
 
@@ -1010,7 +1010,7 @@ TEST_P(EfaProtoProtoRmaChoiceTest, rma_chooses_protocol_after_handshake)
 	EXPECT_EQ(res.req_pkt_type, res.expected_req_pkt_type);
 }
 
-TEST_P(EfaProtoProtoRmaChoiceTest, rma_choice_error_frees_txe)
+TEST_P(EfaProtoRmaChoiceTest, rma_choice_error_frees_txe)
 {
 	struct efa_test_proto_rma_choice_error_result res = {};
 
@@ -1023,12 +1023,12 @@ TEST_P(EfaProtoProtoRmaChoiceTest, rma_choice_error_frees_txe)
 	EXPECT_EQ(res.ope_list_after, 0u);
 }
 
-INSTANTIATE_TEST_SUITE_P(, EfaProtoProtoRmaChoiceTest, testing::Bool(),
+INSTANTIATE_TEST_SUITE_P(, EfaProtoRmaChoiceTest, testing::Bool(),
 			 [](const testing::TestParamInfo<bool> &info) {
 				 return std::string(info.param ? "read" : "write");
 			 });
 
-class EfaProtoProtoReadNackWriteRecvTest : public Test
+class EfaProtoReadNackWriteRecvTest : public Test
 {
 	protected:
 	struct efa_resource resource = {};
@@ -1061,7 +1061,7 @@ class EfaProtoProtoReadNackWriteRecvTest : public Test
 	}
 };
 
-TEST_F(EfaProtoProtoReadNackWriteRecvTest, longread_write_read_nack_releases_rxe)
+TEST_F(EfaProtoReadNackWriteRecvTest, longread_write_read_nack_releases_rxe)
 {
 	struct efa_test_proto_rtw_read_nack_result res = {};
 	uintptr_t wr_id = 0;

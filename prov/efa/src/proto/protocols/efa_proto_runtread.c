@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_runtread.h"
+#include "efa_proto_runtread.h"
 #include "efa.h"
 #include "efa_proto_domain.h"
 #include "efa_proto_ope.h"
@@ -27,11 +27,11 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#45-runting-read-message-subprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#45-runting-read-message-subprotocol
  */
 
 static ssize_t
-efa_proto_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
+efa_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
 	struct efa_proto_runtread_rtm_base_hdr *rtm_hdr =
@@ -75,15 +75,16 @@ efa_proto_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * enough to be worth a read, a source buffer the device can read from directly,
  * a peer that supports RDMA read, and a non-zero runt allowance for that peer.
  */
-static bool efa_proto_proto_runtread_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_runtread_can_use_for_send(struct efa_proto_proto *proto,
 						    struct efa_proto_ope *txe,
 						    int req_pkt_type,
 						    uint16_t header_flags,
-						    int iface, bool use_p2p)
+						    int hmem_iface,
+						    bool use_p2p)
 {
 	int i;
 
-	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
 	/*
@@ -127,16 +128,16 @@ static bool efa_proto_proto_runtread_can_use_for_send(struct efa_proto_proto *pr
 	return efa_proto_peer_get_runt_size(txe->peer, txe->ep, txe) > 0;
 }
 
-static bool efa_proto_proto_runtread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
-	switch (bounds_profile_iface) {
+static bool efa_proto_runtread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_hmem_iface, enum fi_hmem_iface bounds_profile_hmem_iface){
+	switch (bounds_profile_hmem_iface) {
 	case FI_HMEM_SYSTEM:
-		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
+		proto->min_size[target_hmem_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
 		return true;
 	case FI_HMEM_SYNAPSEAI:
-		proto->min_size[target_iface] = 1;
+		proto->min_size[target_hmem_iface] = 1;
 		return false;
 	default:
-		proto->min_size[target_iface] = efa_proto_proto_max_eager_msg_size_with_largest_header() + 1;
+		proto->min_size[target_hmem_iface] = efa_proto_max_eager_msg_size_with_largest_header() + 1;
 		return true;
 	}
 }
@@ -144,23 +145,23 @@ static bool efa_proto_proto_runtread_set_bounds(struct efa_proto_proto *proto, e
 EFA_PROTO_PROTO_DEF(runtread,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
-	.set_bounds = &efa_proto_proto_runtread_set_bounds,
+	.set_bounds = &efa_proto_runtread_set_bounds,
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_runtread_can_use_for_send,
-	.construct_tx_pkes = &efa_proto_proto_runtread_construct_tx_pkes,
+	.can_use_protocol = &efa_proto_runtread_can_use_for_send,
+	.construct_tx_pkes = &efa_proto_runtread_construct_tx_pkes,
 	/*
 	 * The runt read REQ has no delivery complete variant, so the DC entries
 	 * point at the non-DC types to keep the
 	 * req_pkt_type_tagged == req_pkt_type + 1 relation that
-	 * efa_proto_proto_req_pkt_type() asserts. can_use_protocol() rules a DC
+	 * efa_proto_req_pkt_type() asserts. can_use_protocol() rules a DC
 	 * send out before those entries can be selected.
 	 */
 	.req_pkt_type = EFA_PROTO_RUNTREAD_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_RUNTREAD_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_RUNTREAD_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_PROTO_RUNTREAD_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_runtread_handle_tx_pkes_posted,
-	.handle_unexp_pke_match = &efa_proto_proto_runtread_handle_matched_rtm,
+	.handle_tx_pkes_posted = &efa_proto_runtread_handle_tx_pkes_posted,
+	.handle_unexp_pke_match = &efa_proto_runtread_handle_matched_rtm,
 );
 
 /**
@@ -180,7 +181,7 @@ EFA_PROTO_PROTO_DEF(runtread,
  * slot by efa_proto_txe_release_read_msg_slot() via whichever of the EOR,
  * READ_NACK, PEER_ERROR or sender-abort paths resolves the transfer.
  */
-void efa_proto_proto_runtread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
+void efa_proto_runtread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 						  struct efa_proto_ope *txe)
 {
 	assert(txe->bytes_runt);
@@ -225,7 +226,7 @@ void efa_proto_proto_runtread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
  * completion path, whose efa_proto_ope_handle_send_completed() asserts the flag is
  * clear.
  */
-ssize_t efa_proto_proto_runtread_handle_rtm_send_completion(
+ssize_t efa_proto_runtread_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
@@ -263,7 +264,7 @@ ssize_t efa_proto_proto_runtread_handle_rtm_send_completion(
  * Only the first call computes the size, so a send that is queued and reposted
  * carries the same runt on every attempt.
  */
-static void efa_proto_proto_runtread_set_runt_size(struct efa_proto_ep *ep,
+static void efa_proto_runtread_set_runt_size(struct efa_proto_ep *ep,
 						 struct efa_proto_ope *txe)
 {
 	assert(txe->type == EFA_PROTO_TXE);
@@ -287,7 +288,7 @@ static void efa_proto_proto_runtread_set_runt_size(struct efa_proto_ep *ep,
  * @return 0 on success, -FI_EAGAIN when the TX packet pool does not have
  *	   enough free packets
  */
-static ssize_t efa_proto_proto_runtread_plan_tx_pkes(struct efa_proto_ep *ep,
+static ssize_t efa_proto_runtread_plan_tx_pkes(struct efa_proto_ep *ep,
 						   struct efa_proto_ope *txe,
 						   int req_pkt_type,
 						   size_t *pkt_entry_cnt,
@@ -303,17 +304,17 @@ static ssize_t efa_proto_proto_runtread_plan_tx_pkes(struct efa_proto_ep *ep,
 	if (efa_proto_ep_get_available_tx_pkts(ep) == 0)
 		return -FI_EAGAIN;
 
-	efa_proto_proto_runtread_set_runt_size(ep, txe);
+	efa_proto_runtread_set_runt_size(ep, txe);
 
 	/* Leave room in every packet for the read iov array. */
 	hdr_size = efa_proto_pkt_type_get_req_hdr_size(
 			   req_pkt_type,
-			   efa_proto_proto_req_header_flags(txe->peer, txe->fi_flags),
+			   efa_proto_req_header_flags(txe->peer, txe->fi_flags),
 			   0 /* rma_iov_count */) +
 		   txe->iov_count * sizeof(struct fi_rma_iov);
-	max_data_size = efa_proto_proto_max_req_data_capacity(ep, hdr_size);
+	max_data_size = efa_proto_max_req_data_capacity(ep, hdr_size);
 
-	return efa_proto_proto_split_req_data(ep, txe, txe->bytes_runt,
+	return efa_proto_split_req_data(ep, txe, txe->bytes_runt,
 					    max_data_size, pkt_entry_cnt,
 					    pkt_entry_data_size_vec);
 }
@@ -334,7 +335,7 @@ static ssize_t efa_proto_proto_runtread_plan_tx_pkes(struct efa_proto_ep *ep,
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_proto_proto_runtread_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_runtread_construct_tx_pkes(struct efa_proto_ep *ep,
 					     struct efa_proto_ope *txe,
 					     uint64_t *pke_send_flags)
 {
@@ -379,7 +380,7 @@ int efa_proto_proto_runtread_construct_tx_pkes(struct efa_proto_ep *ep,
 	 */
 	assert(efa_proto_pkt_type_is_runtread(req_pkt_type));
 
-	ret = efa_proto_proto_runtread_plan_tx_pkes(ep, txe, req_pkt_type,
+	ret = efa_proto_runtread_plan_tx_pkes(ep, txe, req_pkt_type,
 						  &pkt_entry_cnt,
 						  pkt_entry_data_size_vec);
 	if (ret)
@@ -394,7 +395,7 @@ int efa_proto_proto_runtread_construct_tx_pkes(struct efa_proto_ep *ep,
 	for (i = 0; i < pkt_entry_cnt; ++i) {
 		assert(pkt_entry_data_size_vec[i] > 0);
 
-		pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
+		pkt_entry = efa_proto_tx_pke_init_common(txe, txe->peer);
 		if (OFI_UNLIKELY(!pkt_entry)) {
 			ret = -FI_EAGAIN;
 			goto err_release_pkes;
@@ -404,7 +405,7 @@ int efa_proto_proto_runtread_construct_tx_pkes(struct efa_proto_ep *ep,
 		pkt_entry_cnt_allocated++;
 
 		pkt_entry->handle_pke =
-			&efa_proto_proto_runtread_handle_rtm_send_completion;
+			&efa_proto_runtread_handle_rtm_send_completion;
 
 		rtm_hdr = efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry);
 		rtm_hdr->msg_length = txe->total_len;

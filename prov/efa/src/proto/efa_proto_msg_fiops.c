@@ -20,8 +20,8 @@
 
 #include "efa_mr.h"
 #include "efa_proto_proto.h"
-#include "protocols/efa_proto_proto_eager.h"
-#include "protocols/efa_proto_proto_zero_copy.h"
+#include "protocols/efa_proto_eager.h"
+#include "protocols/efa_proto_zero_copy.h"
 #include "efa_proto_tracepoint.h"
 
 /**
@@ -97,7 +97,7 @@ static inline ssize_t efa_proto_msg_send_constructed_pkes(struct efa_proto_ep *e
  * #efa_proto_msg_repost_rtm_proto, because its contract differs.
  *
  * @param[in,out]	ep	endpoint
- * @param[in,out]	txe	send operation, filled by efa_proto_proto_txe_fill
+ * @param[in,out]	txe	send operation, filled by efa_proto_txe_fill
  * @param[in]		proto	protocol selected for this operation
  * @return 0 on success, negative errno on failure. On failure the caller
  *	   releases the txe and rolls back peer->next_msg_id.
@@ -152,7 +152,7 @@ ssize_t efa_proto_msg_repost_rtm_proto(struct efa_proto_ep *ep,
 	 * are talking to an old peer that is in zero-copy receive mode.
 	 * So we have to check again if we need to use the zero-copy protocol.
 	 */
-	efa_proto_proto_zero_copy_reselect_queued_before_handshake(txe);
+	efa_proto_zero_copy_reselect_queued_before_handshake(txe);
 	proto = txe->proto;
 
 	if (efa_proto_ep_get_available_tx_pkts(ep) == 0)
@@ -221,7 +221,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	/*
 	 * A peer with zero-copy receive enabled rejects any packet that carries
 	 * a protocol header, so the zero-copy protocol is its only option: go
-	 * straight to it. Keeping it out of efa_proto_protocols[] spares every
+	 * straight to it. Keeping it out of efa_proto_ifaces[] spares every
 	 * other send a walk past a protocol it can never use.
 	 *
 	 * If we're entering the zero-copy mode, then we are guaranteed that
@@ -231,9 +231,9 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	if (efa_proto_peer_expects_zero_hdr_data_transfer(peer)) {
 		proto = &efa_proto_proto_zero_copy;
 		txe->proto = proto;
-		efa_proto_proto_txe_init_buffers(ep, msg, txe);
+		efa_proto_txe_init_buffers(ep, msg, txe);
 	} else {
-		err = efa_proto_proto_select_send_protocol(ep, peer, msg, op,
+		err = efa_proto_select_send_protocol(ep, peer, msg, op,
 							 fi_flags, txe, &proto);
 		if (err) {
 			/*
@@ -250,7 +250,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 
 	assert(proto);
 
-	efa_proto_proto_txe_fill(txe, ep, peer, msg, op, tag, fi_flags,
+	efa_proto_txe_fill(txe, ep, peer, msg, op, tag, fi_flags,
 			       internal_flags, proto);
 
 	/*
@@ -259,7 +259,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	 * the peer's user_recv_qp and route packets accordingly. The protocol
 	 * selected above assumed the peer accepts headers, so the repost after
 	 * the handshake revisits that choice; see
-	 * efa_proto_proto_zero_copy_reselect_queued_before_handshake().
+	 * efa_proto_zero_copy_reselect_queued_before_handshake().
 	 *
 	 * Other protos check for peer capabilities during proto selection
 	 * via efa_proto_interop_rdma_read(), so no need to wait for a

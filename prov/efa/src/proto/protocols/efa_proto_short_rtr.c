@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_short_rtr.h"
+#include "efa_proto_short_rtr.h"
 #include "efa.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
@@ -21,7 +21,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#emulated-short-read-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#emulated-short-read-featuresubprotocol
  */
 
 /**
@@ -30,13 +30,14 @@
  * The whole read is returned in a single response packet, so short RTR is only
  * usable when the requested data fits in one READRSP packet after its header.
  */
-static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_proto *proto,
+static bool efa_proto_short_rtr_can_use(struct efa_proto_proto *proto,
 					    struct efa_proto_ope *txe,
 					    int req_pkt_type,
-					    uint16_t header_flags, int iface,
+					    uint16_t header_flags,
+					    int hmem_iface,
 					    bool use_p2p)
 {
-	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
 	return txe->total_len <
@@ -45,11 +46,11 @@ static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_proto *proto,
 
 EFA_PROTO_PROTO_DEF(short_rtr,
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_short_rtr_can_use,
-	.construct_tx_pkes = &efa_proto_proto_short_rtr_construct_tx_pkes,
+	.can_use_protocol = &efa_proto_short_rtr_can_use,
+	.construct_tx_pkes = &efa_proto_short_rtr_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_SHORT_RTR_PKT,
 	.req_pkt_type_dc = EFA_PROTO_SHORT_RTR_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
+	.handle_tx_pkes_posted = &efa_proto_handle_tx_pkes_posted_no_op,
 );
 
 /**
@@ -61,7 +62,7 @@ EFA_PROTO_PROTO_DEF(short_rtr,
  * efa_proto_ope_handle_recv_completed() reports the completion and releases it,
  * whichever happens last.
  */
-ssize_t efa_proto_proto_short_rtr_handle_send_completion(
+ssize_t efa_proto_short_rtr_handle_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
@@ -102,7 +103,7 @@ static ssize_t efa_proto_pke_init_short_rtr(struct efa_proto_pke *pkt_entry,
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_proto_proto_short_rtr_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_short_rtr_construct_tx_pkes(struct efa_proto_ep *ep,
 					      struct efa_proto_ope *txe,
 					      uint64_t *pke_send_flags)
 {
@@ -123,7 +124,7 @@ int efa_proto_proto_short_rtr_construct_tx_pkes(struct efa_proto_ep *ep,
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 	pkt_entry->handle_pke =
-		&efa_proto_proto_short_rtr_handle_send_completion;
+		&efa_proto_short_rtr_handle_send_completion;
 
 	ret = efa_proto_pke_init_short_rtr(pkt_entry, txe);
 	if (ret)

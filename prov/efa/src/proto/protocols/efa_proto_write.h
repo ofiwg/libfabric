@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
-#ifndef EFA_PROTO_PROTO_WRITE_H
-#define EFA_PROTO_PROTO_WRITE_H
+#ifndef EFA_PROTO_WRITE_H
+#define EFA_PROTO_WRITE_H
 
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
@@ -22,7 +22,7 @@
  * negative libfabric error code on error.
  */
 static inline
-ssize_t efa_proto_proto_write_rtw_pke_init_common(struct efa_proto_pke *pkt_entry,
+ssize_t efa_proto_write_rtw_pke_init_common(struct efa_proto_pke *pkt_entry,
 				    struct efa_proto_ope *txe,
 				    struct efa_rma_iov *rma_iov)
 {
@@ -41,4 +41,4 @@ ssize_t efa_proto_proto_write_rtw_pke_init_common(struct efa_proto_pke *pkt_entr
 	return efa_proto_pke_init_payload_from_ope(pkt_entry, txe, hdr_size, 0, data_size);
 }
 
-#endif /* EFA_PROTO_PROTO_WRITE_H */
+#endif /* EFA_PROTO_WRITE_H */

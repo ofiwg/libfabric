@@ -17,11 +17,11 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_protocol.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
-#include "proto/protocols/efa_proto_proto_longread.h"
-#include "proto/protocols/efa_proto_proto_medium.h"
-#include "proto/protocols/efa_proto_proto_runtread.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_longread.h"
+#include "proto/protocols/efa_proto_medium.h"
+#include "proto/protocols/efa_proto_runtread.h"
 
 int efa_test_rtm_read_nack_missing_rxe(struct fid_ep *ep, fi_addr_t peer_addr,
 				       int tagged, ssize_t *ret)
@@ -46,7 +46,7 @@ int efa_test_rtm_read_nack_missing_rxe(struct fid_ep *ep, fi_addr_t peer_addr,
 	memset(rtm_hdr, 0, sizeof(*rtm_hdr));
 	rtm_hdr->type = tagged ? EFA_PROTO_LONGCTS_TAGRTM_PKT
 			       : EFA_PROTO_LONGCTS_MSGRTM_PKT;
-	rtm_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtm_hdr->version = EFA_PROTO_VERSION;
 	rtm_hdr->flags = EFA_PROTO_REQ_MSG | EFA_PROTO_REQ_READ_NACK;
 	if (tagged)
 		rtm_hdr->flags |= EFA_PROTO_REQ_TAGGED;
@@ -130,7 +130,7 @@ int efa_test_failed_reorder_msg_releases_rx_pkt(struct fid_ep *ep,
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pke->wiredata;
 	memset(rtm_hdr, 0, sizeof(*rtm_hdr));
 	rtm_hdr->type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
-	rtm_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtm_hdr->version = EFA_PROTO_VERSION;
 	rtm_hdr->flags = EFA_PROTO_REQ_MSG;
 	rtm_hdr->msg_id = msg_id;
 
@@ -186,7 +186,7 @@ int efa_test_failed_reorder_msg_overflow_releases_rx_pkt_and_entry(
 	rtm_hdr = (struct efa_proto_rtm_base_hdr *) pke->wiredata;
 	memset(rtm_hdr, 0, sizeof(*rtm_hdr));
 	rtm_hdr->type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
-	rtm_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtm_hdr->version = EFA_PROTO_VERSION;
 	rtm_hdr->flags = EFA_PROTO_REQ_MSG;
 	rtm_hdr->msg_id = msg_id;
 
@@ -215,7 +215,7 @@ efa_test_reorder_pke(struct efa_proto_ep *ep, struct efa_proto_peer *peer,
 
 	ep->efa_rx_pkts_posted = efa_base_ep_get_rx_pool_size(&ep->base_ep);
 	pke->peer = peer;
-	hdr.hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr.hdr.version = EFA_PROTO_VERSION;
 	hdr.hdr.type = EFA_PROTO_EAGER_MSGRTM_PKT;
 	hdr.hdr.flags = EFA_PROTO_PKT_CONNID_HDR | EFA_PROTO_REQ_MSG;
 	hdr.hdr.msg_id = msg_id;
@@ -286,7 +286,7 @@ int efa_test_reordered_rta_retains_callback(
 	if (!peer)
 		return -FI_EINVAL;
 
-	hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr.version = EFA_PROTO_VERSION;
 	hdr.flags = EFA_PROTO_REQ_ATOMIC;
 	saved_rx_copy_ooo = efa_env.rx_copy_ooo;
 	efa_env.rx_copy_ooo = 0;
@@ -365,7 +365,7 @@ static struct efa_proto_pke *efa_test_order_pke(struct efa_proto_ep *ep,
 	pke->peer = peer;
 	hdr = (struct efa_proto_rtm_base_hdr *) pke->wiredata;
 	memset(hdr, 0, atomic ? sizeof(struct efa_proto_rta_hdr) : sizeof(*hdr));
-	hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr->version = EFA_PROTO_VERSION;
 	hdr->type = atomic ? EFA_PROTO_WRITE_RTA_PKT : EFA_PROTO_EAGER_MSGRTM_PKT;
 	hdr->flags = atomic ? EFA_PROTO_REQ_ATOMIC : EFA_PROTO_REQ_MSG;
 	hdr->msg_id = msg_id;
@@ -594,7 +594,7 @@ static struct efa_proto_ope *efa_test_rtm_alloc_txe(struct efa_proto_ep *ep,
 /*
  * Build an eager RTM packet the way the eager protocol does.
  *
- * The eager protocol (efa_proto_proto_eager_construct_tx_pkes) allocates its own
+ * The eager protocol (efa_proto_eager_construct_tx_pkes) allocates its own
  * packet entry and so cannot stamp a caller-supplied one. This mirrors the
  * header and payload it writes, so the assertions below still describe the
  * eager wire format.
@@ -646,7 +646,7 @@ static ssize_t efa_test_rtm_init_eager(struct efa_proto_pke *pkt_entry,
 /*
  * Build one segment of a medium RTM message the way the medium protocol does.
  *
- * Like eager, the medium protocol (efa_proto_proto_medium_construct_tx_pkes)
+ * Like eager, the medium protocol (efa_proto_medium_construct_tx_pkes)
  * allocates its own packet entries and so cannot stamp a caller-supplied one.
  * This mirrors the header and payload it writes for a single segment, so the
  * assertions below still describe the medium wire format.
@@ -768,7 +768,7 @@ static ssize_t efa_test_rtm_init_longread(struct efa_proto_pke *pkt_entry,
  * does.
  *
  * Like eager and medium, the runt read protocol
- * (efa_proto_proto_runtread_construct_tx_pkes) allocates its own packet entries
+ * (efa_proto_runtread_construct_tx_pkes) allocates its own packet entries
  * and so cannot stamp a caller-supplied one. This mirrors the
  * header, read iov array and payload it writes for a single segment, so the
  * assertions below still describe the runt read wire format.
@@ -1028,17 +1028,17 @@ void efa_test_rtm_sent_build(struct fid_ep *ep, struct fid_av *av,
 			 * the message in one go, so its post-send hook accounts
 			 * for the whole message rather than for one packet.
 			 */
-			efa_proto_proto_medium_handle_tx_pkes_posted(efa_proto_ep,
+			efa_proto_medium_handle_tx_pkes_posted(efa_proto_ep,
 								   txe);
 			break;
 		case EFA_TEST_RTM_FAM_LONGCTS:
 			efa_proto_ep->send_pkt_entry_vec[0] = pkt_entry;
 			efa_proto_ep->send_pkt_entry_vec_size = 1;
-			efa_proto_proto_longcts_handle_req_posted(
+			efa_proto_longcts_handle_req_posted(
 				efa_proto_ep, txe);
 			break;
 		case EFA_TEST_RTM_FAM_LONGREAD:
-			efa_proto_proto_longread_handle_tx_pkes_posted(efa_proto_ep,
+			efa_proto_longread_handle_tx_pkes_posted(efa_proto_ep,
 								    txe);
 			break;
 		case EFA_TEST_RTM_FAM_RUNTREAD:
@@ -1049,7 +1049,7 @@ void efa_test_rtm_sent_build(struct fid_ep *ep, struct fid_av *av,
 			 * read count once per message instead of on the first
 			 * segment.
 			 */
-			efa_proto_proto_runtread_handle_tx_pkes_posted(efa_proto_ep,
+			efa_proto_runtread_handle_tx_pkes_posted(efa_proto_ep,
 								    txe);
 			break;
 		case EFA_TEST_RTM_FAM_EAGER:
@@ -1081,31 +1081,31 @@ void efa_test_rtm_sent_build(struct fid_ep *ep, struct fid_av *av,
 	switch (family) {
 	case EFA_TEST_RTM_FAM_EAGER:
 		pkt_entry->handle_pke =
-			&efa_proto_proto_eager_handle_rtm_send_completion;
+			&efa_proto_eager_handle_rtm_send_completion;
 		pkt_entry_released = true;
 		pkt_entry->handle_pke(pkt_entry);
 		break;
 	case EFA_TEST_RTM_FAM_MEDIUM:
 		pkt_entry->handle_pke =
-			&efa_proto_proto_medium_handle_rtm_send_completion;
+			&efa_proto_medium_handle_rtm_send_completion;
 		pkt_entry_released = true;
 		pkt_entry->handle_pke(pkt_entry);
 		break;
 	case EFA_TEST_RTM_FAM_LONGCTS:
 		pkt_entry->handle_pke =
-			&efa_proto_proto_longcts_handle_req_send_completion;
+			&efa_proto_longcts_handle_req_send_completion;
 		pkt_entry_released = true;
 		pkt_entry->handle_pke(pkt_entry);
 		break;
 	case EFA_TEST_RTM_FAM_RUNTREAD:
 		pkt_entry->handle_pke =
-			&efa_proto_proto_runtread_handle_rtm_send_completion;
+			&efa_proto_runtread_handle_rtm_send_completion;
 		pkt_entry_released = true;
 		pkt_entry->handle_pke(pkt_entry);
 		break;
 	case EFA_TEST_RTM_FAM_LONGREAD:
 		pkt_entry->handle_pke =
-			&efa_proto_proto_longread_handle_rtm_send_completion;
+			&efa_proto_longread_handle_rtm_send_completion;
 		pkt_entry_released = true;
 		pkt_entry->handle_pke(pkt_entry);
 		break;
@@ -1606,7 +1606,7 @@ static int efa_test_rta_responder(
 	memset(rta_hdr, 0,
 	       sizeof(*rta_hdr) + sizeof(struct efa_rma_iov) + data_size);
 	rta_hdr->type = pkt_type;
-	rta_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rta_hdr->version = EFA_PROTO_VERSION;
 	rta_hdr->flags = EFA_PROTO_REQ_ATOMIC;
 	rta_hdr->rma_iov_count = 1;
 	rta_hdr->atomic_datatype = FI_UINT8;

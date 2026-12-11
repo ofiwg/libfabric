@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longcts.h"
+#include "efa_proto_longcts.h"
 #include "efa.h"
 #include "efa_proto_domain.h"
 #include "efa_proto_ep.h"
@@ -11,7 +11,7 @@
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
-#include "efa_proto_proto_eager.h"
+#include "efa_proto_eager.h"
 
 /*
  * List of packet types used by this protocol
@@ -34,11 +34,11 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#long-cts-message-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#long-cts-message-featuresubprotocol
  */
 
 static ssize_t
-efa_proto_proto_longcts_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
+efa_proto_longcts_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
 	ssize_t ret;
@@ -62,7 +62,7 @@ efa_proto_proto_longcts_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	return efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_CTS_PKT);
 }
 
-void efa_proto_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
+void efa_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ep *ep = pkt_entry->ep;
 	struct efa_proto_cts_hdr *cts_pkt =
@@ -104,7 +104,7 @@ void efa_proto_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
 	}
 }
 
-void efa_proto_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry)
+void efa_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ctsdata_hdr *data_hdr =
 		efa_proto_pke_get_ctsdata_hdr(pkt_entry);
@@ -129,18 +129,19 @@ void efa_proto_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry
 }
 
 /** @brief Check whether the message is within the Long CTS size bounds. */
-static bool efa_proto_proto_longcts_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_longcts_can_use_for_send(struct efa_proto_proto *proto,
 						   struct efa_proto_ope *txe,
 						   int req_pkt_type,
 						   uint16_t header_flags,
-						   int iface, bool use_p2p)
+						   int hmem_iface, bool use_p2p)
 {
-	return efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len);
+	return efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len);
 }
 
-static bool efa_proto_proto_longcts_set_bounds(struct efa_proto_proto *proto,
-					     enum fi_hmem_iface target_iface,
-					     enum fi_hmem_iface bounds_profile_iface){
+static bool efa_proto_longcts_set_bounds(
+	struct efa_proto_proto *proto, enum fi_hmem_iface target_hmem_iface,
+	enum fi_hmem_iface bounds_profile_hmem_iface)
+{
 	size_t max_one_packet_size;
 
 	assert(g_efa_selected_device_list);
@@ -157,26 +158,26 @@ static bool efa_proto_proto_longcts_set_bounds(struct efa_proto_proto *proto,
 	 * require a larger message so every selected long CTS transfer leaves
 	 * data for the CTS phase.
 	 */
-	if (efa_proto_proto_eager.max_size[target_iface] <
+	if (efa_proto_proto_eager.max_size[target_hmem_iface] <
 	    max_one_packet_size)
-		proto->min_size[target_iface] = max_one_packet_size + 1;
+		proto->min_size[target_hmem_iface] = max_one_packet_size + 1;
 
 	return true;
 }
 
 EFA_PROTO_PROTO_DEF(longcts,
 	.wants_mr = true,
-	.set_bounds = &efa_proto_proto_longcts_set_bounds,
+	.set_bounds = &efa_proto_longcts_set_bounds,
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_longcts_can_use_for_send,
-	.construct_tx_pkes = &efa_proto_proto_longcts_construct_req_pke,
-	.post_continuation = &efa_proto_proto_post_ctsdata,
+	.can_use_protocol = &efa_proto_longcts_can_use_for_send,
+	.construct_tx_pkes = &efa_proto_longcts_construct_req_pke,
+	.post_continuation = &efa_proto_post_ctsdata,
 	.req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_LONGCTS_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_PROTO_DC_LONGCTS_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_longcts_handle_req_posted,
-	.handle_unexp_pke_match = &efa_proto_proto_longcts_handle_matched_rtm,
+	.handle_tx_pkes_posted = &efa_proto_longcts_handle_req_posted,
+	.handle_unexp_pke_match = &efa_proto_longcts_handle_matched_rtm,
 );
 
 /* TX path callbacks */
@@ -186,7 +187,7 @@ EFA_PROTO_PROTO_DEF(longcts,
  *
  * Only the REQ goes through this hook.
  */
-void efa_proto_proto_longcts_handle_req_posted(
+void efa_proto_longcts_handle_req_posted(
 	struct efa_proto_ep *ep, struct efa_proto_ope *txe)
 {
 	assert(ep->send_pkt_entry_vec_size == 1);
@@ -208,7 +209,7 @@ void efa_proto_proto_longcts_handle_req_posted(
  * @brief Account for a completed send and complete the txe once the whole
  * message is done.
  */
-static void efa_proto_proto_longcts_account_send_completion(
+static void efa_proto_longcts_account_send_completion(
 	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
 {
 	bool delivery_complete_requested =
@@ -231,7 +232,7 @@ static void efa_proto_proto_longcts_account_send_completion(
 /**
  * @brief Handle send completion for a long CTS RTM packet.
  */
-ssize_t efa_proto_proto_longcts_handle_req_send_completion(
+ssize_t efa_proto_longcts_handle_req_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
@@ -239,7 +240,7 @@ ssize_t efa_proto_proto_longcts_handle_req_send_completion(
 	txe = pkt_entry->ope;
 	assert(txe);
 
-	efa_proto_proto_longcts_account_send_completion(pkt_entry, txe);
+	efa_proto_longcts_account_send_completion(pkt_entry, txe);
 
 	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
@@ -251,11 +252,11 @@ ssize_t efa_proto_proto_longcts_handle_req_send_completion(
  * The rest of the message goes out as CTSDATA packets after the receiver's CTS.
  * A read NACK REQ carries no data.
  */
-int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
+int efa_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 					    struct efa_proto_ope *txe,
 					    uint64_t *pke_send_flags)
 {
-	int ret, iface;
+	int ret, hmem_iface;
 	size_t hdr_size, rtm_payload_size, memory_alignment;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_longcts_rtm_base_hdr *rtm_hdr;
@@ -266,17 +267,17 @@ int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 	/* This protocol does not support injected sends. */
 	assert(!(txe->fi_flags & FI_INJECT));
 
-	if (efa_proto_proto_get_dc(txe, &efa_proto_proto_longcts))
+	if (efa_proto_get_dc(txe, &efa_proto_proto_longcts))
 		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
-	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
+	pkt_entry = efa_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
 	ep->send_pkt_entry_vec[0] = pkt_entry;
 	ep->send_pkt_entry_vec_size = 1;
 
-	pkt_entry->handle_pke = &efa_proto_proto_longcts_handle_req_send_completion;
+	pkt_entry->handle_pke = &efa_proto_longcts_handle_req_send_completion;
 
 	/* The DC and non-DC long CTS headers have the same layout. */
 	rtm_hdr = efa_proto_pke_get_longcts_rtm_base_hdr(pkt_entry);
@@ -291,9 +292,11 @@ int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 		rtm_payload_size = 0;
 	} else {
 		/* Fill the packet with as much aligned payload as fits. */
-		iface = txe->desc[0] ? ((struct efa_mr *) txe->desc[0])->iface :
-				       FI_HMEM_SYSTEM;
-		memory_alignment = efa_proto_ep_get_memory_alignment(ep, iface);
+		hmem_iface = txe->desc[0] ?
+			     ((struct efa_mr *) txe->desc[0])->iface :
+			     FI_HMEM_SYSTEM;
+		memory_alignment =
+			efa_proto_ep_get_memory_alignment(ep, hmem_iface);
 		rtm_payload_size = (ep->mtu_size - hdr_size) &
 				   ~(memory_alignment - 1);
 		assert(rtm_payload_size > 0);
@@ -325,7 +328,7 @@ int efa_proto_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
  * the peer's RECEIPT has arrived; otherwise the ope completes once all its data
  * has been acked and none of its packets are in flight or queued.
  */
-ssize_t efa_proto_proto_ctsdata_handle_send_completion(
+ssize_t efa_proto_ctsdata_handle_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *ope = pkt_entry->ope;
@@ -354,7 +357,7 @@ ssize_t efa_proto_proto_ctsdata_handle_send_completion(
  * The window is split into full packets starting at bytes_sent, limited by the
  * TX packets available, and posted in one batch.
  */
-ssize_t efa_proto_proto_post_ctsdata(struct efa_proto_ope *ope)
+ssize_t efa_proto_post_ctsdata(struct efa_proto_ope *ope)
 {
 	struct efa_proto_ep *ep = ope->ep;
 	struct efa_proto_pke *pkt_entry;
@@ -392,7 +395,7 @@ ssize_t efa_proto_proto_post_ctsdata(struct efa_proto_ope *ope)
 			goto release;
 
 		pkt_entry->handle_pke =
-			&efa_proto_proto_ctsdata_handle_send_completion;
+			&efa_proto_ctsdata_handle_send_completion;
 		segment_offset += data_size;
 		remaining -= data_size;
 	}

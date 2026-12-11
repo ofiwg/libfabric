@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longread_write.h"
+#include "efa_proto_longread_write.h"
 #include "ofi_iov.h"
 #include "efa_errno.h"
 #include "efa.h"
@@ -27,7 +27,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#emulated-longread-write-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#emulated-longread-write-featuresubprotocol
  */
 
 /* TX path functions */
@@ -41,7 +41,7 @@
  * 0 on success.
  * negative libfabric error code on failure
  */
-static ssize_t efa_proto_proto_longread_write_init_rtw(struct efa_proto_pke *pkt_entry,
+static ssize_t efa_proto_longread_write_init_rtw(struct efa_proto_pke *pkt_entry,
 						     struct efa_proto_ope *txe)
 {
 	struct efa_proto_longread_rtw_hdr *rtw_hdr;
@@ -81,11 +81,11 @@ static ssize_t efa_proto_proto_longread_write_init_rtw(struct efa_proto_pke *pkt
  * @brief Handle the send completion of a LONGREAD RTW packet.
  *
  * For long read write, the txe is released either here or in
- * efa_proto_proto_handle_eor_recv(), whichever happens last. After a read NACK,
+ * efa_proto_handle_eor_recv(), whichever happens last. After a read NACK,
  * the write continues on the long CTS write protocol once this completion has
  * arrived.
  */
-ssize_t efa_proto_proto_longread_write_handle_rtw_send_completion(struct efa_proto_pke *pkt_entry)
+ssize_t efa_proto_longread_write_handle_rtw_send_completion(struct efa_proto_pke *pkt_entry)
 {
 	assert(pkt_entry->ope);
 	if (efa_proto_txe_with_remote_ack_ready_for_release(pkt_entry->ope))
@@ -111,7 +111,7 @@ ssize_t efa_proto_proto_longread_write_handle_rtw_send_completion(struct efa_pro
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_proto_proto_longread_write_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_longread_write_construct_tx_pkes(struct efa_proto_ep *ep,
 						   struct efa_proto_ope *txe,
 						   uint64_t *pke_send_flags)
 {
@@ -131,9 +131,9 @@ int efa_proto_proto_longread_write_construct_tx_pkes(struct efa_proto_ep *ep,
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 	pkt_entry->handle_pke =
-		&efa_proto_proto_longread_write_handle_rtw_send_completion;
+		&efa_proto_longread_write_handle_rtw_send_completion;
 
-	ret = efa_proto_proto_longread_write_init_rtw(pkt_entry, txe);
+	ret = efa_proto_longread_write_init_rtw(pkt_entry, txe);
 	if (ret)
 		goto err;
 
@@ -152,29 +152,30 @@ err:
  * The peer RDMA-reads the source buffer, so this is usable when the transfer
  * is large enough and the peer supports RDMA read over p2p.
  */
-static bool efa_proto_proto_longread_write_can_use(struct efa_proto_proto *proto,
+static bool efa_proto_longread_write_can_use(struct efa_proto_proto *proto,
 						 struct efa_proto_ope *txe,
 						 int req_pkt_type,
-						 uint16_t header_flags, int iface,
+						 uint16_t header_flags,
+						 int hmem_iface,
 						 bool use_p2p)
 {
-	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
 	return efa_proto_rma_should_write_using_longread(txe->ep, txe, txe->peer,
 						       use_p2p);
 }
 
-static bool efa_proto_proto_longread_write_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
-	switch (bounds_profile_iface) {
+static bool efa_proto_longread_write_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_hmem_iface, enum fi_hmem_iface bounds_profile_hmem_iface){
+	switch (bounds_profile_hmem_iface) {
 	case FI_HMEM_SYSTEM:
-		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_WRITE_SIZE;
+		proto->min_size[target_hmem_iface] = EFA_DEFAULT_INTER_MIN_READ_WRITE_SIZE;
 		return true;
 	case FI_HMEM_SYNAPSEAI:
-		proto->min_size[target_iface] = 1;
+		proto->min_size[target_hmem_iface] = 1;
 		return false;
 	default:
-		proto->min_size[target_iface] = efa_proto_proto_max_eager_msg_size_with_largest_header() + 1;
+		proto->min_size[target_hmem_iface] = efa_proto_max_eager_msg_size_with_largest_header() + 1;
 		return true;
 	}
 }
@@ -182,13 +183,13 @@ static bool efa_proto_proto_longread_write_set_bounds(struct efa_proto_proto *pr
 EFA_PROTO_PROTO_DEF(longread_write,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_write_size",
-	.set_bounds = &efa_proto_proto_longread_write_set_bounds,
+	.set_bounds = &efa_proto_longread_write_set_bounds,
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_longread_write_can_use,
-	.construct_tx_pkes = &efa_proto_proto_longread_write_construct_tx_pkes,
+	.can_use_protocol = &efa_proto_longread_write_can_use,
+	.construct_tx_pkes = &efa_proto_longread_write_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_LONGREAD_RTW_PKT,
 	.req_pkt_type_dc = EFA_PROTO_LONGREAD_RTW_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
+	.handle_tx_pkes_posted = &efa_proto_handle_tx_pkes_posted_no_op,
 );
 
 /* RX path functions */
@@ -198,7 +199,7 @@ EFA_PROTO_PROTO_DEF(longread_write,
  *
  * @param[in]	pkt_entry	received LONGREAD RTW packet entry
  */
-void efa_proto_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
+void efa_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ep *ep;
 	struct efa_proto_ope *rxe;

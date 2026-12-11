@@ -10,20 +10,20 @@
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_rtw.h"
 #include "efa_proto_proto.h"
-#include "protocols/efa_proto_proto_eager.h"
-#include "protocols/efa_proto_proto_eager_write.h"
-#include "protocols/efa_proto_proto_medium.h"
-#include "protocols/efa_proto_proto_runtread.h"
-#include "protocols/efa_proto_proto_longread_write.h"
-#include "protocols/efa_proto_proto_longcts_write.h"
+#include "protocols/efa_proto_eager.h"
+#include "protocols/efa_proto_eager_write.h"
+#include "protocols/efa_proto_medium.h"
+#include "protocols/efa_proto_runtread.h"
+#include "protocols/efa_proto_longread_write.h"
+#include "protocols/efa_proto_longcts_write.h"
 #include "efa_proto_pke_rtr.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_tracepoint.h"
-#include "protocols/efa_proto_proto_longcts.h"
-#include "protocols/efa_proto_proto_longread.h"
+#include "protocols/efa_proto_longcts.h"
+#include "protocols/efa_proto_longread.h"
 
 /* Handshake wait timeout in microseconds */
 #define EFA_PROTO_HANDSHAKE_WAIT_TIMEOUT 1000000
@@ -486,16 +486,16 @@ void efa_proto_pke_proc_received(struct efa_proto_pke *pkt_entry)
 		efa_proto_pke_release_rx(pkt_entry);
 		return;
 	case EFA_PROTO_EOR_PKT:
-		efa_proto_proto_handle_eor_recv(pkt_entry);
+		efa_proto_handle_eor_recv(pkt_entry);
 		return;
 	case EFA_PROTO_HANDSHAKE_PKT:
 		efa_proto_pke_handle_handshake_recv(pkt_entry);
 		return;
 	case EFA_PROTO_CTS_PKT:
-		efa_proto_proto_longcts_handle_cts_recv(pkt_entry);
+		efa_proto_longcts_handle_cts_recv(pkt_entry);
 		return;
 	case EFA_PROTO_CTSDATA_PKT:
-		efa_proto_proto_longcts_handle_ctsdata_recv(pkt_entry);
+		efa_proto_longcts_handle_ctsdata_recv(pkt_entry);
 		return;
 	case EFA_PROTO_READRSP_PKT:
 		efa_proto_pke_handle_readrsp_recv(pkt_entry);
@@ -504,7 +504,7 @@ void efa_proto_pke_proc_received(struct efa_proto_pke *pkt_entry)
 		efa_proto_pke_handle_atomrsp_recv(pkt_entry);
 		return;
 	case EFA_PROTO_RECEIPT_PKT:
-		efa_proto_proto_handle_receipt_recv(pkt_entry);
+		efa_proto_handle_receipt_recv(pkt_entry);
 		return;
 	case EFA_PROTO_EAGER_MSGRTM_PKT:
 	case EFA_PROTO_EAGER_TAGRTM_PKT:
@@ -549,21 +549,21 @@ void efa_proto_pke_proc_received(struct efa_proto_pke *pkt_entry)
 		efa_proto_pke_handle_rta_recv(pkt_entry, &efa_proto_pke_proc_compare_rta);
 		return;
 	case EFA_PROTO_EAGER_RTW_PKT:
-		efa_proto_proto_eager_write_handle_rtw_recv(pkt_entry);
+		efa_proto_eager_write_handle_rtw_recv(pkt_entry);
 		return;
 	case EFA_PROTO_LONGCTS_RTW_PKT:
 	case EFA_PROTO_DC_LONGCTS_RTW_PKT:
-		efa_proto_proto_longcts_write_handle_rtw_recv(pkt_entry);
+		efa_proto_longcts_write_handle_rtw_recv(pkt_entry);
 		return;
 	case EFA_PROTO_LONGREAD_RTW_PKT:
-		efa_proto_proto_longread_write_handle_rtw_recv(pkt_entry);
+		efa_proto_longread_write_handle_rtw_recv(pkt_entry);
 		return;
 	case EFA_PROTO_SHORT_RTR_PKT:
 	case EFA_PROTO_LONGCTS_RTR_PKT:
 		efa_proto_pke_handle_rtr_recv(pkt_entry);
 		return;
 	case EFA_PROTO_DC_EAGER_RTW_PKT:
-		efa_proto_proto_eager_write_handle_dc_rtw_recv(pkt_entry);
+		efa_proto_eager_write_handle_dc_rtw_recv(pkt_entry);
 		return;
 	case EFA_PROTO_READ_NACK_PKT:
 		efa_proto_pke_handle_read_nack_recv(pkt_entry);

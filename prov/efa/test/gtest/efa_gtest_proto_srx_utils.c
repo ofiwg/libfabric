@@ -9,7 +9,7 @@
 #include "proto/efa_proto_msg_fiops.h"
 #include "proto/efa_proto_pke_rtm.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
+#include "proto/protocols/efa_proto_eager.h"
 
 static int efa_test_srx_callback_invocations;
 
@@ -25,7 +25,7 @@ static void efa_test_srx_construct_eager(struct efa_proto_pke *pke)
 	struct efa_proto_eager_msgrtm_hdr hdr = {0};
 	struct efa_proto_req_opt_connid_hdr connid = {0};
 
-	hdr.hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr.hdr.version = EFA_PROTO_VERSION;
 	hdr.hdr.type = EFA_PROTO_EAGER_MSGRTM_PKT;
 	hdr.hdr.flags = EFA_PROTO_PKT_CONNID_HDR | EFA_PROTO_REQ_MSG;
 	connid.connid = 0x1234;

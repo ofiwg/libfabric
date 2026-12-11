@@ -12,8 +12,8 @@
 
 #include "efa_proto_tracepoint.h"
 #include "efa_proto_rma_fiops.h"
-#include "protocols/efa_proto_proto_longcts.h"
-#include "protocols/efa_proto_proto_longcts_write.h"
+#include "protocols/efa_proto_longcts.h"
+#include "protocols/efa_proto_longcts_write.h"
 
 /* This file define functons for the following packet type:
  *       HANDSHAKE
@@ -38,7 +38,7 @@ ssize_t efa_proto_pke_init_handshake(struct efa_proto_pke *pkt_entry,
 
 	handshake_hdr = (struct efa_proto_handshake_hdr *)pkt_entry->wiredata;
 	handshake_hdr->type = EFA_PROTO_HANDSHAKE_PKT;
-	handshake_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	handshake_hdr->version = EFA_PROTO_VERSION;
 	handshake_hdr->flags = 0;
 
 	nex = (EFA_PROTO_NUM_EXTRA_FEATURE_OR_REQUEST-1)/64 + 1;
@@ -225,7 +225,7 @@ ssize_t efa_proto_pke_init_cts(struct efa_proto_pke *pkt_entry,
 
 	cts_hdr = (struct efa_proto_cts_hdr *)pkt_entry->wiredata;
 	cts_hdr->type = EFA_PROTO_CTS_PKT;
-	cts_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	cts_hdr->version = EFA_PROTO_VERSION;
 	cts_hdr->flags = 0;
 
 	if (ope->cq_entry.flags & FI_READ)
@@ -327,7 +327,7 @@ int efa_proto_pke_init_ctsdata(struct efa_proto_pke *pkt_entry,
 	ep = ope->ep;
 	data_hdr = efa_proto_pke_get_ctsdata_hdr(pkt_entry);
 	data_hdr->type = EFA_PROTO_CTSDATA_PKT;
-	data_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	data_hdr->version = EFA_PROTO_VERSION;
 	data_hdr->flags = 0;
 
 	/* Data is sent using rxe in the emulated longcts read
@@ -441,7 +441,7 @@ int efa_proto_pke_init_readrsp(struct efa_proto_pke *pkt_entry,
 
 	readrsp_hdr = efa_proto_pke_get_readrsp_hdr(pkt_entry);
 	readrsp_hdr->type = EFA_PROTO_READRSP_PKT;
-	readrsp_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	readrsp_hdr->version = EFA_PROTO_VERSION;
 	readrsp_hdr->flags = 0;
 	readrsp_hdr->send_id = rxe->rx_id;
 	readrsp_hdr->recv_id = rxe->tx_id;
@@ -543,7 +543,7 @@ void efa_proto_pke_init_write_context(struct efa_proto_pke *pkt_entry,
 	pkt_entry->peer = txe->peer;
 	rma_context_pkt = (struct efa_proto_rma_context_pkt *)pkt_entry->wiredata;
 	rma_context_pkt->type = EFA_PROTO_RMA_CONTEXT_PKT;
-	rma_context_pkt->version = EFA_PROTO_PROTOCOL_VERSION;
+	rma_context_pkt->version = EFA_PROTO_VERSION;
 	rma_context_pkt->context_type = EFA_PROTO_RDMA_WRITE_CONTEXT;
 	rma_context_pkt->tx_id = txe->tx_id;
 
@@ -569,7 +569,7 @@ void efa_proto_pke_init_read_context(struct efa_proto_pke *pkt_entry,
 	ctx_pkt = (struct efa_proto_rma_context_pkt *)pkt_entry->wiredata;
 	ctx_pkt->type = EFA_PROTO_RMA_CONTEXT_PKT;
 	ctx_pkt->flags = 0;
-	ctx_pkt->version = EFA_PROTO_PROTOCOL_VERSION;
+	ctx_pkt->version = EFA_PROTO_VERSION;
 	ctx_pkt->context_type = EFA_PROTO_RDMA_READ_CONTEXT;
 	ctx_pkt->read_id = read_id;
 	ctx_pkt->seg_size = seg_size;
@@ -734,7 +734,7 @@ ssize_t efa_proto_pke_handle_rma_completion(struct efa_proto_pke *context_pkt_en
 	struct efa_proto_ope *txe = NULL;
 	struct efa_proto_rma_context_pkt *rma_context_pkt;
 
-	assert(efa_proto_pke_get_base_hdr(context_pkt_entry)->version == EFA_PROTO_PROTOCOL_VERSION);
+	assert(efa_proto_pke_get_base_hdr(context_pkt_entry)->version == EFA_PROTO_VERSION);
 
 	/* pkt_entry->peer can be NULL for a local read operation, which shouldn't be ignored. */
 	if (!context_pkt_entry->peer && !(context_pkt_entry->flags & EFA_PROTO_PKE_LOCAL_READ)) {
@@ -781,7 +781,7 @@ int efa_proto_pke_init_eor(struct efa_proto_pke *pkt_entry, struct efa_proto_ope
 
 	eor_hdr = (struct efa_proto_eor_hdr *)pkt_entry->wiredata;
 	eor_hdr->type = EFA_PROTO_EOR_PKT;
-	eor_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	eor_hdr->version = EFA_PROTO_VERSION;
 	eor_hdr->flags = 0;
 	eor_hdr->send_id = rxe->tx_id;
 	eor_hdr->recv_id = rxe->rx_id;
@@ -818,7 +818,7 @@ int efa_proto_pke_init_read_nack(struct efa_proto_pke *pkt_entry, struct efa_pro
 
 	nack_hdr = (struct efa_proto_read_nack_hdr *)pkt_entry->wiredata;
 	nack_hdr->type = EFA_PROTO_READ_NACK_PKT;
-	nack_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	nack_hdr->version = EFA_PROTO_VERSION;
 	nack_hdr->flags = 0;
 	nack_hdr->send_id = rxe->tx_id;
 	nack_hdr->recv_id = rxe->rx_id;
@@ -907,7 +907,7 @@ int efa_proto_pke_init_peer_error(struct efa_proto_pke *pkt_entry,
 
 	err_hdr = efa_proto_pke_get_peer_error_hdr(pkt_entry);
 	err_hdr->type = EFA_PROTO_PEER_ERROR_PKT;
-	err_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	err_hdr->version = EFA_PROTO_VERSION;
 	err_hdr->flags = EFA_PROTO_PKT_CONNID_HDR;
 	err_hdr->msg_id = msg_id;
 	err_hdr->op_id = op_id;
@@ -1184,7 +1184,7 @@ int efa_proto_pke_init_receipt(struct efa_proto_pke *pkt_entry, struct efa_proto
 
 	receipt_hdr = efa_proto_pke_get_receipt_hdr(pkt_entry);
 	receipt_hdr->type = EFA_PROTO_RECEIPT_PKT;
-	receipt_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	receipt_hdr->version = EFA_PROTO_VERSION;
 	receipt_hdr->flags = 0;
 	receipt_hdr->tx_id = rxe->tx_id;
 	receipt_hdr->msg_id = rxe->msg_id;
@@ -1240,7 +1240,7 @@ int efa_proto_pke_init_atomrsp(struct efa_proto_pke *pkt_entry, struct efa_proto
 	atomrsp_pkt = (struct efa_proto_atomrsp_pkt *)pkt_entry->wiredata;
 	atomrsp_hdr = &atomrsp_pkt->hdr;
 	atomrsp_hdr->type = EFA_PROTO_ATOMRSP_PKT;
-	atomrsp_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	atomrsp_hdr->version = EFA_PROTO_VERSION;
 	atomrsp_hdr->flags = 0;
 	atomrsp_hdr->recv_id = rxe->tx_id;
 	atomrsp_hdr->seg_length = ofi_total_iov_len(rxe->iov, rxe->iov_count);

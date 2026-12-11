@@ -5,9 +5,9 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_pke_cmd.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
-#include "proto/protocols/efa_proto_proto_runtread.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_runtread.h"
 
 /**
  * @brief Build an eager RTM TX packet the way the send path does.
@@ -65,11 +65,11 @@ efa_unit_test_construct_eager_rtm_pke(struct efa_resource *resource,
 	assert_non_null(txe);
 	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_msg, 0, 0);
 
-	efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
+	efa_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
 					   &proto);
 	assert_ptr_equal(proto, &efa_proto_proto_eager);
 
-	assert_int_equal(efa_proto_proto_eager_construct_tx_pkes(
+	assert_int_equal(efa_proto_eager_construct_tx_pkes(
 				 ep, txe, &pke_send_flags),
 			 0);
 	assert_int_equal(ep->send_pkt_entry_vec_size, 1);
@@ -1172,7 +1172,7 @@ efa_unit_test_alloc_cts_pke(struct efa_proto_ep *ep, uint32_t send_id,
 
 	cts_hdr = (struct efa_proto_cts_hdr *) pke->wiredata;
 	cts_hdr->type = EFA_PROTO_CTS_PKT;
-	cts_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	cts_hdr->version = EFA_PROTO_VERSION;
 	cts_hdr->flags = 0;
 	cts_hdr->send_id = send_id;
 	cts_hdr->recv_id = 0;
@@ -1200,7 +1200,7 @@ void test_efa_proto_pke_handle_cts_recv_grants_window(void **state)
 
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_msg);
 	assert_non_null(txe);
-	efa_proto_proto_longcts_handle_cts_recv(
+	efa_proto_longcts_handle_cts_recv(
 		efa_unit_test_alloc_cts_pke(ep, txe->tx_id, 4096));
 	assert_int_equal(txe->window, 4096);
 	assert_int_equal(txe->state, EFA_PROTO_OPE_SEND);
@@ -1208,7 +1208,7 @@ void test_efa_proto_pke_handle_cts_recv_grants_window(void **state)
 	/* the emulated longcts read direction, where a CTS names an rxe */
 	rxe = efa_unit_test_alloc_rxe(resource, ofi_op_read_rsp);
 	assert_non_null(rxe);
-	efa_proto_proto_longcts_handle_cts_recv(
+	efa_proto_longcts_handle_cts_recv(
 		efa_unit_test_alloc_cts_pke(ep, rxe->rx_id, 2048));
 	assert_int_equal(rxe->window, 2048);
 	assert_int_equal(rxe->state, EFA_PROTO_OPE_SEND);
@@ -1241,7 +1241,7 @@ void test_efa_proto_pke_handle_cts_recv_drops_stale_id(void **state)
 	efa_proto_txe_release(txe);
 
 	/* nothing holds the slot, so the CTS has nowhere to land */
-	efa_proto_proto_longcts_handle_cts_recv(
+	efa_proto_longcts_handle_cts_recv(
 		efa_unit_test_alloc_cts_pke(ep, stale_id, 4096));
 	assert_true(dlist_empty(&ep->ope_longcts_send_list));
 
@@ -1252,14 +1252,14 @@ void test_efa_proto_pke_handle_cts_recv_drops_stale_id(void **state)
 			 efa_proto_txe_id_index(stale_id));
 	assert_int_not_equal(reused->tx_id, stale_id);
 
-	efa_proto_proto_longcts_handle_cts_recv(
+	efa_proto_longcts_handle_cts_recv(
 		efa_unit_test_alloc_cts_pke(ep, stale_id, 4096));
 	assert_int_equal(reused->window, 0);
 	assert_int_equal(reused->state, EFA_PROTO_TXE_REQ);
 	assert_true(dlist_empty(&ep->ope_longcts_send_list));
 
 	/* the same CTS with the current id is applied */
-	efa_proto_proto_longcts_handle_cts_recv(
+	efa_proto_longcts_handle_cts_recv(
 		efa_unit_test_alloc_cts_pke(ep, reused->tx_id, 4096));
 	assert_int_equal(reused->window, 4096);
 	assert_int_equal(reused->state, EFA_PROTO_OPE_SEND);
@@ -1274,7 +1274,7 @@ static void efa_unit_test_recv_late_longcts_pkt(struct efa_proto_ep *ep,
 	struct efa_proto_ctsdata_hdr *hdr;
 
 	if (!ctsdata) {
-		efa_proto_proto_longcts_handle_cts_recv(
+		efa_proto_longcts_handle_cts_recv(
 			efa_unit_test_alloc_cts_pke(ep, tx_id, 4096));
 		return;
 	}
@@ -1285,10 +1285,10 @@ static void efa_unit_test_recv_late_longcts_pkt(struct efa_proto_ep *ep,
 	hdr = efa_proto_pke_get_ctsdata_hdr(pke);
 	*hdr = (struct efa_proto_ctsdata_hdr) {
 		.type = EFA_PROTO_CTSDATA_PKT,
-		.version = EFA_PROTO_PROTOCOL_VERSION,
+		.version = EFA_PROTO_VERSION,
 		.recv_id = tx_id,
 	};
-	efa_proto_proto_longcts_handle_ctsdata_recv(pke);
+	efa_proto_longcts_handle_ctsdata_recv(pke);
 }
 
 void test_efa_proto_pke_handle_late_longcts_drains_txe(void **state)

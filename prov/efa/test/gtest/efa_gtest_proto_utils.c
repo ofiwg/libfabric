@@ -3,7 +3,7 @@
  * rights reserved. */
 
 #include "efa_gtest_common_helpers.h"
-#include "efa_gtest_proto_proto_utils.h"
+#include "efa_gtest_proto_utils.h"
 #include "efa.h"
 #include "ofi_mem.h"
 #include "proto/efa_proto_ep.h"
@@ -15,17 +15,17 @@
 #include "proto/efa_proto_pke_rtm.h"
 #include "proto/efa_proto_pkt_type.h"
 #include "proto/efa_proto_proto.h"
-#include "proto/protocols/efa_proto_proto_short_rtr.h"
+#include "proto/protocols/efa_proto_short_rtr.h"
 #include "proto/efa_proto_rma_fiops.h"
 #include "proto/efa_proto_cq.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_eager_write.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
-#include "proto/protocols/efa_proto_proto_longcts_write.h"
-#include "proto/protocols/efa_proto_proto_longread.h"
-#include "proto/protocols/efa_proto_proto_longread_write.h"
-#include "proto/protocols/efa_proto_proto_medium.h"
-#include "proto/protocols/efa_proto_proto_runtread.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_eager_write.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts_write.h"
+#include "proto/protocols/efa_proto_longread.h"
+#include "proto/protocols/efa_proto_longread_write.h"
+#include "proto/protocols/efa_proto_medium.h"
+#include "proto/protocols/efa_proto_runtread.h"
 #include "proto/efa_proto_protocol.h"
 #include <rdma/fi_errno.h>
 #include <stdlib.h>
@@ -215,12 +215,12 @@ int efa_test_proto_force_select_send(
 		memcpy(saved_bounds[i].max_size, efa_test_send_protocols[i]->max_size, sizeof(saved_bounds[i].max_size));
 	}
 
-	efa_proto_proto_configure_force_send(forced);
+	efa_proto_configure_force_send(forced);
 	err = efa_test_proto_select(ep, av, domain, 0, 0, 1, 0, out);
 
 	/* Restore both the protocol ordering and the force configuration. */
-	efa_proto_proto_configure_force_send(restore_proto->name);
-	efa_proto_proto_configure_force_send(efa_env.rdm_force_send_proto);
+	efa_proto_configure_force_send(restore_proto->name);
+	efa_proto_configure_force_send(efa_env.rdm_force_send_proto);
 	for (i = 0; i < ARRAY_SIZE(efa_test_send_protocols); ++i) {
 		memcpy(efa_test_send_protocols[i]->min_size, saved_bounds[i].min_size, sizeof(saved_bounds[i].min_size));
 		memcpy(efa_test_send_protocols[i]->max_size, saved_bounds[i].max_size, sizeof(saved_bounds[i].max_size));
@@ -262,7 +262,7 @@ int efa_test_proto_medium_plan(struct fid_ep *ep, struct fid_av *av,
 		efa_proto_ep->efa_outstanding_tx_ops =
 			efa_proto_ep->efa_max_outstanding_tx_ops - 1;
 
-	out->ret = efa_proto_proto_medium_plan_tx_pkes(efa_proto_ep, &mock_txe,
+	out->ret = efa_proto_medium_plan_tx_pkes(efa_proto_ep, &mock_txe,
 						    EFA_PROTO_MEDIUM_MSGRTM_PKT,
 						    &pkt_entry_cnt, data_sizes);
 
@@ -311,7 +311,7 @@ static int efa_test_proto_medium_build(struct efa_test_proto_ctx *ctx,
 	msg.addr = ctx->peer_addr;
 
 	if (assign_msg_id) {
-		err = efa_proto_proto_select_send_protocol(
+		err = efa_proto_select_send_protocol(
 			ep, ctx->peer, &msg, ofi_op_msg, 0, txe, &proto);
 		if (err)
 			return err;
@@ -321,7 +321,7 @@ static int efa_test_proto_medium_build(struct efa_test_proto_ctx *ctx,
 			return 0;
 		out->txe_filled = 1;
 
-		efa_proto_proto_txe_fill(txe, ep, ctx->peer, &msg, ofi_op_msg, 0,
+		efa_proto_txe_fill(txe, ep, ctx->peer, &msg, ofi_op_msg, 0,
 				       0, 0, proto);
 		txe->msg_id = ctx->peer->next_msg_id++;
 	} else {
@@ -344,7 +344,7 @@ static int efa_test_proto_medium_build(struct efa_test_proto_ctx *ctx,
 		struct efa_proto_medium_rtm_base_hdr *hdr;
 
 		if (pke->handle_pke ==
-		    &efa_proto_proto_medium_handle_rtm_send_completion)
+		    &efa_proto_medium_handle_rtm_send_completion)
 			out->callbacks_set++;
 		if (pke->ope == txe)
 			out->ope_backrefs_set++;
@@ -711,7 +711,7 @@ void efa_test_proto_save_globals(void)
 void efa_test_proto_restore_globals(void)
 {
 	g_efa_hmem_info[FI_HMEM_SYSTEM] = efa_test_proto_saved_system_hmem_info;
-	efa_proto_proto_init_bounds_for_iface(FI_HMEM_SYSTEM, FI_HMEM_SYSTEM);
+	efa_proto_init_bounds_for_hmem_iface(FI_HMEM_SYSTEM, FI_HMEM_SYSTEM);
 	if (g_efa_selected_device_cnt > 0)
 		g_efa_selected_device_list[0].ibv_attr.vendor_part_id =
 			efa_test_proto_saved_vendor_part_id;
@@ -807,7 +807,7 @@ int efa_test_proto_select(struct fid_ep *ep, struct fid_av *av,
 	if (!with_desc)
 		proto_domain->cache = NULL;
 
-	out->ret = efa_proto_proto_select_send_protocol(
+	out->ret = efa_proto_select_send_protocol(
 		ctx.ep, ctx.peer, &msg, ofi_op_msg, flags, txe, &proto);
 
 	proto_domain->cache = saved_cache;
@@ -881,10 +881,10 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 		efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg, ofi_op_write, flags, 0);
 		txe->rma_iov_count = 1;
 		txe->rma_iov[0].len = len;
-		efa_proto_proto_select_emulated_write_protocol(ctx.ep, ctx.peer, txe, false, &proto);
+		efa_proto_select_emulated_write_protocol(ctx.ep, ctx.peer, txe, false, &proto);
 		out->ret = proto ? 0 : -FI_EOPNOTSUPP;
 	} else {
-		out->ret = efa_proto_proto_select_send_protocol(ctx.ep, ctx.peer, &msg, ofi_op_msg, flags, txe, &proto);
+		out->ret = efa_proto_select_send_protocol(ctx.ep, ctx.peer, &msg, ofi_op_msg, flags, txe, &proto);
 	}
 	efa_test_proto_copy_name(out->proto_name, sizeof(out->proto_name), proto);
 
@@ -930,7 +930,7 @@ int efa_test_proto_select_before_handshake(
 	saved_homogeneous_peers = ctx.ep->homogeneous_peers;
 	ctx.ep->homogeneous_peers = homogeneous_peers;
 
-	out->ret = efa_proto_proto_select_send_protocol(
+	out->ret = efa_proto_select_send_protocol(
 		ctx.ep, ctx.peer, &msg, ofi_op_msg, 0, txe, &proto);
 
 	ctx.ep->homogeneous_peers = saved_homogeneous_peers;
@@ -961,7 +961,7 @@ static int efa_test_proto_select_and_construct(struct efa_test_proto_ctx *ctx,
 
 	efa_test_proto_build_msg(ctx, 1, &msg, &iov, &desc);
 
-	err = efa_proto_proto_select_send_protocol(ctx->ep, ctx->peer, &msg,
+	err = efa_proto_select_send_protocol(ctx->ep, ctx->peer, &msg,
 						 ofi_op_msg, 0, txe, &proto);
 	if (err)
 		return err;
@@ -970,7 +970,7 @@ static int efa_test_proto_select_and_construct(struct efa_test_proto_ctx *ctx,
 	if (!*selected)
 		return 0;
 
-	efa_proto_proto_txe_fill(txe, ctx->ep, ctx->peer, &msg, ofi_op_msg, 0, 0,
+	efa_proto_txe_fill(txe, ctx->ep, ctx->peer, &msg, ofi_op_msg, 0, 0,
 			       0, proto);
 	*filled = 1;
 	txe->msg_id = ctx->peer->next_msg_id++;
@@ -1039,7 +1039,7 @@ int efa_test_longread_construct_builds_one_pke(
 
 	pke = ctx.ep->send_pkt_entry_vec[0];
 	out->handler_set = pke->handle_pke ==
-			   &efa_proto_proto_longread_handle_rtm_send_completion;
+			   &efa_proto_longread_handle_rtm_send_completion;
 	out->ope_set = pke->ope == txe;
 	out->payload_size = pke->payload_size;
 
@@ -1209,7 +1209,7 @@ int efa_test_runtread_construct_is_repeatable(
 	next_txe = ofi_buf_alloc(ctx.ep->base_ep.txe_pool);
 	if (next_txe) {
 		efa_test_proto_build_msg(&ctx, 1, &msg, &iov, &desc);
-		err = efa_proto_proto_select_send_protocol(ctx.ep, ctx.peer, &msg,
+		err = efa_proto_select_send_protocol(ctx.ep, ctx.peer, &msg,
 							 ofi_op_msg, 0, next_txe,
 							 &next_proto);
 		efa_test_proto_copy_name(out->next_proto_name,
@@ -1268,7 +1268,7 @@ int efa_test_longcts_construct_builds_one_pke(
 
 	pke = ctx.ep->send_pkt_entry_vec[0];
 	out->handler_set = pke->handle_pke ==
-			   &efa_proto_proto_longcts_handle_req_send_completion;
+			   &efa_proto_longcts_handle_req_send_completion;
 	out->ope_set = pke->ope == txe;
 	out->payload_size = pke->payload_size;
 
@@ -1532,7 +1532,7 @@ int efa_test_longcts_read_nack_continues_in_api_path(
 	}
 	req_pke = ctx.ep->send_pkt_entry_vec[0];
 	out->req_handler_set = req_pke->handle_pke ==
-			       &efa_proto_proto_longcts_handle_req_send_completion;
+			       &efa_proto_longcts_handle_req_send_completion;
 	out->req_ope_set = req_pke->ope == txe;
 	out->req_payload_size = req_pke->payload_size;
 	out->bytes_sent_after = txe->bytes_sent;
@@ -1649,7 +1649,7 @@ int efa_test_longread_write_read_nack_continues(
 	}
 	req_pke = ctx.ep->send_pkt_entry_vec[0];
 	out->req_handler_set = req_pke->handle_pke ==
-			       &efa_proto_proto_longcts_write_handle_send_completion;
+			       &efa_proto_longcts_write_handle_send_completion;
 	out->req_ope_set = req_pke->ope == txe;
 
 	rtw_hdr = (struct efa_proto_longcts_rtw_hdr *) req_pke->wiredata;
@@ -1713,7 +1713,7 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 	txe->req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
 	txe->proto = &efa_proto_proto_longcts;
 
-	out->ret = efa_proto_proto_longcts_construct_req_pke(ctx.ep, txe,
+	out->ret = efa_proto_longcts_construct_req_pke(ctx.ep, txe,
 							   &pke_send_flags);
 	if (out->ret) {
 		efa_proto_txe_release(txe);
@@ -1729,7 +1729,7 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 	}
 	req_pke = ctx.ep->send_pkt_entry_vec[0];
 	out->handler_set = req_pke->handle_pke ==
-			   &efa_proto_proto_longcts_handle_req_send_completion;
+			   &efa_proto_longcts_handle_req_send_completion;
 	out->payload_size = req_pke->payload_size;
 
 	rtm_hdr = efa_proto_pke_get_rtm_base_hdr(req_pke);
@@ -1753,7 +1753,7 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 
 	txe->bytes_sent = txe->total_len;
 	txe->efa_outstanding_tx_ops = 1;
-	efa_proto_proto_ctsdata_handle_send_completion(data_pke);
+	efa_proto_ctsdata_handle_send_completion(data_pke);
 
 	out->ope_list_after_ctsdata = efa_test_proto_ope_list_count(ctx.ep);
 	out->cq_read_after_ctsdata =
@@ -1948,7 +1948,7 @@ int efa_test_longread_write_read_nack_releases_rxe(
 	rtw_pke->peer = ctx.peer;
 	rtw_hdr = (struct efa_proto_longread_rtw_hdr *) rtw_pke->wiredata;
 	rtw_hdr->type = EFA_PROTO_LONGREAD_RTW_PKT;
-	rtw_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	rtw_hdr->version = EFA_PROTO_VERSION;
 	rtw_hdr->flags = 0;
 	rtw_hdr->rma_iov_count = 1;
 	rtw_hdr->msg_length = ctx.len;
@@ -1967,7 +1967,7 @@ int efa_test_longread_write_read_nack_releases_rxe(
 	rx_pkts_to_post = ctx.ep->efa_rx_pkts_to_post;
 
 	ofi_genlock_lock(srx_ctx->lock);
-	efa_proto_proto_longread_write_handle_rtw_recv(rtw_pke);
+	efa_proto_longread_write_handle_rtw_recv(rtw_pke);
 	ofi_genlock_unlock(srx_ctx->lock);
 
 	ctx.ep->efa_rx_pkts_to_post = rx_pkts_to_post;

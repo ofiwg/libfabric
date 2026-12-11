@@ -325,7 +325,7 @@ static inline uint32_t efa_proto_ope_get_ope_id(struct efa_proto_ope *ope)
 /**
  * @brief Initialize the txe fields that every TX path needs.
  *
- * Does not touch the buffers: efa_proto_proto_txe_init_buffers() fills
+ * Does not touch the buffers: efa_proto_txe_init_buffers() fills
  * txe->iov, iov_count, total_len, txe->mr, txe->desc and the MR generation
  * snapshot before the txe is filled, so that protocol selection can attempt
  * memory registration. Callers that have not already filled them must use
@@ -452,7 +452,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * @brief Flag to indicate that a txe has received a remote
  * acknowledgment (RECEIPT or ATOMRSP).
  *
- * For DC protocols: set in efa_proto_proto_handle_receipt_recv when
+ * For DC protocols: set in efa_proto_handle_receipt_recv when
  *                   the RECEIPT packet arrives from the remote.
  * For fetch/compare atomics: set in efa_proto_pke_handle_atomrsp_recv
  *                            when the ATOMRSP packet arrives.

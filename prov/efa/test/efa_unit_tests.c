@@ -65,7 +65,7 @@ static int efa_unit_test_mocks_teardown(void **state)
 		bounds_profile_iface = iface;
 		if (ofi_hmem_p2p_disabled() || !g_efa_hmem_info[iface].p2p_supported_by_device)
 			bounds_profile_iface = FI_HMEM_SYSTEM;
-		efa_proto_proto_init_bounds_for_iface(iface, bounds_profile_iface);
+		efa_proto_init_bounds_for_hmem_iface(iface, bounds_profile_iface);
 	}
 
 	/* Provide default mock return values for CQ operations during teardown */

@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_medium.h"
+#include "efa_proto_medium.h"
 #include "efa.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_pke_req.h"
@@ -24,11 +24,11 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#medium-message-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#medium-message-featuresubprotocol
  */
 
 static ssize_t
-efa_proto_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
+efa_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
 
@@ -48,25 +48,25 @@ efa_proto_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * and 0 - i.e. never - for every HMEM interface, which use the read based
  * protocols instead).
  */
-static bool efa_proto_proto_medium_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_medium_can_use_for_send(struct efa_proto_proto *proto,
 						  struct efa_proto_ope *txe,
 						  int req_pkt_type,
 						  uint16_t header_flags,
-						  int iface, bool use_p2p)
+						  int hmem_iface, bool use_p2p)
 {
-	if (!efa_proto_proto_msg_size_in_bounds(proto, iface, txe->total_len))
+	if (!efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
 	/* A zero sized message should use eager protocol */
 	return txe->total_len > 0;
 }
 
-static bool efa_proto_proto_medium_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
-	if (bounds_profile_iface == FI_HMEM_SYSTEM) {
-		proto->max_size[target_iface] = EFA_DEFAULT_INTER_MAX_MEDIUM_MESSAGE_SIZE;
+static bool efa_proto_medium_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_hmem_iface, enum fi_hmem_iface bounds_profile_hmem_iface){
+	if (bounds_profile_hmem_iface == FI_HMEM_SYSTEM) {
+		proto->max_size[target_hmem_iface] = EFA_DEFAULT_INTER_MAX_MEDIUM_MESSAGE_SIZE;
 		return true;
 	} else {
-		proto->max_size[target_iface] = 0;
+		proto->max_size[target_hmem_iface] = 0;
 		return false;
 	}
 }
@@ -74,16 +74,16 @@ static bool efa_proto_proto_medium_set_bounds(struct efa_proto_proto *proto, enu
 EFA_PROTO_PROTO_DEF(medium,
 	.wants_mr = true,
 	.max_param_name = "inter_max_medium_message_size",
-	.set_bounds = &efa_proto_proto_medium_set_bounds,
+	.set_bounds = &efa_proto_medium_set_bounds,
 	.release_txe_on_error = true,
-	.can_use_protocol = &efa_proto_proto_medium_can_use_for_send,
-	.construct_tx_pkes = &efa_proto_proto_medium_construct_tx_pkes,
+	.can_use_protocol = &efa_proto_medium_can_use_for_send,
+	.construct_tx_pkes = &efa_proto_medium_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_MEDIUM_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_MEDIUM_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_MEDIUM_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_PROTO_DC_MEDIUM_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_medium_handle_tx_pkes_posted,
-	.handle_unexp_pke_match = &efa_proto_proto_medium_handle_matched_rtm,
+	.handle_tx_pkes_posted = &efa_proto_medium_handle_tx_pkes_posted,
+	.handle_unexp_pke_match = &efa_proto_medium_handle_matched_rtm,
 );
 
 /**
@@ -92,7 +92,7 @@ EFA_PROTO_PROTO_DEF(medium,
  * This function runs once per successful operation after all pkes are
  * posted. So it is OK to directly assign bytes_sent here.
  */
-void efa_proto_proto_medium_handle_tx_pkes_posted(struct efa_proto_ep *ep,
+void efa_proto_medium_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 						struct efa_proto_ope *txe)
 {
 	txe->bytes_sent = txe->total_len;
@@ -109,7 +109,7 @@ void efa_proto_proto_medium_handle_tx_pkes_posted(struct efa_proto_ep *ep,
  * cases.
  *
  */
-ssize_t efa_proto_proto_medium_handle_rtm_send_completion(
+ssize_t efa_proto_medium_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *txe;
@@ -145,7 +145,7 @@ ssize_t efa_proto_proto_medium_handle_rtm_send_completion(
  * @return 0 on success, -FI_EAGAIN when that many packets cannot be supplied
  *	   right now
  */
-ssize_t efa_proto_proto_medium_plan_tx_pkes(struct efa_proto_ep *ep,
+ssize_t efa_proto_medium_plan_tx_pkes(struct efa_proto_ep *ep,
 					 struct efa_proto_ope *txe,
 					 int req_pkt_type,
 					 size_t *pkt_entry_cnt,
@@ -158,13 +158,13 @@ ssize_t efa_proto_proto_medium_plan_tx_pkes(struct efa_proto_ep *ep,
 	assert(ep->efa_max_outstanding_tx_ops >=
 	       ep->efa_outstanding_tx_ops + ep->efa_rnr_queued_pkt_cnt);
 
-	max_data_size = efa_proto_proto_max_req_data_capacity(
+	max_data_size = efa_proto_max_req_data_capacity(
 		ep, efa_proto_pkt_type_get_req_hdr_size(
 			    req_pkt_type,
-			    efa_proto_proto_req_header_flags(txe->peer, txe->fi_flags),
+			    efa_proto_req_header_flags(txe->peer, txe->fi_flags),
 			    0 /* rma_iov_count */));
 
-	return efa_proto_proto_split_req_data(ep, txe, txe->total_len,
+	return efa_proto_split_req_data(ep, txe, txe->total_len,
 					    max_data_size, pkt_entry_cnt,
 					    pkt_entry_data_size_vec);
 }
@@ -177,7 +177,7 @@ ssize_t efa_proto_proto_medium_plan_tx_pkes(struct efa_proto_ep *ep,
  *
  * @return 0 on success, negative errno on failure
  */
-int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
+int efa_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 					   struct efa_proto_ope *txe,
 					   uint64_t *pke_send_flags)
 {
@@ -202,14 +202,14 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(!(txe->fi_flags & FI_INJECT));
 
 	delivery_complete_requested =
-		efa_proto_proto_get_dc(txe, &efa_proto_proto_medium);
+		efa_proto_get_dc(txe, &efa_proto_proto_medium);
 
 	req_pkt_type = txe->req_pkt_type;
 
 	if (delivery_complete_requested)
 		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
-	ret = efa_proto_proto_medium_plan_tx_pkes(ep, txe, req_pkt_type,
+	ret = efa_proto_medium_plan_tx_pkes(ep, txe, req_pkt_type,
 						&pkt_entry_cnt,
 						pkt_entry_data_size_vec);
 	if (ret)
@@ -219,7 +219,7 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 	for (i = 0; i < pkt_entry_cnt; ++i) {
 		assert(pkt_entry_data_size_vec[i] > 0);
 
-		pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
+		pkt_entry = efa_proto_tx_pke_init_common(txe, txe->peer);
 		if (OFI_UNLIKELY(!pkt_entry)) {
 			ret = -FI_EAGAIN;
 			goto err_release_pkes;
@@ -229,10 +229,10 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 			"medium protocol: dc_requested=%d tagged=%d "
 			"req_pkt_type=%d pkt_count %ld\n",
 			delivery_complete_requested,
-			efa_proto_proto_get_tagged(txe), req_pkt_type, i);
+			efa_proto_get_tagged(txe), req_pkt_type, i);
 
 		pkt_entry->handle_pke =
-			&efa_proto_proto_medium_handle_rtm_send_completion;
+			&efa_proto_medium_handle_rtm_send_completion;
 
 		ep->send_pkt_entry_vec[i] = pkt_entry;
 		pkt_entry_cnt_allocated++;

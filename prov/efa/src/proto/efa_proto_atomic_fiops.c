@@ -8,7 +8,7 @@
 #include "efa_proto_rma_fiops.h"
 #include "efa_cntr.h"
 #include "efa_proto_atomic_fiops.h"
-#include "protocols/efa_proto_proto_atomic.h"
+#include "protocols/efa_proto_atomic.h"
 
 static int efa_proto_atomic_validate_counts(const struct fi_msg_atomic *msg,
 					  const struct fi_ioc *resultv, size_t result_count,
@@ -124,7 +124,7 @@ efa_proto_atomic_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		assert(atomic_ex);
 		memcpy(&txe->atomic_ex, atomic_ex, sizeof(struct efa_proto_atomic_ex));
 	}
-	txe->atomic_proto = efa_proto_proto_atomic_select(op);
+	txe->atomic_proto = efa_proto_atomic_select(op);
 
 	return txe;
 }
@@ -168,7 +168,7 @@ ssize_t efa_proto_atomic_generic_efa(struct efa_proto_ep *efa_proto_ep,
 	txe->msg_id = peer->next_msg_id++;
 
 	assert(txe->atomic_proto);
-	err = efa_proto_proto_atomic_post(txe);
+	err = efa_proto_atomic_post(txe);
 
 	if (OFI_UNLIKELY(err)) {
 		efa_proto_txe_release(txe);

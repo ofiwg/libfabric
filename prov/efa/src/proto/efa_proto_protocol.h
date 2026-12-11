@@ -14,7 +14,7 @@
  * in EFA proto protocol version 4.
  */
 
-#define EFA_PROTO_PROTOCOL_VERSION	(4)
+#define EFA_PROTO_VERSION	(4)
 
 /*
  * Extra Feature/Request Flags (section 2.1)

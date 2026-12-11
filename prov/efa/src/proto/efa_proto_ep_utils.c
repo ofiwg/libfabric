@@ -22,7 +22,7 @@
 #include "efa_proto_cq.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_rtw.h"
-#include "protocols/efa_proto_proto_eager_write.h"
+#include "protocols/efa_proto_eager_write.h"
 
 struct efa_ep_addr *efa_proto_ep_raw_addr(struct efa_proto_ep *ep)
 {
@@ -689,7 +689,7 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 
 	if (trigger_mode) {
 		txe->msg_id = -1;
-		err = efa_proto_proto_eager_write_init_rtw(pkt_entry, txe);
+		err = efa_proto_eager_write_init_rtw(pkt_entry, txe);
 		efa_proto_tracepoint(trigger_handshake_begin, 0, 0, txe->msg_id,
 				   (size_t) txe->cq_entry.op_context, txe->total_len);
 	} else {
