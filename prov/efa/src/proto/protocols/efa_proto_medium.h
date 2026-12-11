@@ -6,7 +6,7 @@
 
 #include "efa_proto_iface.h"
 
-extern struct efa_proto_proto efa_proto_proto_medium;
+extern struct efa_proto_iface efa_proto_medium;
 
 /* Exposed so the unit tests can drive the segmenting decision on its own, over
  * interfaces and alignments a test cannot set up real memory for.

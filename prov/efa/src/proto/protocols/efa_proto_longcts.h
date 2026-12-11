@@ -6,7 +6,7 @@
 
 #include "efa_proto_iface.h"
 
-extern struct efa_proto_proto efa_proto_proto_longcts;
+extern struct efa_proto_iface efa_proto_longcts;
 
 void efa_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry);
 void efa_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry);
