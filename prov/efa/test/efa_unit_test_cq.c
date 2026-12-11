@@ -2282,7 +2282,7 @@ void test_efa_cq_next_poll_stale_cur_wq_segv_on_ep_close(void **state)
 	 * process_ex_cqe sets cur_wq pointing into the QP's work queue.
 	 * The mock CQ path doesn't do this, so set it manually.
 	 */
-	ibv_cq->data_path_direct.cur_wq = &base_ep->qp->data_path_direct_qp.sq.wq;
+	ibv_cq->data_path_direct.cur_wq = &base_ep->qp->sq.wq;
 	ibv_cq->data_path_direct.cur_qp = base_ep->qp;
 
 	/*

@@ -25,7 +25,7 @@ int efa_test_ep_tx_wr_pending(struct fid_ep *ep_fid)
 
 #if HAVE_EFA_DATA_PATH_DIRECT
 	if (base_ep->qp->data_path_direct_enabled)
-		return base_ep->qp->data_path_direct_qp.sq.num_wqe_pending != 0;
+		return base_ep->qp->sq.num_wqe_pending != 0;
 #endif
 	return base_ep->is_wr_started;
 }
@@ -74,12 +74,12 @@ int efa_test_ep_data_path_direct_enabled(struct fid_ep *ep_fid)
 
 unsigned int efa_test_ep_tx_num_wqe_pending(struct fid_ep *ep_fid)
 {
-	return efa_test_wr_base_ep(ep_fid)->qp->data_path_direct_qp.sq.num_wqe_pending;
+	return efa_test_wr_base_ep(ep_fid)->qp->sq.num_wqe_pending;
 }
 
 unsigned int efa_test_ep_rx_wqe_posted(struct fid_ep *ep_fid)
 {
-	return efa_test_wr_base_ep(ep_fid)->qp->data_path_direct_qp.rq.wq.wqe_posted;
+	return efa_test_wr_base_ep(ep_fid)->qp->rq.wq.wqe_posted;
 }
 
 int efa_test_wr_tx_op_type(const void *wr)
@@ -122,7 +122,7 @@ void efa_test_ep_rx_ring_desc(struct fid_ep *ep_fid, unsigned int back,
 			      int *first, int *last, uint16_t *req_id)
 {
 	struct efa_data_path_direct_rq *rq =
-		&efa_test_wr_base_ep(ep_fid)->qp->data_path_direct_qp.rq;
+		&efa_test_wr_base_ep(ep_fid)->qp->rq;
 	uint16_t idx = (uint16_t) (rq->wq.pc - back) & rq->wq.desc_mask;
 	const struct efa_io_rx_desc *rx_buf =
 		(const struct efa_io_rx_desc *) rq->buf + idx;
@@ -199,7 +199,7 @@ void efa_test_wr_tx_comp_actions(struct fid_ep *ep_fid, const void *wr,
 
 	block = (const struct efa_io_action_block *) (
 		(const uint8_t *) wqe +
-		base_ep->qp->data_path_direct_qp.sq.action_block_offset);
+		base_ep->qp->sq.action_block_offset);
 	if (*local_req) {
 		*local_id = block->local_action_handle;
 		*local_data = block->local_action_data;

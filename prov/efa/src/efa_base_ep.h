@@ -11,6 +11,7 @@
 #include "ofi.h"
 #include "ofi_util.h"
 #include "efa_av.h"
+#include "efa_cacheline.h"
 #include "efa_thread_annotations.h"
 #include "proto/efa_proto_protocol.h"
 #include "efa_data_path_direct_structs.h"
@@ -48,18 +49,26 @@
 #define efa_tx_flags(efa_base_ep) ((efa_base_ep)->util_ep.tx_op_flags)
 
 struct efa_qp {
+	/* Fast path */
 	struct ibv_qp *ibv_qp;
-	struct ibv_qp_ex *ibv_qp_ex;
 	struct efa_base_ep *base_ep;
 	uint32_t qp_num;
 	uint32_t qkey;
-	bool data_path_direct_enabled;
 	uint16_t max_inline_send;
 	uint16_t max_inline_write;
-#if HAVE_EFA_DATA_PATH_DIRECT
-	struct efa_data_path_direct_qp data_path_direct_qp;
-#endif
+	bool data_path_direct_enabled;
 	bool unsolicited_write_recv_enabled;
+
+#if HAVE_EFA_DATA_PATH_DIRECT
+	/* Keep the SQ with the common fields, before the aligned RQ. */
+	struct efa_data_path_direct_sq sq;
+	_Alignas(EFA_CACHELINE_SIZE) struct efa_data_path_direct_rq rq;
+#endif
+	/* Verbs fallback and setup state */
+	struct ibv_qp_ex *ibv_qp_ex;
+#if HAVE_EFA_DATA_PATH_DIRECT
+	uint16_t gen;	/**< QP generation counter */
+#endif
 };
 
 /*
@@ -137,32 +146,17 @@ enum context_mode {
 
 struct efa_base_ep {
 	struct util_ep util_ep;
-	struct efa_domain *domain;
-	struct efa_qp *qp;
+
+	/* Fast path */
+	_Alignas(EFA_CACHELINE_SIZE) struct efa_qp *qp;
 	struct efa_av *av;
 	struct fi_info *info;
-	enum context_mode context_mode;
-	size_t rnr_retry;
-	struct efa_ep_addr src_addr;
-
-	bool util_ep_initialized;
-	bool efa_qp_enabled;
-	bool is_wr_started;
-
 	struct efa_recv_wr *efa_recv_wr_vec;
 	size_t recv_wr_index;
-
-	size_t max_msg_size;		/**< #FI_OPT_MAX_MSG_SIZE */
-	size_t max_rma_size;		/**< #FI_OPT_MAX_RMA_SIZE */
-	size_t inject_msg_size;		/**< #FI_OPT_INJECT_MSG_SIZE */
+	struct efa_domain *domain;
 	size_t inject_rma_size;		/**< #FI_OPT_INJECT_RMA_SIZE */
-
-	bool use_unsolicited_write_recv;
-
-	/* Whether completion-action support is enabled on this endpoint
-	 * (via FI_OPT_EFA_COMP_ACTION). Must be set before the endpoint is
-	 * enabled because it governs QP send-queue allocation (wide WQEs). */
-	bool comp_action_enabled;
+	enum context_mode context_mode;
+	bool is_wr_started;
 
 	/* Pools and list for outstanding operation entries, one pool per
 	 * direction. Each endpoint type fills them with its own entry
@@ -173,11 +167,28 @@ struct efa_base_ep {
 	struct ofi_bufpool *rxe_pool;
 	struct dlist_entry ope_list;
 
+	struct efa_ep_addr src_addr;
+
+	/* Less frequently accessed */
+	size_t max_msg_size;		/**< #FI_OPT_MAX_MSG_SIZE */
+	size_t max_rma_size;		/**< #FI_OPT_MAX_RMA_SIZE */
+	size_t inject_msg_size;		/**< #FI_OPT_INJECT_MSG_SIZE */
+	size_t rnr_retry;
+
 	/* XPU resources handed out by fi_ep_export_xpu(), released on close */
 	struct efa_xpu_ep_state *xpu_state;
 
 	/* entry for efa_domain->base_ep_list */
 	struct dlist_entry base_ep_entry;
+
+	bool util_ep_initialized;
+	bool efa_qp_enabled;
+	bool use_unsolicited_write_recv;
+
+	/* Whether completion-action support is enabled on this endpoint
+	 * (via FI_OPT_EFA_COMP_ACTION). Must be set before the endpoint is
+	 * enabled because it governs QP send-queue allocation (wide WQEs). */
+	bool comp_action_enabled;
 };
 
 int efa_base_ep_bind_av(struct efa_base_ep *base_ep, struct efa_av *av);

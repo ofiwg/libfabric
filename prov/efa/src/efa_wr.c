@@ -33,8 +33,8 @@ int efa_wr_tx_flush(struct fid_ep *ep_fid, uint64_t flags)
 
 #if HAVE_EFA_DATA_PATH_DIRECT
 	if (qp->data_path_direct_enabled) {
-		if (qp->data_path_direct_qp.sq.num_wqe_pending)
-			efa_data_path_direct_send_wr_ring_db(&qp->data_path_direct_qp.sq);
+		if (qp->sq.num_wqe_pending)
+			efa_data_path_direct_send_wr_ring_db(&qp->sq);
 		ofi_genlock_unlock(&base_ep->util_ep.lock);
 		return 0;
 	}
@@ -88,7 +88,7 @@ int efa_wr_rx_flush(struct fid_ep *ep_fid, uint64_t flags)
 		 * ring the RQ doorbell directly for descriptors staged by
 		 * fi_wr_queue_recv
 		 */
-		struct efa_data_path_direct_rq *rq = &base_ep->qp->data_path_direct_qp.rq;
+		struct efa_data_path_direct_rq *rq = &base_ep->qp->rq;
 		efa_data_path_direct_rq_ring_doorbell(rq, rq->wq.pc);
 	}
 #endif
@@ -347,7 +347,7 @@ static inline int efa_wr_prepare_write(struct efa_base_ep *base_ep,
 
 	if (sig.feature_bits)
 		efa_data_path_direct_set_comp_actions(
-			wqe, &base_ep->qp->data_path_direct_qp.sq, &sig);
+			wqe, &base_ep->qp->sq, &sig);
 
 	return 0;
 }
@@ -641,7 +641,7 @@ static ssize_t efa_wr_queue_tx(struct fid_ep *ep_fid, const fi_wr wr,
 	base_ep = container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid);
 	qp = base_ep->qp;
 	assert(qp->data_path_direct_enabled);
-	sq = &qp->data_path_direct_qp.sq;
+	sq = &qp->sq;
 
 	assert(base_ep->context_mode != USE_CONTEXT2);
 
@@ -701,7 +701,7 @@ static ssize_t efa_wr_queue_recv(struct fid_ep *ep_fid, const fi_wr wr,
 	base_ep = container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid);
 	qp = base_ep->qp;
 	assert(qp->data_path_direct_enabled);
-	rq = &qp->data_path_direct_qp.rq;
+	rq = &qp->rq;
 	wq = &rq->wq;
 
 	assert(base_ep->context_mode != USE_CONTEXT2);

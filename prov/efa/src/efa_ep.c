@@ -304,7 +304,7 @@ static int efa_ep_close(fid_t fid)
 					       struct efa_xpu_ctx, ctx)->ref);
 	}
 	fi_freeinfo(ep->info);
-	free(ep);
+	ofi_freealign(ep);
 
 	return 0;
 }
@@ -602,15 +602,16 @@ static int efa_ep_open_flags(struct fid_domain *domain_fid,
 						  util_domain.domain_fid)))
 		return -FI_EINVAL;
 
-	ep = calloc(1, sizeof(*ep));
-	if (!ep)
+	if (ofi_memalign((void **) &ep, _Alignof(struct efa_base_ep),
+			 sizeof(*ep)))
 		return -FI_ENOMEM;
+	memset(ep, 0, sizeof(*ep));
 
 	ep_info = fi_dupinfo(user_info);
 	if (!ep_info) {
 		EFA_WARN(FI_LOG_EP_CTRL,
 			 "fi_dupinfo() failed for base_ep->info!\n");
-		free(ep);
+		ofi_freealign(ep);
 		return -FI_ENOMEM;
 	}
 
@@ -644,7 +645,7 @@ static int efa_ep_open_flags(struct fid_domain *domain_fid,
 err_ep_destroy:
 	efa_base_ep_destruct(ep);
 	if (ep)
-		free(ep);
+		ofi_freealign(ep);
 	fi_freeinfo(ep_info);
 	return ret;
 }
