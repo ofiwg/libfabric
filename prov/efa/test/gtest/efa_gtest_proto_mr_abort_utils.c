@@ -2,6 +2,7 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 
 #include "efa_gtest_proto_mr_abort_utils.h"
+#include "efa_gtest_common_helpers.h"
 #include "efa.h"
 #include "efa_av.h"
 #include "proto/efa_proto_cq.h"
@@ -115,8 +116,9 @@ int efa_test_mr_abort_setup(struct fid_ep *ep, struct fid_av *av, int req_pkt,
 	if (!txe)
 		return -FI_ENOMEM;
 	msg.addr = peer_addr;
-	efa_proto_txe_construct(txe, g_mr_abort.ep, g_mr_abort.peer, &msg,
-			      ofi_op_tagged, 0, 0);
+	efa_test_txe_construct(txe, g_mr_abort.ep, g_mr_abort.peer, &msg,
+			       ofi_op_tagged, &efa_proto_protocol_longcts, 0,
+			       0);
 	txe->state = EFA_PROTO_TXE_REQ;
 	txe->cq_entry.flags = FI_SEND | FI_TAGGED;
 	txe->cq_entry.op_context = op_context;
@@ -165,7 +167,7 @@ void efa_test_mr_abort_set_aborting_with_wr_in_flight(void)
 
 	txe->state = EFA_PROTO_OPE_ERR;
 	txe->total_len = 4096;
-	txe->bytes_acked = 4096;
+	efa_test_longcts_sender(txe)->bytes_acked = 4096;
 	txe->internal_flags |= EFA_PROTO_OPE_PEER_ABORT_PENDING;
 	txe->efa_outstanding_tx_ops = 1;
 }
@@ -180,7 +182,7 @@ int efa_test_mr_abort_complete_ctsdata(void)
 	if (!pkt_entry)
 		return -FI_ENOMEM;
 	efa_proto_pke_set_ope(pkt_entry, g_mr_abort.txe);
-	efa_proto_proto_ctsdata_handle_send_completion(pkt_entry);
+	efa_proto_proto_longcts_handle_ctsdata_send_completion(pkt_entry);
 	return 0;
 }
 
@@ -278,7 +280,8 @@ void efa_test_mr_abort_snapshot(struct efa_test_mr_abort_state *out)
 	out->read_msg_counted =
 		txe->internal_flags & EFA_PROTO_TXE_READ_MSG_COUNTED;
 	out->peer_error_prov_errno_is_pkt_post =
-		txe->peer_error_prov_errno == FI_EFA_ERR_PKT_POST;
+		efa_proto_txe_msg(txe)->peer_error_prov_errno ==
+			FI_EFA_ERR_PKT_POST;
 }
 
 void efa_test_mr_abort_complete_send(uintptr_t wr_id)

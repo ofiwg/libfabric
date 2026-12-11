@@ -10,6 +10,14 @@
 #include "efa_proto_pkt_type.h"
 
 /**
+ * @brief Handler of a received packet that names an ope by its id.
+ *
+ * Releases the packet.
+ */
+typedef void (*efa_proto_ope_pke_handler)(struct efa_proto_pke *pkt_entry,
+					  struct efa_proto_ope *ope);
+
+/**
  * @brief Interface for EFA proto protocols.
  *
  * Each protocol (eager, medium, long CTS, long read, runt read)
@@ -22,8 +30,8 @@
  *    can_use_protocol() on each. The first match is selected.
  *    Some fields (e.g. MR descriptor) are required by multiple protocols.
  *    Instead of repeating the calculations for those fields, some fields in
- *    txe are populated at this stage. The remaining fields are populated
- *    by efa_proto_proto_txe_fill after the protocol is selected.
+ *    txe are populated at this stage. The selected protocol's fill_txe()
+ *    populates the remaining fields.
  *
  * 2. The selected protocol's construct_tx_pkes() builds the packet
  *    entries and stores them in ep->send_pkt_entry_vec.
@@ -41,7 +49,7 @@
  * restrictive (long CTS) so the most efficient protocol is always
  * selected.
  */
-struct efa_proto_proto {
+struct efa_proto_protocol {
 	/* Human readable protocol name, e.g. "eager". Used for tracing the
 	 * outcome of protocol selection and in unit test assertions.
 	 */
@@ -63,12 +71,18 @@ struct efa_proto_proto {
 	* Use the target interface's bounds profile when P2P is available,
 	* otherwise, use the target hmem iface's min/max settings.
 	*/
-	bool (*set_bounds)(struct efa_proto_proto *proto,
+	bool (*set_bounds)(struct efa_proto_protocol *proto,
 			   enum fi_hmem_iface target_iface,
 			   enum fi_hmem_iface bounds_profile_iface);
 
 	/* Fatal errors can release the TXE after all of its WRs drain. */
 	bool release_txe_on_error;
+
+	/* The type of ope that receives the data: EFA_PROTO_RXE for a message
+	 * or write protocol, EFA_PROTO_TXE for an emulated read. 0 if no ope
+	 * of this protocol receives data.
+	 */
+	enum efa_proto_ope_type receiver_type;
 
 	/* TX path handlers */
 
@@ -76,10 +90,22 @@ struct efa_proto_proto {
 	 * TX operation. use_p2p reports whether peer-to-peer access is
 	 * available; the read based protocols need it.
 	 */
-	bool (*can_use_protocol)(struct efa_proto_proto *proto,
+	bool (*can_use_protocol)(struct efa_proto_protocol *proto,
 				 struct efa_proto_ope *txe,
 				 int req_pkt_type, uint16_t header_flags,
 				 int iface, bool use_p2p);
+
+	/* This function fills a txe after this protocol is chosen for it. The
+	 * txe's buffers are already filled. It sets the txe's type and the
+	 * fields every txe has through efa_proto_txe_construct_common(), and
+	 * the fields only this protocol's txe has. An RMA reposted after the
+	 * handshake, and a message that switches to zero copy then, take their
+	 * protocol in place and do not come through here.
+	 */
+	void (*fill_txe)(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
+			 struct efa_proto_peer *peer, const struct fi_msg *msg,
+			 uint32_t op, uint64_t fi_flags,
+			 uint32_t internal_flags);
 
 	/* This function will allocate the pkes that need to be sent for a given
 	 * TX operation. At the end of this function, ep->send_pkt_entry_vec
@@ -115,10 +141,37 @@ struct efa_proto_proto {
 	/* RX path handler */
 	efa_proto_pke_callback handle_unexp_pke_match;
 
-	/* Send the next batch of data for a flow-controlled transfer whose
-	 * peer has granted more window (long CTS). Called from the progress
-	 * engine for an ope on ep->ope_longcts_send_list, so every protocol
-	 * whose ope can go on that list must set it.
+	/* Handle a received packet that names a txe of this protocol by its
+	 * id. NULL if no txe of this protocol takes such a packet.
+	 */
+	efa_proto_ope_pke_handler handle_txe_pke;
+
+	/* Handle a received packet that names an rxe of this protocol by its
+	 * id. NULL if no rxe of this protocol takes such a packet.
+	 */
+	efa_proto_ope_pke_handler handle_rxe_pke;
+
+	/* Clears what only this protocol's rxe holds that its code reads
+	 * before it sets it, when the rxe is allocated. NULL if there is
+	 * nothing to clear.
+	 */
+	void (*init_rxe)(struct efa_proto_ope *rxe);
+
+	/* Frees what only this protocol's rxe holds, when the rxe is
+	 * released. NULL if it holds nothing to free.
+	 */
+	void (*release_rxe)(struct efa_proto_ope *rxe);
+
+	/* Returns what only this protocol's txe holds of its peer, when the
+	 * txe is released. NULL if it holds nothing of the peer.
+	 */
+	void (*release_txe)(struct efa_proto_ope *txe);
+
+	/* Send the next batch of data for a flow-controlled transfer (long
+	 * CTS) if its peer has granted more window, or return 0 if it has
+	 * not. Called from the progress engine for an ope on
+	 * ep->ope_longcts_send_list, so every protocol whose ope can go on
+	 * that list must set it.
 	 */
 	ssize_t (*post_continuation)(struct efa_proto_ope *ope);
 
@@ -131,13 +184,21 @@ struct efa_proto_proto {
 
 static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *txe)
 {
-	return txe->state == EFA_PROTO_OPE_ERR && txe->proto &&
+	return txe->state == EFA_PROTO_OPE_ERR &&
 	       txe->proto->release_txe_on_error &&
 	       !(txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
 }
 
-#define EFA_PROTO_PROTO_DEF(_name, ...) \
-	struct efa_proto_proto efa_proto_proto_##_name = { \
+/**
+ * @brief Whether an ope receives its data
+ */
+static inline bool efa_proto_ope_has_receiver(const struct efa_proto_ope *ope)
+{
+	return ope->type == ope->proto->receiver_type;
+}
+
+#define EFA_PROTO_PROTOCOL_DEF(_name, ...) \
+	struct efa_proto_protocol efa_proto_protocol_##_name = { \
 		.name = #_name, \
 		__VA_ARGS__ \
 	}
@@ -148,7 +209,7 @@ void efa_proto_proto_define_bound_params(void);
 void efa_proto_proto_init_bounds_for_iface(enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface);
 void efa_proto_proto_configure_force_send(const char *proto_name);
 
-static inline bool efa_proto_proto_msg_size_in_bounds(const struct efa_proto_proto *proto, enum fi_hmem_iface iface, size_t len)
+static inline bool efa_proto_proto_msg_size_in_bounds(const struct efa_proto_protocol *proto, enum fi_hmem_iface iface, size_t len)
 {
 	return len >= proto->min_size[iface] && len <= proto->max_size[iface];
 }
@@ -182,7 +243,7 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 				       struct efa_proto_peer *peer,
 				       const struct fi_msg *msg, uint32_t op,
 				       uint64_t flags, struct efa_proto_ope *txe,
-				       struct efa_proto_proto **proto);
+				       struct efa_proto_protocol **proto);
 
 /**
  * @brief Select the emulated write protocol for a one-sided write.
@@ -200,7 +261,7 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 						  struct efa_proto_peer *peer,
 						  struct efa_proto_ope *txe,
 						  bool use_p2p,
-						  struct efa_proto_proto **proto);
+						  struct efa_proto_protocol **proto);
 
 /**
  * @brief Select the emulated read protocol for a one-sided read.
@@ -218,11 +279,17 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 void efa_proto_proto_select_emulated_read_protocol(struct efa_proto_ep *ep,
 						 struct efa_proto_peer *peer,
 						 struct efa_proto_ope *txe,
-						 struct efa_proto_proto **proto);
+						 struct efa_proto_protocol **proto);
 
 void efa_proto_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry);
 
 void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry);
+
+void efa_proto_proto_handle_continuation(struct efa_proto_pke *pkt_entry,
+					 struct efa_proto_ope *ope);
+
+void efa_proto_proto_report_unexpected_pke(struct efa_proto_pke *pkt_entry,
+					   struct efa_proto_ope *ope);
 
 /* Utility funcions */
 
@@ -294,7 +361,7 @@ efa_proto_proto_max_req_data_capacity(struct efa_proto_ep *ep, size_t req_hdr_si
  *			efa_proto_msg_get_tx_flags()
  * @param[in] peer	peer the operation is addressed to
  */
-static inline int efa_proto_proto_req_pkt_type(struct efa_proto_proto *proto,
+static inline int efa_proto_proto_req_pkt_type(struct efa_proto_protocol *proto,
 					     uint32_t op, uint64_t flags,
 					     struct efa_proto_peer *peer)
 {
@@ -328,7 +395,7 @@ static inline bool efa_proto_proto_get_tagged(struct efa_proto_ope *txe)
 }
 
 static inline bool efa_proto_proto_get_dc(struct efa_proto_ope *txe,
-					struct efa_proto_proto *proto)
+					struct efa_proto_protocol *proto)
 {
 	return (txe->req_pkt_type == proto->req_pkt_type_dc ||
 		txe->req_pkt_type == proto->req_pkt_type_tagged_dc);
@@ -358,7 +425,7 @@ static inline struct efa_proto_pke* efa_proto_proto_tx_pke_init_common(struct ef
 
 	if (tagged) {
 		rtm_hdr->flags |= EFA_PROTO_REQ_TAGGED;
-		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->cq_entry.tag);
 	}
 
 	return pkt_entry;
@@ -381,6 +448,6 @@ ssize_t efa_proto_proto_split_req_data(struct efa_proto_ep *ep,
 void efa_proto_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 			    struct efa_proto_peer *peer, const struct fi_msg *msg,
 			    uint32_t op, uint64_t tag, uint64_t flags,
-			    uint32_t internal_flags, struct efa_proto_proto *proto);
+			    uint32_t internal_flags, struct efa_proto_protocol *proto);
 
 #endif /* _EFA_PROTO_PROTO_H */

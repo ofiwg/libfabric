@@ -6,8 +6,9 @@
 #define _EFA_PROTO_PROTO_ATOMIC_H
 
 #include "efa_proto_pke.h"
+#include "efa_proto_ope.h"
 
-struct efa_proto_ope;
+struct efa_proto_protocol;
 
 /**
  * @brief Atomic TX protocol interface.
@@ -27,6 +28,28 @@ struct efa_proto_atomic_proto {
 				struct efa_proto_ope *txe);
 	efa_proto_pke_callback handle_send_completion;
 };
+
+/* The protocol of an atomic txe and of the rxe of its RTA */
+extern struct efa_proto_protocol efa_proto_protocol_atomic;
+
+#define EFA_PROTO_ATOMIC_TXE struct efa_proto_txe_atomic
+#define EFA_PROTO_ATOMIC_RXE struct efa_proto_rxe_atomic
+
+static inline EFA_PROTO_ATOMIC_TXE *
+efa_proto_atomic_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_protocol_atomic);
+	return (EFA_PROTO_ATOMIC_TXE *) txe;
+}
+
+static inline EFA_PROTO_ATOMIC_RXE *
+efa_proto_atomic_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_atomic);
+	return (EFA_PROTO_ATOMIC_RXE *) rxe;
+}
 
 extern const struct efa_proto_atomic_proto efa_proto_atomic_write_proto;
 extern const struct efa_proto_atomic_proto efa_proto_atomic_fetch_proto;

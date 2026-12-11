@@ -69,19 +69,19 @@ size_t efa_proto_proto_max_eager_msg_size_with_largest_header(void){
  * The protocols listed here will be tried in the order they're listed.
  * The first protocol that can be used for the TX operation will be used.
  */
-static struct efa_proto_proto *efa_proto_protocols[] = {
-	&efa_proto_proto_eager,
-	&efa_proto_proto_medium,
-	&efa_proto_proto_runtread,
-	&efa_proto_proto_longread,
+static struct efa_proto_protocol *efa_proto_protocols[] = {
+	&efa_proto_protocol_eager,
+	&efa_proto_protocol_medium,
+	&efa_proto_protocol_runtread,
+	&efa_proto_protocol_longread,
 	/* Long CTS is the final fallback for messages within its size bounds. */
-	&efa_proto_proto_longcts,
+	&efa_proto_protocol_longcts,
 };
 
 static size_t efa_proto_send_protocol_count = ARRAY_SIZE(efa_proto_protocols);
 
 void efa_proto_proto_configure_force_send(const char *proto_name){
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	size_t i, iface;
 
 	efa_proto_send_protocol_count = proto_name ? 0 : ARRAY_SIZE(efa_proto_protocols);
@@ -122,21 +122,21 @@ void efa_proto_proto_configure_force_send(const char *proto_name){
 /*
  * Emulated write protocols, tried in order during selection.
  */
-static struct efa_proto_proto * const efa_proto_emulated_write_protocols[] = {
-	&efa_proto_proto_eager_write,
-	&efa_proto_proto_longread_write,
-	&efa_proto_proto_longcts_write,
+static struct efa_proto_protocol *const efa_proto_emulated_write_protocols[] = {
+	&efa_proto_protocol_eager_write,
+	&efa_proto_protocol_longread_write,
+	&efa_proto_protocol_longcts_write,
 };
 
 /*
  * Emulated read protocols, tried in order during selection.
  */
-static struct efa_proto_proto * const efa_proto_emulated_read_protocols[] = {
-	&efa_proto_proto_short_rtr,
-	&efa_proto_proto_longcts_rtr,
+static struct efa_proto_protocol * const efa_proto_emulated_read_protocols[] = {
+	&efa_proto_protocol_short_rtr,
+	&efa_proto_protocol_longcts_rtr,
 };
 
-static void efa_proto_proto_define_bound_params_for_proto(struct efa_proto_proto *proto){
+static void efa_proto_proto_define_bound_params_for_proto(struct efa_proto_protocol *proto){
 	if (proto->min_param_name)
 		fi_param_define(&efa_prov, proto->min_param_name, FI_PARAM_SIZE_T,
 				"The inclusive minimum message size eligible for the %s protocol.",
@@ -159,7 +159,7 @@ void efa_proto_proto_define_bound_params(void){
 		efa_proto_proto_define_bound_params_for_proto(efa_proto_emulated_read_protocols[i]);
 }
 
-static void efa_proto_proto_init_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static void efa_proto_proto_init_bounds(struct efa_proto_protocol *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	bool apply_param = true;
 
 	proto->min_size[target_iface] = 0;
@@ -247,16 +247,52 @@ void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
-	efa_proto_txe_release_read_msg_slot(txe);
+	efa_proto_proto_handle_continuation(pkt_entry, txe);
+}
 
-	txe->bytes_acked += txe->total_len - txe->bytes_runt;
-	if (txe->bytes_acked == txe->total_len) {
-		efa_proto_txe_report_completion(txe);
-		txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
-		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
-			efa_proto_txe_release(txe);
+/**
+ * @brief Hand a received packet that names a live ope to the ope's protocol
+ *
+ * @param[in]	pkt_entry	the received packet
+ * @param[in]	ope		the ope the packet names
+ */
+void efa_proto_proto_handle_continuation(struct efa_proto_pke *pkt_entry,
+					 struct efa_proto_ope *ope)
+{
+	efa_proto_ope_pke_handler handler;
+
+	if (ope->type == EFA_PROTO_TXE)
+		handler = ope->proto->handle_txe_pke;
+	else
+		handler = ope->proto->handle_rxe_pke;
+
+	if (OFI_UNLIKELY(!handler)) {
+		efa_proto_proto_report_unexpected_pke(pkt_entry, ope);
+		return;
 	}
 
+	handler(pkt_entry, ope);
+}
+
+/**
+ * @brief Report a received packet that names an ope whose protocol does not
+ * take it as an EQ error, and release the packet
+ *
+ * @param[in]	pkt_entry	the received packet
+ * @param[in]	ope		the ope the packet names
+ */
+void efa_proto_proto_report_unexpected_pke(struct efa_proto_pke *pkt_entry,
+					   struct efa_proto_ope *ope)
+{
+	struct efa_proto_ep *ep = pkt_entry->ep;
+
+	EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
+	EFA_WARN(FI_LOG_CQ,
+		 "Packet type %d from peer %s names ope id %" PRIu32 " (type %d, protocol %s), which does not take it\n",
+		 efa_proto_pke_get_base_hdr(pkt_entry)->type, peer_addr_str,
+		 ope->ope_id, ope->type, ope->proto->name);
+	efa_base_ep_write_eq_error(&ep->base_ep, FI_EIO,
+				   FI_EFA_ERR_INVALID_PKT_TYPE);
 	efa_proto_pke_release_rx(pkt_entry);
 }
 
@@ -283,9 +319,9 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 				       struct efa_proto_peer *peer,
 				       const struct fi_msg *msg, uint32_t op,
 				       uint64_t flags, struct efa_proto_ope *txe,
-				       struct efa_proto_proto **proto)
+				       struct efa_proto_protocol **proto)
 {
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	int req_pkt_type, iface, err;
 	size_t i;
 	bool use_p2p, mr_attempted = false;
@@ -340,10 +376,11 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 		if (efa_is_cache_available(efa_proto_ep_proto_domain(ep)))
 			efa_proto_ope_try_fill_desc(txe, 0, mr_access_flags);
 
-		*proto = &efa_proto_proto_longread;
-		txe->proto = &efa_proto_proto_longread;
+		*proto = &efa_proto_protocol_longread;
+		txe->proto = &efa_proto_protocol_longread;
 		txe->req_pkt_type = efa_proto_proto_req_pkt_type(
-			&efa_proto_proto_longread, op, effective_flags, peer);
+			&efa_proto_protocol_longread, op, effective_flags,
+			peer);
 		return FI_SUCCESS;
 	}
 
@@ -394,7 +431,6 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 		 "No send protocol can carry a %" PRIu64 " byte op %u send (flags 0x%" PRIx64 ", iface %d, p2p %d)\n",
 		 txe->total_len, op, effective_flags, iface, use_p2p);
 	*proto = NULL;
-	txe->proto = NULL;
 	return -FI_EOPNOTSUPP;
 }
 
@@ -461,25 +497,23 @@ ssize_t efa_proto_proto_split_req_data(struct efa_proto_ep *ep,
 void efa_proto_proto_txe_fill(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 			    struct efa_proto_peer *peer, const struct fi_msg *msg,
 			    uint32_t op, uint64_t tag, uint64_t flags,
-			    uint32_t internal_flags, struct efa_proto_proto *proto)
+			    uint32_t internal_flags, struct efa_proto_protocol *proto)
 {
 	/* efa_proto_proto_txe_init_buffers() already filled the buffers */
-	efa_proto_txe_construct_common(txe, ep, peer, msg, op, flags,
-				     internal_flags);
+	assert(txe->proto == proto);
+	proto->fill_txe(txe, ep, peer, msg, op, flags, internal_flags);
 
-	if (op == ofi_op_tagged) {
+	if (op == ofi_op_tagged)
 		txe->cq_entry.tag = tag;
-		txe->tag = tag;
-	}
 }
 
 void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 						  struct efa_proto_peer *peer,
 						  struct efa_proto_ope *txe,
 						  bool use_p2p,
-						  struct efa_proto_proto **proto)
+						  struct efa_proto_protocol **proto)
 {
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	uint16_t header_flags;
 	int req_pkt_type, iface, i;
 	bool mr_attempted = false;
@@ -532,15 +566,13 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 		 "No emulated write protocol can carry a %" PRIu64 " byte write\n",
 		 txe->total_len);
 	*proto = NULL;
-	txe->proto = NULL;
 }
 
-void efa_proto_proto_select_emulated_read_protocol(struct efa_proto_ep *ep,
-						 struct efa_proto_peer *peer,
-						 struct efa_proto_ope *txe,
-						 struct efa_proto_proto **proto)
+void efa_proto_proto_select_emulated_read_protocol(
+	struct efa_proto_ep *ep, struct efa_proto_peer *peer,
+	struct efa_proto_ope *txe, struct efa_proto_protocol **proto)
 {
-	struct efa_proto_proto *selected_proto;
+	struct efa_proto_protocol *selected_proto;
 	uint16_t header_flags;
 	int req_pkt_type, iface, i;
 
@@ -578,5 +610,4 @@ void efa_proto_proto_select_emulated_read_protocol(struct efa_proto_ep *ep,
 		 "No emulated read protocol can carry a %" PRIu64 " byte read\n",
 		 txe->total_len);
 	*proto = NULL;
-	txe->proto = NULL;
 }

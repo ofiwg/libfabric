@@ -17,10 +17,12 @@
 #include "efa_proto_pke_req.h"
 #include "protocols/efa_proto_proto_short_rtr.h"
 #include "protocols/efa_proto_proto_longcts_rtr.h"
+#include "efa_proto_ope_progress.h"
 
 void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry,
 				 int pkt_type,
 				 struct efa_proto_ope *txe,
+				 const struct efa_proto_ope_rma *rma,
 				 int window)
 {
 	struct efa_proto_rtr_hdr *rtr_hdr;
@@ -28,15 +30,15 @@ void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry,
 
 	assert(txe->op == ofi_op_read_req);
 	rtr_hdr = (struct efa_proto_rtr_hdr *)pkt_entry->wiredata;
-	rtr_hdr->rma_iov_count = txe->rma_iov_count;
+	rtr_hdr->rma_iov_count = rma->rma_iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, pkt_type, txe);
 	rtr_hdr->msg_length = txe->total_len;
-	rtr_hdr->recv_id = txe->tx_id;
+	rtr_hdr->recv_id = txe->ope_id;
 	rtr_hdr->recv_length = window;
-	for (i = 0; i < txe->rma_iov_count; ++i) {
-		rtr_hdr->rma_iov[i].addr = txe->rma_iov[i].addr;
-		rtr_hdr->rma_iov[i].len = txe->rma_iov[i].len;
-		rtr_hdr->rma_iov[i].key = txe->rma_iov[i].key;
+	for (i = 0; i < rma->rma_iov_count; ++i) {
+		rtr_hdr->rma_iov[i].addr = rma->rma_iov[i].addr;
+		rtr_hdr->rma_iov[i].len = rma->rma_iov[i].len;
+		rtr_hdr->rma_iov[i].key = rma->rma_iov[i].key;
 	}
 
 	pkt_entry->pkt_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
@@ -61,19 +63,18 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
 	struct efa_proto_ope *rxe;
 	struct efa_proto_rtr_hdr *rtr_hdr;
 
-	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, ofi_op_read_rsp);
+	rtr_hdr = (struct efa_proto_rtr_hdr *)pkt_entry->wiredata;
+	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, ofi_op_read_rsp,
+				   (rtr_hdr->type == EFA_PROTO_SHORT_RTR_PKT) ?
+					   &efa_proto_protocol_short_rtr :
+					   &efa_proto_protocol_longcts_rtr);
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
-	rtr_hdr = (struct efa_proto_rtr_hdr *)pkt_entry->wiredata;
-	rxe->tx_id = rtr_hdr->recv_id;
-	rxe->window = rtr_hdr->recv_length;
+	rxe->peer_ope_id = rtr_hdr->recv_id;
+	efa_proto_rxe_read_rsp_sender(rxe)->window = rtr_hdr->recv_length;
 	rxe->iov_count = rtr_hdr->rma_iov_count;
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
-
-	rxe->proto = (rtr_hdr->type == EFA_PROTO_SHORT_RTR_PKT) ?
-			     &efa_proto_proto_short_rtr :
-			     &efa_proto_proto_longcts_rtr;
 
 	return rxe;
 }

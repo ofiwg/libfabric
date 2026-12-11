@@ -15,6 +15,7 @@
 #include "proto/efa_proto_protocol.h"
 #include "proto/efa_proto_ope.h"
 #include "proto/efa_proto_srx.h"
+#include "proto/protocols/efa_proto_proto_longcts.h"
 
 /* Seeded into the redirected doorbell, so "not rung" is distinguishable. */
 #define EFA_TEST_SQ_DB_SENTINEL 0xDEADBEEFu
@@ -403,14 +404,15 @@ uint64_t efa_test_proto_srx_update_rxe_flags(struct fid_ep *ep_fid,
 
 	peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
 	assert(peer);
-	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
+				     &efa_proto_protocol_longcts);
 	assert(rxe);
 
 	peer_rxe.flags = flags;
 	efa_proto_srx_update_rxe(&peer_rxe, rxe);
 	fi_flags = rxe->fi_flags;
 
-	rxe->peer_rxe = NULL;
+	efa_proto_rxe_msg(rxe)->peer_rxe = NULL;
 	efa_proto_rxe_release(rxe);
 	return fi_flags;
 }

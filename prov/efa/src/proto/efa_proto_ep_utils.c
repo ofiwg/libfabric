@@ -23,6 +23,7 @@
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_rtw.h"
 #include "protocols/efa_proto_proto_eager_write.h"
+#include "protocols/efa_proto_proto_handshake.h"
 
 struct efa_ep_addr *efa_proto_ep_raw_addr(struct efa_proto_ep *ep)
 {
@@ -232,11 +233,16 @@ unlock_ep:
  * @param ep[in]	end point
  * @param peer[in]	peer struct of the sender/requester.
  * @param op[in]	operation type (ofi_op_msg/ofi_op_tagged/ofi_op_read/ofi_op_write/ofi_op_atomic_xxx)
+ * @param proto[in]	protocol of the REQ packet that creates the rxe
  * @return		if allocation succeeded, return pointer to rxe
  * 			if allocation failed, return NULL
  */
-struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa_proto_peer *peer, uint32_t op)
+struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
+					     struct efa_proto_peer *peer,
+					     uint32_t op,
+					     struct efa_proto_protocol *proto)
 {
+	struct efa_proto_rxe_msg *msg_rxe;
 	struct efa_proto_ope *rxe;
 
 	rxe = ofi_buf_alloc(ep->base_ep.rxe_pool);
@@ -252,11 +258,11 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa
 	rxe->type = EFA_PROTO_RXE;
 	rxe->internal_flags = 0;
 	rxe->req_pkt_type = 0;
-	rxe->proto = NULL;
+	rxe->proto = proto;
 	rxe->fi_flags = 0;
-	rxe->rx_id = efa_proto_ope_get_ope_id(rxe);
+	rxe->ope_id = efa_proto_ope_get_ope_id(rxe);
 	/* the sender's id is only learned from its REQ packet */
-	rxe->tx_id = EFA_PROTO_OPE_ID_INVALID;
+	rxe->peer_ope_id = EFA_PROTO_OPE_ID_INVALID;
 	rxe->iov_count = 0;
 	memset(rxe->mr, 0, sizeof(*rxe->mr) * EFA_PROTO_IOV_LIMIT);
 
@@ -275,23 +281,23 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep, struct efa
 		rxe->peer = NULL;
 	}
 
-	rxe->bytes_received = 0;
-	rxe->bytes_received_via_mulreq = 0;
-	rxe->bytes_copied = 0;
-	rxe->bytes_queued_blocking_copy = 0;
-	rxe->bytes_acked = 0;
-	rxe->bytes_sent = 0;
-	rxe->bytes_runt = 0;
-	rxe->cuda_copy_method = EFA_PROTO_CUDA_COPY_UNSPEC;
-	rxe->cts_post_err = 0;
+	/*
+	 * Clear the space right after the rxe header, where a message or write
+	 * rxe keeps its receiver and a read responder its sender.
+	 */
+	memset((char *) rxe + sizeof(struct efa_proto_rxe), 0,
+	       sizeof(struct efa_proto_ope_receiver));
 	rxe->efa_outstanding_tx_ops = 0;
-	rxe->window = 0;
 	rxe->op = op;
-	rxe->peer_rxe = NULL;
-	rxe->unexp_pkt = NULL;
-	rxe->rxe_map = NULL;
-	rxe->atomrsp_data = NULL;
-	rxe->bytes_read_total_len = 0;
+	if (efa_proto_rxe_is_msg(rxe)) {
+		msg_rxe = efa_proto_rxe_msg(rxe);
+		msg_rxe->unexp_pkt = NULL;
+		msg_rxe->peer_rxe = NULL;
+		msg_rxe->rxe_map = NULL;
+		msg_rxe->bytes_runt = 0;
+	}
+	if (proto->init_rxe)
+		proto->init_rxe(rxe);
 
 	switch (op) {
 	case ofi_op_tagged:
@@ -374,8 +380,8 @@ void efa_proto_ep_record_tx_op_submitted(struct efa_proto_ep *ep, struct efa_pro
 	switch (efa_proto_pkt_type_of(pkt_entry)) {
 	case EFA_PROTO_RECEIPT_PKT:
 	case EFA_PROTO_EOR_PKT:
-		assert(ope->type == EFA_PROTO_RXE);
-		dlist_insert_tail(&ope->ack_list_entry, &ope->ep->ope_posted_ack_list);
+		dlist_insert_tail(&efa_proto_rxe(ope)->ack_list_entry,
+				  &ope->ep->ope_posted_ack_list);
 	default:
 		break;
 	}
@@ -500,8 +506,7 @@ void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_pro
 		switch(efa_proto_pkt_type_of(pkt_entry)) {
 		case EFA_PROTO_RECEIPT_PKT:
 		case EFA_PROTO_EOR_PKT:
-			assert(ope->type == EFA_PROTO_RXE);
-			dlist_remove(&ope->ack_list_entry);
+			dlist_remove(&efa_proto_rxe(ope)->ack_list_entry);
 		default:
 			break;
 		}
@@ -668,7 +673,8 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 		return -FI_EAGAIN;
 	}
 
-	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_write, 0,
+	efa_proto_txe_construct(txe, ep, peer, &msg, ofi_op_write,
+			      &efa_proto_protocol_handshake, 0,
 			      EFA_PROTO_OPE_INTERNAL | EFA_PROTO_TXE_NO_COMPLETION | EFA_PROTO_TXE_NO_COUNTER);
 
 	/* efa_proto_txe_construct() joins ep->base_ep.util_ep.tx_op_flags with the
@@ -689,6 +695,8 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 
 	if (trigger_mode) {
 		txe->msg_id = -1;
+		/* the trigger writes nothing, so it names no remote iovs */
+		efa_proto_handshake_txe(txe)->rma.rma_iov_count = 0;
 		err = efa_proto_proto_eager_write_init_rtw(pkt_entry, txe);
 		efa_proto_tracepoint(trigger_handshake_begin, 0, 0, txe->msg_id,
 				   (size_t) txe->cq_entry.op_context, txe->total_len);
@@ -1179,6 +1187,7 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 	struct efa_proto_peer *peer;
 	struct dlist_entry *tmp;
 	struct efa_proto_ope *ope;
+	int prov_errno;
 	int ret;
 
 	/* Update timers for peers that are in backoff list*/
@@ -1269,38 +1278,34 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 		if (!(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
 			continue;
 
-		if (ope->window > 0) {
-			if (efa_proto_mr_gen_check_ope(ope)) {
-				/* The protocol sends the next batch.
-				 *
-				 * TODO: Future protocols that need to send packets
-				 * in response to a received packet should NOT
-				 * maintain an ope list like the long CTS does.
-				 * Instead, they should handle the packet
-				 * construction and sending in the receive
-				 * completion callback itself.
-				 */
-				assert(ope->proto && ope->proto->post_continuation);
-				ret = ope->proto->post_continuation(ope);
-			} else
-				ret = -FI_ECANCELED;
-
-			if (OFI_UNLIKELY(ret && ret != -FI_EAGAIN)) {
-				EFA_WARN(FI_LOG_EP_DATA,
-					 "Posting CTSDATA failed: ope type %d, op %u, ope id %u, bytes_sent %" PRIu64 " of %" PRIu64 ": %s\n",
-					 ope->type, ope->op, efa_proto_ope_get_ope_id(ope),
-					 ope->bytes_sent,
-					 ope->total_len, fi_strerror(-ret));
-				if (ope->type == EFA_PROTO_TXE) {
-					int prov_errno = ret == -FI_ECANCELED ?
-						FI_EFA_ERR_PEER_ABORTED : FI_EFA_ERR_PKT_POST;
-
-					if (!efa_proto_txe_handle_error(ope, -ret, prov_errno))
-						efa_proto_txe_release_error_if_drained(ope);
-				} else {
-					efa_proto_rxe_handle_error(
-						ope, -ret, FI_EFA_ERR_PKT_POST);
-				}
+		/* The protocol sends the next batch if the peer granted one.
+		 *
+		 * TODO: Future protocols that need to send packets
+		 * in response to a received packet should NOT
+		 * maintain an ope list like the long CTS does.
+		 * Instead, they should handle the packet
+		 * construction and sending in the receive
+		 * completion callback itself.
+		 */
+		assert(ope->proto->post_continuation);
+		ret = ope->proto->post_continuation(ope);
+		if (OFI_UNLIKELY(ret && ret != -FI_EAGAIN)) {
+			EFA_WARN(FI_LOG_EP_DATA,
+				 "Posting CTSDATA failed: ope type %d, op %u, ope id %u, total_len %" PRIu64 ": %s\n",
+				 ope->type, ope->op,
+				 efa_proto_ope_get_ope_id(ope),
+				 ope->total_len, fi_strerror(-ret));
+			if (ope->type == EFA_PROTO_TXE) {
+				prov_errno = ret == -FI_ECANCELED ?
+						     FI_EFA_ERR_PEER_ABORTED :
+						     FI_EFA_ERR_PKT_POST;
+				if (!efa_proto_txe_handle_error(ope, -ret,
+								prov_errno))
+					efa_proto_txe_release_error_if_drained(
+						ope);
+			} else {
+				efa_proto_rxe_handle_error(
+					ope, -ret, FI_EFA_ERR_PKT_POST);
 			}
 		}
 	}

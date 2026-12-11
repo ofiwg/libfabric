@@ -16,6 +16,13 @@ int efa_proto_rma_verified_copy_iov(struct efa_proto_ep *ep, struct efa_rma_iov 
 
 extern struct fi_ops_rma efa_proto_rma_ops;
 
+void efa_proto_rma_fill_txe(struct efa_proto_ope *txe,
+			    struct efa_proto_ep *ep,
+			    struct efa_proto_peer *peer,
+			    const struct fi_msg *msg, uint32_t op,
+			    uint64_t fi_flags,
+			    uint32_t internal_flags);
+
 struct efa_proto_ope *
 efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		      struct efa_proto_peer *peer,
@@ -34,7 +41,7 @@ ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *
 
 ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
 				     struct efa_proto_ope *txe,
-				     struct efa_proto_proto *proto);
+				     struct efa_proto_protocol *proto);
 
 ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe);
 
@@ -69,7 +76,8 @@ bool efa_proto_rma_should_write_using_rdma(struct efa_proto_ep *ep, struct efa_p
 		 * FI_REMOTE_CQ_DATA using RDMA_WRITE_WITH_IMM when a single iov
 		 * is given, otherwise we use sends to emulate it.
 		 */
-		if (txe->iov_count > 1 || txe->rma_iov_count > 1)
+		if (txe->iov_count > 1 ||
+		    efa_proto_txe_rma(txe)->rma_iov_count > 1)
 			return false;
 		/**
 		 * Unsolicited write recv is a feature that makes rdma-write with

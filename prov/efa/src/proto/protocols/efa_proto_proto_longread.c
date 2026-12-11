@@ -11,6 +11,17 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_tracepoint.h"
 
+#define EFA_PROTO_LONGREAD_TXE struct efa_proto_txe_msg
+#define EFA_PROTO_LONGREAD_RXE struct efa_proto_rxe_msg
+
+static inline EFA_PROTO_LONGREAD_RXE *
+efa_proto_longread_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_longread);
+	return (EFA_PROTO_LONGREAD_RXE *) rxe;
+}
+
 /*
  * List of packet types used by this protocol
  *
@@ -34,6 +45,7 @@ static ssize_t
 efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
+	EFA_PROTO_LONGREAD_RXE *msg_rxe = efa_proto_longread_rxe(rxe);
 	struct efa_proto_longread_rtm_base_hdr *rtm_hdr =
 		efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
 	struct fi_rma_iov *read_iov = (struct fi_rma_iov *)
@@ -42,15 +54,17 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 
-	rxe->tx_id = rtm_hdr->send_id;
-	rxe->rma_iov_count = rtm_hdr->read_iov_count;
-	memcpy(rxe->rma_iov, read_iov,
-	       rxe->rma_iov_count * sizeof (struct fi_rma_iov));
+	rxe->peer_ope_id = rtm_hdr->send_id;
+	msg_rxe->rma.rma_iov_count = rtm_hdr->read_iov_count;
+	memcpy(msg_rxe->rma.rma_iov, read_iov,
+	       msg_rxe->rma.rma_iov_count * sizeof (struct fi_rma_iov));
 
 	efa_proto_tracepoint(longread_read_posted, rxe->msg_id,
 			   (size_t) rxe->cq_entry.op_context, rxe->total_len);
 
-	ret = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe);
+	ret = efa_proto_pke_post_remote_read_or_nack(rxe->ep, pkt_entry, rxe,
+						     &msg_rxe->rma,
+						     &msg_rxe->read, 0);
 	efa_proto_pke_release_rx(pkt_entry);
 	return ret;
 }
@@ -61,7 +75,7 @@ efa_proto_proto_longread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * The receiver RDMA reads the message straight from the source buffers, so they
  * must be reachable over p2p and registered, and the peer must support RDMA read.
  */
-static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_protocol *proto,
 						    struct efa_proto_ope *txe,
 						    int req_pkt_type,
 						    uint16_t header_flags,
@@ -83,7 +97,7 @@ static bool efa_proto_proto_longread_can_use_for_send(struct efa_proto_proto *pr
 	return efa_proto_interop_rdma_read(txe->ep, txe->peer);
 }
 
-static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static bool efa_proto_proto_longread_set_bounds(struct efa_proto_protocol *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	switch (bounds_profile_iface) {
 	case FI_HMEM_SYSTEM:
 		proto->min_size[target_iface] = EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE;
@@ -97,11 +111,27 @@ static bool efa_proto_proto_longread_set_bounds(struct efa_proto_proto *proto, e
 	}
 }
 
-EFA_PROTO_PROTO_DEF(longread,
+/**
+ * @brief Fill the txe of a long read message
+ */
+static void efa_proto_proto_longread_fill_txe(struct efa_proto_ope *txe,
+					      struct efa_proto_ep *ep,
+					      struct efa_proto_peer *peer,
+					      const struct fi_msg *msg,
+					      uint32_t op, uint64_t fi_flags,
+					      uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+}
+
+EFA_PROTO_PROTOCOL_DEF(longread,
+	.fill_txe = &efa_proto_proto_longread_fill_txe,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",
 	.set_bounds = &efa_proto_proto_longread_set_bounds,
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_RXE,
 	.can_use_protocol = &efa_proto_proto_longread_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_longread_construct_tx_pkes,
 	/* Long read has no DC variant, so the DC entries reuse the non-DC types. */
@@ -111,6 +141,7 @@ EFA_PROTO_PROTO_DEF(longread,
 	.req_pkt_type_tagged_dc = EFA_PROTO_LONGREAD_TAGRTM_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_longread_handle_tx_pkes_posted,
 	.handle_unexp_pke_match = &efa_proto_proto_longread_handle_matched_rtm,
+	.handle_txe_pke = &efa_proto_proto_longread_handle_txe_pke,
 );
 
 /* TX path callbacks */
@@ -152,7 +183,7 @@ ssize_t efa_proto_proto_longread_handle_rtm_send_completion(
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if ((txe->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_drained(txe))
-		efa_proto_txe_continue_after_read_nack(txe);
+		efa_proto_txe_continue_after_read_nack(txe, 0, 0);
 
 	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
@@ -196,7 +227,7 @@ int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 
 	rtm_hdr = efa_proto_pke_get_longread_rtm_base_hdr(pkt_entry);
 	rtm_hdr->msg_length = txe->total_len;
-	rtm_hdr->send_id = txe->tx_id;
+	rtm_hdr->send_id = txe->ope_id;
 	rtm_hdr->read_iov_count = txe->iov_count;
 
 	/* The read iov array follows the REQ header and ends the packet. */
@@ -219,4 +250,62 @@ int efa_proto_proto_longread_construct_tx_pkes(struct efa_proto_ep *ep,
 err_release_pke:
 	efa_proto_pke_release_tx(pkt_entry);
 	return ret;
+}
+
+/**
+ * @brief Complete a long read message or long read write txe on its EOR
+ *
+ * The receiver has read all of the txe's data, and the txe sends nothing
+ * else, so the EOR completes it.
+ */
+static void efa_proto_proto_longread_handle_eor(struct efa_proto_pke *pkt_entry,
+						struct efa_proto_ope *txe)
+{
+	efa_proto_txe_release_read_msg_slot(txe);
+	efa_proto_txe_report_completion(txe);
+	txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
+	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+		efa_proto_txe_release(txe);
+
+	efa_proto_pke_release_rx(pkt_entry);
+}
+
+/**
+ * @brief Mark a long read, long read write or runt read txe as NACKed by its
+ * receiver
+ *
+ * Releases the READ_NACK packet and the txe's read message slot.
+ *
+ * @return	whether the txe has drained, so it continues on the long CTS
+ *		protocol now
+ */
+bool efa_proto_proto_longread_mark_read_nack(struct efa_proto_pke *pkt_entry,
+					     struct efa_proto_ope *txe)
+{
+	efa_proto_txe_release_read_msg_slot(txe);
+
+	efa_proto_pke_release_rx(pkt_entry);
+	txe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
+	return efa_proto_ope_drained(txe);
+}
+
+/**
+ * @brief Handle a packet that names a long read message or long read write
+ * txe: an EOR or a READ_NACK
+ */
+void efa_proto_proto_longread_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
+{
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_EOR_PKT:
+		efa_proto_proto_longread_handle_eor(pkt_entry, txe);
+		return;
+	case EFA_PROTO_READ_NACK_PKT:
+		/* Otherwise its REQ send completion continues it. */
+		if (efa_proto_proto_longread_mark_read_nack(pkt_entry, txe))
+			efa_proto_txe_continue_after_read_nack(txe, 0, 0);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);
+	}
 }

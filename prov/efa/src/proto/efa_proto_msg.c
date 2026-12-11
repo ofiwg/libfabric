@@ -54,10 +54,9 @@
  * @return 0 on success, negative errno on failure. On failure the packet
  *	   entries have been released and the caller still owns only the txe.
  */
-static inline ssize_t efa_proto_msg_send_constructed_pkes(struct efa_proto_ep *ep,
-						 struct efa_proto_ope *txe,
-						 struct efa_proto_proto *proto,
-						 uint64_t pke_send_flags)
+static inline ssize_t efa_proto_msg_send_constructed_pkes(
+	struct efa_proto_ep *ep, struct efa_proto_ope *txe,
+	struct efa_proto_protocol *proto, uint64_t pke_send_flags)
 {
 	ssize_t err;
 	int i;
@@ -104,7 +103,7 @@ static inline ssize_t efa_proto_msg_send_constructed_pkes(struct efa_proto_ep *e
  */
 ssize_t efa_proto_msg_post_rtm_proto(struct efa_proto_ep *ep,
 				    struct efa_proto_ope *txe,
-				    struct efa_proto_proto *proto)
+				    struct efa_proto_protocol *proto)
 {
 	uint64_t pke_send_flags = 0;
 	ssize_t err;
@@ -139,7 +138,7 @@ ssize_t efa_proto_msg_post_rtm_proto(struct efa_proto_ep *ep,
 ssize_t efa_proto_msg_repost_rtm_proto(struct efa_proto_ep *ep,
 				     struct efa_proto_ope *txe)
 {
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 	uint64_t pke_send_flags = 0;
 	ssize_t err;
 
@@ -183,7 +182,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	struct efa_proto_ope *txe;
 	struct efa_proto_peer *peer;
 	size_t available_tx_pkts;
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 
 	efa_proto_tracepoint(send_begin_msg_context,
 		    (size_t) msg->context, (size_t) msg->addr);
@@ -229,7 +228,7 @@ ssize_t efa_proto_msg_generic_send(struct efa_proto_ep *ep, const struct fi_msg 
 	 * than the MTU size (see efa_proto_ep->peer_may_have_zcpy_rx)
 	 */
 	if (efa_proto_peer_expects_zero_hdr_data_transfer(peer)) {
-		proto = &efa_proto_proto_zero_copy;
+		proto = &efa_proto_protocol_zero_copy;
 		txe->proto = proto;
 		efa_proto_proto_txe_init_buffers(ep, msg, txe);
 	} else {
@@ -759,13 +758,14 @@ struct efa_proto_ope *efa_proto_msg_alloc_unexp_rxe_for_rtm(struct efa_proto_ep 
 		return NULL;
 	}
 
-	rxe = efa_proto_ep_alloc_rxe(ep, unexp_pkt_entry->peer, op);
+	rxe = efa_proto_ep_alloc_rxe(ep, unexp_pkt_entry->peer, op,
+				   unexp_pkt_entry->proto);
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
 	rxe->internal_flags = 0;
 	rxe->state = EFA_PROTO_RXE_UNEXP;
-	rxe->unexp_pkt = unexp_pkt_entry;
+	efa_proto_rxe_msg(rxe)->unexp_pkt = unexp_pkt_entry;
 	efa_proto_pke_rtm_update_rxe(unexp_pkt_entry, rxe);
 	return rxe;
 }
@@ -789,7 +789,7 @@ struct efa_proto_ope *efa_proto_msg_alloc_matched_rxe_for_rtm(struct efa_proto_e
 {
 	struct efa_proto_ope *rxe;
 
-	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, op);
+	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, op, pkt_entry->proto);
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
@@ -872,13 +872,14 @@ efa_proto_msg_alloc_rxe_for_msgrtm(struct efa_proto_ep *ep,
 		}
 		efa_proto_pke_set_ope(*pkt_entry_ptr, rxe);
 		peer_rxe->peer_context = (*pkt_entry_ptr);
-		rxe->peer_rxe = peer_rxe;
+		efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 
 #if HAVE_LTTNG
 		efa_proto_tracepoint(msg_recv_unexpected_nontagged, (uint64_t) orig_pke_ptr,
 				   (*pkt_entry_ptr)->pkt_size, rxe->msg_id,
 				   (size_t) rxe->cq_entry.op_context,
-				   rxe->total_len, rxe->tag, efa_proto_peer_av_index(rxe->peer));
+				   rxe->total_len, rxe->cq_entry.tag,
+				   efa_proto_peer_av_index(rxe->peer));
 #endif
 
 	} else { /* Unexpected errors */
@@ -974,13 +975,14 @@ efa_proto_msg_alloc_rxe_for_tagrtm(struct efa_proto_ep *ep,
 		}
 
 		peer_rxe->peer_context = *pkt_entry_ptr;
-		rxe->peer_rxe = peer_rxe;
+		efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 
 #if HAVE_LTTNG
 		efa_proto_tracepoint(msg_recv_unexpected_tagged, (uint64_t) orig_pke_ptr,
 				   (*pkt_entry_ptr)->pkt_size, rxe->msg_id,
 				   (size_t) rxe->cq_entry.op_context,
-				   rxe->total_len, rxe->tag, efa_proto_peer_av_index(rxe->peer));
+				   rxe->total_len, rxe->cq_entry.tag,
+				   efa_proto_peer_av_index(rxe->peer));
 #endif
 
 	} else { /* Unexpected errors */

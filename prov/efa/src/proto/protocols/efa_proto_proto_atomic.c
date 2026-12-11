@@ -8,6 +8,8 @@
 #include "efa_proto_peer.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_proto.h"
+#include "efa_hmem.h"
+#include "efa_proto_pke_nonreq.h"
 #include <ofi_proto.h>
 #include <rdma/fi_errno.h>
 #include <stdint.h>
@@ -30,7 +32,8 @@
  * outcome is reported.
  */
 static int efa_proto_proto_atomic_req_pkt_type(struct efa_proto_ope *txe){
-	const struct efa_proto_atomic_proto *proto = txe->atomic_proto;
+	const struct efa_proto_atomic_proto *proto =
+		efa_proto_atomic_txe(txe)->atomic_proto;
 	return (txe->fi_flags & FI_DELIVERY_COMPLETE) ? proto->req_pkt_type_dc :
 							proto->req_pkt_type;
 }
@@ -126,11 +129,13 @@ static int efa_proto_proto_atomic_iov_size(
 
 static int efa_proto_proto_atomic_compare_get_req_data_size(
 	struct efa_proto_ope *txe, size_t *data_size) {
+	struct efa_proto_atomic_ex *atomic_ex =
+		&efa_proto_atomic_txe(txe)->atomic_ex;
 	size_t compare_size;
 	int err;
 
 	err = efa_proto_proto_atomic_iov_size(
-		txe->atomic_ex.comp_iov, txe->atomic_ex.comp_iov_count, &compare_size);
+		atomic_ex->comp_iov, atomic_ex->comp_iov_count, &compare_size);
 	if (err)
 		return err;
 	if (compare_size != txe->total_len)
@@ -181,17 +186,20 @@ const struct efa_proto_atomic_proto *efa_proto_proto_atomic_select(uint32_t op) 
  * other negative libfabric error code if the PKE initialization fails
  */
 static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe){
+	EFA_PROTO_ATOMIC_TXE *atomic_txe = efa_proto_atomic_txe(txe);
+	const struct efa_proto_atomic_proto *atomic_proto =
+		atomic_txe->atomic_proto;
 	struct efa_proto_ep *ep = txe->ep;
 	struct efa_proto_pke *pkt_entry;
 	size_t max_payload;
 	size_t req_data_size;
 	ssize_t err;
 
-	assert(txe->atomic_proto->get_req_data_size);
-	assert(txe->atomic_proto->init_req_pke);
-	assert(txe->atomic_proto->handle_send_completion);
+	assert(atomic_proto->get_req_data_size);
+	assert(atomic_proto->init_req_pke);
+	assert(atomic_proto->handle_send_completion);
 
-	err = txe->atomic_proto->get_req_data_size(txe, &req_data_size);
+	err = atomic_proto->get_req_data_size(txe, &req_data_size);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "atomic op %u: cannot get the request data size: %s\n",
@@ -202,7 +210,7 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 		ep, efa_proto_pkt_type_get_req_hdr_size(
 			    txe->req_pkt_type,
 			    efa_proto_proto_req_header_flags(txe->peer, txe->fi_flags),
-			    txe->rma_iov_count));
+			    atomic_txe->rma.rma_iov_count));
 	if (OFI_UNLIKELY(req_data_size > max_payload)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "atomic op %u: request data size %zu exceeds the %zu bytes one pkt type %u can carry\n",
@@ -225,7 +233,7 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
-	err = txe->atomic_proto->init_req_pke(pkt_entry, txe);
+	err = atomic_proto->init_req_pke(pkt_entry, txe);
 	if (OFI_UNLIKELY(err)) {
 		efa_proto_pke_release_tx(pkt_entry);
 		return err;
@@ -233,19 +241,107 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 
 	/* Install the callback before posting: the completion may arrive at any
 	 * time after. */
-	pkt_entry->handle_pke = txe->atomic_proto->handle_send_completion;
+	pkt_entry->handle_pke = atomic_proto->handle_send_completion;
 	ep->send_pkt_entry_vec[0] = pkt_entry;
 	ep->send_pkt_entry_vec_size = 1;
 	return FI_SUCCESS;
 }
+
+/**
+ * @brief Copy an ATOMRSP's result to a fetch or compare atomic's buffer and
+ * complete the atomic
+ */
+static void efa_proto_proto_atomic_handle_atomrsp(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
+{
+	struct efa_proto_atomrsp_pkt *atomrsp_pkt;
+	struct efa_proto_atomrsp_hdr *atomrsp_hdr;
+	struct efa_proto_atomic_ex *atomic_ex;
+	ssize_t ret;
+
+	atomrsp_pkt = (struct efa_proto_atomrsp_pkt *)pkt_entry->wiredata;
+	atomrsp_hdr = &atomrsp_pkt->hdr;
+	atomic_ex = &efa_proto_atomic_txe(txe)->atomic_ex;
+
+	if (pkt_entry->pkt_size - sizeof(*atomrsp_hdr) !=
+		    atomrsp_hdr->seg_length ||
+	    ofi_total_iov_len(atomic_ex->resp_iov,
+			      atomic_ex->resp_iov_count) !=
+		    atomrsp_hdr->seg_length)
+		ret = -FI_ETRUNC;
+	else
+		ret = efa_copy_to_hmem_iov(atomic_ex->result_desc,
+					   atomic_ex->resp_iov,
+					   atomic_ex->resp_iov_count,
+					   atomrsp_pkt->data,
+					   atomrsp_hdr->seg_length);
+	if (OFI_UNLIKELY(ret < 0)) {
+		efa_proto_txe_handle_error(
+			txe, -ret,
+			ret == -FI_ETRUNC ?
+				EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH :
+				FI_EFA_ERR_RXE_COPY);
+		txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
+		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+			efa_proto_txe_release(txe);
+		efa_proto_pke_release_rx(pkt_entry);
+		return;
+	}
+
+	efa_proto_txe_report_completion(txe);
+
+	/*
+	 * Mark that the remote response (ATOMRSP) has arrived.
+	 * The txe is released either here or in
+	 * efa_proto_pke_handle_send_completion() for the
+	 * FETCH_RTA/COMPARE_RTA packet, whichever happens last.
+	 * Release here if the send completion already arrived.
+	 */
+	txe->internal_flags |= EFA_PROTO_TXE_REMOTE_ACK_RECEIVED;
+	if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
+		efa_proto_txe_release(txe);
+	efa_proto_pke_release_rx(pkt_entry);
+}
+
+/**
+ * @brief Handle a packet that names an atomic txe: an ATOMRSP
+ */
+static void efa_proto_proto_atomic_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
+{
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_ATOMRSP_PKT:
+		efa_proto_proto_atomic_handle_atomrsp(pkt_entry, txe);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);
+	}
+}
+
+/**
+ * @brief Free the response buffer of a fetch or compare atomic's rxe
+ */
+static void efa_proto_proto_atomic_release_rxe(struct efa_proto_ope *rxe)
+{
+	EFA_PROTO_ATOMIC_RXE *atomic_rxe = efa_proto_atomic_rxe(rxe);
+
+	if (atomic_rxe->atomrsp_data) {
+		ofi_buf_free(atomic_rxe->atomrsp_data);
+		atomic_rxe->atomrsp_data = NULL;
+	}
+}
+
+EFA_PROTO_PROTOCOL_DEF(atomic,
+	.handle_txe_pke = &efa_proto_proto_atomic_handle_txe_pke,
+	.release_rxe = &efa_proto_proto_atomic_release_rxe,
+);
 
 ssize_t efa_proto_proto_atomic_post(struct efa_proto_ope *txe)
 {
 	struct efa_proto_ep *ep = txe->ep;
 	ssize_t err;
 
-	assert(txe->atomic_proto);
-	assert(!txe->proto);
+	assert(efa_proto_atomic_txe(txe)->atomic_proto);
 	assert(txe->op == ofi_op_atomic || txe->op == ofi_op_atomic_fetch ||
 	       txe->op == ofi_op_atomic_compare);
 

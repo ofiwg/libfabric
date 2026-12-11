@@ -276,7 +276,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 			 txe_pool_size);
 
 	ret = ofi_bufpool_create(&ep->base_ep.txe_pool,
-				 sizeof(struct efa_proto_ope),
+				 sizeof(union efa_proto_txe_slot),
 				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 txe_pool_size, chunk_size, 0);
 	if (ret)
@@ -287,7 +287,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 		goto err_free;
 
 	ret = ofi_bufpool_create(&ep->base_ep.rxe_pool,
-				 sizeof(struct efa_proto_ope),
+				 sizeof(union efa_proto_rxe_slot),
 				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 EFA_PROTO_RXE_POOL_MAX_CNT,
 				 ep->base_ep.info->rx_attr->size, 0);
@@ -1027,7 +1027,8 @@ bool efa_proto_ep_close_should_wait_send(struct efa_proto_ep *efa_proto_ep)
 	assert(EFA_GENLOCK_HELD(&efa_proto_ep->srx_lock, efa_srx_lock_sym));
 
 	dlist_foreach(&efa_proto_ep->ope_posted_ack_list, entry) {
-		ope = container_of(entry, struct efa_proto_ope, ack_list_entry);
+		ope = &container_of(entry, struct efa_proto_rxe,
+				    ack_list_entry)->base;
 		if (ope->peer && !(ope->peer->flags & EFA_PROTO_PEER_UNRESP))
 			return true;
 	}

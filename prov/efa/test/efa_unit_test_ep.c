@@ -585,6 +585,72 @@ void test_efa_proto_ep_trigger_handshake(void **state)
 }
 
 /**
+ * @brief Test that a handshake trigger reusing a txe slot sends an EAGER_RTW
+ * with no remote iovs
+ *
+ * @param state efa_resource
+ */
+void test_efa_proto_ep_trigger_handshake_reused_slot(void **state)
+{
+	struct efa_proto_ope *txe, *dirty;
+	struct efa_proto_ep *efa_proto_ep;
+	struct efa_resource *resource = *state;
+	struct efa_proto_peer *peer;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_eager_rtw_hdr *rtw_hdr;
+	struct efa_ep_addr raw_addr = {0};
+	size_t raw_addr_len = sizeof(raw_addr);
+	fi_addr_t peer_addr = 0;
+
+	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
+
+	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
+				    base_ep.util_ep.ep_fid);
+
+	g_efa_unit_test_mocks.efa_qp_post_send =
+		&efa_mock_efa_qp_post_send_return_mock;
+	will_return_int_always(efa_mock_efa_qp_post_send_return_mock, 0);
+
+	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr,
+				    &raw_addr_len), 0);
+	raw_addr.qpn = 0;
+	raw_addr.qkey = 0x1234;
+	assert_int_equal(fi_av_insert(resource->av, &raw_addr, 1, &peer_addr, 0,
+				      NULL), 1);
+
+	peer = efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr);
+	assert_non_null(peer);
+
+	/* Leave a remote iov count in a free slot, as an RMA txe does */
+	dirty = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
+	assert_non_null(dirty);
+	((struct efa_proto_txe_rma *) dirty)->rma.rma_iov_count =
+		EFA_PROTO_IOV_LIMIT;
+	ofi_buf_free(dirty);
+
+	peer->flags = 0;
+	assert_int_equal(efa_proto_ep_trigger_handshake(efa_proto_ep, peer),
+			 FI_SUCCESS);
+	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep,
+							   EFA_PROTO_TXE), 1);
+
+	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
+	assert_ptr_equal(txe, dirty);
+	assert_ptr_equal(txe->proto, &efa_proto_protocol_handshake);
+	assert_int_equal(efa_proto_txe_rma(txe)->rma_iov_count, 0);
+
+	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
+	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(
+		(uintptr_t) g_ibv_submitted_wr_id_vec[0]);
+	rtw_hdr = (struct efa_proto_eager_rtw_hdr *) pkt_entry->wiredata;
+	assert_int_equal(rtw_hdr->type, EFA_PROTO_EAGER_RTW_PKT);
+	assert_int_equal(rtw_hdr->rma_iov_count, 0);
+
+	efa_proto_txe_release(txe);
+	efa_proto_ep->efa_outstanding_tx_ops = 0;
+}
+
+/**
  * @brief Verify that efa_proto_txe_construct() routes the caller-provided
  *        libfabric flags to txe->fi_flags and EFA-internal flags
  *        (EFA_PROTO_TXE_NO_COMPLETION, EFA_PROTO_TXE_NO_COUNTER,
@@ -636,6 +702,7 @@ void test_efa_proto_txe_construct_splits_internal_flags(void **state)
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(txe);
 	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts,
 			      fi_flags_in, internal_flags_in);
 
 	/* Every EFA-internal bit requested is set in internal_flags. */
@@ -652,6 +719,7 @@ void test_efa_proto_txe_construct_splits_internal_flags(void **state)
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(txe);
 	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, ofi_op_msg,
+				&efa_proto_protocol_longcts,
 			      fi_flags_in, 0);
 	assert_int_equal(txe->internal_flags & internal_flags_in, 0);
 	assert_int_equal(txe->fi_flags & fi_flags_in, fi_flags_in);

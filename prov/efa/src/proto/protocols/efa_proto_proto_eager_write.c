@@ -7,9 +7,31 @@
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtw.h"
 #include "efa_proto_proto_write.h"
+#include "efa_proto_proto_handshake.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_rma.h"
+
+#define EFA_PROTO_EAGER_WRITE_TXE struct efa_proto_txe_rma
+#define EFA_PROTO_EAGER_WRITE_RXE struct efa_proto_rxe_write
+
+/* A handshake trigger is sent as an eager RTW, so it may own the txe too */
+static inline EFA_PROTO_EAGER_WRITE_TXE *
+efa_proto_eager_write_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_protocol_eager_write ||
+	       txe->proto == &efa_proto_protocol_handshake);
+	return (EFA_PROTO_EAGER_WRITE_TXE *) txe;
+}
+
+static inline EFA_PROTO_EAGER_WRITE_RXE *
+efa_proto_eager_write_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_eager_write);
+	return (EFA_PROTO_EAGER_WRITE_RXE *) rxe;
+}
 
 /*
  * List of packet types used by this protocol
@@ -43,16 +65,17 @@
 ssize_t efa_proto_proto_eager_write_init_rtw(struct efa_proto_pke *pkt_entry,
 				   struct efa_proto_ope *txe)
 {
+	struct efa_proto_ope_rma *rma = &efa_proto_eager_write_txe(txe)->rma;
 	struct efa_proto_eager_rtw_hdr *rtw_hdr;
 
 	assert(txe->op == ofi_op_write);
 
 	rtw_hdr = (struct efa_proto_eager_rtw_hdr *)pkt_entry->wiredata;
-	rtw_hdr->rma_iov_count = txe->rma_iov_count;
+	rtw_hdr->rma_iov_count = rma->rma_iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_EAGER_RTW_PKT, txe);
 	pkt_entry->handle_pke =
 		&efa_proto_proto_eager_write_handle_rtw_send_completion;
-	return efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe,
+	return efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe, rma,
 						      rtw_hdr->rma_iov);
 }
 
@@ -71,6 +94,7 @@ ssize_t efa_proto_proto_eager_write_init_rtw(struct efa_proto_pke *pkt_entry,
 static ssize_t efa_proto_proto_eager_write_init_dc_rtw(struct efa_proto_pke *pkt_entry,
 				      struct efa_proto_ope *txe)
 {
+	struct efa_proto_ope_rma *rma = &efa_proto_eager_write_txe(txe)->rma;
 	struct efa_proto_dc_eager_rtw_hdr *dc_eager_rtw_hdr;
 	int ret;
 
@@ -78,13 +102,13 @@ static ssize_t efa_proto_proto_eager_write_init_dc_rtw(struct efa_proto_pke *pkt
 
 	txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 	dc_eager_rtw_hdr = (struct efa_proto_dc_eager_rtw_hdr *)pkt_entry->wiredata;
-	dc_eager_rtw_hdr->rma_iov_count = txe->rma_iov_count;
+	dc_eager_rtw_hdr->rma_iov_count = rma->rma_iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_DC_EAGER_RTW_PKT, txe);
 	pkt_entry->handle_pke =
 		&efa_proto_proto_eager_write_handle_rtw_send_completion;
-	ret = efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe,
+	ret = efa_proto_proto_write_rtw_pke_init_common(pkt_entry, txe, rma,
 					  dc_eager_rtw_hdr->rma_iov);
-	dc_eager_rtw_hdr->send_id = txe->tx_id;
+	dc_eager_rtw_hdr->send_id = txe->ope_id;
 	return ret;
 }
 
@@ -130,7 +154,8 @@ static void efa_proto_proto_eager_write_proc_rtw(struct efa_proto_pke *pkt_entry
 	rxe->cq_entry.buf = rxe->iov[0].iov_base;
 	rxe->total_len = rxe->cq_entry.len;
 
-	rxe->bytes_received += pkt_entry->payload_size;
+	efa_proto_eager_write_rxe(rxe)->receiver.bytes_received +=
+		pkt_entry->payload_size;
 	if (pkt_entry->payload_size != rxe->total_len) {
 		EFA_WARN(FI_LOG_CQ, "Eager RTW size mismatch! payload_size: %ld total_len: %ld, pkt type %d.\n",
 			 pkt_entry->payload_size, rxe->total_len,
@@ -165,7 +190,8 @@ void efa_proto_proto_eager_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry
 	struct efa_proto_eager_rtw_hdr *rtw_hdr;
 
 	ep = pkt_entry->ep;
-	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
+	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry,
+					  &efa_proto_protocol_eager_write);
 
 	if (!rxe) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
@@ -199,7 +225,8 @@ void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_en
 	struct efa_proto_ope *rxe;
 	struct efa_proto_dc_eager_rtw_hdr *rtw_hdr;
 
-	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry);
+	rxe = efa_proto_pke_alloc_rtw_rxe(pkt_entry,
+					  &efa_proto_protocol_eager_write);
 	if (!rxe) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
@@ -213,7 +240,7 @@ void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_en
 
 	rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 	rtw_hdr = (struct efa_proto_dc_eager_rtw_hdr *)pkt_entry->wiredata;
-	rxe->tx_id = rtw_hdr->send_id;
+	rxe->peer_ope_id = rtw_hdr->send_id;
 	rxe->iov_count = rtw_hdr->rma_iov_count;
 	efa_proto_proto_eager_write_proc_rtw(pkt_entry,
 				   rxe,
@@ -228,11 +255,9 @@ void efa_proto_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_en
  * the payload fits after the header. Unlike a two-sided send, the header also
  * holds the remote memory region, which grows it.
  */
-static bool efa_proto_proto_eager_write_can_use(struct efa_proto_proto *proto,
-					      struct efa_proto_ope *txe,
-					      int req_pkt_type,
-					      uint16_t header_flags, int iface,
-					      bool use_p2p)
+static bool efa_proto_proto_eager_write_can_use(
+	struct efa_proto_protocol *proto, struct efa_proto_ope *txe,
+	int req_pkt_type, uint16_t header_flags, int iface, bool use_p2p)
 {
 	size_t max_data_offset, max_rtw_data_capacity;
 
@@ -244,17 +269,35 @@ static bool efa_proto_proto_eager_write_can_use(struct efa_proto_proto *proto,
 	if (iface == FI_HMEM_SYNAPSEAI)
 		return false;
 
+	/* the txe still waits for its protocol: take its rma by its op */
 	max_data_offset = efa_proto_pkt_type_get_req_hdr_size(
-		req_pkt_type, header_flags, txe->rma_iov_count);
+		req_pkt_type, header_flags,
+		efa_proto_txe_rma(txe)->rma_iov_count);
 	max_rtw_data_capacity = txe->ep->mtu_size - max_data_offset;
 
 	return txe->total_len <= max_rtw_data_capacity;
 }
 
-EFA_PROTO_PROTO_DEF(eager_write,
+/**
+ * @brief Fill the txe of an emulated eager write
+ */
+static void efa_proto_proto_eager_write_fill_txe(struct efa_proto_ope *txe,
+						 struct efa_proto_ep *ep,
+						 struct efa_proto_peer *peer,
+						 const struct fi_msg *msg,
+						 uint32_t op, uint64_t fi_flags,
+						 uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+}
+
+EFA_PROTO_PROTOCOL_DEF(eager_write,
+	.fill_txe = &efa_proto_proto_eager_write_fill_txe,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_write_size",
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_RXE,
 	.can_use_protocol = &efa_proto_proto_eager_write_can_use,
 	.construct_tx_pkes = &efa_proto_proto_eager_write_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_EAGER_RTW_PKT,
@@ -326,7 +369,7 @@ int efa_proto_proto_eager_write_construct_tx_pkes(struct efa_proto_ep *ep,
 	efa_proto_pke_set_ope(pkt_entry, txe);
 	pkt_entry->peer = txe->peer;
 
-	if (txe->req_pkt_type == efa_proto_proto_eager_write.req_pkt_type_dc)
+	if (txe->req_pkt_type == efa_proto_protocol_eager_write.req_pkt_type_dc)
 		ret = efa_proto_proto_eager_write_init_dc_rtw(pkt_entry, txe);
 	else
 		ret = efa_proto_proto_eager_write_init_rtw(pkt_entry, txe);

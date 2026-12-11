@@ -111,6 +111,7 @@ void efa_proto_peer_destruct(struct efa_proto_peer *peer, struct efa_proto_ep *e
 	struct dlist_entry *tmp;
 	struct efa_proto_ope *txe;
 	struct efa_proto_ope *rxe;
+	struct efa_proto_rxe_msg *msg_rxe;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_peer_overflow_pke_list_entry *overflow_pke_list_entry;
 
@@ -180,10 +181,15 @@ void efa_proto_peer_destruct(struct efa_proto_peer *peer, struct efa_proto_ep *e
 		 *    efa_proto_srx_discard, which releases unexp_pkt.
 		 * 2. efa_proto_ep_destroy_buffer_pools sweeps rx_pkt_list
 		 *    (debug only), then releases every rxe left on ope_list.
-		 * 3. Only then does it destroy the peers. */
-		if (rxe->state == EFA_PROTO_RXE_UNEXP && rxe->unexp_pkt) {
-			efa_proto_pke_release_rx_list(rxe->unexp_pkt);
-			rxe->unexp_pkt = NULL;
+		 * 3. Only then does it destroy the peers.
+		 * Only a message rxe is unexpected. */
+		if (rxe->state == EFA_PROTO_RXE_UNEXP) {
+			msg_rxe = efa_proto_rxe_msg(rxe);
+			if (msg_rxe->unexp_pkt) {
+				efa_proto_pke_release_rx_list(
+					msg_rxe->unexp_pkt);
+				msg_rxe->unexp_pkt = NULL;
+			}
 		}
 		efa_proto_rxe_release(rxe);
 	}

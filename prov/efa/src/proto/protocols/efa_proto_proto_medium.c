@@ -9,6 +9,25 @@
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 
+#define EFA_PROTO_MEDIUM_TXE struct efa_proto_txe_medium_msg
+#define EFA_PROTO_MEDIUM_RXE struct efa_proto_rxe_msg
+
+static inline EFA_PROTO_MEDIUM_TXE *
+efa_proto_medium_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_protocol_medium);
+	return (EFA_PROTO_MEDIUM_TXE *) txe;
+}
+
+static inline EFA_PROTO_MEDIUM_RXE *
+efa_proto_medium_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_protocol_medium);
+	return (EFA_PROTO_MEDIUM_RXE *) rxe;
+}
+
 /*
  * List of packet types used by this protocol
  *
@@ -34,10 +53,11 @@ efa_proto_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 	if (rxe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
-		rxe->tx_id =
+		rxe->peer_ope_id =
 			efa_proto_pke_get_dc_medium_rtm_base_hdr(pkt_entry)->send_id;
 
-	return efa_proto_pke_proc_matched_mulreq_rtm(pkt_entry);
+	return efa_proto_pke_proc_matched_mulreq_rtm(
+		pkt_entry, &efa_proto_medium_rxe(rxe)->receiver);
 }
 
 /**
@@ -48,7 +68,7 @@ efa_proto_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * and 0 - i.e. never - for every HMEM interface, which use the read based
  * protocols instead).
  */
-static bool efa_proto_proto_medium_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_proto_medium_can_use_for_send(struct efa_proto_protocol *proto,
 						  struct efa_proto_ope *txe,
 						  int req_pkt_type,
 						  uint16_t header_flags,
@@ -61,7 +81,7 @@ static bool efa_proto_proto_medium_can_use_for_send(struct efa_proto_proto *prot
 	return txe->total_len > 0;
 }
 
-static bool efa_proto_proto_medium_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
+static bool efa_proto_proto_medium_set_bounds(struct efa_proto_protocol *proto, enum fi_hmem_iface target_iface, enum fi_hmem_iface bounds_profile_iface){
 	if (bounds_profile_iface == FI_HMEM_SYSTEM) {
 		proto->max_size[target_iface] = EFA_DEFAULT_INTER_MAX_MEDIUM_MESSAGE_SIZE;
 		return true;
@@ -71,32 +91,37 @@ static bool efa_proto_proto_medium_set_bounds(struct efa_proto_proto *proto, enu
 	}
 }
 
-EFA_PROTO_PROTO_DEF(medium,
+/**
+ * @brief Fill the txe of a medium message
+ */
+static void efa_proto_proto_medium_fill_txe(struct efa_proto_ope *txe,
+					    struct efa_proto_ep *ep,
+					    struct efa_proto_peer *peer,
+					    const struct fi_msg *msg,
+					    uint32_t op, uint64_t fi_flags,
+					    uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+	efa_proto_medium_txe(txe)->bytes_acked = 0;
+}
+
+EFA_PROTO_PROTOCOL_DEF(medium,
+	.fill_txe = &efa_proto_proto_medium_fill_txe,
 	.wants_mr = true,
 	.max_param_name = "inter_max_medium_message_size",
 	.set_bounds = &efa_proto_proto_medium_set_bounds,
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_RXE,
 	.can_use_protocol = &efa_proto_proto_medium_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_medium_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_MEDIUM_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_MEDIUM_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_MEDIUM_TAGRTM_PKT,
 	.req_pkt_type_tagged_dc = EFA_PROTO_DC_MEDIUM_TAGRTM_PKT,
-	.handle_tx_pkes_posted = &efa_proto_proto_medium_handle_tx_pkes_posted,
+	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
 	.handle_unexp_pke_match = &efa_proto_proto_medium_handle_matched_rtm,
 );
-
-/**
- * @brief Account for the medium packets that just reached the device.
- *
- * This function runs once per successful operation after all pkes are
- * posted. So it is OK to directly assign bytes_sent here.
- */
-void efa_proto_proto_medium_handle_tx_pkes_posted(struct efa_proto_ep *ep,
-						struct efa_proto_ope *txe)
-{
-	txe->bytes_sent = txe->total_len;
-}
 
 /* TX path callbacks - one callback per protocol, which reads the txe to tell
  * the transmit complete and delivery complete variants apart
@@ -112,23 +137,25 @@ void efa_proto_proto_medium_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 ssize_t efa_proto_proto_medium_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry)
 {
+	EFA_PROTO_MEDIUM_TXE *medium_txe;
 	struct efa_proto_ope *txe;
 	bool delivery_complete_requested;
 
 	txe = pkt_entry->ope;
 	assert(txe);
+	medium_txe = efa_proto_medium_txe(txe);
 
 	delivery_complete_requested =
 		txe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
-	txe->bytes_acked += pkt_entry->payload_size;
+	medium_txe->bytes_acked += pkt_entry->payload_size;
 
 	if (txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING)
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if (delivery_complete_requested) {
 		if (efa_proto_txe_with_remote_ack_ready_for_release(txe))
 			efa_proto_txe_release(txe);
-	} else if (txe->total_len == txe->bytes_acked) {
+	} else if (txe->total_len == medium_txe->bytes_acked) {
 		efa_proto_ope_handle_send_completed(txe);
 	}
 
@@ -202,7 +229,7 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(!(txe->fi_flags & FI_INJECT));
 
 	delivery_complete_requested =
-		efa_proto_proto_get_dc(txe, &efa_proto_proto_medium);
+		efa_proto_proto_get_dc(txe, &efa_proto_protocol_medium);
 
 	req_pkt_type = txe->req_pkt_type;
 
@@ -240,7 +267,7 @@ int efa_proto_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 		if (delivery_complete_requested) {
 			dc_medium_rtm_hdr =
 				efa_proto_pke_get_dc_medium_rtm_base_hdr(pkt_entry);
-			dc_medium_rtm_hdr->send_id = txe->tx_id;
+			dc_medium_rtm_hdr->send_id = txe->ope_id;
 			dc_medium_rtm_hdr->msg_length = txe->total_len;
 			dc_medium_rtm_hdr->seg_offset = segment_offset;
 		} else {

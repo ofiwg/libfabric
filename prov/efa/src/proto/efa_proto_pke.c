@@ -24,6 +24,7 @@
 #include "efa_proto_tracepoint.h"
 #include "efa_proto_pke_print.h"
 #include "efa_proto_pke_utils.h"
+#include "protocols/efa_proto_proto_device_write.h"
 
 /**
  * @brief allocate a packet entry
@@ -732,7 +733,8 @@ int efa_proto_pke_write(struct efa_proto_pke *pkt_entry)
 	if (txe->fi_flags & FI_REMOTE_CQ_DATA) {
 		/* assert that we are sending the entire buffer as a
 			   single IOV when immediate data is also included. */
-		assert(len == txe->bytes_write_total_len);
+		assert(len ==
+		       efa_proto_txe_writer(txe)->write.bytes_write_total_len);
 		cq_data = txe->cq_entry.data;
 	}
 

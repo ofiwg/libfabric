@@ -41,7 +41,7 @@ int efa_test_srx_dispatches_receive_callback(
 	struct efa_proto_ep *ep = container_of(
 		ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
 	struct util_srx_ctx *srx = efa_proto_ep_get_peer_srx_ctx(ep);
-	struct efa_proto_proto *proto = &efa_proto_proto_eager;
+	struct efa_proto_protocol *proto = &efa_proto_protocol_eager;
 	efa_proto_pke_callback saved_callback = proto->handle_unexp_pke_match;
 	struct efa_proto_ope *rxe;
 	struct iovec iov = {0};
@@ -106,7 +106,8 @@ int efa_test_srx_dispatches_receive_callback(
 
 	out->callback_invocations = efa_test_srx_callback_invocations;
 	out->matched = rxe->state == EFA_PROTO_RXE_MATCHED;
-	out->unexpected_packet_cleared = rxe->unexp_pkt == NULL;
+	out->unexpected_packet_cleared =
+		efa_proto_rxe_msg(rxe)->unexp_pkt == NULL;
 
 	ofi_genlock_lock(srx->lock);
 	efa_proto_pke_release_rx(pke);

@@ -64,7 +64,6 @@ struct efa_test_proto_construct_result {
 	int txe_filled;
 	int req_pkt_type;
 	size_t total_len;
-	uint64_t bytes_sent;
 	size_t pke_cnt;
 	size_t callbacks_set;
 	size_t ope_backrefs_set;
@@ -82,9 +81,7 @@ int efa_test_proto_medium_construct(struct fid_ep *ep, struct fid_av *av,
 				    struct efa_test_proto_construct_result *out);
 
 /**
- * @brief Construct twice on one txe, as the pre-handshake repost does. The
- * post-send hook runs after the second attempt only, so @p second carries the
- * resulting bytes_sent.
+ * @brief Construct twice on one txe, as the pre-handshake repost does.
  */
 int efa_test_proto_medium_construct_repost(
 	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
@@ -378,6 +375,7 @@ struct efa_test_proto_read_nack_result {
 	int req_ope_set;
 	size_t req_payload_size;
 	uint64_t bytes_sent_after;
+	uint64_t bytes_acked_after;
 	int hdr_type;
 	int hdr_read_nack_flag;
 	uint32_t hdr_msg_id;
@@ -469,7 +467,7 @@ struct efa_test_proto_rma_handshake_result {
 	ssize_t ret;
 	size_t queued_cnt_before;
 	int queued_before;
-	int proto_null_before;
+	int proto_pending_before;
 	size_t queued_cnt_after;
 	int queued_list_empty_after;
 	int proto_chosen;
@@ -487,6 +485,48 @@ int efa_test_rma_chooses_protocol_after_handshake(
 	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
 	struct fid_domain *domain, bool read,
 	struct efa_test_proto_rma_handshake_result *out);
+
+struct efa_test_proto_rma_long_handshake_result {
+	ssize_t ret;
+	int queued_before;
+	int queued_list_empty_after;
+	int proto_chosen;
+	int progress_cleared;
+};
+
+/**
+ * @brief Post a long RMA write, or read, to a peer whose handshake has not
+ * arrived, into a txe slot filled with nonzero bytes, then deliver the
+ * handshake and progress the endpoint's queues. The peer supports no device
+ * RMA, so the RMA takes long CTS write or long CTS read in place.
+ * progress_cleared tells whether the txe's sender or receiver holds only what
+ * posting its REQ wrote. The caller must arm efa_qp_post_send.
+ */
+int efa_test_rma_long_after_handshake_clears_progress(
+	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
+	struct fid_domain *domain, bool read,
+	struct efa_test_proto_rma_long_handshake_result *out);
+
+struct efa_test_proto_rma_device_read_result {
+	ssize_t ret;
+	int queued_before;
+	int after_rma_cleared;
+	int queued_list_empty_after;
+	int device_read;
+	int no_local_read_pkt;
+};
+
+/**
+ * @brief Post a 64 byte read to a peer whose handshake has not arrived, into
+ * a txe slot filled with nonzero bytes, then deliver a handshake that allows
+ * a device read and progress the endpoint's queues. after_rma_cleared tells
+ * whether the space after the waiting read's rma group was cleared. The
+ * caller must arm efa_qp_post_send and efa_qp_post_read.
+ */
+int efa_test_rma_device_read_after_handshake(
+	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
+	struct fid_domain *domain,
+	struct efa_test_proto_rma_device_read_result *out);
 
 struct efa_test_proto_rma_choice_error_result {
 	ssize_t ret;

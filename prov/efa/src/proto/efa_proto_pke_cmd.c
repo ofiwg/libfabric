@@ -24,6 +24,8 @@
 #include "efa_proto_tracepoint.h"
 #include "protocols/efa_proto_proto_longcts.h"
 #include "protocols/efa_proto_proto_longread.h"
+#include "protocols/efa_proto_proto_atomic.h"
+#include "efa_proto_ope_progress.h"
 
 /* Handshake wait timeout in microseconds */
 #define EFA_PROTO_HANDSHAKE_WAIT_TIMEOUT 1000000
@@ -40,6 +42,7 @@
  */
 void efa_proto_pke_handle_data_copied(struct efa_proto_pke *pkt_entry)
 {
+	struct efa_proto_ope_receiver *receiver;
 	struct efa_proto_ope *ope;
 	struct efa_proto_ep *ep;
 
@@ -48,7 +51,8 @@ void efa_proto_pke_handle_data_copied(struct efa_proto_pke *pkt_entry)
 	ep = pkt_entry->ep;
 	assert(ep);
 
-	ope->bytes_copied += pkt_entry->payload_size;
+	receiver = efa_proto_ope_receiver(ope);
+	receiver->bytes_copied += pkt_entry->payload_size;
 	efa_proto_tracepoint(rx_pke_proc_matched_msg_end, (size_t) pkt_entry, pkt_entry->payload_size, ope->msg_id, (size_t) ope->cq_entry.op_context, ope->total_len);
 	efa_proto_pke_release_rx(pkt_entry);
 
@@ -57,10 +61,12 @@ void efa_proto_pke_handle_data_copied(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
-	if (ope->total_len == ope->bytes_copied) {
-		if (ope->cuda_copy_method == EFA_PROTO_CUDA_COPY_BLOCKING) {
+	if (ope->total_len == receiver->bytes_copied) {
+		if (receiver->cuda_copy_method ==
+		    EFA_PROTO_CUDA_COPY_BLOCKING) {
 			assert(ep->blocking_copy_rxe_num > 0);
-			ope->cuda_copy_method = EFA_PROTO_CUDA_COPY_UNSPEC;
+			receiver->cuda_copy_method =
+				EFA_PROTO_CUDA_COPY_UNSPEC;
 			ep->blocking_copy_rxe_num -= 1;
 		}
 
@@ -71,7 +77,8 @@ void efa_proto_pke_handle_data_copied(struct efa_proto_pke *pkt_entry)
 static bool efa_proto_pke_finish_cts_post_error(struct efa_proto_pke *pkt_entry) {
 	struct efa_proto_ope *ope = pkt_entry->ope;
 
-	if (!ope || ope->type != EFA_PROTO_RXE || !ope->cts_post_err)
+	if (!ope || ope->type != EFA_PROTO_RXE ||
+	    !efa_proto_rxe_cts_post_err(ope))
 		return false;
 
 	efa_proto_pke_release_tx(pkt_entry);
@@ -156,7 +163,7 @@ void efa_proto_pke_handle_tx_error(struct efa_proto_pke *pkt_entry, int prov_err
 		efa_proto_ope_get_ope_id(pkt_entry->ope),
 		efa_strerror(prov_errno), prov_errno);
 
-	switch (pkt_entry->ope->type) {
+	switch ((enum efa_proto_ope_type) pkt_entry->ope->type) {
 	case EFA_PROTO_TXE:
 		txe = pkt_entry->ope;
 		if (efa_proto_pkt_type_of(pkt_entry) == EFA_PROTO_HANDSHAKE_PKT) {
@@ -249,7 +256,8 @@ void efa_proto_pke_handle_tx_error(struct efa_proto_pke *pkt_entry, int prov_err
 			 * The handler reports whether peer-abort cleanup owns
 			 * the TXE lifetime after this call.
 			 */
-			bool release_atomic_txe = (txe->atomic_proto != NULL);
+			bool release_atomic_txe =
+				(txe->proto == &efa_proto_protocol_atomic);
 			bool peer_abort_owns_txe = efa_proto_txe_handle_error(txe, err, prov_errno);
 
 			efa_proto_pke_release_tx(pkt_entry);
@@ -510,31 +518,31 @@ void efa_proto_pke_proc_received(struct efa_proto_pke *pkt_entry)
 	case EFA_PROTO_EAGER_TAGRTM_PKT:
 	case EFA_PROTO_DC_EAGER_MSGRTM_PKT:
 	case EFA_PROTO_DC_EAGER_TAGRTM_PKT:
-		efa_proto_pke_handle_rtm_recv(pkt_entry, &efa_proto_proto_eager);
+		efa_proto_pke_handle_rtm_recv(pkt_entry, &efa_proto_protocol_eager);
 		return;
 	case EFA_PROTO_MEDIUM_MSGRTM_PKT:
 	case EFA_PROTO_MEDIUM_TAGRTM_PKT:
 	case EFA_PROTO_DC_MEDIUM_MSGRTM_PKT:
 	case EFA_PROTO_DC_MEDIUM_TAGRTM_PKT:
 		efa_proto_pke_handle_mulreq_rtm_recv(pkt_entry,
-						  &efa_proto_proto_medium);
+						  &efa_proto_protocol_medium);
 		return;
 	case EFA_PROTO_LONGCTS_MSGRTM_PKT:
 	case EFA_PROTO_LONGCTS_TAGRTM_PKT:
 	case EFA_PROTO_DC_LONGCTS_MSGRTM_PKT:
 	case EFA_PROTO_DC_LONGCTS_TAGRTM_PKT:
 		efa_proto_pke_handle_rtm_recv(pkt_entry,
-					    &efa_proto_proto_longcts);
+					    &efa_proto_protocol_longcts);
 		return;
 	case EFA_PROTO_LONGREAD_MSGRTM_PKT:
 	case EFA_PROTO_LONGREAD_TAGRTM_PKT:
 		efa_proto_pke_handle_rtm_recv(pkt_entry,
-					    &efa_proto_proto_longread);
+					    &efa_proto_protocol_longread);
 		return;
 	case EFA_PROTO_RUNTREAD_MSGRTM_PKT:
 	case EFA_PROTO_RUNTREAD_TAGRTM_PKT:
 		efa_proto_pke_handle_mulreq_rtm_recv(pkt_entry,
-						  &efa_proto_proto_runtread);
+						  &efa_proto_protocol_runtread);
 		return;
 	case EFA_PROTO_WRITE_RTA_PKT:
 		efa_proto_pke_handle_rta_recv(pkt_entry, &efa_proto_pke_proc_write_rta);

@@ -15,6 +15,7 @@
  * Used by EAGER and LONGCTS RTW.
  * @param[in,out]	pkt_entry	RTW packet entry
  * @param[in]		txe		TX entry that has RMA write information
+ * @param[in]		rma		the remote memory the txe writes
  * @param[in]		rma_iov		the "rma_iov" field in RTW packet header
  *
  * @returns
@@ -24,16 +25,17 @@
 static inline
 ssize_t efa_proto_proto_write_rtw_pke_init_common(struct efa_proto_pke *pkt_entry,
 				    struct efa_proto_ope *txe,
+				    const struct efa_proto_ope_rma *rma,
 				    struct efa_rma_iov *rma_iov)
 {
 	size_t hdr_size;
 	size_t data_size;
 	int i;
 
-	for (i = 0; i < txe->rma_iov_count; ++i) {
-		rma_iov[i].addr = txe->rma_iov[i].addr;
-		rma_iov[i].len = txe->rma_iov[i].len;
-		rma_iov[i].key = txe->rma_iov[i].key;
+	for (i = 0; i < rma->rma_iov_count; ++i) {
+		rma_iov[i].addr = rma->rma_iov[i].addr;
+		rma_iov[i].len = rma->rma_iov[i].len;
+		rma_iov[i].key = rma->rma_iov[i].key;
 	}
 
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);

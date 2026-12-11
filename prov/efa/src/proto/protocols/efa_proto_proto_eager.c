@@ -8,6 +8,8 @@
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 
+#define EFA_PROTO_EAGER_TXE struct efa_proto_txe_msg
+
 /*
  * List of packet types used by this protocol
  *
@@ -33,7 +35,7 @@ efa_proto_proto_eager_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
 	if (rxe->internal_flags & EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED)
-		rxe->tx_id =
+		rxe->peer_ope_id =
 			efa_proto_pke_get_dc_eager_rtm_base_hdr(pkt_entry)->send_id;
 
 	return efa_proto_pke_proc_matched_eager_rtm(pkt_entry);
@@ -50,7 +52,7 @@ ssize_t efa_proto_pke_proc_matched_eager_rtm(struct efa_proto_pke *pkt_entry)
  * Returns true if the message fits in a single MTU-sized packet after
  * accounting for the request header size.
  */
-static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_protocol *proto,
 						 struct efa_proto_ope *txe,
 						 int req_pkt_type,
 						 uint16_t header_flags,
@@ -73,10 +75,26 @@ static bool efa_proto_proto_eager_can_use_for_send(struct efa_proto_proto *proto
 	return txe->total_len <= max_rtm_data_capacity;
 }
 
-EFA_PROTO_PROTO_DEF(eager,
+/**
+ * @brief Fill the txe of an eager message
+ */
+static void efa_proto_proto_eager_fill_txe(struct efa_proto_ope *txe,
+					   struct efa_proto_ep *ep,
+					   struct efa_proto_peer *peer,
+					   const struct fi_msg *msg,
+					   uint32_t op, uint64_t fi_flags,
+					   uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+}
+
+EFA_PROTO_PROTOCOL_DEF(eager,
+	.fill_txe = &efa_proto_proto_eager_fill_txe,
 	.wants_mr = false,
 	.max_param_name = "inter_max_eager_message_size",
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_RXE,
 	.can_use_protocol = &efa_proto_proto_eager_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_proto_eager_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT,
@@ -161,7 +179,7 @@ int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(!efa_proto_peer_expects_zero_hdr_data_transfer(txe->peer));
 
 	delivery_complete_requested =
-		efa_proto_proto_get_dc(txe, &efa_proto_proto_eager);
+		efa_proto_proto_get_dc(txe, &efa_proto_protocol_eager);
 
 	pkt_entry = efa_proto_proto_tx_pke_init_common(txe, txe->peer);
 	if (OFI_UNLIKELY(!pkt_entry))
@@ -178,7 +196,7 @@ int efa_proto_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
 		txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 		dc_base_hdr = (struct efa_proto_dc_eager_rtm_base_hdr *)
 				      pkt_entry->wiredata;
-		dc_base_hdr->send_id = txe->tx_id;
+		dc_base_hdr->send_id = txe->ope_id;
 	}
 
 	ret = efa_proto_pke_init_payload_from_ope(

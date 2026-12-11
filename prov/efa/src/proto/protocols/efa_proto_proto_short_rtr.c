@@ -6,9 +6,20 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtr.h"
+#include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_protocol.h"
+
+#define EFA_PROTO_SHORT_RTR_TXE struct efa_proto_txe_rtr
+
+static inline EFA_PROTO_SHORT_RTR_TXE *
+efa_proto_short_rtr_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_protocol_short_rtr);
+	return (EFA_PROTO_SHORT_RTR_TXE *) txe;
+}
 
 /*
  * List of packet types used by this protocol
@@ -30,7 +41,7 @@
  * The whole read is returned in a single response packet, so short RTR is only
  * usable when the requested data fits in one READRSP packet after its header.
  */
-static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_proto *proto,
+static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_protocol *proto,
 					    struct efa_proto_ope *txe,
 					    int req_pkt_type,
 					    uint16_t header_flags, int iface,
@@ -43,13 +54,50 @@ static bool efa_proto_proto_short_rtr_can_use(struct efa_proto_proto *proto,
 	       txe->ep->mtu_size - sizeof(struct efa_proto_readrsp_hdr);
 }
 
-EFA_PROTO_PROTO_DEF(short_rtr,
+/**
+ * @brief Fill the txe of an emulated short read
+ */
+static void efa_proto_proto_short_rtr_fill_txe(struct efa_proto_ope *txe,
+					       struct efa_proto_ep *ep,
+					       struct efa_proto_peer *peer,
+					       const struct fi_msg *msg,
+					       uint32_t op, uint64_t fi_flags,
+					       uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+	memset(&efa_proto_short_rtr_txe(txe)->receiver, 0,
+	       sizeof(struct efa_proto_ope_receiver));
+}
+
+/**
+ * @brief Handle a packet that names an emulated short read's txe: a READRSP
+ */
+static void efa_proto_proto_short_rtr_handle_txe_pke(
+	struct efa_proto_pke *pkt_entry, struct efa_proto_ope *txe)
+{
+	struct efa_proto_ope_receiver *receiver =
+		&efa_proto_short_rtr_txe(txe)->receiver;
+
+	switch (efa_proto_pke_get_base_hdr(pkt_entry)->type) {
+	case EFA_PROTO_READRSP_PKT:
+		efa_proto_pke_proc_readrsp(pkt_entry, txe, receiver);
+		return;
+	default:
+		efa_proto_proto_report_unexpected_pke(pkt_entry, txe);
+	}
+}
+
+EFA_PROTO_PROTOCOL_DEF(short_rtr,
+	.fill_txe = &efa_proto_proto_short_rtr_fill_txe,
 	.release_txe_on_error = true,
+	.receiver_type = EFA_PROTO_TXE,
 	.can_use_protocol = &efa_proto_proto_short_rtr_can_use,
 	.construct_tx_pkes = &efa_proto_proto_short_rtr_construct_tx_pkes,
 	.req_pkt_type = EFA_PROTO_SHORT_RTR_PKT,
 	.req_pkt_type_dc = EFA_PROTO_SHORT_RTR_PKT,
 	.handle_tx_pkes_posted = &efa_proto_proto_handle_tx_pkes_posted_no_op,
+	.handle_txe_pke = &efa_proto_proto_short_rtr_handle_txe_pke,
 );
 
 /**
@@ -88,6 +136,7 @@ static ssize_t efa_proto_pke_init_short_rtr(struct efa_proto_pke *pkt_entry,
 	efa_proto_pke_init_rtr_common(pkt_entry,
 				    EFA_PROTO_SHORT_RTR_PKT,
 				    txe,
+				    &efa_proto_short_rtr_txe(txe)->rma,
 				    txe->total_len);
 	return 0;
 }

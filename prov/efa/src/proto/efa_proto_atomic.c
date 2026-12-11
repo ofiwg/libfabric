@@ -80,6 +80,7 @@ efa_proto_atomic_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 			 uint32_t op, uint64_t fi_flags,
 			 uint32_t internal_flags)
 {
+	EFA_PROTO_ATOMIC_TXE *atomic_txe;
 	struct efa_proto_ope *txe;
 	struct fi_msg msg;
 	struct iovec iov[EFA_PROTO_IOV_LIMIT];
@@ -108,23 +109,27 @@ efa_proto_atomic_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 	msg.iov_count = msg_atomic->iov_count;
 	msg.data = msg_atomic->data;
 	msg.desc = msg_atomic->desc;
-	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op, fi_flags, internal_flags);
+	efa_proto_txe_construct(txe, efa_proto_ep, peer, &msg, op,
+			      &efa_proto_protocol_atomic, fi_flags,
+			      internal_flags);
 
+	atomic_txe = efa_proto_atomic_txe(txe);
 	assert(msg_atomic->rma_iov_count > 0);
-	txe->rma_iov_count = msg_atomic->rma_iov_count;
+	atomic_txe->rma.rma_iov_count = msg_atomic->rma_iov_count;
 	ofi_rma_ioc_to_iov(msg_atomic->rma_iov,
-			   txe->rma_iov,
+			   atomic_txe->rma.rma_iov,
 			   msg_atomic->rma_iov_count,
 			   datatype_size);
 
-	txe->atomic_hdr.atomic_op = msg_atomic->op;
-	txe->atomic_hdr.datatype = msg_atomic->datatype;
+	atomic_txe->atomic_hdr.atomic_op = msg_atomic->op;
+	atomic_txe->atomic_hdr.datatype = msg_atomic->datatype;
 
 	if (op == ofi_op_atomic_fetch || op == ofi_op_atomic_compare) {
 		assert(atomic_ex);
-		memcpy(&txe->atomic_ex, atomic_ex, sizeof(struct efa_proto_atomic_ex));
+		memcpy(&atomic_txe->atomic_ex, atomic_ex,
+		       sizeof(struct efa_proto_atomic_ex));
 	}
-	txe->atomic_proto = efa_proto_proto_atomic_select(op);
+	atomic_txe->atomic_proto = efa_proto_proto_atomic_select(op);
 
 	return txe;
 }
@@ -167,7 +172,7 @@ ssize_t efa_proto_atomic_generic_efa(struct efa_proto_ep *efa_proto_ep,
 
 	txe->msg_id = peer->next_msg_id++;
 
-	assert(txe->atomic_proto);
+	assert(efa_proto_atomic_txe(txe)->atomic_proto);
 	err = efa_proto_proto_atomic_post(txe);
 
 	if (OFI_UNLIKELY(err)) {

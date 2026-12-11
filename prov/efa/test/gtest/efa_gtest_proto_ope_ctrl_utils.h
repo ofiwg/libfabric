@@ -39,8 +39,8 @@ enum efa_test_ctrl_perturb {
 
 /** @brief The ids the bridge stamped on the ope, to assert the wire against. */
 struct efa_test_ctrl_ids {
-	uint32_t tx_id;
-	uint32_t rx_id;
+	uint32_t ope_id;
+	uint32_t peer_ope_id;
 	uint32_t msg_id;
 	uint32_t connid;
 	int prov_errno;

@@ -35,7 +35,7 @@ enum efa_proto_pke_alloc_type {
 };
 
 struct efa_proto_pke;
-struct efa_proto_proto;
+struct efa_proto_protocol;
 
 typedef ssize_t (*efa_proto_pke_callback)(struct efa_proto_pke *pkt_entry);
 
@@ -258,7 +258,7 @@ struct efa_proto_pke {
 	efa_proto_pke_callback handle_pke;
 
 	/** @brief Protocol selected for a received RTM packet */
-	struct efa_proto_proto *proto;
+	struct efa_proto_protocol *proto;
 
 #if ENABLE_DEBUG
 	struct efa_proto_pke_debug_info_buffer *debug_info; /**< Pointer to debug info buffer */

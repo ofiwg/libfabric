@@ -6,7 +6,7 @@
 
 #include "efa_proto_proto.h"
 
-extern struct efa_proto_proto efa_proto_proto_zero_copy;
+extern struct efa_proto_protocol efa_proto_protocol_zero_copy;
 
 void efa_proto_proto_zero_copy_reselect_queued_before_handshake(
 	struct efa_proto_ope *txe);

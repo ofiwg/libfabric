@@ -86,8 +86,8 @@ TEST_P(EfaProtoOpeCtrlPostTest, builds_expected_wire_packet)
 
 	switch (which) {
 	case EFA_TEST_CTRL_CTS_RXE:
-		EXPECT_EQ(wire.send_id, res.ids.tx_id);
-		EXPECT_EQ(wire.recv_id, res.ids.rx_id);
+		EXPECT_EQ(wire.send_id, res.ids.peer_ope_id);
+		EXPECT_EQ(wire.recv_id, res.ids.ope_id);
 		EXPECT_EQ(wire.recv_length,
 			  efa_test_ctrl_expected_cts_recv_length(resource.ep,
 								 64));
@@ -97,15 +97,15 @@ TEST_P(EfaProtoOpeCtrlPostTest, builds_expected_wire_packet)
 		EXPECT_FALSE(wire.flags & efa_test_ctrl_cts_read_req_flag());
 		break;
 	case EFA_TEST_CTRL_CTS_TXE:
-		/* A CTS from a txe swaps the two ids and marks the read. */
-		EXPECT_EQ(wire.send_id, res.ids.rx_id);
-		EXPECT_EQ(wire.recv_id, res.ids.tx_id);
+		/* A CTS from a txe marks the read. */
+		EXPECT_EQ(wire.send_id, res.ids.peer_ope_id);
+		EXPECT_EQ(wire.recv_id, res.ids.ope_id);
 		EXPECT_TRUE(wire.flags & efa_test_ctrl_cts_read_req_flag());
 		EXPECT_EQ(res.ope_window, wire.recv_length);
 		break;
 	case EFA_TEST_CTRL_READRSP_FITS:
-		EXPECT_EQ(wire.send_id, res.ids.rx_id);
-		EXPECT_EQ(wire.recv_id, res.ids.tx_id);
+		EXPECT_EQ(wire.send_id, res.ids.ope_id);
+		EXPECT_EQ(wire.recv_id, res.ids.peer_ope_id);
 		EXPECT_EQ(wire.seg_length, res.source_len);
 		EXPECT_EQ(wire.payload_size, res.source_len);
 		EXPECT_EQ(wire.pkt_size,
@@ -126,20 +126,20 @@ TEST_P(EfaProtoOpeCtrlPostTest, builds_expected_wire_packet)
 		break;
 	case EFA_TEST_CTRL_EOR:
 	case EFA_TEST_CTRL_READ_NACK:
-		EXPECT_EQ(wire.send_id, res.ids.tx_id);
-		EXPECT_EQ(wire.recv_id, res.ids.rx_id);
+		EXPECT_EQ(wire.send_id, res.ids.peer_ope_id);
+		EXPECT_EQ(wire.recv_id, res.ids.ope_id);
 		EXPECT_EQ(wire.pkt_size,
 			  efa_test_ctrl_expected_hdr_size(which));
 		break;
 	case EFA_TEST_CTRL_RECEIPT:
-		EXPECT_EQ(wire.tx_id, res.ids.tx_id);
+		EXPECT_EQ(wire.tx_id, res.ids.peer_ope_id);
 		EXPECT_EQ(wire.msg_id, res.ids.msg_id);
 		EXPECT_EQ(wire.pkt_size,
 			  efa_test_ctrl_expected_hdr_size(which));
 		EXPECT_TRUE(res.on_posted_ack_list);
 		break;
 	case EFA_TEST_CTRL_ATOMRSP:
-		EXPECT_EQ(wire.recv_id, res.ids.tx_id);
+		EXPECT_EQ(wire.recv_id, res.ids.peer_ope_id);
 		EXPECT_EQ(wire.seg_length, res.source_len);
 		EXPECT_EQ(wire.pkt_size,
 			  efa_test_ctrl_expected_hdr_size(which) +
@@ -149,7 +149,7 @@ TEST_P(EfaProtoOpeCtrlPostTest, builds_expected_wire_packet)
 			  0);
 		break;
 	case EFA_TEST_CTRL_PEER_ERROR_RXE:
-		EXPECT_EQ(wire.op_id, res.ids.tx_id);
+		EXPECT_EQ(wire.op_id, res.ids.peer_ope_id);
 		EXPECT_EQ(wire.msg_id, res.ids.msg_id);
 		EXPECT_EQ((int) wire.emitter_ope_type,
 			  efa_test_ctrl_ope_type_rxe());
