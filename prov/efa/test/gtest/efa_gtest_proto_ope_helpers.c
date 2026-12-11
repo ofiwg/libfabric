@@ -619,7 +619,7 @@ int efa_test_fail_cts_replenishment(struct fid_ep *ep_fid, struct fid_av *av,
 	*hdr = (struct efa_proto_ctsdata_hdr) {
 		.type = EFA_PROTO_CTSDATA_PKT,
 		.version = EFA_PROTO_VERSION,
-		.recv_id = rxe->rx_id,
+		.recv_id = rxe->local_ope_id,
 		.seg_length = seg_size,
 		.seg_offset = seg_size,
 	};
