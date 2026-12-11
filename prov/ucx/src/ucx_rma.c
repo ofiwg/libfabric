@@ -320,8 +320,8 @@ static ssize_t ucx_proc_rma_msg(struct fid_ep *ep,
 	if (UCS_PTR_IS_ERR(status)) {
 		FI_DBG(&ucx_prov,FI_LOG_CORE,
 		       "Write operation returns error: %s",
-		       ucs_status_string(*(ucs_status_t*)status));
-		return ucx_translate_errcode(*(ucs_status_t*)status);
+		       ucs_status_string(UCS_PTR_STATUS(status)));
+		return ucx_translate_errcode(UCS_PTR_STATUS(status));
 	}
 
 	req = (struct ucx_request *)status;
