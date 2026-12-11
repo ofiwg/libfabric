@@ -70,7 +70,8 @@ int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
 	 * Called during efa_base_ep_create_qp.
 	 * See also rdma-core/providers/efa/verbs.c: efa_setup_qp
 	 */
-	struct efa_data_path_direct_qp *direct_qp = &efa_qp->data_path_direct_qp;
+	struct efa_data_path_direct_sq *sq = &efa_qp->sq;
+	struct efa_data_path_direct_rq *rq = &efa_qp->rq;
 
 	struct efadv_wq_attr sq_attr = {0}; /* Send queue attributes from hardware */
 	struct efadv_wq_attr rq_attr = {0}; /* Receive queue attributes from hardware */
@@ -78,8 +79,8 @@ int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
 	int ret = 0;
 
 	/* Initialize the direct queue pair structure */
-	memset(&efa_qp->data_path_direct_qp, 0, sizeof(efa_qp->data_path_direct_qp));
-
+	memset(sq, 0, sizeof(*sq));
+	memset(rq, 0, sizeof(*rq));
 
 	/* Query hardware work queue attributes from rdma-core */
 	ret = efadv_query_qp_wqs(efa_qp->ibv_qp, &sq_attr, &rq_attr,
@@ -88,23 +89,23 @@ int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
 		return ret;
 
 	/* Configure receive queue with hardware attributes */
-	direct_qp->rq.buf = rq_attr.buffer;           /* Hardware RQ buffer */
-	direct_qp->rq.wq.db = rq_attr.doorbell;       /* Hardware doorbell */
-	direct_qp->rq.wq.wqe_size = rq_attr.entry_size; /* Entry size */
-	direct_qp->rq.wq.max_batch = rq_attr.max_batch;
+	rq->buf = rq_attr.buffer;           /* Hardware RQ buffer */
+	rq->wq.db = rq_attr.doorbell;       /* Hardware doorbell */
+	rq->wq.wqe_size = rq_attr.entry_size; /* Entry size */
+	rq->wq.max_batch = rq_attr.max_batch;
 	/* Initialize receive work queue management structures */
-	efa_data_path_direct_wq_initialize(&direct_qp->rq.wq, rq_attr.num_entries,
+	efa_data_path_direct_wq_initialize(&rq->wq, rq_attr.num_entries,
 			   false, wqlock);
 
 	/* Configure send queue with hardware attributes */
-	direct_qp->sq.desc = sq_attr.buffer;          /* Hardware SQ buffer */
-	direct_qp->sq.wq.phase = 0;                   /* Initialize phase bit */
-	direct_qp->sq.wq.db = sq_attr.doorbell;       /* Hardware doorbell */
-	direct_qp->sq.num_wqe_pending = 0;            /* No pending WQEs initially */
-	direct_qp->sq.num_uncommitted_wqes = 0;        /* No uncommitted WQEs initially */
+	sq->desc = sq_attr.buffer;           /* Hardware SQ buffer */
+	sq->wq.phase = 0;                    /* Initialize phase bit */
+	sq->wq.db = sq_attr.doorbell;         /* Hardware doorbell */
+	sq->num_wqe_pending = 0;             /* No pending WQEs initially */
+	sq->num_uncommitted_wqes = 0;         /* No uncommitted WQEs initially */
 
-	direct_qp->sq.wq.wqe_size = sq_attr.entry_size; /* Entry size */
-	direct_qp->sq.wq.max_batch = sq_attr.max_batch;
+	sq->wq.wqe_size = sq_attr.entry_size; /* Entry size */
+	sq->wq.max_batch = sq_attr.max_batch;
 #if HAVE_EFADV_WQ_ATTR_CAPS
 	sq_req_id_64_bit = !!(sq_attr.caps & EFADV_WQ_CAPS_64_BIT_REQ_ID) &&
 				efa_env.use_sq_req_id_64_bit;
@@ -117,11 +118,11 @@ int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
 	 * EFADV_WR_EX_WITH_COMP_ACTION_WITH_DATA, and is 0 otherwise.
 	 */
 	if (sq_attr.wqe_blocks & EFADV_WQE_BLOCK_COMP_ACTION_WITH_DATA)
-		direct_qp->sq.action_block_offset =
+		sq->action_block_offset =
 			sq_attr.comp_action_with_data_block_offset;
 #endif
 	/* Initialize send work queue management structures */
-	efa_data_path_direct_wq_initialize(&direct_qp->sq.wq, sq_attr.num_entries,
+	efa_data_path_direct_wq_initialize(&sq->wq, sq_attr.num_entries,
 			   sq_req_id_64_bit, wqlock);
 
 	/* Mirror efa_qp_init_indices functionality - indices already initialized */
@@ -152,11 +153,9 @@ int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
  */
 void efa_data_path_direct_qp_finalize(struct efa_qp *efa_qp)
 {
-	struct efa_data_path_direct_qp *direct_qp = &efa_qp->data_path_direct_qp;
-
 	/* Clean up send and receive work queue structures */
-	efa_data_path_direct_wq_finalize(&direct_qp->sq.wq);
-	efa_data_path_direct_wq_finalize(&direct_qp->rq.wq);
+	efa_data_path_direct_wq_finalize(&efa_qp->sq.wq);
+	efa_data_path_direct_wq_finalize(&efa_qp->rq.wq);
 }
 
 /**

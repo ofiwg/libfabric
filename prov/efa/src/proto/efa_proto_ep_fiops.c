@@ -521,9 +521,10 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 		return -FI_EINVAL;
 	}
 
-	efa_proto_ep = calloc(1, sizeof(*efa_proto_ep));
-	if (!efa_proto_ep)
+	if (ofi_memalign((void **) &efa_proto_ep, _Alignof(struct efa_proto_ep),
+			 sizeof(*efa_proto_ep)))
 		return -FI_ENOMEM;
+	memset(efa_proto_ep, 0, sizeof(*efa_proto_ep));
 
 	efa_domain = container_of(domain, struct efa_domain,
 				  util_domain.domain_fid);
@@ -739,7 +740,7 @@ err_destroy_base_ep:
 	efa_base_ep_destruct(&efa_proto_ep->base_ep);
 err_free_ep:
 	if (efa_proto_ep)
-		free(efa_proto_ep);
+		ofi_freealign(efa_proto_ep);
 	fi_freeinfo(ep_info);
 	return ret;
 }
@@ -1320,7 +1321,7 @@ static int efa_proto_ep_close(struct fid *fid)
 
 	ofi_genlock_destroy(&efa_proto_ep->srx_lock);
 	fi_freeinfo(efa_proto_ep->base_ep.info);
-	free(efa_proto_ep);
+	ofi_freealign(efa_proto_ep);
 	return retv;
 }
 

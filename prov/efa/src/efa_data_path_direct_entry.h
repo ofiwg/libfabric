@@ -64,7 +64,7 @@ static inline int efa_data_path_direct_post_recv(struct efa_qp *qp,
 {
 	/* see rdma-core/providers/efa/verbs.c: efa_post_recv */
 	struct efa_io_rx_desc *rx_buf;
-	struct efa_data_path_direct_wq *wq = &qp->data_path_direct_qp.rq.wq;
+	struct efa_data_path_direct_wq *wq = &qp->rq.wq;
 	uint32_t i;
 	uint16_t req_id;
 	int err = 0;
@@ -80,7 +80,7 @@ static inline int efa_data_path_direct_post_recv(struct efa_qp *qp,
 		wq->wqe_posted++;
 
 		for (i = 0; i < wr->num_sge; i++) {
-			rx_buf = efa_rq_claim_next_desc(&qp->data_path_direct_qp.rq);
+			rx_buf = efa_rq_claim_next_desc(&qp->rq);
 			efa_set_rx_buf(rx_buf, wr->sg_list[i].addr,
 				       wr->sg_list[i].lkey,
 				       wr->sg_list[i].length, i == 0,
@@ -94,7 +94,7 @@ static inline int efa_data_path_direct_post_recv(struct efa_qp *qp,
 	}
 
 ring_db:
-	efa_data_path_direct_rq_ring_doorbell(&qp->data_path_direct_qp.rq, wq->pc);
+	efa_data_path_direct_rq_ring_doorbell(&qp->rq, wq->pc);
 	return err;
 }
 
@@ -103,7 +103,7 @@ efa_cqe_is_64_bit_comp(struct efa_io_cdesc_common *cqe, struct efa_qp *qp)
 {
 	bool sq_cqe = EFA_GET(&cqe->flags, EFA_IO_CDESC_COMMON_Q_TYPE) == EFA_IO_SEND_QUEUE;
 
-	return (sq_cqe && qp->data_path_direct_qp.sq.wq.req_id_64_bit);
+	return (sq_cqe && qp->sq.wq.req_id_64_bit);
 }
 
 /**
@@ -124,11 +124,11 @@ efa_data_path_direct_is_valid_wrid_qp_gen(struct efa_io_cdesc_common *cqe,
 	struct efa_data_path_direct_wq *cur_wq;
 
 	if (EFA_GET(&cqe->flags, EFA_IO_CDESC_COMMON_Q_TYPE) == EFA_IO_SEND_QUEUE) {
-		cur_wq = &qp->data_path_direct_qp.sq.wq;
+		cur_wq = &qp->sq.wq;
 	} else {
 		if (EFA_GET(&cqe->flags, EFA_IO_CDESC_COMMON_UNSOLICITED))
 			return true;
-		cur_wq = &qp->data_path_direct_qp.rq.wq;
+		cur_wq = &qp->rq.wq;
 	}
 
 	return (cqe->req_id & cur_wq->gen_mask) == cur_wq->shifted_gen;
@@ -476,7 +476,7 @@ static inline int efa_data_path_direct_post_send(
 		uint32_t qpn,
 		uint32_t qkey)
 {
-	struct efa_data_path_direct_sq *sq = &qp->data_path_direct_qp.sq;
+	struct efa_data_path_direct_sq *sq = &qp->sq;
 	struct efa_io_tx_wqe_128 local_wqe = {0};
 	struct efa_io_tx_meta_desc *meta_desc = &local_wqe.meta;
 	int err = 0;
@@ -546,7 +546,7 @@ static inline int efa_data_path_direct_post_read(
 		uint32_t qpn,
 		uint32_t qkey)
 {
-	struct efa_data_path_direct_sq *sq = &qp->data_path_direct_qp.sq;
+	struct efa_data_path_direct_sq *sq = &qp->sq;
 	struct efa_io_tx_wqe_128 local_wqe = {0};
 	struct efa_io_tx_meta_desc *meta_desc = &local_wqe.meta;
 	struct efa_io_remote_mem_addr *remote_mem = &local_wqe.data.rdma_req.remote_mem;
@@ -629,7 +629,7 @@ efa_data_path_direct_post_write(
 		uint32_t qkey,
 		const struct efa_comp_action_wr *sig)
 {
-	struct efa_data_path_direct_sq *sq = &qp->data_path_direct_qp.sq;
+	struct efa_data_path_direct_sq *sq = &qp->sq;
 	struct efa_io_tx_wqe_128 local_wqe = {0};
 	struct efa_io_tx_meta_desc *meta_desc = &local_wqe.meta;
 	struct efa_io_remote_mem_addr *remote_mem = &local_wqe.data.rdma_req.remote_mem;

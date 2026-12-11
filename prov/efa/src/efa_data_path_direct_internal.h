@@ -421,7 +421,7 @@ efa_data_path_direct_process_ex_cqe(struct efa_ibv_cq *ibv_cq,
 	if (EFA_GET(&cqe->flags, EFA_IO_CDESC_COMMON_Q_TYPE) ==
 	    EFA_IO_SEND_QUEUE) {
 		ibv_cq->data_path_direct.cur_wq =
-			&qp->data_path_direct_qp.sq.wq;
+			&qp->sq.wq;
 		ibvcqx->wr_id = efa_get_sq_comp_wrid(
 			ibv_cq->data_path_direct.cur_wq, cqe);
 		ibvcqx->status = to_ibv_status(cqe->status);
@@ -433,7 +433,7 @@ efa_data_path_direct_process_ex_cqe(struct efa_ibv_cq *ibv_cq,
 			ibvcqx->wr_id = 0;
 		} else {
 			ibv_cq->data_path_direct.cur_wq =
-				&qp->data_path_direct_qp.rq.wq;
+				&qp->rq.wq;
 			wrid_idx = cqe->req_id & ~ibv_cq->data_path_direct.cur_wq->gen_mask;
 			EFA_TSAN_ACQUIRE(&ibv_cq->data_path_direct.cur_wq->wrid[wrid_idx]);
 			ibvcqx->wr_id = ibv_cq->data_path_direct.cur_wq->wrid[wrid_idx];
@@ -688,15 +688,15 @@ EFA_ALWAYS_INLINE void efa_data_path_direct_set_sgl(struct efa_io_tx_buf_desc *t
 EFA_ALWAYS_INLINE int efa_post_send_validate(struct efa_qp *qp)
 {
 	/* Check if send queue is full */
-	if (OFI_UNLIKELY(qp->data_path_direct_qp.sq.wq.wqe_posted -
-				 qp->data_path_direct_qp.sq.wq.wqe_completed ==
-			 qp->data_path_direct_qp.sq.wq.wqe_cnt)) {
+	if (OFI_UNLIKELY(qp->sq.wq.wqe_posted -
+				 qp->sq.wq.wqe_completed ==
+			 qp->sq.wq.wqe_cnt)) {
 		EFA_DBG(FI_LOG_EP_DATA,
 			"SQ[%u] is full wqe_posted[%u] wqe_completed[%u] "
 			"wqe_cnt[%u]\n",
-			qp->qp_num, qp->data_path_direct_qp.sq.wq.wqe_posted,
-			qp->data_path_direct_qp.sq.wq.wqe_completed,
-			qp->data_path_direct_qp.sq.wq.wqe_cnt);
+			qp->qp_num, qp->sq.wq.wqe_posted,
+			qp->sq.wq.wqe_completed,
+			qp->sq.wq.wqe_cnt);
 		return ENOMEM;
 	}
 
@@ -717,16 +717,16 @@ EFA_ALWAYS_INLINE int efa_post_recv_validate(struct efa_qp *qp,
 					  struct ibv_recv_wr *wr)
 {
 	/* Check if receive queue is full */
-	if (OFI_UNLIKELY(qp->data_path_direct_qp.rq.wq.wqe_posted -
-				 qp->data_path_direct_qp.rq.wq.wqe_completed ==
-			 qp->data_path_direct_qp.rq.wq.wqe_cnt)) {
+	if (OFI_UNLIKELY(qp->rq.wq.wqe_posted -
+				 qp->rq.wq.wqe_completed ==
+			 qp->rq.wq.wqe_cnt)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "RQ[%u] is full wqe_posted[%u] wqe_completed[%u] "
 			 "wqe_cnt[%u]\n",
 			 qp->ibv_qp->qp_num,
-			 qp->data_path_direct_qp.rq.wq.wqe_posted,
-			 qp->data_path_direct_qp.rq.wq.wqe_completed,
-			 qp->data_path_direct_qp.rq.wq.wqe_cnt);
+			 qp->rq.wq.wqe_posted,
+			 qp->rq.wq.wqe_completed,
+			 qp->rq.wq.wqe_cnt);
 		return ENOMEM;
 	}
 

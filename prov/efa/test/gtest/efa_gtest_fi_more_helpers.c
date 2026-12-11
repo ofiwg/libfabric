@@ -183,7 +183,7 @@ static int efa_test_sq_probe_install(struct efa_qp *qp,
 	if (!qp->data_path_direct_enabled)
 		return -FI_EOPNOTSUPP;
 
-	sq = &qp->data_path_direct_qp.sq;
+	sq = &qp->sq;
 	bytes = (size_t) sq->wq.wqe_cnt * sq->wq.wqe_size;
 
 	/*

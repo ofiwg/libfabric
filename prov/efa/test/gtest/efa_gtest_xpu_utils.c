@@ -42,9 +42,9 @@ uint32_t efa_test_xpu_ep_shifted_gen(struct fid_ep *ep, int rq)
 #if HAVE_EFA_DATA_PATH_DIRECT
 	struct efa_base_ep *base_ep =
 		container_of(ep, struct efa_base_ep, util_ep.ep_fid);
-	struct efa_data_path_direct_qp *dqp = &base_ep->qp->data_path_direct_qp;
 
-	return rq ? dqp->rq.wq.shifted_gen : dqp->sq.wq.shifted_gen;
+	return rq ? base_ep->qp->rq.wq.shifted_gen :
+		    base_ep->qp->sq.wq.shifted_gen;
 #else
 	return 0;
 #endif
