@@ -1639,30 +1639,14 @@ void smr_ep_progress(struct util_ep *util_ep)
 	if (!ep->region)
 		return;
 
-	/* ep->srx_lock is used to serialize the message/tag matching.
-	 * We keep the lock until the matching is complete. This will
-	 * ensure that commands are matched in the order they are
-	 * received, if there are multiple progress threads.
-	 *
-	 * This is the SRX context's lock. When shm owns the SRX it is
-	 * shm's own endpoint lock; when shm is a peer provider it is the
-	 * owner-provided lock. Locking it here satisfies the util_srx
-	 * owner ops (get/queue/free_entry) which assert this lock is held,
-	 * and lets shm self-serialize without the owner needing to hold
-	 * shm's endpoint lock across fi_cq_read().
-	 *
-	 * This lock should be low cost because it's only used by this
-	 * single process. It is also optimized to be a noop if
-	 * multi-threading is disabled.
-	 *
-	 * Other processes are free to post on the queue without the need
-	 * for locking the queue.
+	/* owner_lock is cached at FI_ENABLE only for peer-owned SRX contexts;
+	 * standalone shm serializes matching and tx completions under
+	 * util_ep.lock alone to avoid double-locking.
 	 */
-	ofi_genlock_lock(ep->srx_lock);
+	if (ep->owner_lock)
+		ep->owner_lock(ep->owner_lock_ctx);
 
-	/* util_ep.lock serializing shm's tx-completion path against the send path. */
-	if (ep->srx_lock != &ep->util_ep.lock)
-		ofi_genlock_lock(&ep->util_ep.lock);
+	ofi_genlock_lock(&ep->util_ep.lock);
 
 	if (smr_env.use_dsa_sar)
 		smr_dsa_progress(ep);
@@ -1678,8 +1662,8 @@ void smr_ep_progress(struct util_ep *util_ep)
 	 * independent of any action by the provider */
 	ep->smr_progress_async(ep);
 
-	if (ep->srx_lock != &ep->util_ep.lock)
-		ofi_genlock_unlock(&ep->util_ep.lock);
+	ofi_genlock_unlock(&ep->util_ep.lock);
 
-	ofi_genlock_unlock(ep->srx_lock);
+	if (ep->owner_unlock)
+		ep->owner_unlock(ep->owner_lock_ctx);
 }

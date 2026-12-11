@@ -194,6 +194,9 @@ struct fi_ops_srx_owner {
 			fi_addr_t (*get_addr)(struct fi_peer_rx_entry *));
 
 	void	(*free_entry)(struct fi_peer_rx_entry *entry);
+	void	*(*get_lock_ctx)(struct fid_peer_srx *srx);
+	void	(*lock)(void *lock_ctx);
+	void	(*unlock)(void *lock_ctx);
 };
 
 struct fi_ops_srx_peer {
