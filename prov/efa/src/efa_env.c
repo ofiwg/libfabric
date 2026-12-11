@@ -7,7 +7,7 @@
 #include "efa_prov_info.h"
 #include "efa_user_info.h"
 #include "ofi_hmem.h"
-#include "proto/efa_proto_proto.h"
+#include "proto/efa_proto_iface.h"
 
 struct efa_env efa_env = {
 	.iface = "all",
@@ -265,7 +265,7 @@ void efa_env_define()
 			"Set the number of EFA completion entries to read for one loop for one iteration of the progress engine. (Default: 50)");
 	fi_param_define(&efa_prov, "shm_cq_read_size", FI_PARAM_SIZE_T,
 			"Set the number of SHM completion entries to read for one loop for one iteration of the progress engine. (Default: 50)");
-	efa_proto_proto_define_bound_params();
+	efa_proto_define_bound_params();
 	fi_param_define(&efa_prov, "inter_max_gdrcopy_from_hmem_size", FI_PARAM_SIZE_T,
 			"The maximum message size for which data is copied out of device memory with gdrcopy when it is staged through bounce buffers. (Default 32768).");
 	fi_param_define(&efa_prov, "inter_read_segment_size", FI_PARAM_INT,

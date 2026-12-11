@@ -9,14 +9,14 @@
 #include "proto/efa_proto_pke_rta.h"
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_ope.h"
-#include "proto/efa_proto_proto.h"
-#include "proto/protocols/efa_proto_proto_atomic.h"
+#include "proto/efa_proto_iface.h"
+#include "proto/protocols/efa_proto_atomic.h"
 #include "proto/efa_proto_pke_rtm.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_medium.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
-#include "proto/protocols/efa_proto_proto_runtread.h"
-#include "proto/protocols/efa_proto_proto_zero_copy.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_medium.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_runtread.h"
+#include "proto/protocols/efa_proto_zero_copy.h"
 #include <errno.h>
 
 /*
@@ -81,7 +81,7 @@ void test_proto_select_eager_for_small_msg(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
 	struct efa_proto_ope *txe;
-	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_iface *proto = NULL;
 	fi_addr_t peer_addr;
 	struct fi_msg msg = {0};
 	struct iovec iov;
@@ -97,10 +97,10 @@ void test_proto_select_eager_for_small_msg(void **state)
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	assert_non_null(txe);
 
-	efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
+	efa_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
 					   &proto);
 	assert_non_null(proto);
-	assert_ptr_equal(proto, &efa_proto_proto_eager);
+	assert_ptr_equal(proto, &efa_proto_eager);
 
 	ofi_buf_free(txe);
 }
@@ -114,7 +114,7 @@ void test_proto_select_eager_for_zero_len_msg(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
 	struct efa_proto_ope *txe;
-	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_iface *proto = NULL;
 	fi_addr_t peer_addr;
 	struct fi_msg msg = {0};
 	struct iovec iov;
@@ -130,9 +130,9 @@ void test_proto_select_eager_for_zero_len_msg(void **state)
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	assert_non_null(txe);
 
-	efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
+	efa_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
 					   &proto);
-	assert_ptr_equal(proto, &efa_proto_proto_eager);
+	assert_ptr_equal(proto, &efa_proto_eager);
 
 	ofi_buf_free(txe);
 }
@@ -142,7 +142,7 @@ void test_proto_select_eager_for_zero_len_msg(void **state)
  */
 void test_proto_medium_rejects_zero_len_msg(void **state)
 {
-	struct efa_proto_proto proto = efa_proto_proto_medium;
+	struct efa_proto_iface proto = efa_proto_medium;
 	struct efa_proto_ope txe = {0};
 
 	(void) state;
@@ -165,7 +165,7 @@ void test_proto_eager_construct_pkes_single_pke(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
 	struct efa_proto_ope *txe;
-	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_iface *proto = NULL;
 	fi_addr_t peer_addr;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
@@ -207,13 +207,13 @@ void test_proto_eager_construct_pkes_single_pke(void **state)
 	 * allocated txe_pool slot holds whatever its previous occupant left
 	 * behind.
 	 */
-	efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
+	efa_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
 					   &proto);
-	assert_ptr_equal(proto, &efa_proto_proto_eager);
-	efa_proto_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0, proto);
+	assert_ptr_equal(proto, &efa_proto_eager);
+	efa_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0, proto);
 	txe->msg_id = peer->next_msg_id++;
 
-	err = efa_proto_proto_eager.construct_tx_pkes(ep, txe, &pke_send_flags);
+	err = efa_proto_eager.construct_tx_pkes(ep, txe, &pke_send_flags);
 	assert_int_equal(err, 0);
 	assert_int_equal(ep->send_pkt_entry_vec_size, 1);
 	assert_non_null(ep->send_pkt_entry_vec[0]);
@@ -259,7 +259,7 @@ void test_proto_eager_construct_pkes_host_then_device_iov(void **state)
 	struct efa_proto_peer *peer;
 	struct efa_proto_ope *txe;
 	struct efa_proto_pke *pke;
-	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_iface *proto = NULL;
 	struct efa_proto_mr dev_mr;
 	fi_addr_t peer_addr;
 	struct efa_ep_addr raw_addr = {0};
@@ -307,13 +307,13 @@ void test_proto_eager_construct_pkes_host_then_device_iov(void **state)
 
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	assert_non_null(txe);
-	efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
+	efa_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0, txe,
 					   &proto);
-	assert_ptr_equal(proto, &efa_proto_proto_eager);
-	efa_proto_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0, proto);
+	assert_ptr_equal(proto, &efa_proto_eager);
+	efa_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0, proto);
 	txe->msg_id = peer->next_msg_id++;
 
-	err = efa_proto_proto_eager.construct_tx_pkes(ep, txe, &pke_send_flags);
+	err = efa_proto_eager.construct_tx_pkes(ep, txe, &pke_send_flags);
 	assert_int_equal(err, 0);
 	assert_int_equal(ep->send_pkt_entry_vec_size, 1);
 	pke = ep->send_pkt_entry_vec[0];
@@ -734,12 +734,13 @@ void test_proto_zero_copy_construct_pkes(void **state)
 	assert_non_null(txe);
 
 	/* Fill TXE as generic_send would before calling construct_tx_pkes */
-	efa_proto_proto_txe_init_buffers(ep, &msg, txe);
-	efa_proto_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0,
-			       &efa_proto_proto_zero_copy);
+	txe->proto = &efa_proto_zero_copy;
+	efa_proto_txe_init_buffers(ep, &msg, txe);
+	efa_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0,
+			       &efa_proto_zero_copy);
 	txe->msg_id = peer->next_msg_id++;
 
-	err = efa_proto_proto_zero_copy.construct_tx_pkes(ep, txe,
+	err = efa_proto_zero_copy.construct_tx_pkes(ep, txe,
 							&pke_send_flags);
 	assert_int_equal(err, 0);
 	assert_int_equal(ep->send_pkt_entry_vec_size, 1);
@@ -810,7 +811,7 @@ void test_proto_zero_copy_reselected_after_handshake(void **state)
 
 	txe = container_of(ep->ope_queued_list.next, struct efa_proto_ope,
 			   queued_entry);
-	assert_ptr_equal(txe->proto, &efa_proto_proto_eager);
+	assert_ptr_equal(txe->proto, &efa_proto_eager);
 
 	/* The handshake arrives and reports the peer is in zero-copy mode. */
 	peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
@@ -825,7 +826,7 @@ void test_proto_zero_copy_reselected_after_handshake(void **state)
 	assert_true(dlist_empty(&ep->ope_queued_list));
 
 	/* The reposted packet is headerless and bound for the user_recv_qp. */
-	assert_ptr_equal(txe->proto, &efa_proto_proto_zero_copy);
+	assert_ptr_equal(txe->proto, &efa_proto_zero_copy);
 	pkt_entry = ep->send_pkt_entry_vec[0];
 	assert_ptr_equal(pkt_entry->ope, txe);
 	assert_true(pkt_entry->flags & EFA_PROTO_PKE_SEND_TO_USER_RECV_QP);
@@ -1112,7 +1113,7 @@ test_proto_atomic_receipt(struct efa_unit_test_atomic_ctx *ctx,
 	hdr = efa_proto_pke_get_receipt_hdr(pke);
 	memset(hdr, 0, sizeof(*hdr));
 	hdr->type = EFA_PROTO_RECEIPT_PKT;
-	hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	hdr->version = EFA_PROTO_VERSION;
 	hdr->tx_id = tx_id;
 	return pke;
 }
@@ -1127,7 +1128,7 @@ static struct efa_proto_pke *test_proto_atomic_atomrsp(
 	pkt = (struct efa_proto_atomrsp_pkt *) pke->wiredata;
 	memset(pkt, 0, sizeof(pkt->hdr));
 	pkt->hdr.type = EFA_PROTO_ATOMRSP_PKT;
-	pkt->hdr.version = EFA_PROTO_PROTOCOL_VERSION;
+	pkt->hdr.version = EFA_PROTO_VERSION;
 	pkt->hdr.recv_id = tx_id;
 	pkt->hdr.seg_length = len;
 	memcpy(pkt->data, data, len);
@@ -1584,10 +1585,10 @@ void test_proto_atomic_write_post_and_complete(void **state)
 	probe.ep = ctx.ep;
 	probe.peer = ctx.peer;
 	probe.rma_iov_count = 1;
-	exact = efa_proto_proto_max_req_data_capacity(
+	exact = efa_proto_max_req_data_capacity(
 		ctx.ep, efa_proto_pkt_type_get_req_hdr_size(
 				EFA_PROTO_WRITE_RTA_PKT,
-				efa_proto_proto_req_header_flags(probe.peer,
+				efa_proto_req_header_flags(probe.peer,
 							       probe.fi_flags),
 				probe.rma_iov_count));
 	assert_true(exact > 0);
@@ -1606,7 +1607,7 @@ void test_proto_atomic_write_post_and_complete(void **state)
 	hdr_size = efa_proto_pke_get_req_hdr_size(pke);
 	assert_int_equal(efa_proto_pkt_type_of(pke), EFA_PROTO_WRITE_RTA_PKT);
 	assert_ptr_equal(txe->atomic_proto, &efa_proto_atomic_write_proto);
-	assert_null(txe->proto);
+	assert_ptr_equal(txe->proto, &efa_proto_atomic);
 	assert_ptr_equal(pke->handle_pke,
 			 txe->atomic_proto->handle_send_completion);
 	assert_int_equal(hdr->atomic_datatype, FI_UINT8);
@@ -1678,22 +1679,23 @@ void test_proto_atomic_dc_write_completion_orders(void **state)
 		assert_int_equal(efa_proto_pkt_type_of(req_pke),
 				 EFA_PROTO_DC_WRITE_RTA_PKT);
 		assert_int_equal(efa_proto_pke_get_rta_hdr(req_pke)->send_id,
-				 txe->tx_id);
+				 txe->local_ope_id);
 		assert_ptr_equal(req_pke->handle_pke,
 				 txe->atomic_proto->handle_send_completion);
-		receipt_pke = test_proto_atomic_receipt(&ctx, txe->tx_id);
+		receipt_pke =
+			test_proto_atomic_receipt(&ctx, txe->local_ope_id);
 
 		if (send_first) {
 			efa_proto_pke_handle_send_completion(req_pke);
 			assert_int_equal(efa_unit_test_get_ope_list_length(
 						 ctx.ep, EFA_PROTO_TXE), 1);
 			test_proto_atomic_assert_cq_empty(&ctx);
-			efa_proto_proto_handle_receipt_recv(receipt_pke);
+			efa_proto_handle_receipt_recv(receipt_pke);
 			test_proto_atomic_read_success(&ctx,
 						       EFA_UNIT_TEST_ATOMIC_LEN,
 						       FI_ATOMIC | FI_WRITE);
 		} else {
-			efa_proto_proto_handle_receipt_recv(receipt_pke);
+			efa_proto_handle_receipt_recv(receipt_pke);
 			assert_true(txe->internal_flags &
 				    EFA_PROTO_TXE_REMOTE_ACK_RECEIVED);
 			assert_int_equal(efa_unit_test_get_ope_list_length(
@@ -1894,10 +1896,11 @@ static void test_proto_atomic_complete_dc(struct efa_unit_test_atomic_ctx *ctx,
 {
 	struct efa_proto_pke *receipt_pke;
 
-	receipt_pke = test_proto_atomic_receipt(ctx, req_pke->ope->tx_id);
+	receipt_pke =
+		test_proto_atomic_receipt(ctx, req_pke->ope->local_ope_id);
 	efa_proto_pke_handle_send_completion(req_pke);
 	test_proto_atomic_assert_cq_empty(ctx);
-	efa_proto_proto_handle_receipt_recv(receipt_pke);
+	efa_proto_handle_receipt_recv(receipt_pke);
 	test_proto_atomic_read_success(ctx, len, FI_ATOMIC | FI_WRITE);
 }
 
@@ -1922,8 +1925,8 @@ void test_proto_atomic_dc_receipt_then_send_error(void **state)
 				       FI_COMPLETION | FI_DELIVERY_COMPLETE),
 		0);
 	pke = test_proto_atomic_posted_pke(&ctx);
-	efa_proto_proto_handle_receipt_recv(
-		test_proto_atomic_receipt(&ctx, pke->ope->tx_id));
+	efa_proto_handle_receipt_recv(
+		test_proto_atomic_receipt(&ctx, pke->ope->local_ope_id));
 	test_proto_atomic_read_success(&ctx, EFA_UNIT_TEST_ATOMIC_LEN,
 				       FI_ATOMIC | FI_WRITE);
 
@@ -1961,7 +1964,7 @@ void test_proto_atomic_inject_delivery_complete(void **state)
 	pke = test_proto_atomic_posted_pke(&ctx);
 	assert_int_equal(efa_proto_pkt_type_of(pke), EFA_PROTO_DC_WRITE_RTA_PKT);
 	assert_int_equal(efa_proto_pke_get_rta_hdr(pke)->send_id,
-			 pke->ope->tx_id);
+			 pke->ope->local_ope_id);
 	assert_memory_equal(pke->wiredata + efa_proto_pke_get_req_hdr_size(pke),
 			    expected, sizeof(expected));
 
@@ -2001,10 +2004,10 @@ void test_proto_atomic_fetch_compare_request(void **state) {
 	will_return_int_always(efa_mock_efa_qp_post_send_return_mock, 0);
 
 	for (i = 0; i < ARRAY_SIZE(ops); i++) {
-		capacity = efa_proto_proto_max_req_data_capacity(
+		capacity = efa_proto_max_req_data_capacity(
 			ctx.ep, efa_proto_pkt_type_get_req_hdr_size(
 					pkt_types[i],
-					efa_proto_proto_req_header_flags(
+					efa_proto_req_header_flags(
 						probe.peer, probe.fi_flags),
 					probe.rma_iov_count));
 		count = i ? capacity / 2 : capacity;
@@ -2020,11 +2023,11 @@ void test_proto_atomic_fetch_compare_request(void **state) {
 		hdr_size = efa_proto_pke_get_req_hdr_size(pke);
 		assert_int_equal(efa_proto_pkt_type_of(pke), pkt_types[i]);
 		assert_ptr_equal(pke->ope->atomic_proto, protos[i]);
-		assert_null(pke->ope->proto);
+		assert_ptr_equal(pke->ope->proto, &efa_proto_atomic);
 		assert_ptr_equal(
 			pke->handle_pke,
 			pke->ope->atomic_proto->handle_send_completion);
-		assert_int_equal(hdr->recv_id, pke->ope->tx_id);
+		assert_int_equal(hdr->recv_id, pke->ope->local_ope_id);
 		assert_int_equal(hdr->rma_iov[0].len, count);
 		assert_memory_equal(pke->wiredata + hdr_size, source, count);
 		if (i)
@@ -2032,7 +2035,7 @@ void test_proto_atomic_fetch_compare_request(void **state) {
 					    compare, count);
 		assert_int_equal(pke->pkt_size, hdr_size + count * (i + 1));
 
-		tx_id = pke->ope->tx_id;
+		tx_id = pke->ope->local_ope_id;
 		efa_proto_pke_handle_send_completion(pke);
 		efa_proto_pke_handle_atomrsp_recv(
 			test_proto_atomic_atomrsp(&ctx, tx_id, compare, count));
@@ -2082,7 +2085,7 @@ void test_proto_atomic_fetch_compare_completion(void **state) {
 	req_pke = test_proto_atomic_posted_pke(&ctx);
 	txe = req_pke->ope;
 	efa_proto_pke_handle_atomrsp_recv(test_proto_atomic_atomrsp(
-		&ctx, txe->tx_id, old, sizeof(old)));
+		&ctx, txe->local_ope_id, old, sizeof(old)));
 	assert_memory_equal(result, old, sizeof(old));
 	test_proto_atomic_read_success(&ctx, sizeof(old),
 				       FI_ATOMIC | FI_READ);
@@ -2100,7 +2103,7 @@ void test_proto_atomic_fetch_compare_completion(void **state) {
 	req_pke = test_proto_atomic_posted_pke(&ctx);
 	txe = req_pke->ope;
 	efa_proto_pke_handle_atomrsp_recv(test_proto_atomic_atomrsp(
-		&ctx, txe->tx_id, old, sizeof(old) - 1));
+		&ctx, txe->local_ope_id, old, sizeof(old) - 1));
 	assert_true(txe->internal_flags & EFA_PROTO_TXE_REMOTE_ACK_RECEIVED);
 	assert_memory_equal(result, (uint8_t[sizeof(old)]) {0}, sizeof(old));
 	test_proto_atomic_read_error(
@@ -2116,7 +2119,7 @@ void test_proto_atomic_fetch_compare_completion(void **state) {
 				 FI_COMPLETION),
 			 0);
 	req_pke = test_proto_atomic_posted_pke(&ctx);
-	tx_id = req_pke->ope->tx_id;
+	tx_id = req_pke->ope->local_ope_id;
 	efa_proto_pke_handle_send_completion(req_pke);
 	atomrsp_pke = test_proto_atomic_atomrsp(
 		&ctx, tx_id, old, sizeof(old));
@@ -2135,7 +2138,7 @@ void test_proto_atomic_fetch_compare_completion(void **state) {
 			 0);
 	req_pke = test_proto_atomic_posted_pke(&ctx);
 	efa_proto_pke_handle_atomrsp_recv(test_proto_atomic_atomrsp(
-		&ctx, req_pke->ope->tx_id, old, sizeof(old)));
+		&ctx, req_pke->ope->local_ope_id, old, sizeof(old)));
 	test_proto_atomic_read_success(&ctx, sizeof(old),
 				       FI_ATOMIC | FI_READ);
 	efa_proto_pke_handle_tx_error(
@@ -2149,7 +2152,7 @@ void test_proto_atomic_fetch_compare_completion(void **state) {
 				 FI_COMPLETION),
 			 0);
 	req_pke = test_proto_atomic_posted_pke(&ctx);
-	tx_id = req_pke->ope->tx_id;
+	tx_id = req_pke->ope->local_ope_id;
 	efa_proto_pke_handle_tx_error(
 		req_pke, EFA_IO_COMP_STATUS_LOCAL_ERROR_UNREACH_REMOTE);
 	test_proto_atomic_read_error(
@@ -2437,7 +2440,7 @@ void test_proto_atomic_read_null_source(void **state) {
 				    (uint8_t[sizeof(old)]) {0}, sizeof(old));
 		efa_proto_pke_handle_send_completion(pke);
 		efa_proto_pke_handle_atomrsp_recv(test_proto_atomic_atomrsp(
-			&ctx, txe->tx_id, old, sizeof(old)));
+			&ctx, txe->local_ope_id, old, sizeof(old)));
 		assert_memory_equal(result, old, sizeof(old));
 		test_proto_atomic_read_success(&ctx, sizeof(old),
 					       FI_ATOMIC | FI_READ);
@@ -2733,7 +2736,7 @@ void test_proto_atomic_read_responder_accepts_read_only_mr(void **state)
 	assert_int_equal(target[0], 0x5a);
 
 	resp_rx = test_proto_atomic_atomrsp(
-		&ctx, req_pke->ope->tx_id, atomrsp->data,
+		&ctx, req_pke->ope->local_ope_id, atomrsp->data,
 		atomrsp->hdr.seg_length);
 	efa_proto_pke_handle_send_completion(resp_pke);
 	efa_proto_pke_handle_send_completion(req_pke);
@@ -2795,11 +2798,11 @@ setup_proto_runtread_test(struct efa_resource *resource,
 	ep->use_device_rdma = true;
 
 	info->runt_size = EFA_UNIT_TEST_PROTO_RUNT_SIZE;
-	efa_proto_proto_runtread.min_size[FI_HMEM_SYSTEM] = EFA_UNIT_TEST_PROTO_RUNTREAD_LEN;
-	efa_proto_proto_longread.min_size[FI_HMEM_SYSTEM] = EFA_UNIT_TEST_PROTO_RUNTREAD_LEN;
+	efa_proto_runtread.min_size[FI_HMEM_SYSTEM] = EFA_UNIT_TEST_PROTO_RUNTREAD_LEN;
+	efa_proto_longread.min_size[FI_HMEM_SYSTEM] = EFA_UNIT_TEST_PROTO_RUNTREAD_LEN;
 
 	/* The medium protocol is tried first and must decline this size. */
-	assert_true(EFA_UNIT_TEST_PROTO_RUNTREAD_LEN > efa_proto_proto_medium.max_size[FI_HMEM_SYSTEM]);
+	assert_true(EFA_UNIT_TEST_PROTO_RUNTREAD_LEN > efa_proto_medium.max_size[FI_HMEM_SYSTEM]);
 
 	return ep;
 }
@@ -2821,7 +2824,7 @@ void test_proto_select_runtread_for_large_msg(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
 	struct efa_proto_ope *txe;
-	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_iface *proto = NULL;
 	fi_addr_t peer_addr;
 	uint32_t saved_vendor_part_id;
 	struct fi_msg msg = {0};
@@ -2839,13 +2842,13 @@ void test_proto_select_runtread_for_large_msg(void **state)
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	assert_non_null(txe);
 
-	err = efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0,
+	err = efa_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0,
 						 txe, &proto);
 	restore_proto_runtread_device_version(saved_vendor_part_id);
 
 	assert_int_equal(err, 0);
 	assert_non_null(proto);
-	assert_ptr_equal(proto, &efa_proto_proto_runtread);
+	assert_ptr_equal(proto, &efa_proto_runtread);
 
 	ofi_buf_free(txe);
 	efa_unit_test_buff_destruct(&send_buff);
@@ -2867,7 +2870,7 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
 	struct efa_proto_ope *txe;
-	struct efa_proto_proto *proto = NULL;
+	struct efa_proto_iface *proto = NULL;
 	struct efa_proto_runtread_rtm_base_hdr *rtm_hdr;
 	fi_addr_t peer_addr;
 	uint32_t saved_vendor_part_id;
@@ -2889,12 +2892,12 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 	assert_non_null(txe);
 
 	/* Drive the same sequence efa_proto_msg_generic_send() drives. */
-	err = efa_proto_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0,
+	err = efa_proto_select_send_protocol(ep, peer, &msg, ofi_op_msg, 0,
 						 txe, &proto);
 	assert_int_equal(err, 0);
-	assert_ptr_equal(proto, &efa_proto_proto_runtread);
+	assert_ptr_equal(proto, &efa_proto_runtread);
 
-	efa_proto_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0, proto);
+	efa_proto_txe_fill(txe, ep, peer, &msg, ofi_op_msg, 0, 0, 0, proto);
 	txe->msg_id = peer->next_msg_id++;
 
 	err = proto->construct_tx_pkes(ep, txe, &pke_send_flags);
@@ -2923,14 +2926,14 @@ void test_proto_runtread_construct_pkes_carries_read_iov(void **state)
 		assert_non_null(pke);
 		assert_ptr_equal(
 			pke->handle_pke,
-			&efa_proto_proto_runtread_handle_rtm_send_completion);
+			&efa_proto_runtread_handle_rtm_send_completion);
 		assert_ptr_equal(pke->ope, txe);
 		assert_true(pke->payload_size > 0);
 
 		rtm_hdr = efa_proto_pke_get_runtread_rtm_base_hdr(pke);
 		assert_int_equal(rtm_hdr->msg_length, txe->total_len);
 		assert_int_equal(rtm_hdr->runt_length, txe->bytes_runt);
-		assert_int_equal(rtm_hdr->send_id, txe->tx_id);
+		assert_int_equal(rtm_hdr->send_id, txe->local_ope_id);
 		assert_int_equal(rtm_hdr->read_iov_count, txe->iov_count);
 		assert_int_equal(rtm_hdr->seg_offset, expected_offset);
 
@@ -3009,38 +3012,38 @@ void test_proto_bounds_env_mapping(void **state)
 	const struct {
 		enum fi_hmem_iface target, policy;
 		bool env;
-		struct efa_proto_proto *proto;
+		struct efa_proto_iface *proto;
 		size_t min, max;
 	} cases[] = {
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_proto_eager, 0, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_proto_eager_write, 0, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_proto_medium, 0, EFA_DEFAULT_INTER_MAX_MEDIUM_MESSAGE_SIZE },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_proto_runtread, EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_proto_longread, EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_proto_longcts, 0, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_proto_longread_write, EFA_DEFAULT_INTER_MIN_READ_WRITE_SIZE, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_proto_eager, 0, 4000 },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_proto_eager_write, 0, 5000 },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_proto_medium, 0, 1000 },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_proto_runtread, 2000, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_proto_longread, 2000, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_proto_longcts, longcts_min, SIZE_MAX },
-		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_proto_longread_write, 3000, SIZE_MAX },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, false, &efa_proto_proto_medium, 0, 0 },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, false, &efa_proto_proto_longread, rm, SIZE_MAX },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, false, &efa_proto_proto_longread_write, rm, SIZE_MAX },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_proto_eager, 0, 4000 },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_proto_eager_write, 0, 5000 },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_proto_medium, 0, 0 },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_proto_runtread, 2000, SIZE_MAX },
-		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_proto_longread_write, 3000, SIZE_MAX },
-		{ FI_HMEM_CUDA, FI_HMEM_SYSTEM, true, &efa_proto_proto_medium, 0, 1000 },
-		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_proto_eager, 0, 4000 },
-		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_proto_eager_write, 0, 5000 },
-		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_proto_medium, 0, 0 },
-		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_proto_runtread, 1, SIZE_MAX },
-		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_proto_longread, 1, SIZE_MAX },
-		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_proto_longread_write, 1, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_eager, 0, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_eager_write, 0, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_medium, 0, EFA_DEFAULT_INTER_MAX_MEDIUM_MESSAGE_SIZE },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_runtread, EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_longread, EFA_DEFAULT_INTER_MIN_READ_MESSAGE_SIZE, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_longcts, 0, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, false, &efa_proto_longread_write, EFA_DEFAULT_INTER_MIN_READ_WRITE_SIZE, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_eager, 0, 4000 },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_eager_write, 0, 5000 },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_medium, 0, 1000 },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_runtread, 2000, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_longread, 2000, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_longcts, longcts_min, SIZE_MAX },
+		{ FI_HMEM_SYSTEM, FI_HMEM_SYSTEM, true, &efa_proto_longread_write, 3000, SIZE_MAX },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, false, &efa_proto_medium, 0, 0 },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, false, &efa_proto_longread, rm, SIZE_MAX },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, false, &efa_proto_longread_write, rm, SIZE_MAX },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_eager, 0, 4000 },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_eager_write, 0, 5000 },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_medium, 0, 0 },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_runtread, 2000, SIZE_MAX },
+		{ FI_HMEM_CUDA, FI_HMEM_CUDA, true, &efa_proto_longread_write, 3000, SIZE_MAX },
+		{ FI_HMEM_CUDA, FI_HMEM_SYSTEM, true, &efa_proto_medium, 0, 1000 },
+		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_eager, 0, 4000 },
+		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_eager_write, 0, 5000 },
+		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_medium, 0, 0 },
+		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_runtread, 1, SIZE_MAX },
+		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_longread, 1, SIZE_MAX },
+		{ FI_HMEM_SYNAPSEAI, FI_HMEM_SYNAPSEAI, true, &efa_proto_longread_write, 1, SIZE_MAX },
 	};
 	size_t i, j;
 
@@ -3051,7 +3054,7 @@ void test_proto_bounds_env_mapping(void **state)
 			else
 				unsetenv(test_proto_bound_envs[j][0]);
 		}
-		efa_proto_proto_init_bounds_for_iface(cases[i].target, cases[i].policy);
+		efa_proto_init_bounds_for_hmem_iface(cases[i].target, cases[i].policy);
 		/* Clear the variables before asserting, so a failure cannot leak them */
 		for (j = 0; j < ARRAY_SIZE(test_proto_bound_envs); j++)
 			unsetenv(test_proto_bound_envs[j][0]);
@@ -3104,7 +3107,7 @@ void test_proto_bounds_keep_inject_size(void **state)
 	inject_size = info->tx_attr->inject_size;
 	fi_freeinfo(info);
 
-	efa_proto_proto_eager.max_size[FI_HMEM_SYSTEM] = 0;
-	efa_proto_proto_eager_write.max_size[FI_HMEM_SYSTEM] = 0;
+	efa_proto_eager.max_size[FI_HMEM_SYSTEM] = 0;
+	efa_proto_eager_write.max_size[FI_HMEM_SYSTEM] = 0;
 	test_proto_assert_inject_size(resource, inject_size);
 }

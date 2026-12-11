@@ -1,0 +1,21 @@
+/* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
+/* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
+
+#ifndef _EFA_PROTO_EAGER_H
+#define _EFA_PROTO_EAGER_H
+
+#include "efa_proto_iface.h"
+
+extern struct efa_proto_iface efa_proto_eager;
+
+int efa_proto_eager_construct_tx_pkes(struct efa_proto_ep *ep,
+					  struct efa_proto_ope *txe,
+					  uint64_t *pke_send_flags);
+
+ssize_t efa_proto_eager_handle_rtm_send_completion(
+	struct efa_proto_pke *pkt_entry);
+
+ssize_t efa_proto_pke_proc_matched_eager_rtm(
+	struct efa_proto_pke *pkt_entry);
+
+#endif /* _EFA_PROTO_EAGER_H */

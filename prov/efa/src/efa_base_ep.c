@@ -6,7 +6,7 @@
 #include "efa_av.h"
 #include "efa_cq.h"
 #include "efa_cntr.h"
-#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_wire.h"
 #include "efa_data_path_direct.h"
 
 int efa_query_max_inline_data(struct ibv_context *ctx, uint32_t flags)

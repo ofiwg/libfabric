@@ -13,11 +13,13 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_cq.h"
 #include "proto/efa_proto_peer.h"
-#include "proto/efa_proto_protocol.h"
+#include "proto/efa_proto_wire.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/efa_proto_rma.h"
+#include "proto/efa_proto_rma_fiops.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts_rtr.h"
+#include "proto/protocols/efa_proto_device_read.h"
 #include "ofi_util.h"
 #include <sys/mman.h>
 
@@ -41,7 +43,8 @@ int efa_test_drive_rxe_unexp_handle_error(struct fid_ep *ep, void *op_context,
 	if (!peer)
 		return -FI_EINVAL;
 
-	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, ofi_op_tagged);
+	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, peer, ofi_op_tagged,
+				     &efa_proto_longcts);
 	if (!rxe)
 		return -FI_ENOMEM;
 
@@ -246,9 +249,11 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr = FI_ADDR_NOTAVAIL;
+	struct efa_proto_iface *proto;
 	struct efa_proto_pke *pkt_entry;
 	struct fi_msg msg = {0};
 	struct iovec iov;
+	uint32_t op;
 	int ret;
 
 	memset(qop, 0, sizeof(*qop));
@@ -274,10 +279,26 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 	msg.iov_count = 1;
 	msg.addr = peer_addr;
 
+	switch (flag_kind) {
+	case EFA_TEST_QUEUED_FLAG_CTRL:
+		/* a txe that sends a CTS is the receiver of an emulated read */
+		op = ofi_op_read_req;
+		proto = &efa_proto_longcts_rtr;
+		break;
+	case EFA_TEST_QUEUED_FLAG_READ:
+		op = ofi_op_read_req;
+		proto = &efa_proto_device_read;
+		break;
+	default:
+		op = ofi_op_msg;
+		proto = &efa_proto_longcts;
+		break;
+	}
+
 	qop->txe = ofi_buf_alloc(ep->base_ep.txe_pool);
 	if (!qop->txe)
 		return -FI_ENOMEM;
-	efa_proto_txe_construct(qop->txe, ep, qop->peer, &msg, ofi_op_msg, 0, 0);
+	efa_proto_txe_construct(qop->txe, ep, qop->peer, &msg, op, proto, 0, 0);
 
 	switch (flag_kind) {
 	case EFA_TEST_QUEUED_FLAG_RNR:
@@ -407,7 +428,8 @@ static int efa_test_alloc_matched_rxe(struct efa_proto_ep *ep, struct fid_av *av
 		return ret ? ret : -FI_EINVAL;
 	}
 
-	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
+				     &efa_proto_longcts);
 	if (!rxe) {
 		ofi_genlock_unlock(srx_ctx->lock);
 		return -FI_ENOMEM;
@@ -618,8 +640,8 @@ int efa_test_fail_cts_replenishment(struct fid_ep *ep_fid, struct fid_av *av,
 	hdr = efa_proto_pke_get_ctsdata_hdr(pke);
 	*hdr = (struct efa_proto_ctsdata_hdr) {
 		.type = EFA_PROTO_CTSDATA_PKT,
-		.version = EFA_PROTO_PROTOCOL_VERSION,
-		.recv_id = rxe->rx_id,
+		.version = EFA_PROTO_VERSION,
+		.recv_id = rxe->local_ope_id,
 		.seg_length = seg_size,
 		.seg_offset = seg_size,
 	};
@@ -631,7 +653,7 @@ int efa_test_fail_cts_replenishment(struct fid_ep *ep_fid, struct fid_av *av,
 	ep->use_device_rdma = true;
 	ep->hmem_p2p_opt = FI_HMEM_P2P_ENABLED;
 	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = true;
-	efa_proto_proto_longcts_handle_ctsdata_recv(pke);
+	efa_proto_longcts_handle_ctsdata_recv(pke);
 	g_efa_hmem_info[FI_HMEM_CUDA].p2p_supported_by_device = cuda_p2p;
 	ep->hmem_p2p_opt = hmem_p2p_opt;
 	ep->use_device_rdma = use_device_rdma;
@@ -680,7 +702,8 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 	if (ret)
 		goto out;
 
-	rxe = efa_proto_ep_alloc_rxe(ep, NULL, ofi_op_msg);
+	rxe = efa_proto_ep_alloc_rxe(ep, NULL, ofi_op_msg,
+				     &efa_proto_longcts);
 	if (!rxe) {
 		ret = -FI_ENOMEM;
 		goto out;

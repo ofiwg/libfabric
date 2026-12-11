@@ -93,11 +93,13 @@ struct efa_proto_ope {
 
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
-	struct efa_proto_proto *proto; /**< protocol selected for the operation; NULL when it uses none */
+	struct efa_proto_iface *proto; /**< protocol of the operation */
 	const struct efa_proto_atomic_proto *atomic_proto;
 
-	uint32_t tx_id;
-	uint32_t rx_id;
+	/** this ope's own id, from efa_proto_ope_get_ope_id() */
+	uint32_t local_ope_id;
+	/** the id of the peer's ope of the same transfer */
+	uint32_t remote_ope_id;
 	uint32_t op;
 
 	struct efa_proto_atomic_hdr atomic_hdr;
@@ -325,7 +327,7 @@ static inline uint32_t efa_proto_ope_get_ope_id(struct efa_proto_ope *ope)
 /**
  * @brief Initialize the txe fields that every TX path needs.
  *
- * Does not touch the buffers: efa_proto_proto_txe_init_buffers() fills
+ * Does not touch the buffers: efa_proto_txe_init_buffers() fills
  * txe->iov, iov_count, total_len, txe->mr, txe->desc and the MR generation
  * snapshot before the txe is filled, so that protocol selection can attempt
  * memory registration. Callers that have not already filled them must use
@@ -342,8 +344,8 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   struct efa_proto_ep *ep,
 		      	   struct efa_proto_peer *peer,
 			   const struct fi_msg *msg,
-			   uint32_t op, uint64_t fi_flags,
-			   uint32_t internal_flags);
+			   uint32_t op, struct efa_proto_iface *proto,
+			   uint64_t fi_flags, uint32_t internal_flags);
 
 void efa_proto_txe_release(struct efa_proto_ope *txe);
 
@@ -452,7 +454,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe);
  * @brief Flag to indicate that a txe has received a remote
  * acknowledgment (RECEIPT or ATOMRSP).
  *
- * For DC protocols: set in efa_proto_proto_handle_receipt_recv when
+ * For DC protocols: set in efa_proto_handle_receipt_recv when
  *                   the RECEIPT packet arrives from the remote.
  * For fetch/compare atomics: set in efa_proto_pke_handle_atomrsp_recv
  *                            when the ATOMRSP packet arrives.

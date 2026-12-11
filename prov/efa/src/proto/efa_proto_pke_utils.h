@@ -6,7 +6,7 @@
 
 #include "efa_proto_ep.h"
 #include "efa_proto_pke.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_pke_rtm.h"
 #include "efa_mr.h"

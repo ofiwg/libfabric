@@ -4,14 +4,14 @@
 #include <assert.h>
 #include <ofi_atomic.h>
 #include "efa.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_pke_rtr.h"
 #include "efa_proto_pke_rtw.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 
 /**
  * @brief initialize the packet header of a REQ packet entry
@@ -32,13 +32,13 @@ void efa_proto_pke_init_req_hdr_common(struct efa_proto_pke *pkt_entry,
 	/* init the base header */
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	base_hdr->type = pkt_type;
-	base_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	base_hdr->version = EFA_PROTO_VERSION;
 	/*
 	 * A REQ carries either the raw address header (first contact with the
 	 * peer, so it can insert this endpoint into its address vector) or the
 	 * connid header (the peer verifies our identity with it), never both.
 	 */
-	base_hdr->flags = efa_proto_proto_req_header_flags(txe->peer, txe->fi_flags);
+	base_hdr->flags = efa_proto_req_header_flags(txe->peer, txe->fi_flags);
 
 	ep = txe->ep;
 

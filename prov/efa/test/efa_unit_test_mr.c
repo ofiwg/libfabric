@@ -3,7 +3,7 @@
 
 #include "efa_unit_tests.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
 #include "proto/efa_proto_cq.h"
 
 static void test_efa_mr_impl(struct efa_domain *efa_domain, struct fid_mr *mr,
@@ -2209,20 +2209,27 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	/* Retrieve the txe */
 	txe = container_of(efa_proto_ep->base_ep.ope_list.next, struct efa_proto_ope, ep_entry);
 
+	/* The send went out eager; continue it as a long CTS send that has
+	 * sent nothing yet. */
+	txe->proto = &efa_proto_longcts;
+	txe->bytes_sent = 0;
+	txe->bytes_acked = 0;
+	txe->window = 0;
+
 	/*
-	 * Simulate receiving a CTS: craft a CTS pke and call the handler.
-	 * This sets ope->window and inserts the ope onto ope_longcts_send_list.
+	 * Simulate receiving a CTS: craft a CTS pke and call the handler,
+	 * which grants the txe a window and puts it on ope_longcts_send_list.
 	 */
 	cts_pke = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->efa_rx_pkt_pool, EFA_PROTO_PKE_FROM_EFA_RX_POOL);
 	assert_non_null(cts_pke);
 	cts_pke->ep = efa_proto_ep;
 	cts_hdr = (struct efa_proto_cts_hdr *)cts_pke->wiredata;
 	cts_hdr->type = EFA_PROTO_CTS_PKT;
-	cts_hdr->send_id = txe->tx_id;
+	cts_hdr->send_id = txe->local_ope_id;
 	cts_hdr->recv_id = 0;
 	cts_hdr->recv_length = 4096;
 
-	efa_proto_proto_longcts_handle_cts_recv(cts_pke);
+	efa_proto_longcts_handle_cts_recv(cts_pke);
 
 	/* Force RX counters to satisfy invariant after CTS handler released the pke */
 	efa_proto_ep->efa_rx_pkts_to_post = 0;

@@ -6,7 +6,7 @@
 #include "efa.h"
 #include "efa_hmem.h"
 #include "efa_mr.h"
-#include "proto/efa_proto_proto.h"
+#include "proto/efa_proto_iface.h"
 #include "proto/efa_proto_tracepoint.h"
 
 struct efa_hmem_info g_efa_hmem_info[OFI_HMEM_MAX];
@@ -92,7 +92,7 @@ static int efa_hmem_info_init_protocol_thresholds(enum fi_hmem_iface iface)
 		break;
 	}
 
-	efa_proto_proto_init_bounds_for_iface(iface, bounds_profile_iface);
+	efa_proto_init_bounds_for_hmem_iface(iface, bounds_profile_iface);
 	return 0;
 }
 

@@ -65,7 +65,7 @@ static int efa_unit_test_mocks_teardown(void **state)
 		bounds_profile_iface = iface;
 		if (ofi_hmem_p2p_disabled() || !g_efa_hmem_info[iface].p2p_supported_by_device)
 			bounds_profile_iface = FI_HMEM_SYSTEM;
-		efa_proto_proto_init_bounds_for_iface(iface, bounds_profile_iface);
+		efa_proto_init_bounds_for_hmem_iface(iface, bounds_profile_iface);
 	}
 
 	/* Provide default mock return values for CQ operations during teardown */
@@ -630,6 +630,8 @@ int main(void)
 		cmocka_unit_test_setup_teardown(test_efa_proto_pke_init_peer_error_for_ope_unlearned_op_id, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_pke_handle_cts_recv_grants_window, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_pke_handle_cts_recv_drops_stale_id, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
+		cmocka_unit_test_setup_teardown(test_efa_proto_pke_ope_pkt_of_other_proto_eq_error, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
+		cmocka_unit_test_setup_teardown(test_efa_proto_pke_mulreq_rtm_of_other_proto_eq_error, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_pke_handle_late_longcts_drains_txe, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_pke_init_peer_error_for_ope_medium_msg_id, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),
 		cmocka_unit_test_setup_teardown(test_efa_proto_pke_init_peer_error_for_ope_runtread, efa_unit_test_mocks_setup, efa_unit_test_mocks_teardown),

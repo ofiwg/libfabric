@@ -11,11 +11,12 @@
 #include "efa_proto_ep.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
-#include "efa_proto_rma.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_rma_fiops.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_pke_utils.h"
+#include "protocols/efa_proto_atomic.h"
 
 /**
  * @brief initialize the common elements of WRITE_RTA, FETCH_RTA and COMPARE_RTA
@@ -96,7 +97,8 @@ struct efa_proto_ope *efa_proto_pke_alloc_rta_rxe(struct efa_proto_pke *pkt_entr
 	struct efa_proto_ope *rxe;
 	struct efa_proto_rta_hdr *rta_hdr;
 
-	rxe = efa_proto_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, op);
+	rxe = efa_proto_ep_alloc_rxe(pkt_entry->ep, pkt_entry->peer, op,
+				   &efa_proto_atomic);
 	if (OFI_UNLIKELY(!rxe)) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,
@@ -350,7 +352,7 @@ ssize_t efa_proto_pke_init_dc_write_rta(struct efa_proto_pke *pkt_entry,
 		return ret;
 
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
-	rta_hdr->send_id = txe->tx_id;
+	rta_hdr->send_id = txe->local_ope_id;
 	return 0;
 }
 
@@ -374,13 +376,13 @@ ssize_t efa_proto_pke_proc_dc_write_rta(struct efa_proto_pke *pkt_entry)
 	}
 
 	rta_hdr = (struct efa_proto_rta_hdr *)pkt_entry->wiredata;
-	rxe->tx_id = rta_hdr->send_id;
+	rxe->remote_ope_id = rta_hdr->send_id;
 	rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
 	ret = efa_proto_pke_proc_write_rta(pkt_entry);
 	if (OFI_UNLIKELY(ret)) {
 		EFA_WARN(FI_LOG_CQ, "Error while processing the write rta packet, send_id %u: %s\n",
-			 rxe->tx_id, fi_strerror((int) -ret));
+			 rxe->remote_ope_id, fi_strerror((int) -ret));
 		efa_proto_rxe_release(rxe);
 		return ret;
 	}
@@ -423,7 +425,7 @@ ssize_t efa_proto_pke_init_fetch_rta(struct efa_proto_pke *pkt_entry,
 	if (ret)
 		return ret;
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
-	rta_hdr->recv_id = txe->tx_id;
+	rta_hdr->recv_id = txe->local_ope_id;
 	return 0;
 }
 
@@ -485,7 +487,7 @@ ssize_t efa_proto_pke_proc_fetch_rta(struct efa_proto_pke *pkt_entry)
 		return -FI_ENOBUFS;
 	}
 
-	rxe->tx_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
+	rxe->remote_ope_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
 	op = rxe->atomic_hdr.atomic_op;
 	dt = rxe->atomic_hdr.datatype;
 	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_FETCH_ATOMIC);
@@ -565,7 +567,7 @@ ssize_t efa_proto_pke_init_compare_rta(struct efa_proto_pke *pkt_entry,
 	if (ret)
 		return ret;
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
-	rta_hdr->recv_id = txe->tx_id;
+	rta_hdr->recv_id = txe->local_ope_id;
 	/* efa_proto_pke_init_rta() will copy data from txe->iov to pkt entry
 	 * the following append the data to be compared
 	 */
@@ -632,7 +634,7 @@ ssize_t efa_proto_pke_proc_compare_rta(struct efa_proto_pke *pkt_entry)
 		return -FI_ENOBUFS;
 	}
 
-	rxe->tx_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
+	rxe->remote_ope_id = efa_proto_pke_get_rta_hdr(pkt_entry)->recv_id;
 	op = rxe->atomic_hdr.atomic_op;
 	dt = rxe->atomic_hdr.datatype;
 	err = efa_proto_pke_validate_fetch_compare_atomic(pkt_entry, rxe, FI_COMPARE_ATOMIC);

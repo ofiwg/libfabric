@@ -7,7 +7,7 @@
 #include "efa_prov.h"
 #include "efa_prov_info.h"
 #include "efa_env.h"
-#include "proto/efa_proto_proto.h"
+#include "proto/efa_proto_iface.h"
 
 #ifndef _WIN32
 
@@ -239,7 +239,7 @@ EFA_INI
 	if (err)
 		goto err_free;
 
-	efa_proto_proto_configure_force_send(efa_env.rdm_force_send_proto);
+	efa_proto_configure_force_send(efa_env.rdm_force_send_proto);
 
 	/*
 	* efa_util_prov_initialize uses g_efa_hmem_info, so it

@@ -5,7 +5,7 @@
 #define _EFA_PROTO_PKE_NONREQ_H
 
 #include "efa_proto_ope.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_errno.h"
 
@@ -205,6 +205,8 @@ ssize_t efa_proto_pke_handle_readrsp_send_completion(struct efa_proto_pke *pkt_e
 
 void efa_proto_pke_handle_readrsp_recv(struct efa_proto_pke *pkt_entry);
 
+ssize_t efa_proto_pke_proc_readrsp(struct efa_proto_pke *pkt_entry);
+
 /*
  *  RMA context packet, used to differentiate the normal RMA read, normal RMA
  *  write, and the RMA read in two-sided large message transfer
@@ -218,7 +220,7 @@ struct efa_proto_rma_context_pkt {
 	uint32_t context_type;
 
 	/* Used by write context */
-	uint32_t tx_id;
+	uint32_t local_ope_id;
 	void *local_buf;
 	void *desc;
 	uint64_t remote_buf;

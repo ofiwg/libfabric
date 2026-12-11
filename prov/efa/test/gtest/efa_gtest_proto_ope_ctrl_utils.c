@@ -12,11 +12,14 @@
 #include "proto/efa_proto_pke_nonreq.h"
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_peer.h"
-#include "proto/efa_proto_protocol.h"
-#include "proto/efa_proto_proto.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_longcts_rtr.h"
-#include "proto/protocols/efa_proto_proto_longcts_write.h"
+#include "proto/efa_proto_wire.h"
+#include "proto/efa_proto_iface.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_atomic.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_short_rtr.h"
+#include "proto/protocols/efa_proto_longcts_rtr.h"
+#include "proto/protocols/efa_proto_longcts_write.h"
 #include "ofi_util.h"
 
 #define EFA_TEST_CTRL_SOURCE_LEN 64
@@ -90,6 +93,20 @@ static uint32_t efa_test_ctrl_op_for(int which)
 	}
 }
 
+/* The protocol of the rxe a packet of this case is sent from */
+static struct efa_proto_iface *efa_test_ctrl_rxe_proto_for(int which)
+{
+	switch (which) {
+	case EFA_TEST_CTRL_READRSP_FITS:
+	case EFA_TEST_CTRL_READRSP_REMAINDER:
+		return &efa_proto_short_rtr;
+	case EFA_TEST_CTRL_ATOMRSP:
+		return &efa_proto_atomic;
+	default:
+		return &efa_proto_longcts;
+	}
+}
+
 /* Give the ope the source buffer the data carrying packets read from. */
 static void efa_test_ctrl_set_source(struct efa_proto_ope *ope, size_t len)
 {
@@ -123,22 +140,24 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		ope = ofi_buf_alloc(ep->base_ep.txe_pool);
 		if (!ope)
 			return -FI_ENOMEM;
-		efa_proto_txe_construct(ope, ep, g_ctrl.peer, &msg, ofi_op_msg, 0,
+		efa_proto_txe_construct(ope, ep, g_ctrl.peer, &msg, ofi_op_msg,
+					&efa_proto_longcts, 0,
 				      0);
 	} else {
 		ope = efa_proto_ep_alloc_rxe(ep, g_ctrl.peer,
-					   efa_test_ctrl_op_for(which));
+					   efa_test_ctrl_op_for(which),
+					   efa_test_ctrl_rxe_proto_for(which));
 		if (!ope)
 			return -FI_ENOMEM;
 	}
 	g_ctrl.ope = ope;
 
 	/* Distinct values so an assertion cannot pass on the wrong field. */
-	ope->tx_id = 0x11;
-	ope->rx_id = 0x22;
+	ope->local_ope_id = 0x11;
+	ope->remote_ope_id = 0x22;
 	ope->msg_id = 0x33;
-	out->ids.tx_id = ope->tx_id;
-	out->ids.rx_id = ope->rx_id;
+	out->ids.local_ope_id = ope->local_ope_id;
+	out->ids.remote_ope_id = ope->remote_ope_id;
 	out->ids.msg_id = ope->msg_id;
 	out->ids.connid = efa_proto_ep_raw_addr(ep)->qkey;
 
@@ -189,7 +208,7 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 	case EFA_TEST_CTRL_PEER_ERROR_TXE_PROTO:
 		/* A protocol on the ope must not divert a non-REQ
 		 * packet into that protocol's construct_tx_pkes(). */
-		ope->proto = &efa_proto_proto_eager;
+		ope->proto = &efa_proto_eager;
 		ope->req_pkt_type = EFA_PROTO_EAGER_MSGRTM_PKT;
 		ope->peer_error_prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
 		out->ids.prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
@@ -463,7 +482,7 @@ size_t efa_test_ctrl_expected_hdr_size(int which)
 
 int efa_test_ctrl_protocol_version(void)
 {
-	return EFA_PROTO_PROTOCOL_VERSION;
+	return EFA_PROTO_VERSION;
 }
 
 uint16_t efa_test_ctrl_connid_hdr_flag(void)
@@ -524,13 +543,14 @@ int efa_test_ctrl_setup_longcts_continuation(struct fid_ep *ep,
 	if (ret)
 		return ret;
 
-	rxe = efa_proto_ep_alloc_rxe(g_ctrl.ep, g_ctrl.peer, ofi_op_read_rsp);
+	rxe = efa_proto_ep_alloc_rxe(g_ctrl.ep, g_ctrl.peer, ofi_op_read_rsp,
+				     &efa_proto_longcts_rtr);
 	if (!rxe)
 		return -FI_ENOMEM;
 	g_ctrl.ope = rxe;
 
 	efa_test_ctrl_set_source(rxe, len);
-	rxe->proto = &efa_proto_proto_longcts_rtr;
+	rxe->proto = &efa_proto_longcts_rtr;
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 
 	/*
@@ -616,11 +636,10 @@ int efa_test_ctrl_setup_longcts_write_continuation(
 	msg.msg_iov = &iov;
 	msg.iov_count = 1;
 	efa_proto_txe_construct(txe, g_ctrl.ep, g_ctrl.peer, &msg, ofi_op_write,
-			      0, 0);
+				&efa_proto_longcts_write, 0, 0);
 	g_ctrl.ope = txe;
 
 	efa_test_ctrl_set_source(txe, len);
-	txe->proto = &efa_proto_proto_longcts_write;
 
 	/*
 	 * Mid-transfer: the first half was already sent, and the peer's CTS

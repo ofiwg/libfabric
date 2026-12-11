@@ -9,15 +9,15 @@
 #include "efa_hmem.h"
 #include "efa_base_ep.h"
 #include "efa_proto_ep.h"
-#include "efa_proto_msg.h"
-#include "efa_proto_rma.h"
+#include "efa_proto_msg_fiops.h"
+#include "efa_proto_rma_fiops.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_rxe_map.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_utils.h"
-#include "efa_proto_protocol.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_wire.h"
+#include "efa_proto_iface.h"
 #include "efa_proto_tracepoint.h"
 #include "efa_proto_pke_req.h"
 
@@ -173,6 +173,8 @@ efa_proto_pke_proc_msgrtm_with_callback(
 			return -FI_EINVAL;
 		}
 		rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
+		/* the rest of the message comes on the long CTS protocol */
+		rxe->proto = pkt_entry->proto;
 	} else {
 		rxe = efa_proto_msg_alloc_rxe_for_msgrtm(ep, &pkt_entry);
 		if (OFI_UNLIKELY(!rxe)) {
@@ -240,6 +242,8 @@ efa_proto_pke_proc_tagrtm_with_callback(
 			return -FI_EINVAL;
 		}
 		rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
+		/* the rest of the message comes on the long CTS protocol */
+		rxe->proto = pkt_entry->proto;
 	} else {
 		rxe = efa_proto_msg_alloc_rxe_for_tagrtm(ep, &pkt_entry);
 		if (OFI_UNLIKELY(!rxe)) {
@@ -278,7 +282,7 @@ efa_proto_pke_proc_tagrtm_with_callback(
 
 ssize_t efa_proto_pke_proc_rtm_after_robuf(struct efa_proto_pke *pkt_entry)
 {
-	struct efa_proto_proto *proto = pkt_entry->proto;
+	struct efa_proto_iface *proto = pkt_entry->proto;
 
 	assert(proto);
 	assert(proto->handle_unexp_pke_match);
@@ -344,13 +348,19 @@ static inline bool
 efa_proto_pke_handle_existing_mulreq_rxe(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_peer *peer = pkt_entry->peer;
-	struct efa_proto_proto *proto = pkt_entry->proto;
+	struct efa_proto_iface *proto = pkt_entry->proto;
 	struct efa_proto_ope *rxe = efa_proto_rxe_map_lookup(
 		&peer->rxe_map, efa_proto_pke_get_rtm_msg_id(pkt_entry));
 	struct efa_proto_pke *unexp_pkt_entry = NULL;
 
 	if (!rxe)
 		return false;
+
+	/* every RTM of a message is of the protocol that created its rxe */
+	if (OFI_UNLIKELY(rxe->proto != proto)) {
+		efa_proto_report_unexpected_pke(pkt_entry, rxe);
+		return true;
+	}
 
 	if (rxe->state == EFA_PROTO_RXE_MATCHED) {
 		efa_proto_pke_set_ope(pkt_entry, rxe);
@@ -366,7 +376,7 @@ efa_proto_pke_handle_existing_mulreq_rxe(struct efa_proto_pke *pkt_entry)
 }
 
 void efa_proto_pke_handle_rtm_recv(struct efa_proto_pke *pkt_entry,
-				 struct efa_proto_proto *proto)
+				 struct efa_proto_iface *proto)
 {
 	assert(efa_proto_pkt_type_is_rtm(
 		efa_proto_pke_get_base_hdr(pkt_entry)->type));
@@ -380,7 +390,7 @@ void efa_proto_pke_handle_rtm_recv(struct efa_proto_pke *pkt_entry,
 }
 
 void efa_proto_pke_handle_mulreq_rtm_recv(struct efa_proto_pke *pkt_entry,
-					struct efa_proto_proto *proto)
+					struct efa_proto_iface *proto)
 {
 	assert(pkt_entry->peer);
 	assert(efa_proto_pkt_type_is_mulreq(

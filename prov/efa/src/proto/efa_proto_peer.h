@@ -6,7 +6,7 @@
 
 #include "ofi_recvwin.h"
 #include "efa_proto_ope.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_rxe_map.h"
 
 #define EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE	(16)

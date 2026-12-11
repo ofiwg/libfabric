@@ -38,14 +38,14 @@ _efa_files = \
 	prov/efa/src/efa_av.c \
 	prov/efa/src/efa_av_array.c \
 	prov/efa/src/efa_ah.c \
-	prov/efa/src/proto/efa_proto_av.c \
-	prov/efa/src/proto/efa_proto_domain.c \
+	prov/efa/src/proto/efa_proto_av_fiops.c \
+	prov/efa/src/proto/efa_proto_domain_fiops.c \
 	prov/efa/src/efa_domain.c \
 	prov/efa/src/efa_xpu.c \
 	prov/efa/src/efa_domain_util.c \
 	prov/efa/src/efa_fabric.c \
 	prov/efa/src/efa_fabric_util.c \
-	prov/efa/src/proto/efa_proto_fabric.c \
+	prov/efa/src/proto/efa_proto_fabric_fiops.c \
 	prov/efa/src/efa_mr.c \
 	prov/efa/src/efa_strerror.c \
 	prov/efa/src/efa_user_info.c \
@@ -65,12 +65,12 @@ _efa_files = \
 	prov/efa/src/efa_ep.c \
 	prov/efa/src/efa_data_path_direct.c \
 	prov/efa/src/proto/efa_proto_peer.c	\
-	prov/efa/src/proto/efa_proto_cq.c \
-	prov/efa/src/proto/efa_proto_cntr.c \
+	prov/efa/src/proto/efa_proto_cq_fiops.c \
+	prov/efa/src/proto/efa_proto_cntr_fiops.c \
 	prov/efa/src/proto/efa_proto_ep_utils.c \
 	prov/efa/src/proto/efa_proto_ep_fiops.c \
-	prov/efa/src/proto/efa_proto_rma.c	\
-	prov/efa/src/proto/efa_proto_msg.c	\
+	prov/efa/src/proto/efa_proto_rma_fiops.c	\
+	prov/efa/src/proto/efa_proto_msg_fiops.c	\
 	prov/efa/src/proto/efa_proto_pke.c \
 	prov/efa/src/proto/efa_proto_pke_utils.c \
 	prov/efa/src/proto/efa_proto_pke_rtm.c \
@@ -84,24 +84,28 @@ _efa_files = \
 	prov/efa/src/proto/efa_proto_pkt_type.c \
 	prov/efa/src/proto/efa_proto_ope.c \
 	prov/efa/src/proto/efa_proto_rxe_map.c \
-	prov/efa/src/proto/efa_proto_atomic.c \
+	prov/efa/src/proto/efa_proto_atomic_fiops.c \
 	prov/efa/src/proto/efa_proto_tracepoint_def.c \
 	prov/efa/src/proto/efa_proto_srx.c \
 	prov/efa/src/proto/efa_proto_util.c \
-	prov/efa/src/proto/efa_proto_mr.c \
-	prov/efa/src/proto/efa_proto_proto.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_atomic.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_eager.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_eager_write.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_longread_write.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_longcts_write.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_medium.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_short_rtr.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_longcts.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_longread.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_runtread.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_longcts_rtr.c \
-	prov/efa/src/proto/protocols/efa_proto_proto_zero_copy.c
+	prov/efa/src/proto/efa_proto_mr_fiops.c \
+	prov/efa/src/proto/efa_proto_iface.c \
+	prov/efa/src/proto/protocols/efa_proto_atomic.c \
+	prov/efa/src/proto/protocols/efa_proto_eager.c \
+	prov/efa/src/proto/protocols/efa_proto_eager_write.c \
+	prov/efa/src/proto/protocols/efa_proto_longread_write.c \
+	prov/efa/src/proto/protocols/efa_proto_longcts_write.c \
+	prov/efa/src/proto/protocols/efa_proto_medium.c \
+	prov/efa/src/proto/protocols/efa_proto_short_rtr.c \
+	prov/efa/src/proto/protocols/efa_proto_longcts.c \
+	prov/efa/src/proto/protocols/efa_proto_longread.c \
+	prov/efa/src/proto/protocols/efa_proto_runtread.c \
+	prov/efa/src/proto/protocols/efa_proto_longcts_rtr.c \
+	prov/efa/src/proto/protocols/efa_proto_zero_copy.c \
+	prov/efa/src/proto/protocols/efa_proto_handshake.c \
+	prov/efa/src/proto/protocols/efa_proto_rma_pending.c \
+	prov/efa/src/proto/protocols/efa_proto_device_read.c \
+	prov/efa/src/proto/protocols/efa_proto_device_write.c
 
 if ENABLE_EFA_DATA_PATH_OPS_STUB
 _efa_files += prov/efa/test/efa_unit_test_data_path_ops.c
@@ -157,8 +161,8 @@ _efa_headers = \
 	prov/efa/src/proto/efa_proto_cq.h \
 	prov/efa/src/proto/efa_proto_cntr.h \
 	prov/efa/src/proto/efa_proto_ep.h \
-	prov/efa/src/proto/efa_proto_rma.h \
-	prov/efa/src/proto/efa_proto_msg.h \
+	prov/efa/src/proto/efa_proto_rma_fiops.h \
+	prov/efa/src/proto/efa_proto_msg_fiops.h \
 	prov/efa/src/proto/efa_proto_pke.h \
 	prov/efa/src/proto/efa_proto_pke_utils.h \
 	prov/efa/src/proto/efa_proto_pke_req.h \
@@ -170,30 +174,34 @@ _efa_headers = \
 	prov/efa/src/proto/efa_proto_pke_cmd.h \
 	prov/efa/src/proto/efa_proto_pke_print.h \
 	prov/efa/src/proto/efa_proto_pkt_type.h \
-	prov/efa/src/proto/efa_proto_atomic.h \
+	prov/efa/src/proto/efa_proto_atomic_fiops.h \
 	prov/efa/src/proto/efa_proto_ope.h \
 	prov/efa/src/proto/efa_proto_rxe_map.h \
-	prov/efa/src/proto/efa_proto_protocol.h \
+	prov/efa/src/proto/efa_proto_wire.h \
 	prov/efa/src/proto/efa_proto_tracepoint_def.h \
 	prov/efa/src/proto/efa_proto_hmem_tracepoint_def.h \
 	prov/efa/src/proto/efa_proto_tracepoint.h \
 	prov/efa/src/proto/efa_proto_srx.h \
 	prov/efa/src/proto/efa_proto_util.h \
 	prov/efa/src/proto/efa_proto_mr.h \
-	prov/efa/src/proto/efa_proto_proto.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_atomic.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_eager.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_eager_write.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_longread_write.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_longcts_write.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_medium.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_short_rtr.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_longcts.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_longread.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_runtread.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_longcts_rtr.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_zero_copy.h \
-	prov/efa/src/proto/protocols/efa_proto_proto_write.h
+	prov/efa/src/proto/efa_proto_iface.h \
+	prov/efa/src/proto/protocols/efa_proto_atomic.h \
+	prov/efa/src/proto/protocols/efa_proto_eager.h \
+	prov/efa/src/proto/protocols/efa_proto_eager_write.h \
+	prov/efa/src/proto/protocols/efa_proto_longread_write.h \
+	prov/efa/src/proto/protocols/efa_proto_longcts_write.h \
+	prov/efa/src/proto/protocols/efa_proto_medium.h \
+	prov/efa/src/proto/protocols/efa_proto_short_rtr.h \
+	prov/efa/src/proto/protocols/efa_proto_longcts.h \
+	prov/efa/src/proto/protocols/efa_proto_longread.h \
+	prov/efa/src/proto/protocols/efa_proto_runtread.h \
+	prov/efa/src/proto/protocols/efa_proto_longcts_rtr.h \
+	prov/efa/src/proto/protocols/efa_proto_zero_copy.h \
+	prov/efa/src/proto/protocols/efa_proto_write.h \
+	prov/efa/src/proto/protocols/efa_proto_handshake.h \
+	prov/efa/src/proto/protocols/efa_proto_rma_pending.h \
+	prov/efa/src/proto/protocols/efa_proto_device_read.h \
+	prov/efa/src/proto/protocols/efa_proto_device_write.h
 
 if HAVE_LTTNG
 efa_LDFLAGS += -llttng-ust
@@ -352,8 +360,8 @@ nodist_prov_efa_test_gtest_efa_gtest_SOURCES = \
 	prov/efa/test/gtest/efa_gtest_proto_ope_ctrl.cc \
 	prov/efa/test/gtest/efa_gtest_proto_mr_abort_utils.c \
 	prov/efa/test/gtest/efa_gtest_proto_mr_abort.cc \
-	prov/efa/test/gtest/efa_gtest_proto_proto_utils.c \
-	prov/efa/test/gtest/efa_gtest_proto_proto.cc \
+	prov/efa/test/gtest/efa_gtest_proto_utils.c \
+	prov/efa/test/gtest/efa_gtest_proto.cc \
 	prov/efa/test/gtest/efa_gtest_cq_utils.h \
 	prov/efa/test/gtest/efa_gtest_cq_utils.c \
 	prov/efa/test/gtest/efa_gtest_fi_more_helpers.c \

@@ -4,9 +4,9 @@
 #include <assert.h>
 #include "efa.h"
 #include "efa_cntr.h"
-#include "efa_proto_msg.h"
-#include "efa_proto_rma.h"
-#include "efa_proto_atomic.h"
+#include "efa_proto_msg_fiops.h"
+#include "efa_proto_rma_fiops.h"
+#include "efa_proto_atomic_fiops.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_tracepoint.h"
@@ -14,10 +14,10 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_mr.h"
 #include "efa_proto_cq.h"
-#include "efa_proto_proto.h"
-#include "protocols/efa_proto_proto_atomic.h"
-#include "protocols/efa_proto_proto_longcts.h"
-#include "protocols/efa_proto_proto_longcts_write.h"
+#include "efa_proto_iface.h"
+#include "protocols/efa_proto_atomic.h"
+#include "protocols/efa_proto_longcts.h"
+#include "protocols/efa_proto_longcts_write.h"
 
 void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 				  struct efa_proto_ep *ep,
@@ -29,9 +29,9 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	txe->ep = ep;
 	txe->type = EFA_PROTO_TXE;
 	txe->op = op;
-	txe->tx_id = efa_proto_ope_get_ope_id(txe);
+	txe->local_ope_id = efa_proto_ope_get_ope_id(txe);
 	/* the receiver's id is only learned from its first CTS */
-	txe->rx_id = EFA_PROTO_OPE_ID_INVALID;
+	txe->remote_ope_id = EFA_PROTO_OPE_ID_INVALID;
 	txe->state = EFA_PROTO_TXE_REQ;
 	txe->peer = peer;
 	txe->atomic_proto = NULL;
@@ -100,15 +100,15 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   struct efa_proto_ep *ep,
 			   struct efa_proto_peer *peer,
 			   const struct fi_msg *msg,
-			   uint32_t op, uint64_t fi_flags,
-			   uint32_t internal_flags)
+			   uint32_t op, struct efa_proto_iface *proto,
+			   uint64_t fi_flags, uint32_t internal_flags)
 {
-	efa_proto_proto_txe_init_buffers(ep, msg, txe);
+	efa_proto_txe_init_buffers(ep, msg, txe);
 	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
 				     internal_flags);
 
 	txe->req_pkt_type = 0;
-	txe->proto = NULL;
+	txe->proto = proto;
 }
 
 #if ENABLE_DEBUG
@@ -214,7 +214,7 @@ void efa_proto_txe_release_error_if_drained(struct efa_proto_ope *txe)
  * Releases the txe, which bumps its slot generation so its id stops
  * resolving, and constructs a new txe in the same pool slot. The new
  * txe takes over the operation: its buffers, MRs, completion context, tag,
- * msg_id, flags and send progress. It has a new tx_id, which the peer learns
+ * msg_id, flags and send progress. It has a new ope_id, which the peer learns
  * from the new protocol's REQ packet.
  *
  * @param[in]	txe		txe with no packet in flight or queued
@@ -224,7 +224,7 @@ void efa_proto_txe_release_error_if_drained(struct efa_proto_ope *txe)
  */
 static struct efa_proto_ope *
 efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
-			    struct efa_proto_proto *proto,
+			    struct efa_proto_iface *proto,
 			    uint32_t req_pkt_type)
 {
 	struct efa_proto_ep *ep = txe->ep;
@@ -259,15 +259,15 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 
 	msg.context = old.cq_entry.op_context;
 	msg.data = old.cq_entry.data;
-	efa_proto_txe_construct_common(new_txe, ep, old.peer, &msg, old.op,
-				     old.fi_flags, old.internal_flags);
+	proto->fill_txe(new_txe, ep, old.peer, &msg, old.op, old.fi_flags,
+			old.internal_flags);
 
 	new_txe->fi_flags = old.fi_flags;
 	new_txe->tag = old.tag;
-	new_txe->cq_entry.tag = old.tag;
+	new_txe->cq_entry.tag = old.cq_entry.tag;
 	new_txe->state = old.state;
 	new_txe->msg_id = old.msg_id;
-	new_txe->rx_id = old.rx_id;
+	new_txe->remote_ope_id = old.remote_ope_id;
 	new_txe->rma_iov_count = old.rma_iov_count;
 	memcpy(new_txe->rma_iov, old.rma_iov, sizeof(old.rma_iov));
 	new_txe->bytes_sent = old.bytes_sent;
@@ -292,7 +292,7 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
  */
 void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 {
-	struct efa_proto_proto *proto;
+	struct efa_proto_iface *proto;
 	uint32_t req_pkt_type;
 	bool delivery_complete_requested;
 	ssize_t err;
@@ -306,7 +306,7 @@ void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 		EFA_INFO(FI_LOG_EP_CTRL,
 			 "Sender fallback to emulated long CTS write "
 			 "protocol because p2p is not available\n");
-		proto = &efa_proto_proto_longcts_write;
+		proto = &efa_proto_longcts_write;
 		req_pkt_type = delivery_complete_requested ?
 				EFA_PROTO_DC_LONGCTS_RTW_PKT :
 				EFA_PROTO_LONGCTS_RTW_PKT;
@@ -316,11 +316,11 @@ void efa_proto_txe_continue_after_read_nack(struct efa_proto_ope *txe)
 			 "protocol because memory registration limit "
 			 "was reached on the receiver\n",
 			 (txe->op == ofi_op_tagged) ? "tagged" : "untagged");
-		proto = &efa_proto_proto_longcts;
+		proto = &efa_proto_longcts;
 		req_pkt_type = (delivery_complete_requested ?
 					proto->req_pkt_type_dc :
 					proto->req_pkt_type) +
-			       efa_proto_proto_get_tagged(txe);
+			       efa_proto_get_tagged(txe);
 	}
 
 	txe = efa_proto_txe_switch_protocol(txe, proto, req_pkt_type);
@@ -1328,7 +1328,9 @@ void efa_proto_rxe_report_completion(struct efa_proto_ope *rxe)
 			 " implicit fi_addr: %" PRIu64 " rx_id: %" PRIu32 " msg_id: %" PRIu32 " tag: %" PRIu64
 			 " incoming message size: %" PRIu64
 			 " receiving buffer size: %zu\n",
-			 efa_proto_peer_av_index(rxe->peer), efa_proto_peer_implicit_fi_addr(rxe->peer), rxe->rx_id, rxe->msg_id, rxe->cq_entry.tag,
+			 efa_proto_peer_av_index(rxe->peer),
+			 efa_proto_peer_implicit_fi_addr(rxe->peer),
+			 rxe->local_ope_id, rxe->msg_id, rxe->cq_entry.tag,
 			 rxe->total_len, rxe->cq_entry.len);
 
 		ret = ofi_cq_write_error_trunc(ep->base_ep.util_ep.rx_cq,
@@ -1362,7 +1364,8 @@ void efa_proto_rxe_report_completion(struct efa_proto_ope *rxe)
 			" msg_id: %" PRIu32 " tag: %lx total_len: %" PRIu64
 			"\n",
 			efa_proto_peer_av_index(rxe->peer),
-			efa_proto_peer_implicit_fi_addr(rxe->peer), rxe->rx_id,
+			efa_proto_peer_implicit_fi_addr(rxe->peer),
+			rxe->local_ope_id,
 			rxe->msg_id, rxe->cq_entry.tag, rxe->total_len);
 
 		efa_proto_tracepoint(recv_end,
@@ -1462,8 +1465,8 @@ void efa_proto_txe_report_completion(struct efa_proto_ope *txe)
 		       "Writing send completion for txe to peer: %" PRIu64
 		       " tx_id: %" PRIu32 " msg_id: %" PRIu32 " tag: %lx len: %"
 		       PRIu64 "\n",
-		       efa_proto_peer_av_index(txe->peer), txe->tx_id, txe->msg_id,
-		       txe->cq_entry.tag, txe->total_len);
+		       efa_proto_peer_av_index(txe->peer), txe->local_ope_id,
+		       txe->msg_id, txe->cq_entry.tag, txe->total_len);
 
 	efa_proto_tracepoint(send_end,
 		    txe->msg_id, (size_t) txe->cq_entry.op_context,
@@ -2461,8 +2464,7 @@ static ssize_t efa_proto_ope_post_ctrl(struct efa_proto_ope *ope, int pkt_type)
 	if (!efa_proto_pkt_type_is_req(pkt_type))
 		return efa_proto_ope_post_nonreq_ctrl(ope, pkt_type);
 
-	if (ope->proto) {
-		assert(ope->type == EFA_PROTO_TXE);
+	if (ope->type == EFA_PROTO_TXE && ope->proto->construct_tx_pkes) {
 		/* The proto post functions read txe->req_pkt_type, not pkt_type. */
 		assert(pkt_type == ope->req_pkt_type);
 		/* construct_tx_pkes() only asserts there is room, and unlike
@@ -2545,7 +2547,7 @@ ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *o
 	switch (ope->op) {
 	case ofi_op_msg: /* fall through */
 	case ofi_op_tagged:
-		if (ope->proto)
+		if (ope->proto->construct_tx_pkes)
 			return efa_proto_msg_repost_rtm_proto(ope->ep, ope);
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "Cannot repost op %u msg_id %u queued before handshake: it has no protocol\n",
@@ -2561,7 +2563,7 @@ ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *o
 	case ofi_op_atomic: /* fall through */
 	case ofi_op_atomic_fetch: /* fall through */
 	case ofi_op_atomic_compare:
-		return efa_proto_proto_atomic_post(ope);
+		return efa_proto_atomic_post(ope);
 	default:
 		EFA_WARN(FI_LOG_EP_DATA, "Unknown operation type: %d\n", ope->op);
 		return -FI_EINVAL;
