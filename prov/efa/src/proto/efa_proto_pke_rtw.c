@@ -36,6 +36,8 @@ efa_proto_pke_alloc_rtw_rxe(struct efa_proto_pke *pkt_entry,
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
 	if (base_hdr->flags & EFA_PROTO_REQ_OPT_CQ_DATA_HDR) {
+		/* Writedata needs a target CQE even with selective completion. */
+		rxe->fi_flags |= FI_COMPLETION;
 		rxe->cq_entry.flags |= FI_REMOTE_CQ_DATA;
 		rxe->cq_entry.data = efa_proto_pke_get_req_cq_data(pkt_entry);
 	}
