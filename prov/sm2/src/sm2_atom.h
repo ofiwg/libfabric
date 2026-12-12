@@ -216,7 +216,7 @@ static inline void atomic_wmb(void)
 #define atomic_compare_exchange(addr, compare, value)       \
 	atomic_compare_exchange_strong_explicit(            \
 		(_Atomic uintptr_t *) addr, compare, value, \
-		memory_order_acquire, memory_order_relaxed)
+		memory_order_acq_rel, memory_order_relaxed)
 
 #define atomic_swap_ptr(addr, value)                                \
 	atomic_exchange_explicit((_Atomic uintptr_t *) addr, value, \
@@ -241,7 +241,7 @@ static inline void atomic_wmb(void)
 
 #define atomic_compare_exchange(x, y, z)                                    \
 	__atomic_compare_exchange_n((uintptr_t *) (x), (int64_t *) (y),     \
-				    (int64_t) (z), false, __ATOMIC_ACQUIRE, \
+				    (int64_t) (z), false, __ATOMIC_ACQ_REL, \
 				    __ATOMIC_RELAXED)
 
 static inline long int atomic_swap_ptr(long int *addr, long int value)
