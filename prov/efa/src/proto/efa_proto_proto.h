@@ -228,6 +228,10 @@ void efa_proto_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry);
 
 void efa_proto_proto_release_selection_mrs(struct efa_proto_ope *txe);
 
+bool efa_proto_proto_txe_needs_longread(struct efa_proto_ope *txe);
+
+bool efa_proto_proto_txe_iovs_registered(struct efa_proto_ope *txe);
+
 void efa_proto_proto_txe_init_buffers(struct efa_proto_ep *ep,
 				    const struct fi_msg *msg,
 				    struct efa_proto_ope *txe);

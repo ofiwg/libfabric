@@ -220,6 +220,62 @@ ordering. Registering the region with *FI_MR_RELAXED_ORDERING* (see
 SPECIFIC MR FLAGS) removes this guarantee, so an application that relies on
 the above ordering must not set either flag on the target region.
 
+# MULTI-IOV SUPPORT
+
+An *FI_EP_RDM* endpoint takes up to `tx_attr->iov_limit` local iovs per
+transmit operation, up to `rx_attr->iov_limit` iovs per receive, and one remote
+iov per RMA operation (`tx_attr->rma_iov_limit` is 1). On the `efa-direct`
+fabric the limits are those of the device, and every iov of a send or receive
+goes to the device as its own scatter-gather entry, with no copy; an RMA
+operation on `efa-direct` takes one local iov (see *RMA operations* under
+LIMITATIONS). On the `efa` fabric both limits are 4, and
+how the iovs are moved depends on the protocol the provider selects for the
+operation, as described below.
+
+The `efa` fabric moves a message either in packets, or by having the device
+RDMA-read or RDMA-write the application's buffers directly. A packet carries
+its payload straight from the application's buffer only when the payload lies
+within one iov, the device can reach that iov over peer to peer (p2p), and the
+operation is not *FI_INJECT*; otherwise the payload is first copied into a
+host bounce buffer. A message that fits in one packet is therefore always
+copied when it comes from several iovs, while a larger message copies only the
+packets that cross an iov boundary. The receiver of a packet always copies it
+from a host bounce buffer into the destination iovs. Transfers carried by RDMA
+read or write make no copy on either side.
+
+Memory the host cannot copy from, AWS Neuron and Habana SynapseAI, cannot be
+staged in a bounce buffer. A send, or an emulated RMA write, from several iovs
+of such memory is therefore always carried by a read based protocol
+([long read](https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#41-rdma-read-based-data-transfer-rdma-read)),
+whatever its size. This uses RDMA read, which every device that supports
+*FI_HMEM* for such memory has. *FI_INJECT* cannot be used with such
+memory (see [`fi_msg`(3)](fi_msg.3.html)).
+
+An RMA write with *FI_REMOTE_CQ_DATA* from more than one local iov is emulated
+with packets or long read, never carried by a device RDMA write.
+
+For a transfer from one iov, the `efa` fabric selects its protocol as described
+in the
+[protocol description](https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md),
+by the size, the memory type and what the device and the peer support. The
+table below gives, for each memory type, how a transfer from several iovs
+differs from one from a single iov. "Emulated" means the provider carries the
+RMA operation with its own protocols, packets or long read write, instead of a
+device RDMA read or write.
+
+| Memory | p2p | iovs | Send | RMA write | RMA read |
+|---|---|---|---|---|---|
+| Host | - | 1 | As in the protocol description. A packet is sent from the buffer. | Device RDMA write when the device and the peer support it; otherwise emulated. | Device RDMA read when the device and the peer support it; otherwise emulated. |
+| Host | - | several | Same protocols. The sender copies a packet that spans iovs with memcpy. | Device RDMA write when the device and the peer support it, one write per iov. With *FI_REMOTE_CQ_DATA*, never a device RDMA write: emulated, copying a packet that spans iovs as for a send. | As for one iov. |
+| CUDA or ROCr | yes | 1 | As in the protocol description. A packet is sent from the buffer. | Device RDMA write when the device and the peer support it; otherwise emulated. | Device RDMA read when the device and the peer support it; otherwise emulated. |
+| CUDA or ROCr | yes | several | Same protocols. The sender copies a packet that spans iovs to host memory (gdrcopy or the device copy API), each iov with its own registration. | Device RDMA write when the device and the peer support it, one write per iov. With *FI_REMOTE_CQ_DATA*, never a device RDMA write: emulated, copying a packet that spans iovs as for a send. | As for one iov. |
+| CUDA or ROCr | no | 1 | Packet protocols only, no read based protocol. The sender copies every packet to host memory. | Emulated with packets only: no device RDMA write and no long read write. Every packet is copied. | Emulated with packets only: no device RDMA read. |
+| CUDA or ROCr | no | several | As for one iov. | As for one iov. | As for one iov. |
+| Neuron | yes | 1 | As in the protocol description. A packet is sent from the buffer. | Device RDMA write when the device and the peer support it; otherwise emulated. | Device RDMA read only; *-FI_EOPNOTSUPP* without it. |
+| Neuron | yes | several | Long read only, whatever the size. No copy. | Device RDMA write when the device and the peer support it, one write per iov. With *FI_REMOTE_CQ_DATA*, or without device RDMA write, long read write only, whatever the size. No copy. | As for one iov. |
+| SynapseAI | yes | 1 | Read based protocols only. No copy. | Device RDMA write or long read write. No copy. | Device RDMA read only. |
+| SynapseAI | yes | several | Long read only, whatever the size. No copy. | As for Neuron with several iovs. | As for one iov. |
+
 # MR ABORTING
 
 On the `efa` fabric of an *FI_EP_RDM* endpoint, an application can abort an
@@ -572,6 +628,12 @@ fi_writemsg(ep, (struct fi_msg_rma *)&emsg, FI_EFA_EXTENDED_MSG);
   is kicked off, due to a current device limitation. The same limitation
   applies to the `efa` fabric when the `FI_OPT_EFA_HOMOGENEOUS_PEERS` option
   is set as `true`.
+- For the `efa-direct` fabric, an RMA read or write takes one local iov,
+  because the device carries an RDMA request's local memory in one
+  scatter-gather entry. `tx_attr->iov_limit` is shared with sends and can be
+  larger, so an RMA operation with more than one local iov fails with
+  *-FI_EINVAL*. The `efa` fabric takes up to `tx_attr->iov_limit` local iovs for
+  RMA.
 
 ## FI_XPU work requests
 - *fi_xpu_wr_prepare()* refuses an RMA read or write with no local buffer

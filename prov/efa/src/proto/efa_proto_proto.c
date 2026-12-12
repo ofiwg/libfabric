@@ -279,6 +279,43 @@ void efa_proto_proto_txe_init_buffers(struct efa_proto_ep *ep,
 	txe->total_len = ofi_total_iov_len(msg->msg_iov, msg->iov_count);
 }
 
+/*
+ * Whether a send or emulated write must use a long read protocol. A packet
+ * protocol copies a packet whose payload spans iovs through a host bounce
+ * buffer (efa_proto_pke_init_payload_from_ope()), and the host cannot copy
+ * from Neuron or SynapseAI memory. Long read has the peer RDMA-read each iov
+ * instead, without a copy, so it is the only protocol that can carry a
+ * transfer from several iovs that include such memory.
+ */
+bool efa_proto_proto_txe_needs_longread(struct efa_proto_ope *txe)
+{
+	size_t i;
+
+	if (txe->iov_count < 2)
+		return false;
+
+	for (i = 0; i < txe->iov_count; i++)
+		if (txe->desc[i] && !efa_mr_host_can_copy_from(txe->desc[i]))
+			return true;
+
+	return false;
+}
+
+/*
+ * Whether every iov is registered, as a protocol whose REQ describes every iov
+ * for the peer to read requires.
+ */
+bool efa_proto_proto_txe_iovs_registered(struct efa_proto_ope *txe)
+{
+	size_t i;
+
+	for (i = 0; i < txe->iov_count; i++)
+		if (!txe->desc[i])
+			return false;
+
+	return true;
+}
+
 int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 				       struct efa_proto_peer *peer,
 				       const struct fi_msg *msg, uint32_t op,
@@ -288,7 +325,7 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 	struct efa_proto_proto *selected_proto;
 	int req_pkt_type, iface, err;
 	size_t i;
-	bool use_p2p, mr_attempted = false;
+	bool use_p2p, needs_longread, mr_attempted = false;
 	uint16_t header_flags = 0;
 	uint64_t effective_flags, mr_access_flags;
 
@@ -329,7 +366,7 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 	 * instead of in each predicate. A negative return means the transfer
 	 * cannot be performed at all.
 	 */
-	err = efa_proto_ep_use_p2p_for_mr(ep, txe->desc[0]);
+	err = efa_proto_ep_use_p2p_for_iovs(ep, txe->desc, txe->iov_count);
 	if (err < 0)
 		return err;
 	use_p2p = err;
@@ -348,9 +385,13 @@ int efa_proto_proto_select_send_protocol(struct efa_proto_ep *ep,
 	}
 
 	header_flags = efa_proto_proto_req_header_flags(peer, effective_flags);
+	needs_longread = efa_proto_proto_txe_needs_longread(txe);
 
 	for (i = 0; i < efa_proto_send_protocol_count; ++i) {
 		selected_proto = efa_proto_protocols[i];
+
+		if (needs_longread && selected_proto != &efa_proto_proto_longread)
+			continue;
 
 		req_pkt_type = efa_proto_proto_req_pkt_type(
 			selected_proto, op, effective_flags, peer);
@@ -482,16 +523,21 @@ void efa_proto_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 	struct efa_proto_proto *selected_proto;
 	uint16_t header_flags;
 	int req_pkt_type, iface, i;
-	bool mr_attempted = false;
+	bool mr_attempted = false, needs_longread;
 
 	iface = txe->desc[0] ?
 			((struct efa_mr *) txe->desc[0])->iface :
 			FI_HMEM_SYSTEM;
 
 	header_flags = efa_proto_proto_req_header_flags(peer, txe->fi_flags);
+	needs_longread = efa_proto_proto_txe_needs_longread(txe);
 
 	for (i = 0; i < ARRAY_SIZE(efa_proto_emulated_write_protocols); ++i) {
 		selected_proto = efa_proto_emulated_write_protocols[i];
+
+		if (needs_longread &&
+		    selected_proto != &efa_proto_proto_longread_write)
+			continue;
 
 		req_pkt_type = efa_proto_proto_req_pkt_type(
 			selected_proto, txe->op, txe->fi_flags, peer);

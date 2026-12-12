@@ -198,6 +198,39 @@ int efa_test_proto_select(struct fid_ep *ep, struct fid_av *av,
 			  size_t runt_size, int with_desc, uint64_t flags,
 			  struct efa_test_proto_select_result *out);
 
+/**
+ * @brief Run efa_proto_ep_use_p2p_for_iovs() on a host iov followed by a
+ * CUDA iov.
+ *
+ * @param[in]	cuda_p2p	whether the device supports p2p for CUDA
+ * @param[in]	p2p_opt		the endpoint's FI_OPT_FI_HMEM_P2P setting
+ */
+int efa_test_proto_use_p2p_for_host_and_cuda(struct fid_ep *ep, bool cuda_p2p,
+					     int p2p_opt);
+
+enum efa_test_proto_op {
+	EFA_TEST_PROTO_OP_SEND,
+	EFA_TEST_PROTO_OP_WRITE,	/* emulated or device write */
+	EFA_TEST_PROTO_OP_READ,		/* emulated or device read */
+};
+
+/**
+ * @brief Run protocol selection for a transfer of @len bytes from two iovs,
+ * one of which may stand in for device memory. A device write or read selects
+ * no protocol, so proto_name is empty for it.
+ *
+ * @param[in]	dev_iface	memory interface of the device iov
+ * @param[in]	dev_iov		index of the device iov, or -1 for two host iovs
+ * @param[in]	dev_p2p		whether the device supports p2p for @dev_iface
+ * @param[in]	len		transfer length, at most EFA_TEST_PROTO_LARGE_LEN
+ */
+int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
+				    struct fid_domain *domain, int read_peer,
+				    enum efa_test_proto_op op,
+				    enum fi_hmem_iface dev_iface, int dev_iov,
+				    bool dev_p2p, uint64_t flags, size_t len,
+				    struct efa_test_proto_select_result *out);
+
 int efa_test_proto_force_select_send(
 	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
 	const char *forced, struct efa_test_proto_select_result *out);
