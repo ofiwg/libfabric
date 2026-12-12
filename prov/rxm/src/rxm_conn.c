@@ -881,15 +881,28 @@ rxm_process_connreq(struct rxm_ep *ep, struct rxm_eq_cm_entry *cm_entry)
 		if (conn->remote_pid &&
 		    (conn->remote_pid == rxm_peer_pid(cm_entry->data.connect.
 						      client_conn_id))) {
+			if (conn->states[0] == RXM_CM_ACCEPTING) {
+				FI_INFO(&rxm_prov, FI_LOG_EP_CTRL,
+					"simultaneous, reject peer\n");
+				rxm_reject_connreq(ep, cm_entry,
+						   RXM_REJECT_EALREADY);
+				goto put;
+			}
+			/* A connected peer process only sends a new request
+			 * after it dropped its side of the connection (e.g. a
+			 * send failed during a link flap).  We may never have
+			 * seen an error, so the conn still looks connected,
+			 * but its msg ep is dead.  Rejecting with EALREADY
+			 * would make the peer retry until we happen to send on
+			 * the dead conn, so replace it.
+			 */
 			FI_INFO(&rxm_prov, FI_LOG_EP_CTRL,
-				"simultaneous, reject peer\n");
-			rxm_reject_connreq(ep, cm_entry, RXM_REJECT_EALREADY);
-			goto put;
+				"peer reconnecting, replacing %p\n", conn);
 		} else {
 			FI_INFO(&rxm_prov, FI_LOG_EP_CTRL,
 				"old connection exists, replacing %p\n", conn);
-			rxm_close_conn(conn);
 		}
+		rxm_close_conn(conn);
 		break;
 	default:
 		assert(0);
