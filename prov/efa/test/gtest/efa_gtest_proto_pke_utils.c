@@ -1530,7 +1530,6 @@ static void efa_test_rta_fill_resource_state(
 	out->unexp_pool_used =
 		efa_test_ep_unexp_pool_outstanding(&ep->base_ep.util_ep.ep_fid);
 	out->outstanding_tx_ops = ep->efa_outstanding_tx_ops;
-	out->peer_outstanding_tx_ops = peer->efa_outstanding_tx_ops;
 }
 
 static int efa_test_rta_responder(

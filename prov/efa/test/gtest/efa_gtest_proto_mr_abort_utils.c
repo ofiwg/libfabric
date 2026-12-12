@@ -220,7 +220,6 @@ void *efa_test_mr_abort_forge_tx_pke(int pkt)
 	base_hdr->flags = 0;
 
 	ep->efa_outstanding_tx_ops++;
-	txe->peer->efa_outstanding_tx_ops++;
 	txe->efa_outstanding_tx_ops++;
 	return pkt_entry;
 }

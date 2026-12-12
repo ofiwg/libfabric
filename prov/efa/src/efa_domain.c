@@ -131,7 +131,7 @@ static int efa_domain_register_zero_byte_bounce_buf(struct efa_domain *efa_domai
 			 &iov, 1, mr_flags, 0, 0, 0, &mr_fid, NULL);
 	if (ret) {
 		EFA_WARN(FI_LOG_DOMAIN, "Failed to register zero-byte bounce buffer: %d\n", ret);
-		free(efa_domain->zero_byte_bounce_buf);
+		ofi_freealign(efa_domain->zero_byte_bounce_buf);
 		efa_domain->zero_byte_bounce_buf = NULL;
 		return ret;
 	}
@@ -159,9 +159,10 @@ int efa_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 	struct efa_domain *efa_domain;
 	int ret = 0, err;
 
-	efa_domain = calloc(1, sizeof(struct efa_domain));
-	if (!efa_domain)
+	if (ofi_memalign((void **) &efa_domain, EFA_MEM_ALIGNMENT,
+			 sizeof(struct efa_domain)))
 		return -FI_ENOMEM;
+	memset(efa_domain, 0, sizeof(struct efa_domain));
 
 	if (info->ep_attr->type == FI_EP_RDM) {
 		efa_domain->info_type = EFA_INFO_DIRECT;
@@ -170,7 +171,7 @@ int efa_domain_open(struct fid_fabric *fabric_fid, struct fi_info *info,
 	} else {
 		EFA_WARN(FI_LOG_DOMAIN,
 			 "efa_domain_open called with non-direct/dgram info\n");
-		free(efa_domain);
+		ofi_freealign(efa_domain);
 		*domain_fid = NULL;
 		return -FI_EINVAL;
 	}
@@ -250,13 +251,13 @@ static int efa_domain_close(fid_t fid)
 	}
 
 	if (efa_domain->zero_byte_bounce_buf) {
-		free(efa_domain->zero_byte_bounce_buf);
+		ofi_freealign(efa_domain->zero_byte_bounce_buf);
 		efa_domain->zero_byte_bounce_buf = NULL;
 	}
 
 	efa_domain_destruct(efa_domain);
 
-	free(efa_domain);
+	ofi_freealign(efa_domain);
 	return 0;
 }
 
