@@ -109,6 +109,17 @@ static int sm2_ep_getopt(fid_t fid, int level, int optname, void *optval,
 			 size_t *optlen)
 {
 	struct sm2_ep *ep = container_of(fid, struct sm2_ep, util_ep.ep_fid);
+
+	/* The srx does not exist before FI_ENABLE */
+	if (!ep->srx) {
+		if (level != FI_OPT_ENDPOINT ||
+		    optname != FI_OPT_MIN_MULTI_RECV)
+			return -FI_ENOPROTOOPT;
+		*(size_t *) optval = ep->min_multi_recv_size;
+		*optlen = sizeof(size_t);
+		return FI_SUCCESS;
+	}
+
 	return ep->srx->ops->getopt(&ep->srx->fid, level, optname, optval,
 				    optlen);
 }
@@ -123,8 +134,12 @@ static int sm2_ep_setopt(fid_t fid, int level, int optname, const void *optval,
 		return -FI_ENOPROTOOPT;
 
 	if (optname == FI_OPT_MIN_MULTI_RECV) {
-		srx = util_get_peer_srx(ep->srx)->ep_fid.fid.context;
-		srx->min_multi_recv_size = *(size_t *) optval;
+		/* FI_ENABLE creates the srx with this value */
+		ep->min_multi_recv_size = *(size_t *) optval;
+		if (ep->srx) {
+			srx = util_get_peer_srx(ep->srx)->ep_fid.fid.context;
+			srx->min_multi_recv_size = ep->min_multi_recv_size;
+		}
 		return FI_SUCCESS;
 	}
 
@@ -554,10 +569,10 @@ static int sm2_ep_ctrl(struct fid *fid, int command, void *arg)
 			domain = container_of(ep->util_ep.domain,
 					      struct sm2_domain,
 					      util_domain.domain_fid);
-			ret = util_ep_srx_context(&domain->util_domain,
-						  ep->rx_size, SM2_IOV_LIMIT,
-						  SM2_INJECT_SIZE, &sm2_update,
-						  &ep->util_ep.lock, &ep->srx);
+			ret = util_ep_srx_context(
+				&domain->util_domain, ep->rx_size,
+				SM2_IOV_LIMIT, ep->min_multi_recv_size,
+				&sm2_update, &ep->util_ep.lock, &ep->srx);
 			if (ret)
 				return ret;
 
@@ -637,6 +652,7 @@ int sm2_endpoint(struct fid_domain *domain, struct fi_info *info,
 
 	ep->tx_size = info->tx_attr->size;
 	ep->rx_size = info->rx_attr->size;
+	ep->min_multi_recv_size = SM2_INJECT_SIZE;
 	ret = ofi_endpoint_init(domain, &sm2_util_prov, info, &ep->util_ep,
 				context, sm2_ep_progress);
 	if (ret)
