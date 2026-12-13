@@ -354,12 +354,15 @@ static int sm2_ep_close(struct fid *fid)
 	struct sm2_ep *ep =
 		container_of(fid, struct sm2_ep, util_ep.ep_fid.fid);
 
-	cleanup_shm_resources(ep);
+	/* The shm region and our own srx only exist after FI_ENABLE */
+	if (ep->self_region) {
+		cleanup_shm_resources(ep);
 
-	if (ep->srx && ep->util_ep.ep_fid.msg != &sm2_no_recv_msg_ops) {
-		ofi_genlock_lock(&ep->util_ep.lock);
-		(void) util_srx_close(&ep->srx->fid);
-		ofi_genlock_unlock(&ep->util_ep.lock);
+		if (ep->srx && ep->util_ep.ep_fid.msg != &sm2_no_recv_msg_ops) {
+			ofi_genlock_lock(&ep->util_ep.lock);
+			(void) util_srx_close(&ep->srx->fid);
+			ofi_genlock_unlock(&ep->util_ep.lock);
+		}
 	}
 
 	ofi_endpoint_close(&ep->util_ep);
@@ -369,7 +372,8 @@ static int sm2_ep_close(struct fid *fid)
 	 */
 	/* TODO Do we want to mark our entry as zombie now if we don't have all
 	   our xfer_entry? */
-	if (smr_freestack_isfull(sm2_freestack(ep->self_region))) {
+	if (ep->self_region &&
+	    smr_freestack_isfull(sm2_freestack(ep->self_region))) {
 		sm2_file_lock(ep->mmap);
 		sm2_entry_free(ep->mmap, ep->gid);
 		sm2_file_unlock(ep->mmap);
@@ -539,12 +543,12 @@ static int sm2_ep_ctrl(struct fid *fid, int command, void *arg)
 		attr.flags = 0;
 
 		ret = sm2_create(&sm2_prov, &attr, &av->mmap, &self_gid);
+		if (ret)
+			return ret;
+
 		ep->gid = self_gid;
 		ep->mmap = &av->mmap;
 		ep->self_region = sm2_mmap_ep_region(ep->mmap, ep->gid);
-
-		if (ret)
-			return ret;
 
 		if (!ep->srx) {
 			domain = container_of(ep->util_ep.domain,
