@@ -29,6 +29,9 @@
 
 #include "ofi.h"
 #include "ofi_hmem.h"
+#include "ofi_mr.h"
+
+struct ofi_mem_monitor *default_musa_monitor;
 
 #if HAVE_MUSA
 
@@ -57,6 +60,7 @@ struct musa_ops {
 	const char *(*get_error_string)(musaError_t error);
 	MUresult (*mem_get_address_range)(MUdeviceptr *base, size_t *size,
 					  MUdeviceptr ptr);
+	__typeof__(&muPointerGetAttribute) pointer_attr;
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 	__typeof__(&muMemGetHandleForAddressRange) export_fd;
 #endif
@@ -74,6 +78,7 @@ struct musa_state {
 #if ENABLE_MUSA_DLOPEN
 static struct musa_ops musa_ops;
 #else
+#pragma weak muPointerGetAttribute
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 /* A newer SDK may be used with a driver that predates DMA-BUF export. */
 #pragma weak muMemGetHandleForAddressRange
@@ -91,6 +96,7 @@ static struct musa_ops musa_ops = {
 	.host_unregister = musaHostUnregister,
 	.get_error_string = musaGetErrorString,
 	.mem_get_address_range = muMemGetAddressRange,
+	.pointer_attr = muPointerGetAttribute,
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 	.export_fd = muMemGetHandleForAddressRange,
 #endif
@@ -207,6 +213,8 @@ static int musa_hmem_dl_init(void)
 	if (ret)
 		goto err;
 
+	musa_ops.pointer_attr = dlsym(musa_state.driver_handle,
+				      "muPointerGetAttribute");
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 	/* Older drivers still support copies and peer memory. */
 	musa_ops.export_fd = dlsym(musa_state.driver_handle,
@@ -245,9 +253,43 @@ static void musa_hmem_dl_cleanup(void)
 }
 #endif
 
+static int musa_subscribe(struct ofi_mem_monitor *monitor, const void *addr,
+			  size_t len, union ofi_mr_hmem_info *info)
+{
+	info->musa_id = 0;
+	if (musa_ops.pointer_attr(&info->musa_id, MU_POINTER_ATTRIBUTE_BUFFER_ID,
+				  (MUdeviceptr) addr) != MUSA_SUCCESS ||
+	    !info->musa_id)
+		return -FI_ENOSYS;
+	return FI_SUCCESS;
+}
+
+static bool musa_valid(struct ofi_mem_monitor *monitor,
+		       const struct ofi_mr_info *info, struct ofi_mr_entry *entry)
+{
+	union ofi_mr_hmem_info current;
+
+	return entry->info.iface == FI_HMEM_MUSA &&
+	       entry->info.device == info->device &&
+	       !musa_subscribe(monitor, info->iov.iov_base, info->iov.iov_len,
+			       &current) &&
+	       current.musa_id == entry->hmem_info.musa_id;
+}
+
+static struct ofi_mem_monitor musa_monitor = {
+	.iface = FI_HMEM_MUSA,
+	.name = "musa",
+	.start = ofi_monitor_start_no_op,
+	.stop = ofi_monitor_stop_no_op,
+	.subscribe = musa_subscribe,
+	.unsubscribe = ofi_monitor_unsubscribe_no_op,
+	.valid = musa_valid,
+};
+
 int musa_hmem_init(void)
 {
 	musaError_t error;
+	int cache = 0;
 	int device_count;
 	int ret;
 
@@ -274,11 +316,23 @@ int musa_hmem_init(void)
 
 	musa_state.device_count = device_count;
 	musa_state.initialized = true;
+	/* A buffer ID detects reuse on lookup, not revocation at free time. */
+	fi_param_define(NULL, "mr_musa_cache_monitor_enabled", FI_PARAM_BOOL,
+			"Cache MUSA registrations using allocation IDs (default: no)");
+	fi_param_get_bool(NULL, "mr_musa_cache_monitor_enabled", &cache);
+	if (cache && musa_ops.pointer_attr) {
+		ofi_monitor_init(&musa_monitor);
+		default_musa_monitor = &musa_monitor;
+	}
 	return FI_SUCCESS;
 }
 
 int musa_hmem_cleanup(void)
 {
+	if (default_musa_monitor) {
+		ofi_monitor_cleanup(default_musa_monitor);
+		default_musa_monitor = NULL;
+	}
 	musa_state.initialized = false;
 	musa_state.device_count = 0;
 	musa_hmem_dl_cleanup();
