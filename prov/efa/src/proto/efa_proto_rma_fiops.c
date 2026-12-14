@@ -10,7 +10,7 @@
 #include "efa_proto_fabric.h"
 #include "efa_proto_msg_fiops.h"
 #include "efa_proto_rma_fiops.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_cntr.h"
 #include "efa_proto_tracepoint.h"

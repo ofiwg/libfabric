@@ -89,7 +89,7 @@ _efa_files = \
 	prov/efa/src/proto/efa_proto_srx.c \
 	prov/efa/src/proto/efa_proto_util.c \
 	prov/efa/src/proto/efa_proto_mr_fiops.c \
-	prov/efa/src/proto/efa_proto_proto.c \
+	prov/efa/src/proto/efa_proto_iface.c \
 	prov/efa/src/proto/protocols/efa_proto_atomic.c \
 	prov/efa/src/proto/protocols/efa_proto_eager.c \
 	prov/efa/src/proto/protocols/efa_proto_eager_write.c \
@@ -180,7 +180,7 @@ _efa_headers = \
 	prov/efa/src/proto/efa_proto_srx.h \
 	prov/efa/src/proto/efa_proto_util.h \
 	prov/efa/src/proto/efa_proto_mr.h \
-	prov/efa/src/proto/efa_proto_proto.h \
+	prov/efa/src/proto/efa_proto_iface.h \
 	prov/efa/src/proto/protocols/efa_proto_atomic.h \
 	prov/efa/src/proto/protocols/efa_proto_eager.h \
 	prov/efa/src/proto/protocols/efa_proto_eager_write.h \
