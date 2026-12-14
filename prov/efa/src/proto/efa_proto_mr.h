@@ -14,6 +14,8 @@ struct efa_proto_mr {
 	struct efa_mr		efa_mr;
 	bool			inserted_to_mr_map;
 	bool			needs_sync;
+	/* Effective IBV_ACCESS_REMOTE_READ on the device MR. */
+	bool			has_remote_read;
 	/* RDM-specific HMEM data handle */
 	void			*hmem_data;
 	/* RDM-specific flags */

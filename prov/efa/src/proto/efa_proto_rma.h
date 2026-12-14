@@ -58,6 +58,10 @@ bool efa_proto_rma_should_read_using_rdma(struct efa_proto_ep *ep,
 	       efa_both_support_p2p(ep, peer, use_p2p);
 }
 
+static inline size_t efa_proto_rma_write_wqe_cap(struct efa_proto_ep *ep){
+	return MIN(efa_env.efa_write_segment_size, efa_proto_ep_domain(ep)->device->max_rdma_size);
+}
+
 static inline
 bool efa_proto_rma_should_write_using_rdma(struct efa_proto_ep *ep, struct efa_proto_ope *txe,
 					  struct efa_proto_peer *peer, bool use_p2p)
@@ -70,6 +74,9 @@ bool efa_proto_rma_should_write_using_rdma(struct efa_proto_ep *ep, struct efa_p
 		 * is given, otherwise we use sends to emulate it.
 		 */
 		if (txe->iov_count > 1 || txe->rma_iov_count > 1)
+			return false;
+		/* Each write-with-immediate WQE generates a target CQE. */
+		if (txe->total_len > efa_proto_rma_write_wqe_cap(ep))
 			return false;
 		/**
 		 * Unsolicited write recv is a feature that makes rdma-write with

@@ -26,6 +26,7 @@ static inline void efa_proto_mr_reset(struct efa_proto_mr *efa_proto_mr)
 
 	efa_proto_mr->inserted_to_mr_map = false;
 	efa_proto_mr->needs_sync         = false;
+	efa_proto_mr->has_remote_read    = false;
 	efa_proto_mr->hmem_data          = NULL;
 	efa_proto_mr->flags              = 0;
 	efa_proto_mr->device             = 0;
@@ -662,6 +663,23 @@ static int efa_proto_mr_reg_impl(struct efa_proto_mr *efa_proto_mr, uint64_t fla
 	efa_proto_mr->inserted_to_mr_map = false;
 	efa_proto_mr->shm_mr = NULL;
 	efa_proto_mr->entry = NULL;
+
+	/* Generated keys have no verbs MR. */
+	if (gen_key) {
+		efa_proto_mr->has_remote_read = false;
+	} else {
+		bool dev_rd = efa_proto_mr->efa_mr.domain->device->device_caps &
+			      EFADV_DEVICE_ATTR_CAPS_RDMA_READ;
+		bool dev_wr = false;
+#if HAVE_CAPS_RDMA_WRITE
+		dev_wr = efa_proto_mr->efa_mr.domain->device->device_caps &
+			 EFADV_DEVICE_ATTR_CAPS_RDMA_WRITE;
+#endif
+		efa_proto_mr->has_remote_read =
+			!!(efa_mr_ofi_to_ibv_access(mr_attr->access, dev_rd,
+						    dev_wr, flags) &
+			   IBV_ACCESS_REMOTE_READ);
+	}
 
 	/* RDM specific mr hmem setup */
 	efa_proto_mr_hmem_setup(efa_proto_mr, mr_attr, flags);

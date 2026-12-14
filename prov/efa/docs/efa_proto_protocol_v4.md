@@ -946,6 +946,10 @@ to notify the application that a one-sided communication is finished. The only e
 rule is when the application added the `FI_REMOTE_CQ_DATA` flag when calling libfabric's write API.
 In this case, the provider is required to write a CQ entry on the responder with the CQ data in it.
 
+Native RDMA write with immediate data generates one responder CQ entry per WQE. The single-WQE
+limit is `min(write segment size (default 1 GiB), device max RDMA size)`. Larger
+`FI_REMOTE_CQ_DATA` writes use emulation to deliver one CQ entry with the full length and CQ data.
+
 (In fact, there is another exception to this rule: which is if a provider claims support for the
 `FI_RMA_EVENT` capability. The provider will need to write a CQ entry for any one-sided operation
 on the responder. However, this exception does not apply to the EFA provider because the EFA

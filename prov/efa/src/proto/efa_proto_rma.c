@@ -10,6 +10,7 @@
 #include "efa_proto_fabric.h"
 #include "efa_proto_msg.h"
 #include "efa_proto_rma.h"
+#include "efa_proto_mr.h"
 #include "efa_proto_proto.h"
 #include "efa_proto_pke_cmd.h"
 #include "efa_cntr.h"
@@ -506,6 +507,11 @@ bool efa_proto_rma_should_write_using_longread(struct efa_proto_ep *ep,
 					     struct efa_proto_peer *peer,
 					     bool use_p2p)
 {
+	/* The target needs remote-read access to pull the source buffer. */
+	if (txe->desc[0] &&
+	    !((struct efa_proto_mr *) txe->desc[0])->has_remote_read)
+		return false;
+
 	return use_p2p &&
 	       efa_proto_interop_rdma_read(ep, peer) &&
 	       (txe->desc[0] || efa_is_cache_available(efa_proto_ep_proto_domain(ep)));
