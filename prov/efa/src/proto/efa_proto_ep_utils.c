@@ -1185,6 +1185,7 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 	struct efa_proto_peer *peer;
 	struct dlist_entry *tmp;
 	struct efa_proto_ope *ope;
+	int prov_errno;
 	int ret;
 
 	/* Update timers for peers that are in backoff list*/
@@ -1275,38 +1276,34 @@ void efa_proto_ep_progress_peers_and_queues(struct efa_proto_ep *ep)
 		if (!(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED))
 			continue;
 
-		if (ope->window > 0) {
-			if (efa_proto_mr_gen_check_ope(ope)) {
-				/* The protocol sends the next batch.
-				 *
-				 * TODO: Future protocols that need to send packets
-				 * in response to a received packet should NOT
-				 * maintain an ope list like the long CTS does.
-				 * Instead, they should handle the packet
-				 * construction and sending in the receive
-				 * completion callback itself.
-				 */
-				assert(ope->proto && ope->proto->post_continuation);
-				ret = ope->proto->post_continuation(ope);
-			} else
-				ret = -FI_ECANCELED;
-
-			if (OFI_UNLIKELY(ret && ret != -FI_EAGAIN)) {
-				EFA_WARN(FI_LOG_EP_DATA,
-					 "Posting CTSDATA failed: ope type %d, op %u, ope id %u, bytes_sent %" PRIu64 " of %" PRIu64 ": %s\n",
-					 ope->type, ope->op, efa_proto_ope_get_ope_id(ope),
-					 ope->bytes_sent,
-					 ope->total_len, fi_strerror(-ret));
-				if (ope->type == EFA_PROTO_TXE) {
-					int prov_errno = ret == -FI_ECANCELED ?
-						FI_EFA_ERR_PEER_ABORTED : FI_EFA_ERR_PKT_POST;
-
-					if (!efa_proto_txe_handle_error(ope, -ret, prov_errno))
-						efa_proto_txe_release_error_if_drained(ope);
-				} else {
-					efa_proto_rxe_handle_error(
-						ope, -ret, FI_EFA_ERR_PKT_POST);
-				}
+		/* The protocol sends the next batch if the peer granted one.
+		 *
+		 * TODO: Future protocols that need to send packets
+		 * in response to a received packet should NOT
+		 * maintain an ope list like the long CTS does.
+		 * Instead, they should handle the packet
+		 * construction and sending in the receive
+		 * completion callback itself.
+		 */
+		assert(ope->proto->post_continuation);
+		ret = ope->proto->post_continuation(ope);
+		if (OFI_UNLIKELY(ret && ret != -FI_EAGAIN)) {
+			EFA_WARN(FI_LOG_EP_DATA,
+				 "Posting CTSDATA failed: ope type %d, op %u, ope id %u, total_len %" PRIu64 ": %s\n",
+				 ope->type, ope->op,
+				 efa_proto_ope_get_ope_id(ope),
+				 ope->total_len, fi_strerror(-ret));
+			if (ope->type == EFA_PROTO_TXE) {
+				prov_errno = ret == -FI_ECANCELED ?
+						     FI_EFA_ERR_PEER_ABORTED :
+						     FI_EFA_ERR_PKT_POST;
+				if (!efa_proto_txe_handle_error(ope, -ret,
+								prov_errno))
+					efa_proto_txe_release_error_if_drained(
+						ope);
+			} else {
+				efa_proto_rxe_handle_error(
+					ope, -ret, FI_EFA_ERR_PKT_POST);
 			}
 		}
 	}
