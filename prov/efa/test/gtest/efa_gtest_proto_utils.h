@@ -469,7 +469,7 @@ struct efa_test_proto_rma_handshake_result {
 	ssize_t ret;
 	size_t queued_cnt_before;
 	int queued_before;
-	int proto_null_before;
+	int proto_pending_before;
 	size_t queued_cnt_after;
 	int queued_list_empty_after;
 	int proto_chosen;

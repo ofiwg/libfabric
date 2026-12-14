@@ -8,16 +8,14 @@
 #include "efa_proto_pke.h"
 
 struct efa_proto_ope;
+struct efa_proto_iface;
 
 /**
- * @brief Atomic TX protocol interface.
+ * @brief The RTA an atomic op sends: write, fetch or compare.
  *
- * Atomic requests use fi_msg_atomic and carry RMA IOVs in their request
- * headers. Each protocol constructs exactly 1 complete request PKE and installs
- * the callback that owns its send-completion cleanup.
- *
- * Keeping this interface separate from the message protocol avoids coupling
- * the 2 paths. A TXE uses either proto or atomic_rta, never both.
+ * Each sizes and builds the one RTA packet of an atomic and sets its send
+ * completion handler. An atomic txe's protocol is efa_proto_atomic;
+ * txe->atomic_rta is its RTA.
  */
 struct efa_proto_atomic_rta {
 	int req_pkt_type;
@@ -27,6 +25,9 @@ struct efa_proto_atomic_rta {
 				struct efa_proto_ope *txe);
 	efa_proto_pke_callback handle_send_completion;
 };
+
+/* The protocol of an atomic txe and of the rxe of its RTA */
+extern struct efa_proto_iface efa_proto_atomic;
 
 extern const struct efa_proto_atomic_rta efa_proto_atomic_write_rta;
 extern const struct efa_proto_atomic_rta efa_proto_atomic_fetch_rta;
