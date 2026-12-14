@@ -48,7 +48,7 @@ efa_proto_medium_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
  * and 0 - i.e. never - for every HMEM interface, which use the read based
  * protocols instead).
  */
-static bool efa_proto_medium_can_use_for_send(struct efa_proto_proto *proto,
+static bool efa_proto_medium_can_use_for_send(struct efa_proto_iface *proto,
 						  struct efa_proto_ope *txe,
 						  int req_pkt_type,
 						  uint16_t header_flags,
@@ -61,7 +61,7 @@ static bool efa_proto_medium_can_use_for_send(struct efa_proto_proto *proto,
 	return txe->total_len > 0;
 }
 
-static bool efa_proto_medium_set_bounds(struct efa_proto_proto *proto, enum fi_hmem_iface target_hmem_iface, enum fi_hmem_iface bounds_profile_hmem_iface){
+static bool efa_proto_medium_set_bounds(struct efa_proto_iface *proto, enum fi_hmem_iface target_hmem_iface, enum fi_hmem_iface bounds_profile_hmem_iface){
 	if (bounds_profile_hmem_iface == FI_HMEM_SYSTEM) {
 		proto->max_size[target_hmem_iface] = EFA_DEFAULT_INTER_MAX_MEDIUM_MESSAGE_SIZE;
 		return true;
@@ -71,7 +71,7 @@ static bool efa_proto_medium_set_bounds(struct efa_proto_proto *proto, enum fi_h
 	}
 }
 
-EFA_PROTO_PROTO_DEF(medium,
+EFA_PROTO_IFACE_DEF(medium,
 	.wants_mr = true,
 	.max_param_name = "inter_max_medium_message_size",
 	.set_bounds = &efa_proto_medium_set_bounds,
@@ -202,7 +202,7 @@ int efa_proto_medium_construct_tx_pkes(struct efa_proto_ep *ep,
 	assert(!(txe->fi_flags & FI_INJECT));
 
 	delivery_complete_requested =
-		efa_proto_get_dc(txe, &efa_proto_proto_medium);
+		efa_proto_get_dc(txe, &efa_proto_medium);
 
 	req_pkt_type = txe->req_pkt_type;
 
