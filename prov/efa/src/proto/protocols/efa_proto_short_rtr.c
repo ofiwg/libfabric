@@ -6,6 +6,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtr.h"
+#include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_wire.h"
@@ -66,6 +67,7 @@ EFA_PROTO_IFACE_DEF(short_rtr,
 	.req_pkt_type = EFA_PROTO_SHORT_RTR_PKT,
 	.req_pkt_type_dc = EFA_PROTO_SHORT_RTR_PKT,
 	.handle_tx_pkes_posted = &efa_proto_handle_tx_pkes_posted_no_op,
+	.handle_txe_pke = &efa_proto_pke_proc_readrsp,
 );
 
 /**

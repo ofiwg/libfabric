@@ -91,6 +91,29 @@ void efa_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
 		return;
 	}
 
+	efa_proto_handle_ope_pke(pkt_entry, ope);
+}
+
+/**
+ * @brief Take the window a CTS grants to the ope that sends CTSDATA, and
+ * put the ope on the endpoint's long CTS send list
+ *
+ * Reports any other packet type that names the ope as an EQ error.
+ */
+ssize_t efa_proto_ctsdata_sender_handle_cts(
+	struct efa_proto_pke *pkt_entry)
+{
+	struct efa_proto_ep *ep = pkt_entry->ep;
+	struct efa_proto_ope *ope = pkt_entry->ope;
+	struct efa_proto_cts_hdr *cts_pkt =
+		(struct efa_proto_cts_hdr *) pkt_entry->wiredata;
+
+	if (OFI_UNLIKELY(efa_proto_pke_get_base_hdr(pkt_entry)->type !=
+			 EFA_PROTO_CTS_PKT)) {
+		efa_proto_report_unexpected_pke(pkt_entry, ope);
+		return 0;
+	}
+
 	ope->remote_ope_id = cts_pkt->recv_id;
 	ope->window = cts_pkt->recv_length;
 	assert(ope->window > 0);
@@ -102,6 +125,8 @@ void efa_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry)
 		dlist_insert_tail(&ope->entry, &ep->ope_longcts_send_list);
 		efa_proto_ep_enqueue_progress_list(ep);
 	}
+
+	return 0;
 }
 
 void efa_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry)
@@ -110,13 +135,34 @@ void efa_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry)
 		efa_proto_pke_get_ctsdata_hdr(pkt_entry);
 	struct efa_proto_ope *ope =
 		efa_proto_ep_live_ope_from_id(pkt_entry->ep, data_hdr->recv_id);
-	size_t hdr_size = sizeof (struct efa_proto_ctsdata_hdr);
 
 	if (!ope || ope->state == EFA_PROTO_OPE_ERR) {
 		efa_proto_pke_release_rx(pkt_entry);
 		if (ope && ope->type == EFA_PROTO_TXE)
 			efa_proto_txe_release_error_if_drained(ope);
 		return;
+	}
+
+	efa_proto_handle_ope_pke(pkt_entry, ope);
+}
+
+/**
+ * @brief Take a CTSDATA packet's data into the ope that receives it
+ *
+ * Reports any other packet type that names the ope as an EQ error.
+ */
+ssize_t efa_proto_ctsdata_receiver_handle_ctsdata(
+	struct efa_proto_pke *pkt_entry)
+{
+	struct efa_proto_ope *ope = pkt_entry->ope;
+	struct efa_proto_ctsdata_hdr *data_hdr =
+		efa_proto_pke_get_ctsdata_hdr(pkt_entry);
+	size_t hdr_size = sizeof (struct efa_proto_ctsdata_hdr);
+
+	if (OFI_UNLIKELY(efa_proto_pke_get_base_hdr(pkt_entry)->type !=
+			 EFA_PROTO_CTSDATA_PKT)) {
+		efa_proto_report_unexpected_pke(pkt_entry, ope);
+		return 0;
 	}
 
 	if (data_hdr->flags & EFA_PROTO_PKT_CONNID_HDR)
@@ -126,6 +172,7 @@ void efa_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry)
 				 pkt_entry->wiredata + hdr_size,
 				 data_hdr->seg_offset,
 				 data_hdr->seg_length);
+	return 0;
 }
 
 /** @brief Check whether the message is within the Long CTS size bounds. */
@@ -200,6 +247,8 @@ EFA_PROTO_IFACE_DEF(longcts,
 	.can_use_protocol = &efa_proto_longcts_can_use_for_send,
 	.construct_tx_pkes = &efa_proto_longcts_construct_req_pke,
 	.post_continuation = &efa_proto_longcts_post_continuation,
+	.handle_txe_pke = &efa_proto_ctsdata_sender_handle_cts,
+	.handle_rxe_pke = &efa_proto_ctsdata_receiver_handle_ctsdata,
 	.req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_LONGCTS_MSGRTM_PKT,
 	.req_pkt_type_tagged = EFA_PROTO_LONGCTS_TAGRTM_PKT,
