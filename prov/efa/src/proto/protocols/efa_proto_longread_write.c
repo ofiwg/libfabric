@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longread_write.h"
+#include "efa_proto_longread_write.h"
 #include "ofi_iov.h"
 #include "efa_errno.h"
 #include "efa.h"
@@ -27,7 +27,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#emulated-longread-write-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#emulated-longread-write-featuresubprotocol
  */
 
 /* TX path functions */

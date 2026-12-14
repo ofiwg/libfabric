@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longread.h"
+#include "efa_proto_longread.h"
 #include "efa.h"
 #include "efa_proto_domain.h"
 #include "efa_proto_ope.h"
@@ -27,7 +27,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#long-read-message-subprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#long-read-message-subprotocol
  */
 
 static ssize_t

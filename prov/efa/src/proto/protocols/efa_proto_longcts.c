@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longcts.h"
+#include "efa_proto_longcts.h"
 #include "efa.h"
 #include "efa_proto_domain.h"
 #include "efa_proto_ep.h"
@@ -11,7 +11,7 @@
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
-#include "efa_proto_proto_eager.h"
+#include "efa_proto_eager.h"
 
 /*
  * List of packet types used by this protocol
@@ -34,7 +34,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#long-cts-message-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#long-cts-message-featuresubprotocol
  */
 
 static ssize_t

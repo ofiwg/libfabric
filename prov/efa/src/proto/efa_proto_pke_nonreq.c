@@ -12,8 +12,8 @@
 
 #include "efa_proto_tracepoint.h"
 #include "efa_proto_rma_fiops.h"
-#include "protocols/efa_proto_proto_longcts.h"
-#include "protocols/efa_proto_proto_longcts_write.h"
+#include "protocols/efa_proto_longcts.h"
+#include "protocols/efa_proto_longcts_write.h"
 
 /* This file define functons for the following packet type:
  *       HANDSHAKE

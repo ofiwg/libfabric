@@ -8,7 +8,7 @@
 #include "efa_proto_rma_fiops.h"
 #include "efa_cntr.h"
 #include "efa_proto_atomic_fiops.h"
-#include "protocols/efa_proto_proto_atomic.h"
+#include "protocols/efa_proto_atomic.h"
 
 static int efa_proto_atomic_validate_counts(const struct fi_msg_atomic *msg,
 					  const struct fi_ioc *resultv, size_t result_count,

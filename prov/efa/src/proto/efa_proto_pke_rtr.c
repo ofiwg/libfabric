@@ -15,8 +15,8 @@
 #include "efa_proto_pke.h"
 #include "efa_proto_protocol.h"
 #include "efa_proto_pke_req.h"
-#include "protocols/efa_proto_proto_short_rtr.h"
-#include "protocols/efa_proto_proto_longcts_rtr.h"
+#include "protocols/efa_proto_short_rtr.h"
+#include "protocols/efa_proto_longcts_rtr.h"
 
 void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry,
 				 int pkt_type,

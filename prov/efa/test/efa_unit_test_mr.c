@@ -3,7 +3,7 @@
 
 #include "efa_unit_tests.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
 #include "proto/efa_proto_cq.h"
 
 static void test_efa_mr_impl(struct efa_domain *efa_domain, struct fid_mr *mr,

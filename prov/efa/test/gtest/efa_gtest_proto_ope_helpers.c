@@ -17,7 +17,7 @@
 #include "proto/efa_proto_pke_nonreq.h"
 #include "proto/efa_proto_rma_fiops.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
 #include "ofi_util.h"
 #include <sys/mman.h>
 

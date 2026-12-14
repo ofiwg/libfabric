@@ -5,7 +5,7 @@
 #include "efa_gtest_common_helpers.h"
 #include "efa_gtest_common_mocks.h"
 #include "efa_gtest_common_resource.h"
-#include "efa_gtest_proto_proto_utils.h"
+#include "efa_gtest_proto_utils.h"
 #include <gtest/gtest.h>
 #include <rdma/fi_errno.h>
 #include <string>

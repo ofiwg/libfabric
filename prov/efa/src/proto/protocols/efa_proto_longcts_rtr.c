@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longcts_rtr.h"
-#include "efa_proto_proto_longcts.h"
+#include "efa_proto_longcts_rtr.h"
+#include "efa_proto_longcts.h"
 #include "efa.h"
 #include "efa_env.h"
 #include "efa_proto_ep.h"
@@ -24,7 +24,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#emulated-longcts-read-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#emulated-longcts-read-featuresubprotocol
  */
 
 /**

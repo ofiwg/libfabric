@@ -15,7 +15,7 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_proto.h"
 #include "proto/efa_proto_protocol.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
+#include "proto/protocols/efa_proto_longcts.h"
 
 static struct {
 	struct efa_proto_ep *ep;

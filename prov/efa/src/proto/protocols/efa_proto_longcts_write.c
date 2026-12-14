@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_longcts_write.h"
-#include "efa_proto_proto_longcts.h"
+#include "efa_proto_longcts_write.h"
+#include "efa_proto_longcts.h"
 #include "ofi_iov.h"
 #include "ofi_proto.h"
 #include "efa_errno.h"
@@ -15,7 +15,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_pke.h"
 #include "efa_proto_pke_rtw.h"
-#include "efa_proto_proto_write.h"
+#include "efa_proto_write.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_protocol.h"
@@ -33,7 +33,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#emulated-longcts-write-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#emulated-longcts-write-featuresubprotocol
  */
 
 /* TX path functions */
