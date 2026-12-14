@@ -11,6 +11,11 @@ extern struct efa_proto_iface efa_proto_longcts;
 void efa_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry);
 void efa_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry);
 
+ssize_t efa_proto_ctsdata_sender_handle_cts(
+	struct efa_proto_pke *pkt_entry);
+ssize_t efa_proto_ctsdata_receiver_handle_ctsdata(
+	struct efa_proto_pke *pkt_entry);
+
 int efa_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 					    struct efa_proto_ope *txe,
 					    uint64_t *pke_send_flags);
