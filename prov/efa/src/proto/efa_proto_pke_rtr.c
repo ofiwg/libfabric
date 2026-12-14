@@ -15,8 +15,6 @@
 #include "efa_proto_pke.h"
 #include "efa_proto_wire.h"
 #include "efa_proto_pke_req.h"
-#include "protocols/efa_proto_short_rtr.h"
-#include "protocols/efa_proto_longcts_rtr.h"
 
 void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry,
 				 int pkt_type,
@@ -50,18 +48,22 @@ void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry,
  * The RX entry will be allocated from endpoint's OP entry
  * pool
  * @param[in]	pkt_entry	received RTR packet
+ * @param[in]	proto		protocol of the RTR packet
  *
  * @return
  * pointer to the newly allocated RX entry.
  * NULL when OP entry pool has been exhausted.
  */
-struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entry)
+struct efa_proto_ope *
+efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entry,
+			    struct efa_proto_iface *proto)
 {
 	struct efa_proto_ep *ep = pkt_entry->ep;
 	struct efa_proto_ope *rxe;
 	struct efa_proto_rtr_hdr *rtr_hdr;
 
-	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, ofi_op_read_rsp);
+	rxe = efa_proto_ep_alloc_rxe(ep, pkt_entry->peer, ofi_op_read_rsp,
+				     proto);
 	if (OFI_UNLIKELY(!rxe))
 		return NULL;
 
@@ -71,10 +73,6 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
 	rxe->iov_count = rtr_hdr->rma_iov_count;
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 
-	rxe->proto = (rtr_hdr->type == EFA_PROTO_SHORT_RTR_PKT) ?
-			     &efa_proto_short_rtr :
-			     &efa_proto_longcts_rtr;
-
 	return rxe;
 }
 
@@ -83,8 +81,10 @@ struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entr
  *
  * This functions works for both EFA_PROTO_SHORT_RTR_PKT and EFA_PROTO_LONGCTS_RTR_PKT
  * @param[in]		pkt_entry	packet entry
+ * @param[in]		proto		protocol of the RTR packet
  */
-void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry)
+void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry,
+				   struct efa_proto_iface *proto)
 {
 	struct efa_proto_ep *ep;
 	struct efa_proto_rtr_hdr *rtr_hdr;
@@ -93,7 +93,7 @@ void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry)
 
 	ep = pkt_entry->ep;
 
-	rxe = efa_proto_pke_alloc_rtr_rxe(pkt_entry);
+	rxe = efa_proto_pke_alloc_rtr_rxe(pkt_entry, proto);
 	if (OFI_UNLIKELY(!rxe)) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
 		EFA_WARN(FI_LOG_CQ,

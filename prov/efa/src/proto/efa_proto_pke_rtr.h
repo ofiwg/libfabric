@@ -16,7 +16,10 @@ struct efa_proto_rtr_hdr *efa_proto_pke_get_rtr_hdr(struct efa_proto_pke *pkt_en
 void efa_proto_pke_init_rtr_common(struct efa_proto_pke *pkt_entry, int pkt_type,
 				 struct efa_proto_ope *txe, int window);
 
-void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry);
+void efa_proto_pke_handle_rtr_recv(struct efa_proto_pke *pkt_entry,
+				   struct efa_proto_iface *proto);
 
-struct efa_proto_ope *efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entry);
+struct efa_proto_ope *
+efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entry,
+			    struct efa_proto_iface *proto);
 #endif

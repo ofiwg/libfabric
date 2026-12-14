@@ -16,6 +16,8 @@
 #include "protocols/efa_proto_runtread.h"
 #include "protocols/efa_proto_longread_write.h"
 #include "protocols/efa_proto_longcts_write.h"
+#include "protocols/efa_proto_short_rtr.h"
+#include "protocols/efa_proto_longcts_rtr.h"
 #include "efa_proto_pke_rtr.h"
 #include "efa_proto_pke_rta.h"
 #include "efa_proto_pke_utils.h"
@@ -559,8 +561,11 @@ void efa_proto_pke_proc_received(struct efa_proto_pke *pkt_entry)
 		efa_proto_longread_write_handle_rtw_recv(pkt_entry);
 		return;
 	case EFA_PROTO_SHORT_RTR_PKT:
+		efa_proto_pke_handle_rtr_recv(pkt_entry, &efa_proto_short_rtr);
+		return;
 	case EFA_PROTO_LONGCTS_RTR_PKT:
-		efa_proto_pke_handle_rtr_recv(pkt_entry);
+		efa_proto_pke_handle_rtr_recv(pkt_entry,
+					      &efa_proto_longcts_rtr);
 		return;
 	case EFA_PROTO_DC_EAGER_RTW_PKT:
 		efa_proto_eager_write_handle_dc_rtw_recv(pkt_entry);
