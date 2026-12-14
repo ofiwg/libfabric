@@ -100,15 +100,15 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   struct efa_proto_ep *ep,
 			   struct efa_proto_peer *peer,
 			   const struct fi_msg *msg,
-			   uint32_t op, uint64_t fi_flags,
-			   uint32_t internal_flags)
+			   uint32_t op, struct efa_proto_iface *proto,
+			   uint64_t fi_flags, uint32_t internal_flags)
 {
 	efa_proto_txe_init_buffers(ep, msg, txe);
 	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
 				     internal_flags);
 
 	txe->req_pkt_type = 0;
-	txe->proto = NULL;
+	txe->proto = proto;
 }
 
 #if ENABLE_DEBUG
@@ -2464,8 +2464,7 @@ static ssize_t efa_proto_ope_post_ctrl(struct efa_proto_ope *ope, int pkt_type)
 	if (!efa_proto_pkt_type_is_req(pkt_type))
 		return efa_proto_ope_post_nonreq_ctrl(ope, pkt_type);
 
-	if (ope->proto) {
-		assert(ope->type == EFA_PROTO_TXE);
+	if (ope->type == EFA_PROTO_TXE && ope->proto->construct_tx_pkes) {
 		/* The proto post functions read txe->req_pkt_type, not pkt_type. */
 		assert(pkt_type == ope->req_pkt_type);
 		/* construct_tx_pkes() only asserts there is room, and unlike
@@ -2478,7 +2477,9 @@ static ssize_t efa_proto_ope_post_ctrl(struct efa_proto_ope *ope, int pkt_type)
 	}
 
 	EFA_WARN(FI_LOG_EP_CTRL,
-		 "Cannot post REQ packet type %d: operation has no protocol\n", pkt_type);
+		 "Cannot post REQ packet type %d: its protocol %s does "
+		 "not construct REQ packets\n",
+		 pkt_type, ope->proto->name);
 	return -FI_EINVAL;
 }
 
@@ -2548,11 +2549,13 @@ ssize_t efa_proto_ope_repost_ope_queued_before_handshake(struct efa_proto_ope *o
 	switch (ope->op) {
 	case ofi_op_msg: /* fall through */
 	case ofi_op_tagged:
-		if (ope->proto)
+		if (ope->proto->construct_tx_pkes)
 			return efa_proto_msg_repost_rtm_proto(ope->ep, ope);
 		EFA_WARN(FI_LOG_EP_DATA,
-			 "Cannot repost op %u msg_id %u queued before handshake: it has no protocol\n",
-			 ope->op, ope->msg_id);
+			 "Cannot repost op %u msg_id %u queued before "
+			 "handshake: its protocol %s does not construct "
+			 "REQ packets\n",
+			 ope->op, ope->msg_id, ope->proto->name);
 		return -FI_EINVAL;
 	/* An RMA chooses its protocol now that the peer's handshake arrived */
 	case ofi_op_write:
