@@ -105,21 +105,24 @@ struct efa_data_path_direct_wq {
 struct efa_data_path_direct_cq {
 	/* Combines fi_efa_cq_attr (public) with rdma-core's private efa_device_cq */
 
+	/* cache line 1 start */
+	/* cq fast path fields */
 	uint8_t *buffer;        /**< Hardware completion queue buffer */
 	uint32_t entry_size;    /**< Size of each completion queue entry */
-	uint32_t num_entries;   /**< Total number of completion queue entries */
+	int phase;                                /**< Current phase bit for queue wrapping */
+	int qmask;                                /**< Mask for queue index wrapping */
+	uint16_t consumed_cnt;                    /**< Number of completions consumed */
+	uint16_t cc; /**< Consumer Counter */
 
 	/** Current completion queue entry being processed */
 	struct efa_io_cdesc_common *cur_cqe;
 	struct efa_qp *cur_qp;                    /**< Current queue pair being processed */
 	struct efa_data_path_direct_wq *cur_wq;   /**< Current work queue being processed */
-	int phase;                                /**< Current phase bit for queue wrapping */
-	int qmask;                                /**< Mask for queue index wrapping */
-	uint16_t consumed_cnt;                    /**< Number of completions consumed */
 
 	uint32_t *db; /**< Doorbell */
-	uint16_t cc; /**< Consumer Counter */
 	uint8_t cmd_sn;
+	/* slow path fields */
+	uint32_t num_entries;   /**< Total number of completion queue entries */
 };
 
 /**
