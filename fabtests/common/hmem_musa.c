@@ -36,6 +36,11 @@
 #include <limits.h>
 #include <musa_runtime.h>
 #include <string.h>
+#if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+#include <musa.h>
+#include <unistd.h>
+static void *driver;
+#endif
 
 struct musa_ops {
 	musaError_t (*get_device_count)(int *count);
@@ -46,6 +51,10 @@ struct musa_ops {
 	musaError_t (*free)(void *ptr);
 	musaError_t (*malloc_host)(void **ptr, size_t size);
 	musaError_t (*free_host)(void *ptr);
+#if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	__typeof__(&muMemGetAddressRange) get_range;
+	__typeof__(&muMemGetHandleForAddressRange) export_fd;
+#endif
 };
 
 static struct musa_ops musa_ops;
@@ -93,6 +102,16 @@ static int musa_load(void)
 	MUSA_RUNTIME_SYMBOL(free_host, musaFreeHost);
 
 #undef MUSA_RUNTIME_SYMBOL
+#if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	/* DMA-BUF export is optional on older drivers. */
+	driver = dlopen("libmusa.so.1", RTLD_NOW);
+	if (driver) {
+		musa_ops.get_range = dlsym(driver, "muMemGetAddressRange_v2");
+		if (!musa_ops.get_range)
+			musa_ops.get_range = dlsym(driver, "muMemGetAddressRange");
+		musa_ops.export_fd = dlsym(driver, "muMemGetHandleForAddressRange");
+	}
+#endif
 	return FI_SUCCESS;
 
 err:
@@ -103,6 +122,14 @@ err:
 
 static void musa_unload(void)
 {
+#if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	if (driver) {
+		musa_ops.get_range = NULL;
+		musa_ops.export_fd = NULL;
+		dlclose(driver);
+		driver = NULL;
+	}
+#endif
 	if (musa_handle) {
 		dlclose(musa_handle);
 		musa_handle = NULL;
@@ -142,10 +169,11 @@ int ft_musa_init(void)
 		return ret;
 
 	ret = musa_error_to_fi(musa_ops.get_device_count(&device_count));
-	if (ret)
-		return ret;
-
-	return device_count > 0 ? FI_SUCCESS : -FI_ENODEV;
+	if (ret || device_count <= 0) {
+		musa_unload();
+		return ret ? ret : -FI_ENODEV;
+	}
+	return FI_SUCCESS;
 }
 
 int ft_musa_cleanup(void)
@@ -157,6 +185,15 @@ int ft_musa_cleanup(void)
 int ft_musa_alloc(uint64_t device, void **buf, size_t size)
 {
 	int ret;
+
+#if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	/* DMA-BUF export requires a page-sized range within the allocation. */
+	long page = sysconf(_SC_PAGESIZE);
+
+	if (page <= 0 || size > SIZE_MAX - (page - 1))
+		return -FI_EINVAL;
+	size = (size + page - 1) & ~(page - 1);
+#endif
 
 	ret = musa_set_device(device);
 	if (ret)
@@ -276,15 +313,36 @@ int ft_musa_copy_from_hmem(uint64_t device, void *dst, const void *src,
 
 int ft_musa_get_dmabuf_fd(void *buf, size_t len, int *fd, uint64_t *offset)
 {
-	(void) buf;
-	(void) len;
-	(void) fd;
-	(void) offset;
+#if HAVE_MUSA && HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	MUdeviceptr base, ptr = (MUdeviceptr) buf;
+	size_t size;
+	MUresult ret;
+
+	if (!buf || !len || !fd || !offset)
+		return -FI_EINVAL;
+	if (!musa_ops.get_range || !musa_ops.export_fd)
+		return -FI_ENOSYS;
+	if (musa_ops.get_range(&base, &size, ptr) != MUSA_SUCCESS ||
+	    ptr < base || len > size || ptr - base > size - len)
+		return -FI_EFAULT;
+
+	ret = musa_ops.export_fd(fd, base, size,
+				 MU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0);
+	if (ret != MUSA_SUCCESS)
+		return ret == MUSA_ERROR_NOT_SUPPORTED ? -FI_EOPNOTSUPP : -FI_EIO;
+
+	*offset = ptr - base;
+	return FI_SUCCESS;
+#else
 	return -FI_ENOSYS;
+#endif
 }
 
 int ft_musa_put_dmabuf_fd(int fd)
 {
-	(void) fd;
+#if HAVE_MUSA && HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	return close(fd) ? -errno : FI_SUCCESS;
+#else
 	return -FI_ENOSYS;
+#endif
 }

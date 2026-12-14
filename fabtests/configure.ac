@@ -213,7 +213,9 @@ AC_ARG_WITH([musa],
                    [])
              CPPFLAGS="-I$withval/include $CPPFLAGS"
              AC_CHECK_HEADER([musa_runtime.h],
-                             [have_musa=1],
+                             [have_musa=1
+                              AC_CHECK_DECLS([muMemGetHandleForAddressRange],
+                                             [], [], [[#include <musa.h>]])],
                              [AC_MSG_ERROR([<musa_runtime.h> not found])])],
             [])
 
