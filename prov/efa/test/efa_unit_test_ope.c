@@ -6599,7 +6599,7 @@ static void efa_unit_test_shrink_ope_pool(struct ofi_bufpool **pool)
 /**
  * @brief Hand the endpoint an eager MSGRTM as if the device had received it
  *
- * Mirrors what efa_proto_cq.c does once it has resolved the packet's peer, which
+ * Mirrors what efa_proto_cq_fiops.c does once it has resolved the packet's peer, which
  * is the point where the receive path needs an rxe.
  */
 static void efa_unit_test_deliver_eager_rtm(struct efa_resource *resource,

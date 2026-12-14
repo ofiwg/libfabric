@@ -5,8 +5,8 @@
 #include <config.h>
 #endif /* HAVE_CONFIG_H */
 
-#ifndef _EFA_PROTO_RMA_H_
-#define _EFA_PROTO_RMA_H_
+#ifndef _EFA_PROTO_RMA_FIOPS_H_
+#define _EFA_PROTO_RMA_FIOPS_H_
 
 #include <rdma/fi_rma.h>
 

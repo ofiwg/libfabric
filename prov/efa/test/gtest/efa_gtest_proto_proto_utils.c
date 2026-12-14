@@ -16,7 +16,7 @@
 #include "proto/efa_proto_pkt_type.h"
 #include "proto/efa_proto_proto.h"
 #include "proto/protocols/efa_proto_proto_short_rtr.h"
-#include "proto/efa_proto_rma.h"
+#include "proto/efa_proto_rma_fiops.h"
 #include "proto/efa_proto_cq.h"
 #include "proto/protocols/efa_proto_proto_eager.h"
 #include "proto/protocols/efa_proto_proto_eager_write.h"

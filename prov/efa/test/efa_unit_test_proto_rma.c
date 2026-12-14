@@ -3,7 +3,7 @@
  * rights reserved. */
 
 #include "efa_unit_tests.h"
-#include "efa_proto_rma.h"
+#include "efa_proto_rma_fiops.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_cq.h"
 

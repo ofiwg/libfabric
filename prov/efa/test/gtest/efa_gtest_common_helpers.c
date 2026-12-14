@@ -8,7 +8,7 @@
 #include "efa_device.h"
 #include "proto/efa_proto_ep.h"
 #include "proto/efa_proto_mr.h"
-#include "proto/efa_proto_rma.h"
+#include "proto/efa_proto_rma_fiops.h"
 #include "ofi_mr.h"
 #include "efa_gtest_common_helpers.h"
 
