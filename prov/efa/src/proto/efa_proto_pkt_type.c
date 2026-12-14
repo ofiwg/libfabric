@@ -5,7 +5,7 @@
 #include "efa_mr.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_peer.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_pke_nonreq.h"
 
