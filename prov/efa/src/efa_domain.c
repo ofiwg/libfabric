@@ -541,9 +541,9 @@ static int efa_domain_cq_open_ext(struct fid_domain *domain_fid,
 		return -FI_EOPNOTSUPP;
 	}
 
-	cq = calloc(1, sizeof(*cq));
-	if (!cq)
+	if (ofi_memalign((void **) &cq, EFA_MEM_ALIGNMENT, sizeof(*cq)))
 		return -FI_ENOMEM;
+	memset(cq, 0, sizeof(*cq));
 
 	/*
 	 * CQ polling is safe when CPU virtual address is provided in buffer.
@@ -586,7 +586,7 @@ err_free_util_cq:
 		EFA_WARN(FI_LOG_CQ, "Unable to close util cq: %s\n",
 			 fi_strerror(-retv));
 err_free_cq:
-	free(cq);
+	ofi_freealign(cq);
 	return err;
 }
 #else
