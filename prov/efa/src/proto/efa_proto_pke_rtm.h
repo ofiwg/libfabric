@@ -5,7 +5,7 @@
 #define EFA_PROTO_PKE_RTM_H
 
 #include "efa_proto_pke.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_req.h"
 
 struct efa_proto_proto;

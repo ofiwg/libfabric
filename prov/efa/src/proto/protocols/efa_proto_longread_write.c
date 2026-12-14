@@ -13,7 +13,7 @@
 #include "efa_proto_pke_rtw.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_proto_pkt_type.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_req.h"
 
 /*

@@ -5,7 +5,7 @@
 #define _EFA_PROTO_PKE_NONREQ_H
 
 #include "efa_proto_ope.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke_utils.h"
 #include "efa_errno.h"
 

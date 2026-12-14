@@ -1,8 +1,8 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#ifndef _EFA_PROTO_PROTO_V4_H
-#define _EFA_PROTO_PROTO_V4_H
+#ifndef _EFA_PROTO_WIRE_H
+#define _EFA_PROTO_WIRE_H
 
 /*
  * This header file contains constants, flags and data structures

@@ -5,7 +5,7 @@
 #define _EFA_PROTO_UTIL_H
 
 #include "efa.h"
-#include "efa_proto_protocol.h"
+#include "efa_proto_wire.h"
 #include "efa_proto_pke.h"
 
 #define EFA_PROTO_MSG_PREFIX_SIZE (sizeof(struct efa_proto_pke) + sizeof(struct efa_proto_eager_msgrtm_hdr) + EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE)
