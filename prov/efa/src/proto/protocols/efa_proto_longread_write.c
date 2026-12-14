@@ -55,7 +55,7 @@ static ssize_t efa_proto_longread_write_init_rtw(struct efa_proto_pke *pkt_entry
 	rtw_hdr = (struct efa_proto_longread_rtw_hdr *)pkt_entry->wiredata;
 	rtw_hdr->rma_iov_count = txe->rma_iov_count;
 	rtw_hdr->msg_length = txe->total_len;
-	rtw_hdr->send_id = txe->tx_id;
+	rtw_hdr->send_id = txe->local_ope_id;
 	rtw_hdr->read_iov_count = txe->iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_LONGREAD_RTW_PKT, txe);
 
@@ -247,7 +247,7 @@ void efa_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
 	read_iov = (struct fi_rma_iov *)(pkt_entry->wiredata + hdr_size);
 	rxe->peer = pkt_entry->peer;
-	rxe->tx_id = rtw_hdr->send_id;
+	rxe->remote_ope_id = rtw_hdr->send_id;
 	rxe->rma_iov_count = rtw_hdr->read_iov_count;
 	memcpy(rxe->rma_iov, read_iov,
 	       rxe->rma_iov_count * sizeof(struct fi_rma_iov));
@@ -259,7 +259,7 @@ void efa_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ,
 			"RDMA post read or queue failed, tx_id %u, rma_iov_count %zu, total_len %" PRIu64 ": %s\n",
-			rxe->tx_id, rxe->rma_iov_count, rxe->total_len,
+			rxe->remote_ope_id, rxe->rma_iov_count, rxe->total_len,
 			fi_strerror(-err));
 		efa_base_ep_write_eq_error(&ep->base_ep, err, FI_EFA_ERR_RDMA_READ_POST);
 		efa_proto_rxe_release(rxe);
