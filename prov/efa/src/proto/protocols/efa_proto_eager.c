@@ -1,7 +1,7 @@
 /* Copyright Amazon.com, Inc. or its affiliates. All rights reserved. */
 /* SPDX-License-Identifier: BSD-2-Clause OR GPL-2.0-only */
 
-#include "efa_proto_proto_eager.h"
+#include "efa_proto_eager.h"
 #include "efa.h"
 #include "efa_proto_pke_req.h"
 #include "efa_proto_pke_rtm.h"
@@ -23,7 +23,7 @@
 
 /*
  * Description of the protocol
- * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_protocol_v4.md#eager-message-featuresubprotocol
+ * https://github.com/ofiwg/libfabric/blob/main/prov/efa/docs/efa_proto_v4.md#eager-message-featuresubprotocol
  */
 
 static ssize_t

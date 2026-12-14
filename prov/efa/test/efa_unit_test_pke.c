@@ -5,9 +5,9 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_pke_cmd.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
-#include "proto/protocols/efa_proto_proto_runtread.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_runtread.h"
 
 /**
  * @brief Build an eager RTM TX packet the way the send path does.

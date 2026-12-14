@@ -4,7 +4,7 @@
 
 The Libfabric EFA provider provides an interface to access the Elastic Fabric Adapter (EFA) NIC produced by AWS. The EFA NIC supports both two-sided and one-sided RDMA using a proprietary protocol called [Scalable Reliable Datagram (SRD)](https://ieeexplore.ieee.org/document/9167399). The EFA provider in libfabric offers two distinct fabric types: `efa` and `efa-direct`. Both fabrics provide RDM (reliable datagram) endpoint type, but they differ in their implementation approach and code path complexity.
 
-The **`efa` fabric** implements a comprehensive set of [wire protocols](efa_proto_protocol_v4.md) that include emulations to support capabilities beyond what the EFA device natively provides. This allows broader libfabric feature support and application compatibility, but results in a more complex code path with additional protocol overhead.
+The **`efa` fabric** implements a comprehensive set of [wire protocols](efa_proto_v4.md) that include emulations to support capabilities beyond what the EFA device natively provides. This allows broader libfabric feature support and application compatibility, but results in a more complex code path with additional protocol overhead.
 
 The **`efa-direct` fabric** offers a more direct approach that mostly exposes only what the EFA NIC hardware natively supports. This results in a more compact and efficient code path with reduced protocol overhead, but requires applications to work within the constraints of the hardware capabilities.
 
@@ -58,7 +58,7 @@ In an expected message workflow (A receive buffer is posted before the message a
 - Copies data from packet entry to matched user buffer.
 - **Exceptions**:
   - For rdma-read based protocols of efa fabric, the user buffer can be posted to device to rdma-read the data from sender buffer
-  - See efa_proto_protocol_v4.md for details.
+  - See efa_proto_v4.md for details.
 
 **Completion Polling:**
 - Polls device CQ for completion of packet entries posted to EFA device

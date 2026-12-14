@@ -15,9 +15,9 @@
 #include "efa_proto_mr.h"
 #include "efa_proto_cq.h"
 #include "efa_proto_proto.h"
-#include "protocols/efa_proto_proto_atomic.h"
-#include "protocols/efa_proto_proto_longcts.h"
-#include "protocols/efa_proto_proto_longcts_write.h"
+#include "protocols/efa_proto_atomic.h"
+#include "protocols/efa_proto_longcts.h"
+#include "protocols/efa_proto_longcts_write.h"
 
 void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 				  struct efa_proto_ep *ep,

@@ -10,13 +10,13 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_ope.h"
 #include "proto/efa_proto_proto.h"
-#include "proto/protocols/efa_proto_proto_atomic.h"
+#include "proto/protocols/efa_proto_atomic.h"
 #include "proto/efa_proto_pke_rtm.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_medium.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
-#include "proto/protocols/efa_proto_proto_runtread.h"
-#include "proto/protocols/efa_proto_proto_zero_copy.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_medium.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_runtread.h"
+#include "proto/protocols/efa_proto_zero_copy.h"
 #include <errno.h>
 
 /*

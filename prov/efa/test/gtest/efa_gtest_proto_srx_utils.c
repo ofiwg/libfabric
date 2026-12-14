@@ -9,7 +9,7 @@
 #include "proto/efa_proto_msg_fiops.h"
 #include "proto/efa_proto_pke_rtm.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
+#include "proto/protocols/efa_proto_eager.h"
 
 static int efa_test_srx_callback_invocations;
 

@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: Copyright Amazon.com, Inc. or its affiliates. All
  * rights reserved. */
 
-#include "efa_proto_proto_atomic.h"
+#include "efa_proto_atomic.h"
 #include "efa_proto_ep.h"
 #include "efa_proto_ope.h"
 #include "efa_proto_peer.h"

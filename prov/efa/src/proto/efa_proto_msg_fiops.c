@@ -20,8 +20,8 @@
 
 #include "efa_mr.h"
 #include "efa_proto_proto.h"
-#include "protocols/efa_proto_proto_eager.h"
-#include "protocols/efa_proto_proto_zero_copy.h"
+#include "protocols/efa_proto_eager.h"
+#include "protocols/efa_proto_zero_copy.h"
 #include "efa_proto_tracepoint.h"
 
 /**

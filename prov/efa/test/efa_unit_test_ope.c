@@ -6,11 +6,11 @@
 #include "proto/efa_proto_pke_nonreq.h"
 #include "proto/efa_proto_mr.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_atomic.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_longread.h"
-#include "proto/protocols/efa_proto_proto_longcts_rtr.h"
-#include "proto/protocols/efa_proto_proto_medium.h"
+#include "proto/protocols/efa_proto_atomic.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_longread.h"
+#include "proto/protocols/efa_proto_longcts_rtr.h"
+#include "proto/protocols/efa_proto_medium.h"
 #include "ofi_util.h"
 
 typedef void (*efa_proto_ope_handle_error_func_t)(struct efa_proto_ope *ope, int err, int prov_errno);

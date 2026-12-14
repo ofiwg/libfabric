@@ -17,11 +17,11 @@
 #include "proto/efa_proto_pke_utils.h"
 #include "proto/efa_proto_protocol.h"
 #include "proto/efa_proto_srx.h"
-#include "proto/protocols/efa_proto_proto_eager.h"
-#include "proto/protocols/efa_proto_proto_longcts.h"
-#include "proto/protocols/efa_proto_proto_longread.h"
-#include "proto/protocols/efa_proto_proto_medium.h"
-#include "proto/protocols/efa_proto_proto_runtread.h"
+#include "proto/protocols/efa_proto_eager.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_longread.h"
+#include "proto/protocols/efa_proto_medium.h"
+#include "proto/protocols/efa_proto_runtread.h"
 
 int efa_test_rtm_read_nack_missing_rxe(struct fid_ep *ep, fi_addr_t peer_addr,
 				       int tagged, ssize_t *ret)

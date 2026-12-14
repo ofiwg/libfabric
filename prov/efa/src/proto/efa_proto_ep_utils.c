@@ -22,7 +22,7 @@
 #include "efa_proto_cq.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_pke_rtw.h"
-#include "protocols/efa_proto_proto_eager_write.h"
+#include "protocols/efa_proto_eager_write.h"
 
 struct efa_ep_addr *efa_proto_ep_raw_addr(struct efa_proto_ep *ep)
 {
