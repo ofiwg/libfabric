@@ -134,11 +134,11 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 	g_ctrl.ope = ope;
 
 	/* Distinct values so an assertion cannot pass on the wrong field. */
-	ope->tx_id = 0x11;
-	ope->rx_id = 0x22;
+	ope->local_ope_id = 0x11;
+	ope->remote_ope_id = 0x22;
 	ope->msg_id = 0x33;
-	out->ids.tx_id = ope->tx_id;
-	out->ids.rx_id = ope->rx_id;
+	out->ids.local_ope_id = ope->local_ope_id;
+	out->ids.remote_ope_id = ope->remote_ope_id;
 	out->ids.msg_id = ope->msg_id;
 	out->ids.connid = efa_proto_ep_raw_addr(ep)->qkey;
 
