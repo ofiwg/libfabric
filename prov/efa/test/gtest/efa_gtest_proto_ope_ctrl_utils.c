@@ -569,14 +569,14 @@ void efa_test_ctrl_drive_continuation(struct fid_ep *ep, int tx_full,
 		     container_of(efa_proto_ep->base_ep.util_ep.rx_cq,
 				  struct efa_proto_cq, efa_cq.util_cq);
 
-	EFA_GENLOCK_LOCK(&cq->progress_ep_list_lock,
+	EFA_GENLOCK_LOCK(&cq->progress.lock,
 			 efa_progress_ep_list_lock_sym);
 	EFA_GENLOCK_LOCK(&efa_proto_ep->srx_lock, efa_srx_lock_sym);
 
 	efa_proto_ep_progress_peers_and_queues(efa_proto_ep);
 
 	EFA_GENLOCK_UNLOCK(&efa_proto_ep->srx_lock, efa_srx_lock_sym);
-	EFA_GENLOCK_UNLOCK(&cq->progress_ep_list_lock,
+	EFA_GENLOCK_UNLOCK(&cq->progress.lock,
 			   efa_progress_ep_list_lock_sym);
 
 	if (g_ctrl.saved_outstanding_valid) {

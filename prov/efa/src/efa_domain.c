@@ -541,15 +541,16 @@ static int efa_domain_cq_open_ext(struct fid_domain *domain_fid,
 		return -FI_EOPNOTSUPP;
 	}
 
-	cq = calloc(1, sizeof(*cq));
-	if (!cq)
+	if (ofi_memalign((void **) &cq, _Alignof(struct efa_cq), sizeof(*cq)))
 		return -FI_ENOMEM;
+	memset(cq, 0, sizeof(*cq));
 
 	/*
 	 * CQ polling is safe when CPU virtual address is provided in buffer.
 	 * Otherwise, the memory is on GPU and the use of CQ poll interfaces should be avoided.
 	 */
-	cq->poll_ibv_cq = efa_cq_init_attr->ext_mem_dmabuf.buffer ? efa_cq_poll_ibv_cq: efa_cq_ext_no_poll_ibv_cq;
+	cq->poll.poll_ibv_cq = efa_cq_init_attr->ext_mem_dmabuf.buffer ?
+		efa_cq_poll_ibv_cq : efa_cq_ext_no_poll_ibv_cq;
 	err = ofi_cq_init(&efa_prov, domain_fid, attr, &cq->util_cq,
 			  efa_cq_init_attr->ext_mem_dmabuf.buffer ?
 				  &efa_cq_progress :
@@ -586,7 +587,7 @@ err_free_util_cq:
 		EFA_WARN(FI_LOG_CQ, "Unable to close util cq: %s\n",
 			 fi_strerror(-retv));
 err_free_cq:
-	free(cq);
+	ofi_freealign(cq);
 	return err;
 }
 #else

@@ -65,7 +65,7 @@ void test_efa_rnr_queue_and_resend_impl(void **state, uint32_t op)
 	assert_int_equal(efa_proto_ep->efa_rnr_queued_pkt_cnt, 1);
 	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->rnr_queued_pkt_cnt, 1);
 	assert_true(efa_proto_ep->needs_progress);
-	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));
+	assert_false(dlist_empty(&efa_proto_cq->progress.ep_list));
 	/* First RNR must NOT put the peer in backoff. */
 	assert_int_equal(efa_proto_ep_get_peer_explicit(efa_proto_ep, peer_addr)->flags & EFA_PROTO_PEER_IN_BACKOFF, 0);
 

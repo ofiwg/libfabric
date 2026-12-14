@@ -497,7 +497,7 @@ void test_efa_proto_ep_rma_queue_before_handshake(void **state, int op)
 
 	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
 	assert_true(efa_proto_ep->needs_progress);
-	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));
+	assert_false(dlist_empty(&efa_proto_cq->progress.ep_list));
 
 	/* Fill remaining slots up to the limit (1 already queued) */
 	for (i = 1; i < EFA_PROTO_MAX_QUEUED_OPE_BEFORE_HANDSHAKE; i++) {
@@ -2689,16 +2689,16 @@ void test_efa_proto_ep_progress_list_enqueue_and_dequeue(void **state)
 	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
 
 	assert_false(efa_proto_ep->needs_progress);
-	assert_true(dlist_empty(&efa_proto_cq->progress_ep_list));
+	assert_true(dlist_empty(&efa_proto_cq->progress.ep_list));
 
 	efa_proto_ep_enqueue_progress_list(efa_proto_ep);
 	assert_true(efa_proto_ep->needs_progress);
-	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));
+	assert_false(dlist_empty(&efa_proto_cq->progress.ep_list));
 
 	/* Calling again is idempotent: EP is still on list exactly once */
 	efa_proto_ep_enqueue_progress_list(efa_proto_ep);
 	assert_true(efa_proto_ep->needs_progress);
-	assert_false(dlist_empty(&efa_proto_cq->progress_ep_list));
+	assert_false(dlist_empty(&efa_proto_cq->progress.ep_list));
 
 	/*
 	 * With all internal queued-work lists empty, calling
@@ -2713,7 +2713,7 @@ void test_efa_proto_ep_progress_list_enqueue_and_dequeue(void **state)
 	efa_proto_ep_progress_peers_and_queues(efa_proto_ep);
 
 	assert_false(efa_proto_ep->needs_progress);
-	assert_true(dlist_empty(&efa_proto_cq->progress_ep_list));
+	assert_true(dlist_empty(&efa_proto_cq->progress.ep_list));
 }
 
 /**

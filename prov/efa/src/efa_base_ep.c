@@ -219,14 +219,14 @@ int efa_base_ep_destruct_qp_unsafe(struct efa_base_ep *base_ep)
 	if (tx_cq) {
 		err = 0;
 		while (err != ENOENT) {
-			err = tx_cq->poll_ibv_cq(-1, &tx_cq->ibv_cq);
+			err = tx_cq->poll.poll_ibv_cq(-1, &tx_cq->ibv_cq);
 		}
 	}
 
 	if (rx_cq && rx_cq != tx_cq) {
 		err = 0;
 		while (err != ENOENT) {
-			err = rx_cq->poll_ibv_cq(-1, &rx_cq->ibv_cq);
+			err = rx_cq->poll.poll_ibv_cq(-1, &rx_cq->ibv_cq);
 		}
 	}
 

@@ -1143,10 +1143,10 @@ void efa_proto_ep_enqueue_progress_list(struct efa_proto_ep *ep)
 	ep->needs_progress = true;
 
 	cq = efa_proto_ep_get_progress_cq(ep);
-	EFA_GENLOCK_LOCK(&cq->progress_ep_list_lock,
+	EFA_GENLOCK_LOCK(&cq->progress.lock,
 			 efa_progress_ep_list_lock_sym);
-	dlist_insert_tail(&ep->progress_ep_entry, &cq->progress_ep_list);
-	EFA_GENLOCK_UNLOCK(&cq->progress_ep_list_lock,
+	dlist_insert_tail(&ep->progress_ep_entry, &cq->progress.ep_list);
+	EFA_GENLOCK_UNLOCK(&cq->progress.lock,
 			   efa_progress_ep_list_lock_sym);
 }
 
@@ -1166,10 +1166,10 @@ void efa_proto_ep_dequeue_progress_list(struct efa_proto_ep *ep)
 	ep->needs_progress = false;
 
 	cq = efa_proto_ep_get_progress_cq(ep);
-	EFA_GENLOCK_LOCK(&cq->progress_ep_list_lock,
+	EFA_GENLOCK_LOCK(&cq->progress.lock,
 			 efa_progress_ep_list_lock_sym);
 	dlist_remove(&ep->progress_ep_entry);
-	EFA_GENLOCK_UNLOCK(&cq->progress_ep_list_lock,
+	EFA_GENLOCK_UNLOCK(&cq->progress.lock,
 			   efa_progress_ep_list_lock_sym);
 }
 
