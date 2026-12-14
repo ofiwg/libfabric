@@ -405,6 +405,15 @@ functional_fi_rdm_rma_order_SOURCES = \
 	functional/rdm_rma_order.c
 functional_fi_rdm_rma_order_LDADD = libfabtests.la
 
+# Opt in with make functional/fi_musa_saw MUSA_HOME=/usr/local/musa
+CLEANFILES = functional/musa_saw.o functional/fi_musa_saw
+functional/musa_saw.o: $(srcdir)/functional/musa_saw.mu
+	$(MUSA_HOME)/bin/mcc -fPIC -c $< -o $@
+
+functional/fi_musa_saw: $(srcdir)/functional/rdm_rma_order.c functional/musa_saw.o libfabtests.la
+	$(LINK) $(AM_CPPFLAGS) $(CPPFLAGS) -DFT_MUSA_SAW $^ \
+		-L$(MUSA_HOME)/lib -lmusart -lstdc++ $(LIBS)
+
 functional_fi_flood_SOURCES = \
 	 functional/flood.c
 functional_fi_flood_LDADD = libfabtests.la
@@ -762,7 +771,7 @@ nroff:
 
 SUBDIRS =
 DIST_SUBDIRS =
-EXTRA_DIST =
+EXTRA_DIST = functional/musa_saw.mu
 
 include prov/efa/Makefile.include
 if !MACOS

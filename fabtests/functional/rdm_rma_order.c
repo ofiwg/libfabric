@@ -341,6 +341,20 @@ static int init_saw(size_t n)
 	return ft_get_tx_comp(tx_seq);
 }
 
+#ifdef FT_MUSA_SAW
+extern int ft_musa_check_saw(const void *data, size_t len);
+
+static int prepare_saw(size_t n)
+{
+	/* The sentinel must not match pattern_big before the write. */
+	if (ft_musa_check_saw(region(), n) != 1) {
+		FT_ERR("MUSA SAW negative control failed");
+		return -FI_EIO;
+	}
+	return 0;
+}
+#endif
+
 static int react_saw(size_t n)
 {
 	int ret;
@@ -350,7 +364,15 @@ static int react_saw(size_t n)
 		return ret;
 
 	/* seeing the send means the write before it has landed */
+#ifdef FT_MUSA_SAW
+	ret = ft_musa_check_saw(region(), n);
+	if (ret < 0)
+		return -FI_EIO;
+	check_failed = ret;
+	return 0;
+#else
 	return check_bytes("SAW target", region(), n, 0, NULL, pattern_big);
+#endif
 }
 
 static int init_sar(size_t n)
@@ -653,7 +675,11 @@ static const struct order_case cases[] = {
 		.reads = false,
 		.target_state = TARGET_SENTINEL,
 		.recvs = 1,
+#ifdef FT_MUSA_SAW
+		.prepare = prepare_saw,
+#else
 		.prepare = NULL,
+#endif
 		.initiate = init_saw,
 		.react = react_saw,
 		.verify_target = NULL,
@@ -1224,6 +1250,9 @@ static int size_buffers(void)
 
 int main(int argc, char **argv)
 {
+#ifdef FT_MUSA_SAW
+	char saw[] = "saw";
+#endif
 	int op, ret, cleanup_ret;
 
 	opts = INIT_OPTS;
@@ -1267,6 +1296,15 @@ int main(int argc, char **argv)
 
 	if (optind < argc)
 		opts.dst_addr = argv[optind];
+
+#ifdef FT_MUSA_SAW
+	if (!opts.dst_addr && opts.iface != FI_HMEM_MUSA) {
+		FT_ERR("fi_musa_saw requires -D musa on the target");
+		ret = EXIT_FAILURE;
+		goto out;
+	}
+	parse_cases(saw);
+#endif
 
 	if (opts.iterations < 1) {
 		FT_ERR("-I must be at least 1");
