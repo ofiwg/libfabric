@@ -203,6 +203,9 @@ static int sm2_progress_cma(struct sm2_ep *ep,
 	struct ofi_mr **mr = (struct ofi_mr **) rx_entry->desc;
 	enum fi_hmem_iface iface;
 
+	if (ofi_mr_has_musa(mr, rx_entry->count))
+		return -FI_EOPNOTSUPP;
+
 	if (mr && mr[0])
 		iface = mr[0]->iface;
 	else

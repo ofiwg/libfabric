@@ -359,6 +359,19 @@ static inline bool ofi_mr_all_host(struct ofi_mr **mr, size_t count)
 	return true;
 }
 
+static inline bool ofi_mr_has_musa(struct ofi_mr **mr, size_t count)
+{
+#if HAVE_MUSA
+	size_t i;
+
+	for (i = 0; mr && i < count; i++) {
+		if (mr[i] && mr[i]->iface == FI_HMEM_MUSA)
+			return true;
+	}
+#endif
+	return false;
+}
+
 static inline
 void ofi_mr_get_iov_from_dmabuf(struct iovec *iov,
 				 const struct fi_mr_dmabuf *dmabuf,

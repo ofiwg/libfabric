@@ -69,6 +69,10 @@ static inline int sm2_select_proto(void **desc, size_t iov_count,
 	if (total_len <= SM2_INJECT_SIZE)
 		return sm2_proto_inject;
 
+	/* CMA cannot access device pointers, even in a mixed IOV. */
+	if (ofi_mr_has_musa((struct ofi_mr **) desc, iov_count))
+		return -FI_EOPNOTSUPP;
+
 	return sm2_proto_cma;
 }
 
@@ -135,6 +139,10 @@ static ssize_t sm2_generic_sendmsg(struct sm2_ep *ep, const struct iovec *iov,
 	assert(!(op_flags & FI_INJECT) || total_len <= SM2_INJECT_SIZE);
 
 	proto = sm2_select_proto(desc, iov_count, op_flags, total_len);
+	if (proto < 0) {
+		ret = proto;
+		goto unlock_cq;
+	}
 	ret = sm2_proto_ops[proto](ep, peer_smr, peer_gid, op, tag, data,
 				   op_flags, mr, iov, iov_count, total_len,
 				   context);
