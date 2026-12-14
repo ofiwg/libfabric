@@ -264,6 +264,8 @@ bool musa_is_addr_valid(const void *addr, uint64_t *device, uint64_t *flags);
 int musa_host_register(void *ptr, size_t size);
 int musa_host_unregister(void *ptr);
 int musa_get_base_addr(const void *ptr, size_t len, void **base, size_t *size);
+int musa_get_dmabuf_fd(const void *addr, uint64_t len, int *fd, uint64_t *offset);
+int musa_put_dmabuf_fd(int fd);
 int musa_dev_alloc(uint64_t device, uint64_t size, uint64_t alignment,
 		   uint64_t flags, void **addr, int *fd, uint64_t *offset);
 void musa_dev_free(uint64_t device, void *addr);
