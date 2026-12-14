@@ -7,7 +7,7 @@
 #include "efa_prov_info.h"
 #include "efa_user_info.h"
 #include "ofi_hmem.h"
-#include "proto/efa_proto_proto.h"
+#include "proto/efa_proto_iface.h"
 
 struct efa_env efa_env = {
 	.iface = "all",

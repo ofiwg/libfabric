@@ -19,7 +19,7 @@
 #include "efa_proto_pke_req.h"
 
 #include "efa_mr.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 #include "protocols/efa_proto_eager.h"
 #include "protocols/efa_proto_zero_copy.h"
 #include "efa_proto_tracepoint.h"

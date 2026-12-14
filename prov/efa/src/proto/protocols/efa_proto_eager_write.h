@@ -4,7 +4,7 @@
 #ifndef _EFA_PROTO_EAGER_WRITE_H
 #define _EFA_PROTO_EAGER_WRITE_H
 
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 
 extern struct efa_proto_proto efa_proto_proto_eager_write;
 

@@ -9,7 +9,7 @@
 #include "efa_proto_pke_cmd.h"
 #include "efa_proto_pke_rtm.h"
 #include "efa_proto_pke_rtw.h"
-#include "efa_proto_proto.h"
+#include "efa_proto_iface.h"
 #include "protocols/efa_proto_eager.h"
 #include "protocols/efa_proto_eager_write.h"
 #include "protocols/efa_proto_medium.h"
