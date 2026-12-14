@@ -94,7 +94,7 @@ static struct fi_ops_mr lnx_mr_ops = {
 static int lnx_open_core_domains(struct lnx_fabric *lnx_fab, void *context,
 				 struct lnx_domain *lnx_dom)
 {
-	int rc, i;
+	int rc, i, num_doms = 0;
 	char *prov_name;
 	struct fi_info *itr;
 	struct lnx_core_fabric *cf;
@@ -103,10 +103,10 @@ static int lnx_open_core_domains(struct lnx_fabric *lnx_fab, void *context,
 	for (i = 0; i < lnx_fab->lf_num_fabs; i++) {
 		cf = &lnx_fab->lf_core_fabrics[i];
 		for (itr = cf->cf_info; itr; itr = itr->next)
-			lnx_dom->ld_num_doms++;
+			num_doms++;
 	}
 
-	if (lnx_dom->ld_num_doms >= LNX_MAX_LOCAL_EPS) {
+	if (num_doms >= LNX_MAX_LOCAL_EPS) {
 		FI_WARN(&lnx_prov, FI_LOG_FABRIC,
 			"Too many domains to link. Maximum allowed: %d\n",
 			LNX_MAX_LOCAL_EPS);
@@ -114,12 +114,10 @@ static int lnx_open_core_domains(struct lnx_fabric *lnx_fab, void *context,
 	}
 
 	lnx_dom->ld_core_domains = calloc(
-				lnx_dom->ld_num_doms,
+				num_doms,
 				sizeof(*lnx_dom->ld_core_domains));
 	if (!lnx_dom->ld_core_domains)
 		return -FI_ENOMEM;
-
-	lnx_dom->ld_num_doms = 0;
 
 	for (i = 0; i < lnx_fab->lf_num_fabs; i++) {
 		cf = &lnx_fab->lf_core_fabrics[i];
