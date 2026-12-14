@@ -80,7 +80,7 @@ static void efa_proto_rma_txe_init(struct efa_proto_ep *ep,
 	assert(msg_rma->rma_iov_count > 0);
 	assert(msg_rma->rma_iov);
 
-	efa_proto_proto_txe_init_buffers(ep, msg, txe);
+	efa_proto_txe_init_buffers(ep, msg, txe);
 	txe->peer = peer;
 	txe->op = op;
 	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
@@ -242,7 +242,7 @@ ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 			      : FI_HMEM_SYSTEM) != FI_HMEM_SYNAPSEAI);
 
 	/* Use a registered read protocol if one applies. */
-	efa_proto_proto_select_emulated_read_protocol(ep, txe->peer, txe, &proto);
+	efa_proto_select_emulated_read_protocol(ep, txe->peer, txe, &proto);
 	assert(proto && "No emulated read protocol was selected for the transfer");
 	return 0;
 }
@@ -325,7 +325,7 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 		err = efa_proto_rma_choose_read_protocol(efa_proto_ep, txe);
 		if (OFI_UNLIKELY(err)) {
 			/* the txe is not constructed, so it is on no list */
-			efa_proto_proto_release_selection_mrs(txe);
+			efa_proto_release_selection_mrs(txe);
 			ofi_buf_free(txe);
 			txe = NULL;
 			goto out;
@@ -499,7 +499,7 @@ ssize_t efa_proto_rma_read(struct fid_ep *ep, void *buf, size_t len, void *desc,
  *
  * The peer RDMA-reads the source buffer, so this requires local p2p, a read
  * capable peer, and a registrable source buffer. The write size is checked
- * against longread_write.MIN by efa_proto_proto_longread_write_can_use().
+ * against longread_write.MIN by efa_proto_longread_write_can_use().
  */
 bool efa_proto_rma_should_write_using_longread(struct efa_proto_ep *ep,
 					     struct efa_proto_ope *txe,
@@ -577,7 +577,7 @@ ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
 		return 0;
 
 	/* Use a registered write protocol if one applies. */
-	efa_proto_proto_select_emulated_write_protocol(ep, txe->peer, txe,
+	efa_proto_select_emulated_write_protocol(ep, txe->peer, txe,
 						     use_p2p, &proto);
 	if (OFI_UNLIKELY(!proto)) {
 		EFA_WARN(FI_LOG_EP_DATA,
@@ -656,7 +656,7 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 		err = efa_proto_rma_choose_write_protocol(efa_proto_ep, txe);
 		if (OFI_UNLIKELY(err)) {
 			/* the txe is not constructed, so it is on no list */
-			efa_proto_proto_release_selection_mrs(txe);
+			efa_proto_release_selection_mrs(txe);
 			ofi_buf_free(txe);
 			goto out;
 		}

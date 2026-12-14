@@ -2222,7 +2222,7 @@ void test_efa_proto_mr_gen_check_cancels_longcts_ope(void **state)
 	cts_hdr->recv_id = 0;
 	cts_hdr->recv_length = 4096;
 
-	efa_proto_proto_longcts_handle_cts_recv(cts_pke);
+	efa_proto_longcts_handle_cts_recv(cts_pke);
 
 	/* Force RX counters to satisfy invariant after CTS handler released the pke */
 	efa_proto_ep->efa_rx_pkts_to_post = 0;

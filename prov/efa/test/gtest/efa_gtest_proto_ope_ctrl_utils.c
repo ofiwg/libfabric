@@ -463,7 +463,7 @@ size_t efa_test_ctrl_expected_hdr_size(int which)
 
 int efa_test_ctrl_protocol_version(void)
 {
-	return EFA_PROTO_PROTOCOL_VERSION;
+	return EFA_PROTO_VERSION;
 }
 
 uint16_t efa_test_ctrl_connid_hdr_flag(void)

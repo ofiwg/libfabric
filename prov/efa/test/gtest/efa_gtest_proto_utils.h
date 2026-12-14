@@ -5,8 +5,8 @@
 /* C-linkage bridge for the rdm protocol interface tests.
  * See efa_gtest_common_helpers.h for why this exists. */
 
-#ifndef EFA_GTEST_PROTO_PROTO_UTILS_H
-#define EFA_GTEST_PROTO_PROTO_UTILS_H
+#ifndef EFA_GTEST_PROTO_UTILS_H
+#define EFA_GTEST_PROTO_UTILS_H
 
 #include <rdma/fabric.h>
 #include <rdma/fi_domain.h>
@@ -43,7 +43,7 @@ struct efa_test_proto_plan_result {
 };
 
 /**
- * @brief Drive efa_proto_proto_medium_plan_tx_pkes() on a mock txe.
+ * @brief Drive efa_proto_medium_plan_tx_pkes() on a mock txe.
  *
  * A mock txe is what makes the interface and the message length free
  * variables, including an interface this host has no memory for.
@@ -525,4 +525,4 @@ int efa_test_longread_write_read_nack_releases_rxe(
 }
 #endif
 
-#endif /* EFA_GTEST_PROTO_PROTO_UTILS_H */
+#endif /* EFA_GTEST_PROTO_UTILS_H */

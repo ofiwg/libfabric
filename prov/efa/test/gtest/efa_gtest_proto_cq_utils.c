@@ -62,7 +62,7 @@ int efa_test_proto_cq_race_setup(struct fid_ep *ep, struct fid_av *av,
 	handshake_hdr = (struct efa_proto_handshake_hdr *) pke->wiredata;
 	memset(handshake_hdr, 0, sizeof(*handshake_hdr));
 	handshake_hdr->type = EFA_PROTO_HANDSHAKE_PKT;
-	handshake_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	handshake_hdr->version = EFA_PROTO_VERSION;
 	/* The handshake handler reads the device version unconditionally */
 	handshake_hdr->flags = EFA_PROTO_HANDSHAKE_DEVICE_VERSION_HDR;
 	if (with_connid)

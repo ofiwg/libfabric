@@ -307,7 +307,7 @@ static inline int efa_proto_cq_populate_src_efa_ep_addr(
 	efa_ep_addr->qkey = *connid;
 
 	base_hdr = efa_proto_pke_get_base_hdr(pkt_entry);
-	if (base_hdr->version < EFA_PROTO_PROTOCOL_VERSION) {
+	if (base_hdr->version < EFA_PROTO_VERSION) {
 		char self_raw_addr_str[OFI_ADDRSTRLEN];
 		size_t buflen = OFI_ADDRSTRLEN;
 
@@ -319,7 +319,7 @@ static inline int efa_proto_cq_populate_src_efa_ep_addr(
 			 "This host can only support protocol version %d and "
 			 "above.\n",
 			 self_raw_addr_str, base_hdr->version,
-			 EFA_PROTO_PROTOCOL_VERSION);
+			 EFA_PROTO_VERSION);
 		efa_base_ep_write_eq_error(&ep->base_ep, FI_EIO,
 					   FI_EFA_ERR_INVALID_PKT_TYPE);
 		fprintf(stderr,
@@ -328,7 +328,7 @@ static inline int efa_proto_cq_populate_src_efa_ep_addr(
 			"This host can only support protocol version %d and "
 			"above. %s:%d\n",
 			self_raw_addr_str, base_hdr->version,
-			EFA_PROTO_PROTOCOL_VERSION, __FILE__, __LINE__);
+			EFA_PROTO_VERSION, __FILE__, __LINE__);
 		abort();
 	}
 
