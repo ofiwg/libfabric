@@ -199,6 +199,10 @@ static int mr_regattr()
 		ft_fill_mr_attr(&iov[0], dmabuf, n, ft_info_to_mr_access(fi),
 				FT_MR_KEY, opts.iface, opts.device, &attr, flags);
 		ret = fi_mr_regattr(domain, &attr, flags, &mr);
+		if (flags & FI_MR_DMABUF) {
+			for (j = 0; j < n; j++)
+				ft_hmem_put_dmabuf_fd(opts.iface, dmabuf[j].fd);
+		}
 		if (ret) {
 			FT_UNIT_STRERR(err_buf, "fi_mr_regattr failed", ret);
 			goto free_dmabuf;
@@ -247,6 +251,8 @@ static int mr_reg_free_then_alloc()
 				FT_MR_KEY, opts.iface, opts.device, &attr, flags);
 
 		ret = fi_mr_regattr(domain, &attr, flags, &mr);
+		if (flags & FI_MR_DMABUF)
+			ft_hmem_put_dmabuf_fd(opts.iface, dmabuf.fd);
 		if (ret) {
 			FT_UNIT_STRERR(err_buf, "fi_mr_reg failed", ret);
 			goto out;

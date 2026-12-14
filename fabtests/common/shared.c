@@ -457,8 +457,11 @@ int ft_get_dmabuf_from_iov(struct fi_mr_dmabuf *dmabuf,
 		ret = ft_hmem_get_dmabuf_fd(iface,
 			iov[i].iov_base, iov[i].iov_len,
 			&dmabuf_fd, &dmabuf_offset);
-		if (ret)
+		if (ret) {
+			while (i)
+				ft_hmem_put_dmabuf_fd(iface, dmabuf[--i].fd);
 			return ret;
+		}
 
 		dmabuf[i].fd = dmabuf_fd;
 		dmabuf[i].offset = dmabuf_offset;
