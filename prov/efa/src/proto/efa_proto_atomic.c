@@ -124,7 +124,7 @@ efa_proto_atomic_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		assert(atomic_ex);
 		memcpy(&txe->atomic_ex, atomic_ex, sizeof(struct efa_proto_atomic_ex));
 	}
-	txe->atomic_proto = efa_proto_proto_atomic_select(op);
+	txe->atomic_rta = efa_proto_proto_atomic_select_rta(op);
 
 	return txe;
 }
@@ -167,7 +167,7 @@ ssize_t efa_proto_atomic_generic_efa(struct efa_proto_ep *efa_proto_ep,
 
 	txe->msg_id = peer->next_msg_id++;
 
-	assert(txe->atomic_proto);
+	assert(txe->atomic_rta);
 	err = efa_proto_proto_atomic_post(txe);
 
 	if (OFI_UNLIKELY(err)) {

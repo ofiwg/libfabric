@@ -30,9 +30,9 @@
  * outcome is reported.
  */
 static int efa_proto_proto_atomic_req_pkt_type(struct efa_proto_ope *txe){
-	const struct efa_proto_atomic_proto *proto = txe->atomic_proto;
-	return (txe->fi_flags & FI_DELIVERY_COMPLETE) ? proto->req_pkt_type_dc :
-							proto->req_pkt_type;
+	const struct efa_proto_atomic_rta *rta = txe->atomic_rta;
+	return (txe->fi_flags & FI_DELIVERY_COMPLETE) ? rta->req_pkt_type_dc :
+							rta->req_pkt_type;
 }
 
 /**
@@ -71,7 +71,7 @@ static ssize_t efa_proto_proto_atomic_write_init_req_pke(struct efa_proto_pke *p
 	return efa_proto_pke_init_write_rta(pkt_entry, txe);
 }
 
-const struct efa_proto_atomic_proto efa_proto_atomic_write_proto = {
+const struct efa_proto_atomic_rta efa_proto_atomic_write_rta = {
 	.req_pkt_type = EFA_PROTO_WRITE_RTA_PKT,
 	.req_pkt_type_dc = EFA_PROTO_DC_WRITE_RTA_PKT,
 	.get_req_data_size = &efa_proto_proto_atomic_write_get_req_data_size,
@@ -103,7 +103,7 @@ static ssize_t efa_proto_proto_atomic_fetch_init_req_pke(
 	return efa_proto_pke_init_fetch_rta(pkt_entry, txe);
 }
 
-const struct efa_proto_atomic_proto efa_proto_atomic_fetch_proto = {
+const struct efa_proto_atomic_rta efa_proto_atomic_fetch_rta = {
 	.req_pkt_type = EFA_PROTO_FETCH_RTA_PKT,
 	.req_pkt_type_dc = EFA_PROTO_FETCH_RTA_PKT,
 	.get_req_data_size = &efa_proto_proto_atomic_fetch_get_req_data_size,
@@ -146,7 +146,7 @@ static ssize_t efa_proto_proto_atomic_compare_init_req_pke(
 	return efa_proto_pke_init_compare_rta(pkt_entry, txe);
 }
 
-const struct efa_proto_atomic_proto efa_proto_atomic_compare_proto = {
+const struct efa_proto_atomic_rta efa_proto_atomic_compare_rta = {
 	.req_pkt_type = EFA_PROTO_COMPARE_RTA_PKT,
 	.req_pkt_type_dc = EFA_PROTO_COMPARE_RTA_PKT,
 	.get_req_data_size = &efa_proto_proto_atomic_compare_get_req_data_size,
@@ -154,14 +154,15 @@ const struct efa_proto_atomic_proto efa_proto_atomic_compare_proto = {
 	.handle_send_completion = &efa_proto_proto_atomic_response_handle_send_completion,
 };
 
-const struct efa_proto_atomic_proto *efa_proto_proto_atomic_select(uint32_t op) {
+const struct efa_proto_atomic_rta *
+efa_proto_proto_atomic_select_rta(uint32_t op) {
 	switch (op) {
 	case ofi_op_atomic:
-		return &efa_proto_atomic_write_proto;
+		return &efa_proto_atomic_write_rta;
 	case ofi_op_atomic_fetch:
-		return &efa_proto_atomic_fetch_proto;
+		return &efa_proto_atomic_fetch_rta;
 	case ofi_op_atomic_compare:
-		return &efa_proto_atomic_compare_proto;
+		return &efa_proto_atomic_compare_rta;
 	default:
 		return NULL;
 	}
@@ -187,11 +188,11 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 	size_t req_data_size;
 	ssize_t err;
 
-	assert(txe->atomic_proto->get_req_data_size);
-	assert(txe->atomic_proto->init_req_pke);
-	assert(txe->atomic_proto->handle_send_completion);
+	assert(txe->atomic_rta->get_req_data_size);
+	assert(txe->atomic_rta->init_req_pke);
+	assert(txe->atomic_rta->handle_send_completion);
 
-	err = txe->atomic_proto->get_req_data_size(txe, &req_data_size);
+	err = txe->atomic_rta->get_req_data_size(txe, &req_data_size);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_EP_DATA,
 			 "atomic op %u: cannot get the request data size: %s\n",
@@ -225,7 +226,7 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 	if (OFI_UNLIKELY(!pkt_entry))
 		return -FI_EAGAIN;
 
-	err = txe->atomic_proto->init_req_pke(pkt_entry, txe);
+	err = txe->atomic_rta->init_req_pke(pkt_entry, txe);
 	if (OFI_UNLIKELY(err)) {
 		efa_proto_pke_release_tx(pkt_entry);
 		return err;
@@ -233,7 +234,7 @@ static ssize_t efa_proto_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe
 
 	/* Install the callback before posting: the completion may arrive at any
 	 * time after. */
-	pkt_entry->handle_pke = txe->atomic_proto->handle_send_completion;
+	pkt_entry->handle_pke = txe->atomic_rta->handle_send_completion;
 	ep->send_pkt_entry_vec[0] = pkt_entry;
 	ep->send_pkt_entry_vec_size = 1;
 	return FI_SUCCESS;
@@ -244,7 +245,7 @@ ssize_t efa_proto_proto_atomic_post(struct efa_proto_ope *txe)
 	struct efa_proto_ep *ep = txe->ep;
 	ssize_t err;
 
-	assert(txe->atomic_proto);
+	assert(txe->atomic_rta);
 	assert(!txe->proto);
 	assert(txe->op == ofi_op_atomic || txe->op == ofi_op_atomic_fetch ||
 	       txe->op == ofi_op_atomic_compare);
