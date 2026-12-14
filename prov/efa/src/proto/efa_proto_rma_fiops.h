@@ -16,6 +16,13 @@ int efa_proto_rma_verified_copy_iov(struct efa_proto_ep *ep, struct efa_rma_iov 
 
 extern struct fi_ops_rma efa_proto_rma_ops;
 
+void efa_proto_rma_fill_txe(struct efa_proto_ope *txe,
+			    struct efa_proto_ep *ep,
+			    struct efa_proto_peer *peer,
+			    const struct fi_msg *msg, uint32_t op,
+			    uint64_t fi_flags,
+			    uint32_t internal_flags);
+
 struct efa_proto_ope *
 efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		      struct efa_proto_peer *peer,
