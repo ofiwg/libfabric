@@ -107,18 +107,16 @@ rxm_alloc_rndv_buf(struct rxm_ep *rxm_ep, struct rxm_conn *rxm_conn,
 	(*rndv_buf)->rma.count = count;
 
 	if (!rxm_ep->rdm_mr_local) {
-		ret = rxm_msg_mr_regv(rxm_ep, iov, (*rndv_buf)->rma.count, data_len,
-				      rxm_ep->rndv_ops->tx_mr_access,
-				      (*rndv_buf)->rma.mr);
+		ret = rxm_msg_mr_regv(rxm_ep, iov, desc, (*rndv_buf)->rma.count,
+				      data_len, rxm_ep->rndv_ops->tx_mr_access,
+				      (*rndv_buf)->rma.mr, rxm_mr_msg_mr);
 		if (ret)
 			goto err;
-		mr_iov = (*rndv_buf)->rma.mr;
 	} else {
 		for (i = 0; i < count; i++)
 			rxm_mr_msg_mr[i] = ((struct rxm_mr *) desc[i])->msg_mr;
-
-		mr_iov = rxm_mr_msg_mr;
 	}
+	mr_iov = rxm_mr_msg_mr;
 
 	if (rxm_ep->rndv_ops == &rxm_rndv_ops_write) {
 		(*rndv_buf)->write_rndv.conn = rxm_conn;
