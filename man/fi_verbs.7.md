@@ -185,6 +185,8 @@ For FI_HMEM_MUSA, with *FI_VERBS_USE_DMABUF* enabled, the provider
 can export an existing allocation as a DMA-BUF and register the
 requested subrange. If export or import fails, the provider may fall
 back to peer memory.
+Set *FI_LOG_LEVEL* to `info` and *FI_LOG_SUBSYS* to `mr` to check which
+path was used.
 
 An explicit *FI_MR_DMABUF* request never falls back to peer memory.
 The application owns the file descriptor and may close it after
