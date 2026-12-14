@@ -173,6 +173,8 @@ efa_proto_pke_proc_msgrtm_with_callback(
 			return -FI_EINVAL;
 		}
 		rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
+		/* the rest of the message comes on the long CTS protocol */
+		rxe->proto = pkt_entry->proto;
 	} else {
 		rxe = efa_proto_msg_alloc_rxe_for_msgrtm(ep, &pkt_entry);
 		if (OFI_UNLIKELY(!rxe)) {
@@ -240,6 +242,8 @@ efa_proto_pke_proc_tagrtm_with_callback(
 			return -FI_EINVAL;
 		}
 		rxe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
+		/* the rest of the message comes on the long CTS protocol */
+		rxe->proto = pkt_entry->proto;
 	} else {
 		rxe = efa_proto_msg_alloc_rxe_for_tagrtm(ep, &pkt_entry);
 		if (OFI_UNLIKELY(!rxe)) {
