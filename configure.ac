@@ -903,7 +903,8 @@ AS_IF([test x"$with_musa" != x"no"],
 				musa_save_CPPFLAGS="$CPPFLAGS"
 				CPPFLAGS="$CPPFLAGS $musa_CPPFLAGS"
 				AC_CHECK_HEADERS([musa.h],
-					[],
+					[AC_CHECK_DECLS([muMemGetHandleForAddressRange],
+						[], [], [[#include <musa.h>]])],
 					[have_musa=0])
 				CPPFLAGS="$musa_save_CPPFLAGS"
 			])
