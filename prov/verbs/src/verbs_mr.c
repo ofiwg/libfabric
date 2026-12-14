@@ -67,7 +67,7 @@ static struct ibv_mr *vrb_reg_hmem_dmabuf(enum fi_hmem_iface iface,
 	uint64_t offset;
 	struct ibv_mr *mr;
 	int saved_errno = 0;
-	enum { TRY, ALWAYS, NEVER };
+	enum { TRY, TRY_EACH, ALWAYS, NEVER };
 	static int failover_policy[] = {
 		[FI_HMEM_SYSTEM] = ALWAYS,
 		[FI_HMEM_CUDA] = TRY,
@@ -75,7 +75,8 @@ static struct ibv_mr *vrb_reg_hmem_dmabuf(enum fi_hmem_iface iface,
 		[FI_HMEM_ZE] = TRY,
 		[FI_HMEM_NEURON] = NEVER,
 		[FI_HMEM_SYNAPSEAI] = NEVER,
-		[FI_HMEM_MUSA] = NEVER,
+		/* Import support can differ between GPU/NIC pairs. */
+		[FI_HMEM_MUSA] = TRY_EACH,
 	};
 
 	if (failover_policy[iface] == ALWAYS)
@@ -100,13 +101,14 @@ static struct ibv_mr *vrb_reg_hmem_dmabuf(enum fi_hmem_iface iface,
 	errno = saved_errno;
 	saved_errno = 0;
 
-	if (!mr && failover_policy[iface] == TRY &&
+	if (!mr && failover_policy[iface] != NEVER &&
 	    vrb_gl_data.peer_mem_support) {
 		saved_errno = errno;
 		goto failover;
 	}
 
-	failover_policy[iface] = NEVER;
+	if (failover_policy[iface] == TRY)
+		failover_policy[iface] = NEVER;
 	return mr;
 
 failover:
@@ -131,7 +133,8 @@ failover:
 #endif
 
 static int
-vrb_mr_reg_common(struct vrb_mem_desc *md, int vrb_access, const void *base_addr,
+vrb_mr_reg_common(struct vrb_mem_desc *md, int vrb_access,
+		  const struct fi_mr_dmabuf *dmabuf,
 		  const void *buf, size_t len, void *context, enum fi_hmem_iface iface,
 		  uint64_t device, uint64_t flags)
 {
@@ -153,9 +156,9 @@ vrb_mr_reg_common(struct vrb_mem_desc *md, int vrb_access, const void *base_addr
 
 #if VERBS_HAVE_DMABUF_MR
 	if (flags & FI_MR_DMABUF)
-		md->mr = ibv_reg_dmabuf_mr(md->domain->pd, (uintptr_t) buf,
-					   len, (uintptr_t) base_addr + (uintptr_t) buf,
-					   (int) device, vrb_access);
+		md->mr = ibv_reg_dmabuf_mr(md->domain->pd, dmabuf->offset, len,
+					   (uintptr_t) dmabuf->base_addr + dmabuf->offset,
+					   dmabuf->fd, vrb_access);
 	else if (vrb_gl_data.dmabuf_support && iface != FI_HMEM_SYSTEM)
 		md->mr = vrb_reg_hmem_dmabuf(iface, md->domain->pd, buf, len,
 					     vrb_access);
@@ -209,7 +212,7 @@ vrb_mr_ofi2ibv_access(uint64_t ofi_access, struct vrb_domain *domain)
 
 static int
 vrb_mr_nocache_reg(struct vrb_domain *domain, const void *buf, size_t len,
-		   uint64_t access, void *base_addr, uint64_t offset, uint64_t requested_key,
+		   uint64_t access, const struct fi_mr_dmabuf *dmabuf,
 		   uint64_t flags, struct fid_mr **mr, void *context,
 		   enum fi_hmem_iface iface, uint64_t device)
 {
@@ -228,12 +231,8 @@ vrb_mr_nocache_reg(struct vrb_domain *domain, const void *buf, size_t len,
 	if (flags & FI_MR_RELAXED_ORDERING)
 		vrb_access |= IBV_ACCESS_RELAXED_ORDERING;
 #endif
-	if (flags & FI_MR_DMABUF)
-		ret = vrb_mr_reg_common(md, vrb_access, base_addr, (void *) (uintptr_t) offset,
-					len, context, iface, device, flags);
-	else
-		ret = vrb_mr_reg_common(md, vrb_access, NULL, buf, len, context,
-					iface, device, flags);
+	ret = vrb_mr_reg_common(md, vrb_access, dmabuf, buf, len, context,
+				iface, device, flags);
 	if (ret)
 		goto err;
 
@@ -250,7 +249,7 @@ static int
 vrb_reg_dmabuf(struct vrb_domain *domain, const struct fi_mr_attr *attr,
 	       uint64_t flags, struct fid_mr **mr)
 {
-	int ret;
+	uint64_t device;
 
 	if (!vrb_gl_data.dmabuf_support)
 		return -FI_ENOSYS;
@@ -258,12 +257,10 @@ vrb_reg_dmabuf(struct vrb_domain *domain, const struct fi_mr_attr *attr,
 	/* Skip trying to cache the MR.  We don't have a mechanism
 	 * to monitor or verify if the region is invalidated.
 	 */
-	ret = vrb_mr_nocache_reg(domain, NULL, attr->dmabuf->len, attr->access,
-				 attr->dmabuf->base_addr, attr->dmabuf->offset,
-				 attr->requested_key, flags, mr, attr->context,
-				 attr->iface, (uint64_t) attr->dmabuf->fd);
-
-	return ret;
+	device = attr->iface == FI_HMEM_MUSA ? attr->device.musa : attr->dmabuf->fd;
+	return vrb_mr_nocache_reg(domain, (void *) (uintptr_t) attr->dmabuf->offset,
+				  attr->dmabuf->len, attr->access, attr->dmabuf,
+				  flags, mr, attr->context, attr->iface, device);
 }
 
 #else /* VERBS_HAVE_DMABUF_MR */
@@ -378,9 +375,8 @@ vrb_mr_reg_iface(struct fid *fid, const void *buf, size_t len, uint64_t access,
 					requested_key, flags, mr, context,
 					iface, device);
 	else
-		return vrb_mr_nocache_reg(domain, buf, len, access, NULL, offset,
-					  requested_key, flags, mr, context,
-					  iface, device);
+		return vrb_mr_nocache_reg(domain, buf, len, access, NULL, flags,
+					  mr, context, iface, device);
 }
 
 static int
