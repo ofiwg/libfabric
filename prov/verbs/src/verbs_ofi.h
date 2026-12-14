@@ -958,6 +958,22 @@ int vrb_poll_cq(struct vrb_cq *cq, struct ibv_wc *wc);
 void vrb_report_wc(struct vrb_cq *cq, struct ibv_wc *wc);
 void vrb_flush_cq(struct vrb_cq *cq);
 
+/* Scatter-to-CQE may copy inline data with the CPU into a device buffer. */
+static inline bool vrb_musa_recv(void **desc, size_t count)
+{
+#if HAVE_MUSA
+	size_t i;
+
+	for (i = 0; desc && i < count; i++) {
+		struct vrb_mem_desc *md = desc[i];
+
+		if (md && md->info.iface == FI_HMEM_MUSA)
+			return true;
+	}
+#endif
+	return false;
+}
+
 #define vrb_init_sge(buf, len, desc) (struct ibv_sge)	\
 	{ .addr = (uintptr_t) buf,			\
 	  .length = (uint32_t) len,			\
