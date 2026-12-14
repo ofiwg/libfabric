@@ -12,18 +12,25 @@ enum ibv_cq_ex_type {
 	EFADV_CQ
 };
 
+/*
+ * An efa_ibv_cq is the first member of efa_cq, which is allocated 64-byte
+ * aligned, so the first member of this struct starts a cache line.
+ */
 struct efa_ibv_cq {
+	/* cache line 1 start */
+	/* cq fast path fields */
 	struct ibv_cq_ex *ibv_cq_ex;
-	enum ibv_cq_ex_type ibv_cq_ex_type;
+	int poll_err;
 	bool data_path_direct_enabled;
 	bool poll_active;
-	int poll_err;
+	bool unsolicited_write_recv_enabled;
 #if HAVE_EFA_DATA_PATH_DIRECT
 	struct efa_data_path_direct_cq data_path_direct;
 #endif
-	struct ibv_comp_channel	*channel;
-	bool unsolicited_write_recv_enabled;
 	enum context_mode context_mode;
+	/* slow path fields */
+	enum ibv_cq_ex_type ibv_cq_ex_type;
+	struct ibv_comp_channel	*channel;
 };
 
 struct efa_ibv_cq_poll_list_entry {
