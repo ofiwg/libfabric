@@ -47,6 +47,27 @@ static char err_buf[512];
 /*
  * Tests:
  */
+static int mr_musa_device(void)
+{
+	struct fi_mr_dmabuf dmabuf = {0};
+	struct iovec iov = {0};
+	struct fi_mr_attr attr = {0};
+	int device, use_fd;
+
+	for (use_fd = 0; use_fd <= 1; use_fd++) {
+		for (device = 1; device >= 0; device--) {
+			ft_fill_mr_attr(&iov, &dmabuf, 1, 0, 0, FI_HMEM_MUSA,
+					device, &attr, use_fd ? FI_MR_DMABUF : 0);
+			if (attr.iface != FI_HMEM_MUSA || attr.device.musa != device) {
+				sprintf(err_buf, "MUSA device %d not preserved (fd=%d)",
+					device, use_fd);
+				return FAIL;
+			}
+		}
+	}
+	return PASS;
+}
+
 static int mr_reg()
 {
 	int i, j;
@@ -286,6 +307,7 @@ out:
 }
 
 struct test_entry test_array[] = {
+	TEST_ENTRY(mr_musa_device, "Preserve the MUSA device in MR attributes"),
 	TEST_ENTRY(mr_reg, "Test fi_mr_reg across different access combinations"),
 	TEST_ENTRY(mr_regv, "Test fi_mr_regv across various buffer sizes"),
 	TEST_ENTRY(mr_regattr, "Test fi_mr_regattr across various buffer sizes"),
