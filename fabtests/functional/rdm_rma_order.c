@@ -1035,6 +1035,13 @@ static int probe_orders(uint64_t *mask, uint64_t *orders)
 			continue;
 		}
 
+		if (!(info->tx_attr->msg_order & cases[i].order)) {
+			FT_ERR("fi_getinfo succeeded without requested %s ordering",
+			       cases[i].name);
+			fi_freeinfo(info);
+			return -FI_EINVAL;
+		}
+
 		fi_freeinfo(info);
 		*mask |= 1ULL << i;
 		*orders |= cases[i].order;
