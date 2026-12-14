@@ -635,7 +635,7 @@ int efa_prov_info_alloc_for_proto(struct fi_info **prov_info_rdm_ptr,
 
 		prov_info_rdm->ep_attr->protocol = FI_PROTO_EFA;
 		prov_info_rdm->ep_attr->mem_tag_format = FI_TAG_GENERIC;
-		prov_info_rdm->ep_attr->protocol_version = EFA_PROTO_PROTOCOL_VERSION;
+		prov_info_rdm->ep_attr->protocol_version = EFA_PROTO_VERSION;
 		/*
 		 * EFA proto endpoint support message segmentation, hence increase the max_msg_size
 		 */

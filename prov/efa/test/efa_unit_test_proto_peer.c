@@ -733,7 +733,7 @@ static int deliver_peer_error_skip(struct efa_proto_ep *efa_proto_ep,
 	err_hdr = (struct efa_proto_peer_error_hdr *) pkt_entry->wiredata;
 	err_hdr->type = EFA_PROTO_PEER_ERROR_PKT;
 	err_hdr->emitter_ope_type = EFA_PROTO_TXE;
-	err_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	err_hdr->version = EFA_PROTO_VERSION;
 	/* msg_id-only packet (no op_id hint): the receiver decides -- with no
 	 * matched rxe it advances the reorder window past msg_id. */
 	err_hdr->flags = EFA_PROTO_PKT_CONNID_HDR;
@@ -1149,7 +1149,7 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_skip_unblocks_window(
 	err_hdr = (struct efa_proto_peer_error_hdr *) skip_pkt->wiredata;
 	err_hdr->type = EFA_PROTO_PEER_ERROR_PKT;
 	err_hdr->emitter_ope_type = EFA_PROTO_TXE;
-	err_hdr->version = EFA_PROTO_PROTOCOL_VERSION;
+	err_hdr->version = EFA_PROTO_VERSION;
 	/* msg_id-only (no op_id hint): the dispatcher finds no matched rxe and
 	 * routes to the abort-marker path, consuming the packet. */
 	err_hdr->flags = EFA_PROTO_PKT_CONNID_HDR;
