@@ -59,7 +59,7 @@ ssize_t efa_proto_msg_post_rtm_proto(struct efa_proto_ep *ep, struct efa_proto_o
 ssize_t efa_proto_msg_repost_rtm_proto(struct efa_proto_ep *ep,
 				     struct efa_proto_ope *txe);
 /*
- * The following 2 OP structures are defined in efa_proto_msg.c and is
+ * The following 2 OP structures are defined in efa_proto_msg_fiops.c and is
  * used by #efa_proto_ep_open()
  */
 extern struct fi_ops_msg efa_proto_msg_ops;

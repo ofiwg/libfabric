@@ -16,7 +16,7 @@
 #include "protocols/efa_proto_proto_runtread.h"
 #include "protocols/efa_proto_proto_longcts_rtr.h"
 #include "protocols/efa_proto_proto_short_rtr.h"
-#include "efa_proto_msg.h"
+#include "efa_proto_msg_fiops.h"
 
 /**
  * @brief Undo the memory registrations the selection loop made.

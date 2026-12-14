@@ -4,7 +4,7 @@
 #include "efa_unit_tests.h"
 #include "proto/efa_proto_cq.h"
 #include "proto/efa_proto_cntr.h"
-#include "proto/efa_proto_atomic.h"
+#include "proto/efa_proto_atomic_fiops.h"
 
 /**
  * @brief Verify the info type in struct efa_domain for efa-proto RDM path

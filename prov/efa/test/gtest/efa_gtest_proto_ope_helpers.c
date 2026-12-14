@@ -15,7 +15,7 @@
 #include "proto/efa_proto_peer.h"
 #include "proto/efa_proto_protocol.h"
 #include "proto/efa_proto_pke_nonreq.h"
-#include "proto/efa_proto_rma.h"
+#include "proto/efa_proto_rma_fiops.h"
 #include "proto/efa_proto_srx.h"
 #include "proto/protocols/efa_proto_proto_longcts.h"
 #include "ofi_util.h"

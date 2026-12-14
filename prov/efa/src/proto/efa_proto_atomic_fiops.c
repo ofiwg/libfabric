@@ -5,9 +5,9 @@
 #include <ofi_atomic.h>
 #include "efa.h"
 #include "efa_proto_fabric.h"
-#include "efa_proto_rma.h"
+#include "efa_proto_rma_fiops.h"
 #include "efa_cntr.h"
-#include "efa_proto_atomic.h"
+#include "efa_proto_atomic_fiops.h"
 #include "protocols/efa_proto_proto_atomic.h"
 
 static int efa_proto_atomic_validate_counts(const struct fi_msg_atomic *msg,

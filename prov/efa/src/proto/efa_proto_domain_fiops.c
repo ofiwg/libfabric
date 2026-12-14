@@ -13,7 +13,7 @@
 #include "efa_domain_util.h"
 #include "efa_proto_cntr.h"
 #include "efa_proto_cq.h"
-#include "efa_proto_atomic.h"
+#include "efa_proto_atomic_fiops.h"
 #include "efa_proto_domain.h"
 #include "efa_proto_fabric.h"
 #include "efa_proto_mr.h"

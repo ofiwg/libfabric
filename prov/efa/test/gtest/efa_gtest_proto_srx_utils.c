@@ -6,7 +6,7 @@
 #include "efa.h"
 #include "efa_env.h"
 #include "proto/efa_proto_ep.h"
-#include "proto/efa_proto_msg.h"
+#include "proto/efa_proto_msg_fiops.h"
 #include "proto/efa_proto_pke_rtm.h"
 #include "proto/efa_proto_srx.h"
 #include "proto/protocols/efa_proto_proto_eager.h"
