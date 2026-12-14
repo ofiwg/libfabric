@@ -239,7 +239,23 @@ static ssize_t efa_proto_atomic_construct_tx_pke(struct efa_proto_ope *txe){
 	return FI_SUCCESS;
 }
 
-EFA_PROTO_IFACE_DEF(atomic);
+/**
+ * @brief Fill the txe of an atomic
+ */
+static void efa_proto_atomic_fill_txe(struct efa_proto_ope *txe,
+				      struct efa_proto_ep *ep,
+				      struct efa_proto_peer *peer,
+				      const struct fi_msg *msg,
+				      uint32_t op, uint64_t fi_flags,
+				      uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+}
+
+EFA_PROTO_IFACE_DEF(atomic,
+	.fill_txe = &efa_proto_atomic_fill_txe,
+);
 
 ssize_t efa_proto_atomic_post(struct efa_proto_ope *txe)
 {

@@ -104,11 +104,10 @@ void efa_proto_txe_construct(struct efa_proto_ope *txe,
 			   uint64_t fi_flags, uint32_t internal_flags)
 {
 	efa_proto_txe_init_buffers(ep, msg, txe);
-	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
-				     internal_flags);
-
-	txe->req_pkt_type = 0;
 	txe->proto = proto;
+	assert(proto->fill_txe);
+	proto->fill_txe(txe, ep, peer, msg, op, fi_flags, internal_flags);
+	txe->req_pkt_type = 0;
 }
 
 #if ENABLE_DEBUG
@@ -259,12 +258,12 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 
 	msg.context = old.cq_entry.op_context;
 	msg.data = old.cq_entry.data;
-	efa_proto_txe_construct_common(new_txe, ep, old.peer, &msg, old.op,
-				     old.fi_flags, old.internal_flags);
+	proto->fill_txe(new_txe, ep, old.peer, &msg, old.op, old.fi_flags,
+			old.internal_flags);
 
 	new_txe->fi_flags = old.fi_flags;
 	new_txe->tag = old.tag;
-	new_txe->cq_entry.tag = old.tag;
+	new_txe->cq_entry.tag = old.cq_entry.tag;
 	new_txe->state = old.state;
 	new_txe->msg_id = old.msg_id;
 	new_txe->remote_ope_id = old.remote_ope_id;

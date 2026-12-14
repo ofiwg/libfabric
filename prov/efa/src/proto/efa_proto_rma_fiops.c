@@ -68,6 +68,21 @@ static inline void efa_proto_rma_msg(const struct fi_msg_rma *msg_rma,
 }
 
 /**
+ * @brief Fill the txe of an RMA that waits for the handshake, or that the
+ * device does
+ */
+void efa_proto_rma_fill_txe(struct efa_proto_ope *txe,
+			    struct efa_proto_ep *ep,
+			    struct efa_proto_peer *peer,
+			    const struct fi_msg *msg, uint32_t op,
+			    uint64_t fi_flags,
+			    uint32_t internal_flags)
+{
+	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
+				     internal_flags);
+}
+
+/**
  * @brief Fill in the txe fields that choosing an RMA's protocol reads
  *
  * The txe is not constructed yet. efa_proto_rma_txe_fill() constructs it
@@ -106,8 +121,7 @@ static void efa_proto_rma_txe_fill(struct efa_proto_ope *txe,
 				 uint32_t op, uint64_t fi_flags,
 				 uint32_t internal_flags)
 {
-	efa_proto_txe_construct_common(txe, ep, peer, msg, op, fi_flags,
-				     internal_flags);
+	txe->proto->fill_txe(txe, ep, peer, msg, op, fi_flags, internal_flags);
 	/* efa_proto_txe_construct_common() clears the remote iov count */
 	txe->rma_iov_count = msg_rma->rma_iov_count;
 }
