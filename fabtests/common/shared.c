@@ -418,6 +418,9 @@ void ft_fill_mr_attr(struct iovec *iov, struct fi_mr_dmabuf *dmabuf,
 	case FI_HMEM_CUDA:
 		attr->device.cuda = device;
 		break;
+	case FI_HMEM_MUSA:
+		attr->device.musa = device;
+		break;
 	default:
 		break;
 	}
