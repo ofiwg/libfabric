@@ -4042,7 +4042,7 @@ void test_efa_proto_pke_handle_peer_error_recv_atomic_txe_dropped(void **state)
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_atomic_fetch);
 	assert_non_null(txe);
 	txe->msg_id = 0x1234;
-	txe->atomic_proto = &efa_proto_atomic_fetch_proto;
+	txe->atomic_rta = &efa_proto_atomic_fetch_rta;
 	tx_id = txe->tx_id;
 
 	request_pke = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
@@ -4088,7 +4088,7 @@ void test_efa_proto_pke_handle_peer_error_recv_atomic_txe_dropped(void **state)
 	 * Reproduce the next error CQE from the review finding.  Because the
 	 * bogus PEER_ERROR was dropped, the ordinary atomic error path owns the
 	 * sole TXE release; the old behavior released it once in peer-abort
-	 * progress and then again below the atomic_proto gate.
+	 * progress and then again below the atomic_rta gate.
 	 */
 	efa_proto_pke_handle_tx_error(
 		request_pke, EFA_IO_COMP_STATUS_LOCAL_ERROR_UNRESP_REMOTE);

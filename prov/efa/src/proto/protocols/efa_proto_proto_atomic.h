@@ -17,9 +17,9 @@ struct efa_proto_ope;
  * the callback that owns its send-completion cleanup.
  *
  * Keeping this interface separate from the message protocol avoids coupling
- * the 2 paths. A TXE uses either proto or atomic_proto, never both.
+ * the 2 paths. A TXE uses either proto or atomic_rta, never both.
  */
-struct efa_proto_atomic_proto {
+struct efa_proto_atomic_rta {
 	int req_pkt_type;
 	int req_pkt_type_dc;
 	int (*get_req_data_size)(struct efa_proto_ope *txe, size_t *data_size);
@@ -28,11 +28,12 @@ struct efa_proto_atomic_proto {
 	efa_proto_pke_callback handle_send_completion;
 };
 
-extern const struct efa_proto_atomic_proto efa_proto_atomic_write_proto;
-extern const struct efa_proto_atomic_proto efa_proto_atomic_fetch_proto;
-extern const struct efa_proto_atomic_proto efa_proto_atomic_compare_proto;
+extern const struct efa_proto_atomic_rta efa_proto_atomic_write_rta;
+extern const struct efa_proto_atomic_rta efa_proto_atomic_fetch_rta;
+extern const struct efa_proto_atomic_rta efa_proto_atomic_compare_rta;
 
-const struct efa_proto_atomic_proto *efa_proto_proto_atomic_select(uint32_t op);
+const struct efa_proto_atomic_rta *
+efa_proto_proto_atomic_select_rta(uint32_t op);
 
 ssize_t efa_proto_proto_atomic_post(struct efa_proto_ope *txe);
 

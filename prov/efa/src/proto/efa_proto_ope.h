@@ -10,7 +10,7 @@
 
 #define EFA_PROTO_IOV_LIMIT		(4)
 
-struct efa_proto_atomic_proto;
+struct efa_proto_atomic_rta;
 
 /**
  * @brief EFA proto operation entry (ope) type
@@ -94,7 +94,7 @@ struct efa_proto_ope {
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
 	struct efa_proto_proto *proto; /**< protocol selected for the operation; NULL when it uses none */
-	const struct efa_proto_atomic_proto *atomic_proto;
+	const struct efa_proto_atomic_rta *atomic_rta;
 
 	uint32_t tx_id;
 	uint32_t rx_id;
