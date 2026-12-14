@@ -39,17 +39,24 @@ struct efa_ibv_cq_poll_list_entry {
 };
 
 struct efa_cq {
-	struct util_cq			util_cq;
+	/* cache line 1 start */
+	/* cache line 2 starts inside following struct */
+	/* cq fast path fields */
 	struct efa_ibv_cq		ibv_cq;
 	int	(*poll_ibv_cq)(ssize_t cqe_to_progress, struct efa_ibv_cq *ibv_cq);
-	struct fd_signal		signal;
+	/* Only used by efa-direct cq on util cq bypass path */
+	void (*read_entry)(struct efa_ibv_cq *ibv_cq, void *buf, int opcode);
 	size_t					entry_size;
+	/* cache line 3-7 starts inside following struct */
+	/* shared fast path fields */
+	struct util_cq			util_cq;
+	/* slow path fields */
+	char *err_buf;
+	/* cache line 8 starts inside following struct */
+	struct fd_signal		signal;
 	ofi_atomic32_t			nevents;
 	enum fi_wait_obj		wait_obj;
 	enum fi_cq_wait_cond	wait_cond;
-	/* Only used by efa-direct cq on util cq bypass path */
-	void (*read_entry)(struct efa_ibv_cq *ibv_cq, void *buf, int opcode);
-	char *err_buf;
 };
 
 extern struct fi_ops_cq efa_cq_ops;
