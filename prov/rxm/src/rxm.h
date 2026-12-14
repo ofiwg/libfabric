@@ -533,6 +533,7 @@ struct rxm_rx_buf {
 	struct rxm_rndv_hdr *remote_rndv_hdr;
 	size_t rndv_rma_index;
 	struct fid_mr *mr[RXM_IOV_LIMIT];
+	struct fid_mr *owned_mr[RXM_IOV_LIMIT];
 
 	/* Only differs from pkt.data for unexpected messages */
 	void *data;
@@ -916,7 +917,8 @@ int rxm_conn_process_eq_events(struct rxm_ep *rxm_ep);
 
 void rxm_msg_mr_closev(struct fid_mr **mr, size_t count);
 int rxm_msg_mr_regv(struct rxm_ep *rxm_ep, const struct iovec *iov,
-		    size_t count, size_t reg_limit, uint64_t access,
+		    void **desc, size_t count, size_t reg_limit,
+		    uint64_t access, struct fid_mr **owned_mr,
 		    struct fid_mr **mr);
 int rxm_msg_mr_reg_internal(struct rxm_domain *rxm_domain, const void *buf,
 			    size_t len, uint64_t acs, uint64_t flags,

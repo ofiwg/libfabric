@@ -41,6 +41,7 @@ rxm_ep_rma_reg_iov(struct rxm_ep *rxm_ep, const struct iovec *msg_iov,
 {
 	size_t i, ret, page_size;
 	struct iovec reg_iov[RXM_IOV_LIMIT];
+	struct fid_mr *msg_mr[RXM_IOV_LIMIT];
 
 	assert(iov_count <= RXM_IOV_LIMIT);
 
@@ -61,19 +62,20 @@ rxm_ep_rma_reg_iov(struct rxm_ep *rxm_ep, const struct iovec *msg_iov,
 						msg_iov[i].iov_len, page_size);
 		}
 
-		ret = rxm_msg_mr_regv(rxm_ep, reg_iov, iov_count, SIZE_MAX,
-				      access, rma_buf->rma.mr);
+		ret = rxm_msg_mr_regv(rxm_ep, reg_iov, desc, iov_count,
+				      SIZE_MAX, access, rma_buf->rma.mr,
+				      msg_mr);
 
 		if (ret)
-			ret = rxm_msg_mr_regv(rxm_ep, msg_iov, iov_count,
+			ret = rxm_msg_mr_regv(rxm_ep, msg_iov, desc, iov_count,
 					      SIZE_MAX, access,
-					      rma_buf->rma.mr);
+					      rma_buf->rma.mr, msg_mr);
 
 		if (OFI_UNLIKELY(ret))
 			return ret;
 
 		for (i = 0; i < iov_count; i++)
-			desc_storage[i] = fi_mr_desc(rma_buf->rma.mr[i]);
+			desc_storage[i] = fi_mr_desc(msg_mr[i]);
 		rma_buf->rma.count = (uint8_t) iov_count;
 	} else {
 		for (i = 0; i < iov_count; i++)
