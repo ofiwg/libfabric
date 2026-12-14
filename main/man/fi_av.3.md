@@ -496,14 +496,30 @@ Supported flags are the same as for fi_av_insert.
 
 fi_av_remove removes a set of addresses from an address vector.
 The corresponding fi_addr_t values are invalidated and may not be used in data
-transfer calls.  The behavior of operations in progress that reference the
-removed addresses is undefined. Requesting removal of a fi_addr that is unset
-or outside of the provider's address vector bounds will result in -FI_EINVAL
-being returned.
+transfer calls.  Requesting removal of a fi_addr that is unset or outside of
+the provider's address vector bounds will result in -FI_EINVAL being returned.
 
-Note that removing an address may not disable receiving data from the
-peer endpoint.  fi_av_close will automatically cleanup any associated
-resource.
+Removing an address affects local asynchronous operations that reference it.
+The behavior of a transmit operation to a removed address, or of a receive
+operation posted with a removed address as its source, is undefined if the
+operation is still in progress when the address is removed.  Such a transmit
+may complete successfully or with an error, and such a receive may complete
+successfully, complete with an error, or remain posted without completing.
+Applications should wait for these transmit operations to complete, and cancel
+these receive operations, before removing the address.
+
+Removing an address does not affect data transfers initiated by the peer when
+their delivery does not depend on matching the source address.  This includes
+the target side of RMA and atomic operations, and messages received by an
+endpoint that does not use FI_DIRECTED_RECV.  Such transfers complete as they
+would have if the address had not been removed.  If the endpoint reports
+source addresses (FI_SOURCE), a completion for such a transfer may report
+either the removed fi_addr_t or FI_ADDR_NOTAVAIL, depending on when the
+removal occurred relative to the provider's processing of the transfer.  The
+behavior of receives that match on the source address, with FI_DIRECTED_RECV
+or FI_EXACT_DIRECTED_RECV, is not defined for messages from a removed address.
+
+fi_av_close will automatically cleanup any associated resource.
 
 If the address being removed came from `fi_av_insert_auth_key`, the address
 will only be removed if all endpoints, which have been enabled against the
