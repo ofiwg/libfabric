@@ -167,7 +167,7 @@ int efa_hw_cntr_close(struct fid *fid)
 	}
 
 	efa_cntr_destruct(cntr);
-	free(cntr);
+	ofi_freealign(cntr);
 	return retv;
 }
 

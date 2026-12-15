@@ -88,7 +88,7 @@ static int efa_proto_cntr_close(struct fid *fid)
 	}
 
 	efa_cntr_destruct(&cntr->efa_cntr);
-	free(cntr);
+	ofi_freealign(cntr);
 	return retv;
 }
 
@@ -142,9 +142,9 @@ int efa_proto_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 	struct fi_cntr_attr shm_cntr_attr = {0};
 	struct fi_peer_cntr_context peer_cntr_context = {0};
 
-	cntr = calloc(1, sizeof(*cntr));
-	if (!cntr)
+	if (ofi_memalign((void **) &cntr, EFA_MEM_ALIGNMENT, sizeof(*cntr)))
 		return -FI_ENOMEM;
+	memset(cntr, 0, sizeof(*cntr));
 
 	cntr->need_to_scan_ep_list = false;
 	proto_domain = (struct efa_proto_domain *) container_of(domain, struct efa_domain,
@@ -178,7 +178,7 @@ int efa_proto_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 	return FI_SUCCESS;
 
 free:
-	free(cntr);
+	ofi_freealign(cntr);
 	return ret;
 }
 

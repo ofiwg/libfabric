@@ -11,15 +11,21 @@
 #include "efa_thread_annotations.h"
 
 struct efa_cntr {
-	struct util_cntr util_cntr;
+	/* cache line 1 start */
+	/* cq fast path fields */
 	struct dlist_entry ibv_cq_poll_list
 		OFI_TSA_GUARDED_BY(efa_ibv_cq_poll_list_lock_sym);
 	/* Hardware completion counter */
 	struct ibv_comp_cntr *ibv_comp_cntr;
+	/* cache line 2-4 starts inside following struct */
+	/* shared fast path fields */
+	struct util_cntr util_cntr;
+	/* cq fast path fields */
 	/* Whether completion counter memory is on device (DMABUF) without host mapping */
 	bool comp_use_device_mem;
 	/* Whether error counter memory is on device (DMABUF) without host mapping */
 	bool err_use_device_mem;
+	/* slow path fields */
 	/* Wait object type from fi_cntr_attr */
 	enum fi_wait_obj wait_obj;
 };

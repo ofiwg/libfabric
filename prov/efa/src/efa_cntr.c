@@ -69,7 +69,7 @@ static int efa_cntr_close(struct fid *fid)
 	cntr = container_of(fid, struct efa_cntr, util_cntr.cntr_fid.fid);
 
 	efa_cntr_destruct(cntr);
-	free(cntr);
+	ofi_freealign(cntr);
 	return 0;
 }
 
@@ -131,9 +131,9 @@ int efa_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 	int ret;
 	struct efa_cntr *cntr;
 
-	cntr = calloc(1, sizeof(*cntr));
-	if (!cntr)
+	if (ofi_memalign((void **) &cntr, EFA_MEM_ALIGNMENT, sizeof(*cntr)))
 		return -FI_ENOMEM;
+	memset(cntr, 0, sizeof(*cntr));
 
 #if HAVE_EFADV_CREATE_COMP_CNTR
 	{
@@ -148,7 +148,7 @@ int efa_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 	/* Fall back to software counter */
 	ret = efa_cntr_construct(cntr, domain, attr, efa_cntr_progress, context);
 	if (ret) {
-		free(cntr);
+		ofi_freealign(cntr);
 		return ret;
 	}
 
