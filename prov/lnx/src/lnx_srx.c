@@ -166,6 +166,43 @@ static inline void lnx_insert_rx_entry(struct lnx_queue *q,
 	lnx_update_queue_stats(q, false);
 }
 
+static int lnx_match_context(struct dlist_entry *item, const void *context)
+{
+	struct lnx_rx_entry *rx_entry;
+
+	rx_entry = container_of(item, struct lnx_rx_entry, entry);
+	return rx_entry->rx_entry.context == context;
+}
+
+/* Posted receives are queued here, not in the core providers */
+int lnx_cancel_recv(struct lnx_ep *lep, void *context)
+{
+	struct lnx_queue *q = &lep->le_srq.lps_trecv.lqp_recvq;
+	struct fi_cq_err_entry err_entry = {0};
+	struct lnx_rx_entry *rx_entry;
+	struct dlist_entry *item;
+
+	/* lnx_cq_progress() matches from this queue under the domain lock */
+	ofi_genlock_lock(&lep->le_domain->ld_domain.lock);
+	item = dlist_remove_first_match(&q->lq_queue, lnx_match_context,
+					context);
+	if (item)
+		lnx_update_queue_stats(q, true);
+	ofi_genlock_unlock(&lep->le_domain->ld_domain.lock);
+	if (!item)
+		return FI_SUCCESS;
+
+	rx_entry = container_of(item, struct lnx_rx_entry, entry);
+	err_entry.op_context = context;
+	err_entry.flags = FI_TAGGED | FI_RECV;
+	err_entry.tag = rx_entry->rx_entry.tag;
+	err_entry.err = FI_ECANCELED;
+	err_entry.prov_errno = -FI_ECANCELED;
+	lnx_free_entry(&rx_entry->rx_entry);
+
+	return ofi_cq_write_error(lep->le_ep.rx_cq, &err_entry);
+}
+
 static int lnx_queue_tag(struct fi_peer_rx_entry *entry)
 {
 	struct lnx_rx_entry *rx_entry;

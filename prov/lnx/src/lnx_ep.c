@@ -486,10 +486,7 @@ static int lnx_getname(fid_t fid, void *addr, size_t *addrlen)
 
 static ssize_t lnx_ep_cancel(fid_t fid, void *context)
 {
-	int i, rc = 0;
-	char *prov_name;
 	struct lnx_ep *lep;
-	struct lnx_core_ep *cep;
 
 	switch (fid->fclass) {
 	case FI_CLASS_EP:
@@ -499,23 +496,7 @@ static ssize_t lnx_ep_cancel(fid_t fid, void *context)
 		return -FI_EINVAL;
 	}
 
-	for (i = 0; i < lep->le_domain->ld_num_doms; i++) {
-		cep = &lep->le_core_eps[i];
-
-		prov_name = cep->cep_domain->cd_info->domain_attr->name;
-		rc = fi_cancel(&cep->cep_ep->fid, context);
-		if (rc == -FI_ENOSYS) {
-			FI_WARN(&lnx_prov, FI_LOG_CORE,
-				"%s: Operation not supported by provider. "
-				"Ignoring\n", prov_name);
-			rc = 0;
-			continue;
-		}
-		if (rc != FI_SUCCESS)
-			return rc;
-	}
-
-	return rc;
+	return lnx_cancel_recv(lep, context);
 }
 
 static int lnx_ep_getopt(fid_t fid, int level, int optname, void *optval,

@@ -268,6 +268,7 @@ int lnx_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
 int lnx_mr_regattr_core(struct lnx_core_domain *cd, void *desc,
 			void **core_desc);
 
+int lnx_cancel_recv(struct lnx_ep *lep, void *context);
 int lnx_process_recv(struct lnx_ep *lep, const struct iovec *iov, void *desc,
 		     fi_addr_t addr, size_t count, uint64_t tag,
 		     uint64_t ignore, void *context, uint64_t flags,
