@@ -182,7 +182,10 @@ enum {
 struct smr_pend_entry {
 	struct dlist_entry		entry;
 	struct fi_peer_rx_entry		*rx_entry;
-	struct ofi_mr_entry		*ipc_entry;
+	union {
+		struct ofi_mr_entry	*ipc_entry;
+		void			*ipc_mapping;
+	};
 	ofi_hmem_async_event_t		async_event;
 	uint8_t				type;
 	struct smr_cmd			*cmd;

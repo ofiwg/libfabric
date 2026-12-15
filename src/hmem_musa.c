@@ -30,7 +30,6 @@
 #include "ofi.h"
 #include "ofi_hmem.h"
 #include "ofi_mr.h"
-#include "ofi_iov.h"
 
 struct ofi_mem_monitor *default_musa_monitor;
 
@@ -65,6 +64,12 @@ struct musa_ops {
 	__typeof__(&musaIpcGetMemHandle) ipc_get;
 	__typeof__(&musaIpcOpenMemHandle) ipc_open;
 	__typeof__(&musaIpcCloseMemHandle) ipc_close;
+	__typeof__(&musaGetDevice) get_device;
+	__typeof__(&musaStreamCreateWithFlags) stream_create;
+	__typeof__(&musaStreamDestroy) stream_destroy;
+	__typeof__(&musaStreamQuery) stream_query;
+	__typeof__(&musaStreamSynchronize) stream_sync;
+	__typeof__(&musaMemcpyAsync) copy_async;
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 	__typeof__(&muMemGetHandleForAddressRange) export_fd;
 #endif
@@ -87,6 +92,12 @@ static struct musa_ops musa_ops;
 #pragma weak musaIpcGetMemHandle
 #pragma weak musaIpcOpenMemHandle
 #pragma weak musaIpcCloseMemHandle
+#pragma weak musaGetDevice
+#pragma weak musaStreamCreateWithFlags
+#pragma weak musaStreamDestroy
+#pragma weak musaStreamQuery
+#pragma weak musaStreamSynchronize
+#pragma weak musaMemcpyAsync
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 /* A newer SDK may be used with a driver that predates DMA-BUF export. */
 #pragma weak muMemGetHandleForAddressRange
@@ -108,6 +119,12 @@ static struct musa_ops musa_ops = {
 	.ipc_get = musaIpcGetMemHandle,
 	.ipc_open = musaIpcOpenMemHandle,
 	.ipc_close = musaIpcCloseMemHandle,
+	.get_device = musaGetDevice,
+	.stream_create = musaStreamCreateWithFlags,
+	.stream_destroy = musaStreamDestroy,
+	.stream_query = musaStreamQuery,
+	.stream_sync = musaStreamSynchronize,
+	.copy_async = musaMemcpyAsync,
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 	.export_fd = muMemGetHandleForAddressRange,
 #endif
@@ -217,6 +234,12 @@ static int musa_hmem_dl_init(void)
 	musa_ops.ipc_get = dlsym(musa_state.runtime_handle, "musaIpcGetMemHandle");
 	musa_ops.ipc_open = dlsym(musa_state.runtime_handle, "musaIpcOpenMemHandle");
 	musa_ops.ipc_close = dlsym(musa_state.runtime_handle, "musaIpcCloseMemHandle");
+	musa_ops.get_device = dlsym(musa_state.runtime_handle, "musaGetDevice");
+	musa_ops.stream_create = dlsym(musa_state.runtime_handle, "musaStreamCreateWithFlags");
+	musa_ops.stream_destroy = dlsym(musa_state.runtime_handle, "musaStreamDestroy");
+	musa_ops.stream_query = dlsym(musa_state.runtime_handle, "musaStreamQuery");
+	musa_ops.stream_sync = dlsym(musa_state.runtime_handle, "musaStreamSynchronize");
+	musa_ops.copy_async = dlsym(musa_state.runtime_handle, "musaMemcpyAsync");
 
 	ret = musa_load_symbol(musa_state.driver_handle,
 			       "muMemGetAddressRange_v2",
@@ -301,10 +324,88 @@ static struct ofi_mem_monitor musa_monitor = {
 	.valid = musa_valid,
 };
 
+/* One stream per outstanding copy, including all its IOV segments. */
+static struct musa_event {
+	musaStream_t stream;
+	int device;
+	bool busy;
+	bool pending;
+} musa_events[16];
+static pthread_mutex_t musa_event_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int musa_event_create(uint64_t device, ofi_hmem_async_event_t *event)
+{
+	struct musa_event *slot;
+	int local, ret = -FI_EAGAIN;
+	size_t i;
+
+	/* IPC device numbers are relative to the exporting process. */
+	if (musa_ops.get_device(&local) != musaSuccess)
+		return -FI_EIO;
+	pthread_mutex_lock(&musa_event_lock);
+	for (i = 0; i < ARRAY_SIZE(musa_events); i++) {
+		slot = &musa_events[i];
+		if (slot->busy || (slot->stream && slot->device != local))
+			continue;
+		if (!slot->stream &&
+		    musa_ops.stream_create(&slot->stream, musaStreamNonBlocking)
+			    != musaSuccess)
+			break;
+		slot->device = local;
+		slot->busy = true;
+		*event = slot;
+		ret = FI_SUCCESS;
+		break;
+	}
+	pthread_mutex_unlock(&musa_event_lock);
+	return ret;
+}
+
+static int musa_async_copy(uint64_t device, void *dst, const void *src,
+			   size_t size, ofi_hmem_async_event_t event)
+{
+	struct musa_event *slot = event;
+	musaError_t error;
+
+	error = musa_ops.copy_async(dst, src, size, musaMemcpyDefault, slot->stream);
+	if (error == musaSuccess)
+		slot->pending = true;
+	return musa_error_to_fi(error);
+}
+
+static int musa_event_query(ofi_hmem_async_event_t event)
+{
+	struct musa_event *slot = event;
+	musaError_t error = musa_ops.stream_query(slot->stream);
+
+	if (error == musaErrorNotReady)
+		return -FI_EBUSY;
+	if (error == musaSuccess)
+		slot->pending = false;
+	return musa_error_to_fi(error);
+}
+
+static int musa_event_free(uint64_t device, ofi_hmem_async_event_t event)
+{
+	struct musa_event *slot = event;
+	musaError_t error = musaSuccess;
+
+	/* A later IOV may have failed after earlier segments were queued. */
+	if (slot->pending) {
+		error = musa_ops.stream_sync(slot->stream);
+		slot->pending = false;
+	}
+	pthread_mutex_lock(&musa_event_lock);
+	slot->busy = false;
+	pthread_mutex_unlock(&musa_event_lock);
+	return musa_error_to_fi(error);
+}
+
 int musa_hmem_init(void)
 {
 	musaError_t error;
-	int cache = 0, ipc = 0;
+	struct ofi_hmem_ops *ops = &hmem_ops[FI_HMEM_MUSA];
+	int cache = 0, ipc = 0, async = 0;
 	int device_count;
 	int ret;
 
@@ -336,6 +437,19 @@ int musa_hmem_init(void)
 	fi_param_get_bool(NULL, "hmem_musa_enable_ipc", &ipc);
 	musa_state.ipc = ipc && musa_ops.ipc_get && musa_ops.ipc_open &&
 			 musa_ops.ipc_close;
+	fi_param_define(NULL, "hmem_musa_enable_async_copy", FI_PARAM_BOOL,
+			"Enable asynchronous MUSA IPC copies in shm (default: no)");
+	fi_param_get_bool(NULL, "hmem_musa_enable_async_copy", &async);
+	if (async && musa_state.ipc && musa_ops.get_device &&
+	    musa_ops.stream_create && musa_ops.stream_destroy &&
+	    musa_ops.stream_query && musa_ops.stream_sync && musa_ops.copy_async) {
+		ops->create_async_copy_event = musa_event_create;
+		ops->free_async_copy_event = musa_event_free;
+		ops->async_copy_to_hmem = musa_async_copy;
+		ops->async_copy_from_hmem = musa_async_copy;
+		ops->async_copy_query = musa_event_query;
+		ops->async_copy_enabled = true;
+	}
 	/* A buffer ID detects reuse on lookup, not revocation at free time. */
 	fi_param_define(NULL, "mr_musa_cache_monitor_enabled", FI_PARAM_BOOL,
 			"Cache MUSA registrations using allocation IDs (default: no)");
@@ -349,6 +463,14 @@ int musa_hmem_init(void)
 
 int musa_hmem_cleanup(void)
 {
+	size_t i;
+
+	hmem_ops[FI_HMEM_MUSA].async_copy_enabled = false;
+	for (i = 0; i < ARRAY_SIZE(musa_events); i++) {
+		if (musa_events[i].stream)
+			musa_ops.stream_destroy(musa_events[i].stream);
+	}
+	memset(musa_events, 0, sizeof(musa_events));
 	if (default_musa_monitor) {
 		ofi_monitor_cleanup(default_musa_monitor);
 		default_musa_monitor = NULL;
@@ -618,6 +740,14 @@ ssize_t musa_ipc_copy(void *ptr, size_t len, struct iovec *iov, size_t count,
 			continue;
 		local = iov[i].iov_base;
 		peer = (char *) ptr + done;
+		if (event) {
+			int ret = musa_async_copy(0, read ? peer : local,
+						  read ? local : peer, bytes, event);
+			if (ret)
+				return ret;
+			done += bytes;
+			continue;
+		}
 		error = musa_ops.memcpy(read ? peer : local, read ? local : peer,
 					bytes, musaMemcpyDefault);
 		if (error != musaSuccess)
