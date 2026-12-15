@@ -79,7 +79,8 @@ enum efa_proto_cuda_copy_method {
  *
  */
 struct efa_proto_ope {
-	enum efa_proto_ope_type type;
+	/* enum efa_proto_ope_type */
+	uint8_t type;
 	/**
 	 * @brief generation of this pool slot
 	 *
@@ -90,6 +91,16 @@ struct efa_proto_ope {
 	 * use is not debug only, so this must stay correct in release builds.
 	 */
 	uint8_t gen;
+	/* enum efa_proto_ope_state */
+	uint8_t state;
+	/* ofi_op_* */
+	uint8_t op;
+	/**
+	 * @brief The REQ packet type selected for this ope.
+	 */
+	uint8_t req_pkt_type;
+	uint8_t iov_count;
+	uint8_t queued_ctrl_type;
 
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
@@ -100,21 +111,18 @@ struct efa_proto_ope {
 	uint32_t local_ope_id;
 	/** the id of the peer's ope of the same transfer */
 	uint32_t remote_ope_id;
-	uint32_t op;
 
 	struct efa_proto_atomic_hdr atomic_hdr;
 	struct efa_proto_atomic_ex atomic_ex;
 
 	uint32_t msg_id;
+	uint32_t efa_outstanding_tx_ops;
 
 	uint64_t tag;
 
 	int64_t window;
 
 	uint64_t total_len;
-
-	enum efa_proto_ope_state state;
-	int queued_ctrl_type;
 
 	uint64_t fi_flags;
 
@@ -129,7 +137,6 @@ struct efa_proto_ope {
 	 */
 	uint32_t internal_flags;
 
-	size_t iov_count;
 	struct iovec iov[EFA_PROTO_IOV_LIMIT];
 	void *desc[EFA_PROTO_IOV_LIMIT];
 	/**
@@ -178,8 +185,6 @@ struct efa_proto_ope {
 	struct dlist_entry pending_recv_entry;
 #endif
 
-	size_t efa_outstanding_tx_ops;
-
 	struct efa_proto_pke *unexp_pkt;
 	char *atomrsp_data;
 	enum efa_proto_cuda_copy_method cuda_copy_method;
@@ -208,11 +213,6 @@ struct efa_proto_ope {
 
 	/** the source packet entry of a local read operation */
 	struct efa_proto_pke *local_read_pkt_entry;
-
-	/**
-	 * @brief The REQ packet type selected for this ope.
-	 */
-	uint32_t req_pkt_type;
 
 	/**
 	 * @brief Provider errno to attach when emitting an EFA_PROTO_PEER_ERROR_PKT
