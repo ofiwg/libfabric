@@ -5,22 +5,31 @@
 #define EFA_PROTO_CQ_H
 
 #include "efa_cq.h"
+#include "efa_cacheline.h"
 #include "efa_data_path_ops.h"
 #include "efa_thread_annotations.h"
 #include <ofi_util.h>
 
 struct efa_proto_cq {
+	/* cache line 1 start */
+	/* cache line 2-8 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_cq efa_cq;
+	/* progress fast path fields */
+	/* cache line 9 start */
+	_Alignas(EFA_CACHELINE_SIZE) struct ofi_genlock ibv_cq_poll_list_lock;
+	/* cache line 10 start */
+	_Alignas(EFA_CACHELINE_SIZE) struct ofi_genlock progress_ep_list_lock;
+	/* cache line 11 start */
 	struct fid_cq *shm_cq;
 	struct dlist_entry ibv_cq_poll_list
 		OFI_TSA_GUARDED_BY(efa_ibv_cq_poll_list_lock_sym);
-	struct ofi_genlock ibv_cq_poll_list_lock;
 	/* list of EPs that have queued work needing progress */
 	struct dlist_entry progress_ep_list
 		OFI_TSA_GUARDED_BY(efa_progress_ep_list_lock_sym);
-	struct ofi_genlock progress_ep_list_lock;
-	size_t entry_size;
 	bool need_to_scan_ep_list;
+	/* slow path fields */
+	size_t entry_size;
 };
 
 int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
