@@ -5091,7 +5091,7 @@ void test_efa_proto_txe_handle_error_skips_peer_error_when_no_handshake(void **s
 /**
  * @brief LONGCTS emit gate is keyed on state, not bytes_sent.
  *
- * A medium (or runting-read) RTM txe sets bytes_sent but never
+ * A runt read RTM txe sets bytes_sent but never
  * receives a CTS, so it stays in EFA_PROTO_TXE_REQ and its remote_ope_id is
  * never populated. If such a txe hits LOCAL_ERROR_INVALID_LKEY
  * (e.g. user closed the source MR), the sender must NOT emit a
@@ -5116,7 +5116,7 @@ void test_efa_proto_txe_handle_error_no_emit_when_not_longcts(void **state)
 
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_msg);
 	assert_non_null(txe);
-	/* Medium-RTM-like txe: data sent, but no CTS received, so it is
+	/* Runt-read-RTM-like txe: data sent, but no CTS received, so it is
 	 * still in TXE_REQ and remote_ope_id is unset. */
 	txe->state = EFA_PROTO_TXE_REQ;
 	txe->cq_entry.flags = FI_SEND | FI_MSG;

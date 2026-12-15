@@ -64,7 +64,6 @@ struct efa_test_proto_construct_result {
 	int txe_filled;
 	int req_pkt_type;
 	size_t total_len;
-	uint64_t bytes_sent;
 	size_t pke_cnt;
 	size_t callbacks_set;
 	size_t ope_backrefs_set;
@@ -82,9 +81,7 @@ int efa_test_proto_medium_construct(struct fid_ep *ep, struct fid_av *av,
 				    struct efa_test_proto_construct_result *out);
 
 /**
- * @brief Construct twice on one txe, as the pre-handshake repost does. The
- * post-send hook runs after the second attempt only, so @p second carries the
- * resulting bytes_sent.
+ * @brief Construct twice on one txe, as the pre-handshake repost does.
  */
 int efa_test_proto_medium_construct_repost(
 	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
