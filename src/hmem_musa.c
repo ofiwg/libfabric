@@ -452,7 +452,7 @@ int musa_hmem_init(void)
 	}
 	/* A buffer ID detects reuse on lookup, not revocation at free time. */
 	fi_param_define(NULL, "mr_musa_cache_monitor_enabled", FI_PARAM_BOOL,
-			"Cache MUSA registrations using allocation IDs (default: no)");
+			"Cache local-only MUSA registrations using allocation IDs (default: no)");
 	fi_param_get_bool(NULL, "mr_musa_cache_monitor_enabled", &cache);
 	if (cache && musa_ops.pointer_attr) {
 		ofi_monitor_init(&musa_monitor);

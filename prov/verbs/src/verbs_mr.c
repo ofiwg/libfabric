@@ -383,7 +383,10 @@ vrb_mr_reg_iface(struct fid *fid, const void *buf, size_t len, uint64_t access,
 	domain = container_of(fid, struct vrb_domain,
 			      util_domain.domain_fid.fid);
 
-	if (domain->cache.monitors[iface])
+	/* A MUSA allocation ID validates reuse, but cannot revoke a cached
+	 * remote key when the application closes its MR. */
+	if (domain->cache.monitors[iface] &&
+	    !(iface == FI_HMEM_MUSA && (access & (FI_REMOTE_READ | FI_REMOTE_WRITE))))
 		return vrb_mr_cache_reg(domain, buf, len, access, NULL, offset,
 					requested_key, flags, mr, context,
 					iface, device);
