@@ -144,6 +144,11 @@ struct efa_proto_iface {
 	 */
 	void (*init_rxe)(struct efa_proto_ope *rxe);
 
+	/* Called by efa_proto_txe_release(). Releases what only this
+	 * protocol's txe holds. NULL if there is nothing to release.
+	 */
+	void (*release_txe)(struct efa_proto_ope *txe);
+
 	/* Send the next batch of data for a flow-controlled transfer (long
 	 * CTS) if its peer has granted more window, or return 0 if it has
 	 * not. Called from the progress engine for an ope on
