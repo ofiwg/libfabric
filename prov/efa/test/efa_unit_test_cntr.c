@@ -357,8 +357,9 @@ static struct fid_cntr *test_efa_hw_cntr_open(struct efa_resource *resource,
 	g_efa_unit_test_mocks.efadv_create_comp_cntr = efa_mock_efadv_create_comp_cntr_return_mock;
 	g_efa_unit_test_mocks.ibv_destroy_comp_cntr = efa_mock_ibv_destroy_comp_cntr_return_mock;
 
-	efa_cntr = calloc(1, sizeof(*efa_cntr));
-	assert_non_null(efa_cntr);
+	assert_int_equal(ofi_memalign((void **) &efa_cntr, EFA_MEM_ALIGNMENT,
+				      sizeof(*efa_cntr)), 0);
+	memset(efa_cntr, 0, sizeof(*efa_cntr));
 
 	attr.events = FI_CNTR_EVENTS_COMP;
 	ret = efa_hw_cntr_open(resource->domain, &attr, efa_cntr, &cntr_fid, NULL, &cc_attr);

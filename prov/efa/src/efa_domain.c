@@ -693,13 +693,13 @@ static int efa_domain_cntr_open_ext(struct fid_domain *domain,
 			return ret;
 	}
 
-	cntr = calloc(1, sizeof(*cntr));
-	if (!cntr)
+	if (ofi_memalign((void **) &cntr, EFA_MEM_ALIGNMENT, sizeof(*cntr)))
 		return -FI_ENOMEM;
+	memset(cntr, 0, sizeof(*cntr));
 
 	ret = efa_hw_cntr_open(domain, attr, cntr, cntr_fid, context, &efa_cc_attr);
 	if (ret) {
-		free(cntr);
+		ofi_freealign(cntr);
 		return ret;
 	}
 
