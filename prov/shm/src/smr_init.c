@@ -52,6 +52,13 @@ static void smr_init_env(void)
 	fi_param_get_bool(&smr_prov, "disable_cma", &smr_env.disable_cma);
 	fi_param_get_bool(&smr_prov, "use_dsa_sar", &smr_env.use_dsa_sar);
 	fi_param_get_size_t(&smr_prov, "max_gdrcopy_size", &smr_env.max_gdrcopy_size);
+	if (smr_env.max_gdrcopy_size > SMR_INJECT_SIZE) {
+		FI_WARN(&smr_prov, FI_LOG_CORE,
+			"FI_SHM_MAX_GDRCOPY_SIZE %zu exceeds the inject size "
+			"(%zu), capping it\n", smr_env.max_gdrcopy_size,
+			(size_t) SMR_INJECT_SIZE);
+		smr_env.max_gdrcopy_size = SMR_INJECT_SIZE;
+	}
 	fi_param_get_bool(&smr_prov, "use_xpmem", &smr_env.use_xpmem);
 	fi_param_get_size_t(&smr_prov, "buffer_threshold",
 			    &smr_env.buffer_threshold);
@@ -223,7 +230,9 @@ SHM_INI
 			"Enable use of DSA in SAR protocol. Default: false");
 	fi_param_define(&smr_prov, "max_gdrcopy_size", FI_PARAM_SIZE_T,
 			"Maximum message size for gdrcopy transfers. Messages "
-			"larger than this size use the IPC protocol with cudaMemcpy.",
+			"larger than this size use the IPC protocol with cudaMemcpy. "
+			"Values larger than the inject size (see fi_info "
+			"inject_size) are capped to it.",
 			 SMR_MAX_GDRCOPY_SIZE);
 	fi_param_define(&smr_prov, "use_xpmem", FI_PARAM_BOOL,
 			"Enable XPMEM over CMA when possible "
