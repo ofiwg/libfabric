@@ -201,8 +201,7 @@ void efa_proto_txe_release(struct efa_proto_ope *txe)
 	 * that tells such an id from one naming the slot's next occupant. */
 	gen = txe->gen + 1;
 #ifdef ENABLE_EFA_POISONING
-	efa_proto_poison_mem_region(txe,
-			      sizeof(struct efa_proto_ope));
+	efa_proto_poison_mem_region(txe, sizeof(union efa_proto_txe_slot));
 #endif
 	txe->gen = gen;
 	ofi_buf_free(txe);
