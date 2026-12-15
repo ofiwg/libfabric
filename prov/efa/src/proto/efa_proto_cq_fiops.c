@@ -127,7 +127,7 @@ int efa_proto_cq_close(struct fid *fid)
 
 	ofi_genlock_destroy(&cq->ibv_cq_poll_list_lock);
 	ofi_genlock_destroy(&cq->progress_ep_list_lock);
-	free(cq);
+	ofi_freealign(cq);
 	return retv;
 }
 
@@ -1489,9 +1489,9 @@ int efa_proto_cq_open(struct fid_domain *domain, struct fi_cq_attr *attr,
 	struct fi_peer_cq_context peer_cq_context = {0};
 	struct fi_efa_cq_init_attr efa_cq_init_attr = {0};
 
-	cq = calloc(1, sizeof(*cq));
-	if (!cq)
+	if (ofi_memalign((void **) &cq, EFA_MEM_ALIGNMENT, sizeof(*cq)))
 		return -FI_ENOMEM;
+	memset(cq, 0, sizeof(*cq));
 
 	proto_domain = (struct efa_proto_domain *) container_of(domain, struct efa_domain,
 							    util_domain.domain_fid);
@@ -1584,6 +1584,6 @@ destroy_poll_list_lock:
 destroy_progress_lock:
 	ofi_genlock_destroy(&cq->progress_ep_list_lock);
 free:
-	free(cq);
+	ofi_freealign(cq);
 	return ret;
 }
