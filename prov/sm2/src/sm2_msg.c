@@ -47,6 +47,12 @@ static inline int sm2_select_proto(void **desc, size_t iov_count,
 	if (desc && *desc) {
 		sm2_desc = (struct ofi_mr *) *desc;
 		iface = sm2_desc->iface;
+		if (iface == FI_HMEM_MUSA && iov_count == 1 &&
+		    total_len > SM2_INJECT_SIZE && !(op_flags & FI_INJECT) &&
+		    (sm2_desc->flags & FI_HMEM_DEVICE_ONLY) &&
+		    ofi_hmem_is_ipc_enabled(iface))
+			return sm2_proto_ipc;
+
 		if (iface == FI_HMEM_CUDA) {
 			if ((sm2_desc->flags & OFI_HMEM_DATA_DEV_REG_HANDLE) &&
 			    (total_len <= SM2_MAX_GDRCOPY_SIZE)) {

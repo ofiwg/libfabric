@@ -30,6 +30,7 @@
 #include "ofi.h"
 #include "ofi_hmem.h"
 #include "ofi_mr.h"
+#include "ofi_iov.h"
 
 struct ofi_mem_monitor *default_musa_monitor;
 
@@ -61,6 +62,9 @@ struct musa_ops {
 	MUresult (*mem_get_address_range)(MUdeviceptr *base, size_t *size,
 					  MUdeviceptr ptr);
 	__typeof__(&muPointerGetAttribute) pointer_attr;
+	__typeof__(&musaIpcGetMemHandle) ipc_get;
+	__typeof__(&musaIpcOpenMemHandle) ipc_open;
+	__typeof__(&musaIpcCloseMemHandle) ipc_close;
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 	__typeof__(&muMemGetHandleForAddressRange) export_fd;
 #endif
@@ -68,6 +72,7 @@ struct musa_ops {
 
 struct musa_state {
 	bool initialized;
+	bool ipc;
 	int device_count;
 #if ENABLE_MUSA_DLOPEN
 	void *runtime_handle;
@@ -79,6 +84,9 @@ struct musa_state {
 static struct musa_ops musa_ops;
 #else
 #pragma weak muPointerGetAttribute
+#pragma weak musaIpcGetMemHandle
+#pragma weak musaIpcOpenMemHandle
+#pragma weak musaIpcCloseMemHandle
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 /* A newer SDK may be used with a driver that predates DMA-BUF export. */
 #pragma weak muMemGetHandleForAddressRange
@@ -97,6 +105,9 @@ static struct musa_ops musa_ops = {
 	.get_error_string = musaGetErrorString,
 	.mem_get_address_range = muMemGetAddressRange,
 	.pointer_attr = muPointerGetAttribute,
+	.ipc_get = musaIpcGetMemHandle,
+	.ipc_open = musaIpcOpenMemHandle,
+	.ipc_close = musaIpcCloseMemHandle,
 #if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
 	.export_fd = muMemGetHandleForAddressRange,
 #endif
@@ -203,6 +214,10 @@ static int musa_hmem_dl_init(void)
 
 #undef MUSA_RUNTIME_SYMBOL
 
+	musa_ops.ipc_get = dlsym(musa_state.runtime_handle, "musaIpcGetMemHandle");
+	musa_ops.ipc_open = dlsym(musa_state.runtime_handle, "musaIpcOpenMemHandle");
+	musa_ops.ipc_close = dlsym(musa_state.runtime_handle, "musaIpcCloseMemHandle");
+
 	ret = musa_load_symbol(musa_state.driver_handle,
 			       "muMemGetAddressRange_v2",
 			       (void *) &musa_ops.mem_get_address_range);
@@ -289,7 +304,7 @@ static struct ofi_mem_monitor musa_monitor = {
 int musa_hmem_init(void)
 {
 	musaError_t error;
-	int cache = 0;
+	int cache = 0, ipc = 0;
 	int device_count;
 	int ret;
 
@@ -316,6 +331,11 @@ int musa_hmem_init(void)
 
 	musa_state.device_count = device_count;
 	musa_state.initialized = true;
+	fi_param_define(NULL, "hmem_musa_enable_ipc", FI_PARAM_BOOL,
+			"Enable MUSA IPC for shared memory (default: no)");
+	fi_param_get_bool(NULL, "hmem_musa_enable_ipc", &ipc);
+	musa_state.ipc = ipc && musa_ops.ipc_get && musa_ops.ipc_open &&
+			 musa_ops.ipc_close;
 	/* A buffer ID detects reuse on lookup, not revocation at free time. */
 	fi_param_define(NULL, "mr_musa_cache_monitor_enabled", FI_PARAM_BOOL,
 			"Cache MUSA registrations using allocation IDs (default: no)");
@@ -334,6 +354,7 @@ int musa_hmem_cleanup(void)
 		default_musa_monitor = NULL;
 	}
 	musa_state.initialized = false;
+	musa_state.ipc = false;
 	musa_state.device_count = 0;
 	musa_hmem_dl_cleanup();
 	return FI_SUCCESS;
@@ -532,6 +553,78 @@ int musa_get_base_addr(const void *ptr, size_t len, void **base, size_t *size)
 	*base = allocation_base;
 	*size = allocation_size;
 	return FI_SUCCESS;
+}
+
+bool musa_is_ipc_enabled(void)
+{
+	return musa_state.ipc && !ofi_hmem_disable_p2p;
+}
+
+int musa_get_ipc_handle_size(size_t *size)
+{
+	_Static_assert(sizeof(musaIpcMemHandle_t) <= MAX_MR_HANDLE_SIZE,
+		       "MUSA IPC handle too large");
+	*size = sizeof(musaIpcMemHandle_t);
+	return FI_SUCCESS;
+}
+
+int musa_get_handle(void *base, size_t len, void **handle)
+{
+	if (!musa_is_ipc_enabled())
+		return -FI_EOPNOTSUPP;
+	return musa_error_to_fi(musa_ops.ipc_get((musaIpcMemHandle_t *) handle,
+						 base));
+}
+
+int musa_open_handle(void **handle, size_t len, uint64_t device, void **mapped)
+{
+	musaIpcMemHandle_t ipc;
+	musaError_t error;
+	MUdeviceptr base;
+	size_t size;
+
+	if (!musa_is_ipc_enabled())
+		return -FI_EOPNOTSUPP;
+	memcpy(&ipc, handle, sizeof(ipc));
+	error = musa_ops.ipc_open(mapped, ipc, musaIpcMemLazyEnablePeerAccess);
+	if (error != musaSuccess)
+		return musa_error_to_fi(error);
+
+	if (musa_ops.mem_get_address_range(&base, &size, (MUdeviceptr) *mapped) !=
+	    MUSA_SUCCESS || base != (MUdeviceptr) *mapped || len > size) {
+		musa_ops.ipc_close(*mapped);
+		return -FI_EFAULT;
+	}
+	return FI_SUCCESS;
+}
+
+int musa_close_handle(void *mapped, void **handle)
+{
+	return musa_error_to_fi(musa_ops.ipc_close(mapped));
+}
+
+ssize_t musa_ipc_copy(void *ptr, size_t len, struct iovec *iov, size_t count,
+		      bool read, ofi_hmem_async_event_t event)
+{
+	size_t i, done = 0, bytes;
+	musaError_t error;
+	void *local, *peer;
+
+	/* The local IOV may be host memory or a different GPU. The sender's
+	 * ordinal is not a device selector in this process. */
+	for (i = 0; i < count && done < len; i++) {
+		bytes = MIN(iov[i].iov_len, len - done);
+		if (!bytes)
+			continue;
+		local = iov[i].iov_base;
+		peer = (char *) ptr + done;
+		error = musa_ops.memcpy(read ? peer : local, read ? local : peer,
+					bytes, musaMemcpyDefault);
+		if (error != musaSuccess)
+			return musa_error_to_fi(error);
+		done += bytes;
+	}
+	return done;
 }
 
 int musa_dev_alloc(uint64_t device, uint64_t size, uint64_t alignment,

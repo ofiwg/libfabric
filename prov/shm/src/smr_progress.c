@@ -557,6 +557,23 @@ static ssize_t smr_ipc_copy(struct smr_ep *ep, struct smr_cmd *cmd,
 	struct ofi_mr_entry *mr_entry;
 	struct smr_domain *domain;
 
+#if HAVE_MUSA
+	if (cmd->data.ipc_info.iface == FI_HMEM_MUSA) {
+		struct ipc_info *info = &cmd->data.ipc_info;
+		ssize_t copied;
+
+		ret = musa_ipc_map(info, cmd->hdr.size, &ptr);
+		if (ret)
+			goto out;
+		copied = musa_ipc_copy((char *) ptr + info->offset, cmd->hdr.size,
+				       iov, iov_count, cmd->hdr.op == ofi_op_read_req,
+				       NULL);
+		ret = musa_close_handle(ptr, NULL);
+		if (copied < 0 || copied != cmd->hdr.size)
+			ret = copied < 0 ? copied : -FI_ETRUNC;
+		goto out;
+	}
+#endif
 	domain = container_of(ep->util_ep.domain, struct smr_domain,
 			      util_domain);
 
