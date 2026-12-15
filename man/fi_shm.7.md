@@ -168,6 +168,8 @@ The *shm* provider checks for the following environment variables:
 *FI_SHM_MAX_GDRCOPY_SIZE*
  : Maximum message size for gdrcopy transfers. Messages larger
    than this size use the IPC protocol with cudaMemcpy.  Default 3072.
+   gdrcopy transfers are sent through the inject buffer, and values
+   larger than the inject size (see fi_info inject_size) are capped to it.
 
 *FI_SHM_USE_XPMEM*
  : SHM can use SAR, CMA or XPMEM for host memory transfers. If
