@@ -85,7 +85,7 @@ void efa_proto_rma_fill_txe(struct efa_proto_ope *txe,
 /**
  * @brief Fill in the txe fields that choosing an RMA's protocol reads
  *
- * The txe is not constructed yet. efa_proto_rma_txe_fill() constructs it
+ * The txe is not constructed yet. Its protocol's fill_txe() constructs it
  * once the protocol is chosen.
  */
 static void efa_proto_rma_txe_init(struct efa_proto_ep *ep,
@@ -107,23 +107,6 @@ static void efa_proto_rma_txe_init(struct efa_proto_ep *ep,
 	txe->rma_iov_count = msg_rma->rma_iov_count;
 	memcpy(txe->rma_iov, msg_rma->rma_iov,
 	       sizeof(struct fi_rma_iov) * msg_rma->rma_iov_count);
-}
-
-/**
- * @brief Construct the txe of an RMA whose protocol is chosen, or that waits
- * for the peer's handshake to choose it
- */
-static void efa_proto_rma_txe_fill(struct efa_proto_ope *txe,
-				 struct efa_proto_ep *ep,
-				 struct efa_proto_peer *peer,
-				 const struct fi_msg *msg,
-				 const struct fi_msg_rma *msg_rma,
-				 uint32_t op, uint64_t fi_flags,
-				 uint32_t internal_flags)
-{
-	txe->proto->fill_txe(txe, ep, peer, msg, op, fi_flags, internal_flags);
-	/* efa_proto_txe_construct_common() clears the remote iov count */
-	txe->rma_iov_count = msg_rma->rma_iov_count;
 }
 
 struct efa_proto_ope *
@@ -248,6 +231,8 @@ ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 		 * so we do not check it here
 		 */
 		txe->proto = &efa_proto_device_read;
+		/* only a local read has a source packet */
+		txe->local_read_pkt_entry = NULL;
 		return 0;
 	} else if (efa_mr_is_neuron(txe->desc[0])) {
 		EFA_WARN(FI_LOG_EP_CTRL, "rdma read is required to post read for AWS trainium memory\n");
@@ -280,6 +265,8 @@ ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *t
 	if (txe->proto != &efa_proto_device_read)
 		return efa_proto_rma_post_read_proto(ep, txe, txe->proto);
 
+	/* only a local read has a source packet */
+	assert(!txe->local_read_pkt_entry || !txe->peer);
 	ret = efa_proto_ope_prepare_to_post_read(txe);
 	if (ret)
 		return ret;
@@ -351,7 +338,7 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 		}
 	}
 
-	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+	txe->proto->fill_txe(txe, efa_proto_ep, peer, &txe_msg,
 			     ofi_op_read_req, fi_flags, internal_flags);
 
 	if (OFI_UNLIKELY(needs_handshake))
@@ -683,7 +670,7 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 		}
 	}
 
-	efa_proto_rma_txe_fill(txe, efa_proto_ep, peer, &txe_msg, msg,
+	txe->proto->fill_txe(txe, efa_proto_ep, peer, &txe_msg,
 			     ofi_op_write, fi_flags, internal_flags);
 
 	if (OFI_UNLIKELY(needs_handshake))

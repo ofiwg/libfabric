@@ -1028,6 +1028,56 @@ INSTANTIATE_TEST_SUITE_P(, EfaProtoRmaChoiceTest, testing::Bool(),
 				 return std::string(info.param ? "read" : "write");
 			 });
 
+class EfaProtoRmaDeviceReadTest : public Test
+{
+	protected:
+	struct efa_resource resource = {};
+	StrictMock<MockEfa> mock_efa;
+	bool globals_saved = false;
+
+	void SetUp() override
+	{
+		memset(&resource, 0, sizeof(resource));
+		efa_test_resource_construct(
+			&resource, efa_test_alloc_default_hints(
+					   FI_EP_RDM, EFA_FABRIC_NAME));
+		ASSERT_NE(resource.ep, nullptr);
+		MockEfa::set(&mock_efa);
+
+		if (!efa_test_device_supports_rdma_read())
+			GTEST_SKIP() << "device does not support RDMA read";
+
+		efa_test_proto_save_globals();
+		globals_saved = true;
+	}
+
+	void TearDown() override
+	{
+		if (globals_saved)
+			efa_test_proto_restore_globals();
+		MockEfa::set(nullptr);
+		efa_test_resource_destruct(&resource);
+	}
+};
+
+TEST_F(EfaProtoRmaDeviceReadTest, after_handshake_has_no_local_read_pkt)
+{
+	struct efa_test_proto_rma_device_read_result res = {};
+
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).WillRepeatedly(Return(0));
+	EFA_EXPECT_CALL(mock_efa, efa_qp_post_read).WillRepeatedly(Return(0));
+
+	ASSERT_EQ(efa_test_rma_device_read_after_handshake(
+			  resource.ep, resource.av, resource.cq,
+			  resource.domain, &res),
+		  0);
+	ASSERT_EQ(res.ret, 0);
+	ASSERT_TRUE(res.queued_before);
+	EXPECT_TRUE(res.queued_list_empty_after);
+	ASSERT_TRUE(res.device_read);
+	EXPECT_TRUE(res.no_local_read_pkt);
+}
+
 class EfaProtoReadNackWriteRecvTest : public Test
 {
 	protected:

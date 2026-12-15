@@ -27,6 +27,7 @@
 #include "proto/protocols/efa_proto_medium.h"
 #include "proto/protocols/efa_proto_runtread.h"
 #include "proto/protocols/efa_proto_rma_pending.h"
+#include "proto/protocols/efa_proto_device_read.h"
 #include "proto/efa_proto_wire.h"
 #include <rdma/fi_errno.h>
 #include <stdlib.h>
@@ -1780,6 +1781,34 @@ out:
 	return err;
 }
 
+/* Post a read or write of the buffer set up by efa_test_proto_setup() */
+static ssize_t efa_test_rma_post(struct fid_ep *ep,
+				 struct efa_test_proto_ctx *ctx, bool read)
+{
+	if (read)
+		return fi_read(ep, ctx->buf, ctx->len, fi_mr_desc(ctx->mr),
+			       ctx->peer_addr, 0x10000, 0x1234, NULL);
+	return fi_write(ep, ctx->buf, ctx->len, fi_mr_desc(ctx->mr),
+			ctx->peer_addr, 0x10000, 0x1234, NULL);
+}
+
+/* Mark the peer's handshake received and progress the endpoint's queues */
+static void efa_test_rma_deliver_handshake(struct fid_cq *cq,
+					   struct efa_test_proto_ctx *ctx)
+{
+	struct efa_proto_cq *proto_cq;
+
+	ctx->peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	proto_cq = container_of(cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid);
+	EFA_GENLOCK_LOCK(&proto_cq->progress_ep_list_lock,
+			 efa_progress_ep_list_lock_sym);
+	EFA_GENLOCK_LOCK(&ctx->ep->srx_lock, efa_srx_lock_sym);
+	efa_proto_ep_progress_peers_and_queues(ctx->ep);
+	EFA_GENLOCK_UNLOCK(&ctx->ep->srx_lock, efa_srx_lock_sym);
+	EFA_GENLOCK_UNLOCK(&proto_cq->progress_ep_list_lock,
+			   efa_progress_ep_list_lock_sym);
+}
+
 int efa_test_rma_chooses_protocol_after_handshake(
 	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
 	struct fid_domain *domain, bool read,
@@ -1787,7 +1816,6 @@ int efa_test_rma_chooses_protocol_after_handshake(
 {
 	struct efa_test_proto_ctx ctx = {0};
 	bool saved_homogeneous_peers;
-	struct efa_proto_cq *proto_cq;
 	struct efa_proto_iface *expected_proto;
 	struct efa_proto_ope *txe;
 	int err;
@@ -1803,12 +1831,7 @@ int efa_test_rma_chooses_protocol_after_handshake(
 	saved_homogeneous_peers = ctx.ep->homogeneous_peers;
 	ctx.ep->homogeneous_peers = false;
 
-	if (read)
-		out->ret = fi_read(ep, ctx.buf, ctx.len, fi_mr_desc(ctx.mr),
-				   ctx.peer_addr, 0x10000, 0x1234, NULL);
-	else
-		out->ret = fi_write(ep, ctx.buf, ctx.len, fi_mr_desc(ctx.mr),
-				    ctx.peer_addr, 0x10000, 0x1234, NULL);
+	out->ret = efa_test_rma_post(ep, &ctx, read);
 	if (out->ret)
 		goto out;
 
@@ -1821,15 +1844,7 @@ int efa_test_rma_chooses_protocol_after_handshake(
 	out->proto_pending_before =
 		txe->proto == &efa_proto_rma_pending;
 
-	ctx.peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
-	proto_cq = container_of(cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid);
-	EFA_GENLOCK_LOCK(&proto_cq->progress_ep_list_lock,
-			 efa_progress_ep_list_lock_sym);
-	EFA_GENLOCK_LOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
-	efa_proto_ep_progress_peers_and_queues(ctx.ep);
-	EFA_GENLOCK_UNLOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
-	EFA_GENLOCK_UNLOCK(&proto_cq->progress_ep_list_lock,
-			   efa_progress_ep_list_lock_sym);
+	efa_test_rma_deliver_handshake(cq, &ctx);
 
 	out->queued_cnt_after = ctx.ep->ope_queued_before_handshake_cnt;
 	out->queued_list_empty_after = dlist_empty(&ctx.ep->ope_queued_list);
@@ -1838,6 +1853,60 @@ int efa_test_rma_chooses_protocol_after_handshake(
 	out->proto_chosen = txe->proto == expected_proto;
 	out->req_pkt_type = txe->req_pkt_type;
 	out->expected_req_pkt_type = expected_proto->req_pkt_type;
+out:
+	ctx.ep->homogeneous_peers = saved_homogeneous_peers;
+	efa_test_proto_teardown_buf(&ctx);
+	return err;
+}
+
+int efa_test_rma_device_read_after_handshake(
+	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
+	struct fid_domain *domain,
+	struct efa_test_proto_rma_device_read_result *out)
+{
+	struct efa_test_proto_ctx ctx = {0};
+	bool saved_homogeneous_peers;
+	struct efa_proto_ope *txe;
+	uint8_t gen;
+	int err;
+
+	memset(out, 0, sizeof(*out));
+
+	err = efa_test_proto_setup(ep, av, domain, 1, 0, 64, &ctx);
+	if (err)
+		return err;
+
+	ctx.peer->flags &= ~EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	saved_homogeneous_peers = ctx.ep->homogeneous_peers;
+	ctx.ep->homogeneous_peers = false;
+
+	/* the free list is LIFO, so the read gets this slot and its bytes */
+	txe = ofi_buf_alloc(ctx.ep->base_ep.txe_pool);
+	if (!txe) {
+		err = -FI_ENOMEM;
+		goto out;
+	}
+	gen = txe->gen;
+	memset(txe, 0xa5, sizeof(union efa_proto_txe_slot));
+	txe->gen = gen;
+	ofi_buf_free(txe);
+
+	out->ret = efa_test_rma_post(ep, &ctx, true);
+	if (out->ret)
+		goto out;
+
+	out->queued_before = !dlist_empty(&ctx.ep->ope_queued_list);
+	if (!out->queued_before)
+		goto out;
+	txe = container_of(ctx.ep->ope_queued_list.next, struct efa_proto_ope,
+			   queued_entry);
+
+	efa_test_rma_deliver_handshake(cq, &ctx);
+
+	out->queued_list_empty_after = dlist_empty(&ctx.ep->ope_queued_list);
+	out->device_read = txe->proto == &efa_proto_device_read;
+	if (out->device_read)
+		out->no_local_read_pkt = !txe->local_read_pkt_entry;
 out:
 	ctx.ep->homogeneous_peers = saved_homogeneous_peers;
 	efa_test_proto_teardown_buf(&ctx);
