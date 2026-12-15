@@ -526,16 +526,19 @@ void test_efa_proto_ep_read_queue_before_handshake(void **state)
 
 /**
  * @brief Test the efa_proto_ep_trigger_handshake function
- * with different peer setup and check the txe flags
+ * with different peer setup and check the txe flags, and that a trigger in a
+ * reused txe slot sends an EAGER_RTW with no remote iovs
  *
  * @param state efa_resource
  */
 void test_efa_proto_ep_trigger_handshake(void **state)
 {
-	struct efa_proto_ope *txe;
+	struct efa_proto_ope *txe, *dirty;
 	struct efa_proto_ep *efa_proto_ep;
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer *peer;
+	struct efa_proto_pke *pkt_entry;
+	struct efa_proto_eager_rtw_hdr *rtw_hdr;
 	struct efa_ep_addr raw_addr = {0};
 	size_t raw_addr_len = sizeof(raw_addr);
 	fi_addr_t peer_addr = 0;
@@ -567,6 +570,12 @@ void test_efa_proto_ep_trigger_handshake(void **state)
 	assert_int_equal(efa_proto_ep_trigger_handshake(efa_proto_ep, peer), FI_SUCCESS);
 	assert_int_equal(efa_unit_test_get_ope_list_length(efa_proto_ep, EFA_PROTO_TXE), 0);
 
+	/* Leave a remote iov count in a free slot, as an RMA txe does */
+	dirty = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
+	assert_non_null(dirty);
+	dirty->rma_iov_count = EFA_PROTO_IOV_LIMIT;
+	ofi_buf_free(dirty);
+
 	/*
 	 * Reset the peer flags to 0, now we should expect a txe allocated
 	 */
@@ -579,6 +588,15 @@ void test_efa_proto_ep_trigger_handshake(void **state)
 	assert_true(txe->internal_flags & EFA_PROTO_TXE_NO_COMPLETION);
 	assert_true(txe->internal_flags & EFA_PROTO_TXE_NO_COUNTER);
 	assert_true(txe->internal_flags & EFA_PROTO_OPE_INTERNAL);
+
+	assert_ptr_equal(txe, dirty);
+	assert_int_equal(txe->rma_iov_count, 0);
+	assert_int_equal(g_ibv_submitted_wr_id_cnt, 1);
+	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(
+		(uintptr_t) g_ibv_submitted_wr_id_vec[0]);
+	rtw_hdr = (struct efa_proto_eager_rtw_hdr *) pkt_entry->wiredata;
+	assert_int_equal(rtw_hdr->type, EFA_PROTO_EAGER_RTW_PKT);
+	assert_int_equal(rtw_hdr->rma_iov_count, 0);
 
 	efa_proto_txe_release(txe);
 	efa_proto_ep->efa_outstanding_tx_ops = 0;

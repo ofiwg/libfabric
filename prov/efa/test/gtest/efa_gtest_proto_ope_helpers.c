@@ -325,6 +325,8 @@ int efa_test_queue_ope_with_flag(struct fid_ep *ep_fid, struct fid_av *av_fid,
 		qop->txe->rma_iov[0].addr = (uint64_t) qop->buf;
 		qop->txe->rma_iov[0].len = sizeof(qop->buf);
 		qop->txe->rma_iov[0].key = 0x1234;
+		/* only a local read has a source packet */
+		qop->txe->local_read_pkt_entry = NULL;
 		qop->txe->internal_flags |= EFA_PROTO_OPE_QUEUED_READ;
 		dlist_insert_tail(&qop->txe->queued_entry, &ep->ope_queued_list);
 		break;

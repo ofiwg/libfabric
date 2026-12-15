@@ -488,6 +488,25 @@ int efa_test_rma_chooses_protocol_after_handshake(
 	struct fid_domain *domain, bool read,
 	struct efa_test_proto_rma_handshake_result *out);
 
+struct efa_test_proto_rma_device_read_result {
+	ssize_t ret;
+	int queued_before;
+	int queued_list_empty_after;
+	int device_read;
+	int no_local_read_pkt;
+};
+
+/**
+ * @brief Post a 64 byte read to a peer whose handshake has not arrived, into
+ * a txe slot filled with nonzero bytes, then deliver a handshake that allows
+ * a device read and progress the endpoint's queues. The caller must arm
+ * efa_qp_post_send and efa_qp_post_read.
+ */
+int efa_test_rma_device_read_after_handshake(
+	struct fid_ep *ep, struct fid_av *av, struct fid_cq *cq,
+	struct fid_domain *domain,
+	struct efa_test_proto_rma_device_read_result *out);
+
 struct efa_test_proto_rma_choice_error_result {
 	ssize_t ret;
 	int expected_ret;
