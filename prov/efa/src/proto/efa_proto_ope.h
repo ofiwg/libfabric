@@ -274,6 +274,13 @@ static_assert(sizeof(((struct efa_proto_ope *) NULL)->gen) == sizeof(uint8_t),
 	      "the generation field must match the width of ope::gen");
 
 /**
+ * @brief An entry of the txe pool, which holds a txe of any protocol
+ */
+union efa_proto_txe_slot {
+	struct efa_proto_ope txe;
+};
+
+/**
  * @brief An entry of the rxe pool, which holds an rxe of any protocol
  */
 union efa_proto_rxe_slot {
