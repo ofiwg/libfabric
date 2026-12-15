@@ -119,6 +119,9 @@ static int sm2_av_insert(struct fid_av *av_fid, const void *addr, size_t count,
 	dlist_foreach (&util_av->ep_list, av_entry) {
 		util_ep = container_of(av_entry, struct util_ep, av_entry);
 		sm2_ep = container_of(util_ep, struct sm2_ep, util_ep);
+		/* the srx does not exist before FI_ENABLE */
+		if (!sm2_ep->srx)
+			continue;
 		srx = sm2_get_peer_srx(sm2_ep);
 		srx->owner_ops->foreach_unspec_addr(srx, &sm2_get_addr);
 	}
