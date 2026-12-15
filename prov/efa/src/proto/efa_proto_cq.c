@@ -1115,8 +1115,9 @@ int efa_proto_cq_poll_ibv_cq(ssize_t cqe_to_process, struct efa_ibv_cq *ibv_cq)
 static inline bool efa_proto_cq_shm_active(struct efa_proto_cq *cq)
 {
 	return cq->shm_cq &&
-	       ofi_atomic_get32(
-		       &container_of(cq->shm_cq, struct util_cq, cq_fid)->ref);
+	       ofi_atomic_load_explicit32(
+		       &container_of(cq->shm_cq, struct util_cq, cq_fid)->ref,
+		       memory_order_relaxed);
 }
 
 static ssize_t efa_proto_cq_readfrom(struct fid_cq *cq_fid, void *buf, size_t count, fi_addr_t *src_addr)
