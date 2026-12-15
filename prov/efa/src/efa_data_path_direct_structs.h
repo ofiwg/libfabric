@@ -204,8 +204,14 @@ struct efa_data_path_direct_sq {
  * to an EFA queue pair's hardware resources.
  */
 struct efa_data_path_direct_qp {
+	/* Embedded in efa_qp at offset 40, the cache line markers count from
+	 * the start of efa_qp. */
+	/* cache line 2 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_data_path_direct_sq sq;        /**< Send queue structure */
+	/* cache line 3 start */
 	struct efa_data_path_direct_rq rq;        /**< Receive queue structure */
+	/* slow path fields */
 	uint16_t gen;                             /**< QP generation counter */
 };
 
