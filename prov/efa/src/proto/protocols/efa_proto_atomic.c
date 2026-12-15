@@ -319,9 +319,21 @@ static void efa_proto_atomic_fill_txe(struct efa_proto_ope *txe,
 				     internal_flags);
 }
 
+/**
+ * @brief Free the response buffer of a fetch or compare atomic's rxe
+ */
+static void efa_proto_atomic_release_rxe(struct efa_proto_ope *rxe)
+{
+	if (rxe->atomrsp_data) {
+		ofi_buf_free(rxe->atomrsp_data);
+		rxe->atomrsp_data = NULL;
+	}
+}
+
 EFA_PROTO_IFACE_DEF(atomic,
 	.fill_txe = &efa_proto_atomic_fill_txe,
 	.handle_txe_pke = &efa_proto_atomic_handle_atomrsp,
+	.release_rxe = &efa_proto_atomic_release_rxe,
 );
 
 ssize_t efa_proto_atomic_post(struct efa_proto_ope *txe)
