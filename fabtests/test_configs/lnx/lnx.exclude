@@ -36,7 +36,6 @@ rma
 mr_test
 
 # Tests that are broken
-recv_cancel
 getinfo
 inject_test -A
 bw_mt
