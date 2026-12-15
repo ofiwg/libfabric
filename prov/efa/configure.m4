@@ -35,6 +35,17 @@ AC_DEFUN([FI_EFA_CONFIGURE],[
 			[EFA memory poisoning support for debugging])],
 		[])
 
+	AC_ARG_ENABLE([efa-check-struct-ordering],
+		[AS_HELP_STRING([--enable-efa-check-struct-ordering],
+			[Enable compile time checks of the cache line layout of EFA structs @<:@default=no@:>@])
+		],
+		[efa_h_check_struct_ordering=$enableval],
+		[efa_h_check_struct_ordering=no])
+	AS_IF([test x"$enable_efa" != x"no" && test x"$efa_h_check_struct_ordering" = x"yes"],
+		[AC_DEFINE([ENABLE_EFA_CHECK_STRUCT_ORDERING], [1],
+			[Compile time checks of the cache line layout of EFA structs])],
+		[])
+
 	AC_MSG_CHECKING([for GCC])
 	AS_IF([test x"$GCC" = x"yes"],
 	      [AC_MSG_RESULT([yes])],
