@@ -23,9 +23,10 @@
 static inline bool efa_proto_cntr_shm_active(struct efa_proto_cntr *cntr)
 {
 	return cntr->shm_cntr &&
-	       ofi_atomic_get32(
+	       ofi_atomic_load_explicit32(
 		       &container_of(cntr->shm_cntr, struct util_cntr, cntr_fid)
-				->ref);
+				->ref,
+		       memory_order_relaxed);
 }
 
 static uint64_t efa_proto_cntr_read(struct fid_cntr *cntr_fid)
