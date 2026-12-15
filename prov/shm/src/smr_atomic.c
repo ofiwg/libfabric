@@ -232,51 +232,55 @@ static int smr_do_atomic_inject(
 static ssize_t smr_copy_atomic_tx_sar(struct smr_ep *ep,
 				      struct smr_pend_entry *pend)
 {
+	struct smr_atomic_pend *apend =
+		container_of(pend, struct smr_atomic_pend, pend);
 	struct smr_cmd *cmd = pend->cmd;
 	struct smr_sar_buf *sar_buf;
 	size_t chunk_cap, len;
 	ssize_t copied;
 
+	assert(pend->sar_copy_fn == &smr_copy_atomic_tx_sar);
+
 	sar_buf = smr_freestack_get_entry_from_index(smr_sar_pool(ep->region),
 						     cmd->data.sar[0]);
-	if (pend->bytes_done < pend->tx_bytes_done) {
-		len = pend->tx_bytes_done - pend->bytes_done;
+	if (pend->bytes_done < apend->tx_bytes_done) {
+		len = apend->tx_bytes_done - pend->bytes_done;
 		copied = ofi_copy_to_mr_iov(pend->mr, pend->iov,
 					    pend->iov_count, pend->bytes_done,
 					    sar_buf->buf, len);
 		if (copied != (ssize_t) len)
 			return copied < 0 ? copied : -FI_ETRUNC;
-		pend->bytes_done = pend->tx_bytes_done;
+		pend->bytes_done = apend->tx_bytes_done;
 	}
 
-	if (pend->tx_bytes_done == cmd->hdr.size)
+	if (apend->tx_bytes_done == cmd->hdr.size)
 		return FI_SUCCESS;
 
 	chunk_cap = (cmd->hdr.op == ofi_op_atomic_compare) ?
 		    SMR_SAR_SIZE / 2 : SMR_SAR_SIZE;
-	len = MIN(cmd->hdr.size - pend->tx_bytes_done, chunk_cap);
+	len = MIN(cmd->hdr.size - apend->tx_bytes_done, chunk_cap);
 
 	if (cmd->hdr.atomic_op != FI_ATOMIC_READ) {
-		copied = ofi_copy_from_mr_iov(sar_buf->buf, len, pend->src_mr,
-					      pend->src_iov,
-					      pend->src_iov_count,
-					      pend->tx_bytes_done);
+		copied = ofi_copy_from_mr_iov(sar_buf->buf, len, apend->src_mr,
+					      apend->src_iov,
+					      apend->src_iov_count,
+					      apend->tx_bytes_done);
 		if (copied != (ssize_t) len)
 			return copied < 0 ? copied : -FI_ETRUNC;
 	}
 	if (cmd->hdr.op == ofi_op_atomic_compare) {
 		copied = ofi_copy_from_mr_iov(sar_buf->buf + SMR_SAR_SIZE / 2,
-					      len, pend->comp_mr,
-					      pend->comp_iov,
-					      pend->comp_iov_count,
-					      pend->tx_bytes_done);
+					      len, apend->comp_mr,
+					      apend->comp_iov,
+					      apend->comp_iov_count,
+					      apend->tx_bytes_done);
 		if (copied != (ssize_t) len)
 			return copied < 0 ? copied : -FI_ETRUNC;
 	}
 
-	pend->tx_bytes_done += len;
+	apend->tx_bytes_done += len;
 	if (cmd->hdr.op == ofi_op_atomic)
-		pend->bytes_done = pend->tx_bytes_done;
+		pend->bytes_done = apend->tx_bytes_done;
 
 	return FI_SUCCESS;
 }
@@ -292,6 +296,7 @@ static int smr_do_atomic_sar(
 			size_t size, void *context, uint8_t smr_flags,
 			struct smr_cmd *cmd)
 {
+	struct smr_atomic_pend *apend;
 	struct smr_pend_entry *pend;
 	ssize_t ret;
 
@@ -299,9 +304,10 @@ static int smr_do_atomic_sar(
 	    smr_freestack_isempty(smr_sar_pool(ep->region)))
 		return -FI_EAGAIN;
 
-	pend = ofi_buf_alloc(ep->pend_pool);
-	if (!pend)
+	apend = ofi_buf_alloc(ep->atomic_pend_pool);
+	if (!apend)
 		return -FI_ENOMEM;
+	pend = &apend->pend;
 
 	smr_generic_format(cmd, tx_id, rx_id, op, 0, 0, smr_flags);
 	smr_generic_atomic_format(cmd, datatype, atomic_op);
@@ -313,23 +319,23 @@ static int smr_do_atomic_sar(
 
 	smr_format_tx_pend(pend, cmd, context, res_desc, resultv,
 			   result_count, op_flags);
-	pend->tx_bytes_done = 0;
+	apend->tx_bytes_done = 0;
 	pend->sar_copy_fn = &smr_copy_atomic_tx_sar;
 
-	memcpy(pend->src_iov, iov, sizeof(*iov) * iov_count);
-	pend->src_iov_count = iov_count;
+	memcpy(apend->src_iov, iov, sizeof(*iov) * iov_count);
+	apend->src_iov_count = iov_count;
 	if (desc)
-		memcpy(pend->src_mr, desc, sizeof(*desc) * iov_count);
+		memcpy(apend->src_mr, desc, sizeof(*desc) * iov_count);
 	else
-		memset(pend->src_mr, 0, sizeof(*desc) * iov_count);
+		memset(apend->src_mr, 0, sizeof(*desc) * iov_count);
 
-	memcpy(pend->comp_iov, compv, sizeof(*compv) * comp_count);
-	pend->comp_iov_count = comp_count;
+	memcpy(apend->comp_iov, compv, sizeof(*compv) * comp_count);
+	apend->comp_iov_count = comp_count;
 	if (comp_desc)
-		memcpy(pend->comp_mr, comp_desc,
+		memcpy(apend->comp_mr, comp_desc,
 		       sizeof(*comp_desc) * comp_count);
 	else
-		memset(pend->comp_mr, 0, sizeof(*comp_desc) * comp_count);
+		memset(apend->comp_mr, 0, sizeof(*comp_desc) * comp_count);
 
 	ret = smr_copy_atomic_tx_sar(ep, pend);
 	if (ret) {
