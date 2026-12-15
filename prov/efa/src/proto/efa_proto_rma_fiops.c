@@ -267,7 +267,7 @@ ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *t
 
 	/* only a local read has a source packet */
 	assert(!txe->local_read_pkt_entry || !txe->peer);
-	ret = efa_proto_ope_prepare_to_post_read(txe);
+	ret = efa_proto_ope_prepare_to_post_read(txe, 0);
 	if (ret)
 		return ret;
 
