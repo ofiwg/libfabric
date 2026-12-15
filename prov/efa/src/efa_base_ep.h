@@ -145,27 +145,39 @@ enum context_mode {
 };
 
 struct efa_base_ep {
-	struct util_ep util_ep;
-	struct efa_domain *domain;
+	/* cache line 1 start */
+	/* shared fast path fields */
 	struct efa_qp *qp;
+	/* cache line 2-7 starts inside following struct */
+	struct util_ep util_ep;
 	struct efa_av *av;
 	struct fi_info *info;
-	enum context_mode context_mode;
-	size_t rnr_retry;
-	struct efa_ep_addr src_addr;
-
-	bool util_ep_initialized;
-	bool efa_qp_enabled;
-	bool is_wr_started;
-
 	struct efa_recv_wr *efa_recv_wr_vec;
 	size_t recv_wr_index;
-
+	enum context_mode context_mode;
+	bool is_wr_started;
+	/* cache line 8 start */
+	struct efa_domain *domain;
+	/* Entries of the operation pools below, from both endpoint types, are
+	 * linked via ope_list and used to warn on MR close while an operation
+	 * that still references the MR is in flight. */
+	struct dlist_entry ope_list;
+	/* tx fast path fields */
+	struct efa_ep_addr src_addr;
+	size_t inject_rma_size;		/**< #FI_OPT_INJECT_RMA_SIZE */
+	/* cache line 9 start */
+	/* Pool of outstanding operation entries, one pool per direction. Each
+	 * endpoint type fills them with its own entry type, efa_direct_ope for
+	 * efa-direct and efa_proto_ope for efa-proto. */
+	struct ofi_bufpool *txe_pool;
+	/* progress fast path fields */
+	struct ofi_bufpool *rxe_pool;
+	/* slow path fields */
 	size_t max_msg_size;		/**< #FI_OPT_MAX_MSG_SIZE */
 	size_t max_rma_size;		/**< #FI_OPT_MAX_RMA_SIZE */
 	size_t inject_msg_size;		/**< #FI_OPT_INJECT_MSG_SIZE */
-	size_t inject_rma_size;		/**< #FI_OPT_INJECT_RMA_SIZE */
-
+	bool efa_qp_enabled;
+	bool util_ep_initialized;
 	bool use_unsolicited_write_recv;
 
 	/* Whether completion-action support is enabled on this endpoint
@@ -173,14 +185,7 @@ struct efa_base_ep {
 	 * enabled because it governs QP send-queue allocation (wide WQEs). */
 	bool comp_action_enabled;
 
-	/* Pools and list for outstanding operation entries, one pool per
-	 * direction. Each endpoint type fills them with its own entry
-	 * type, efa_direct_ope for efa-direct and efa_proto_ope for efa-proto.
-	 * Entries from both are linked via ope_list and used to warn on MR
-	 * close while an operation that still references the MR is in flight. */
-	struct ofi_bufpool *txe_pool;
-	struct ofi_bufpool *rxe_pool;
-	struct dlist_entry ope_list;
+	size_t rnr_retry;
 
 	/* XPU resources handed out by fi_ep_export_xpu(), released on close */
 	struct efa_xpu_ep_state *xpu_state;
