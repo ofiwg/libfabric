@@ -144,6 +144,11 @@ struct efa_proto_iface {
 	 */
 	void (*init_rxe)(struct efa_proto_ope *rxe);
 
+	/* Called by efa_proto_rxe_release_internal(). Releases what only
+	 * this protocol's rxe holds. NULL if there is nothing to release.
+	 */
+	void (*release_rxe)(struct efa_proto_ope *rxe);
+
 	/* Called by efa_proto_txe_release(). Releases what only this
 	 * protocol's txe holds. NULL if there is nothing to release.
 	 */

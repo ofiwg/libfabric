@@ -379,10 +379,9 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 	if (rxe->rxe_map)
 		efa_proto_rxe_map_remove(rxe->rxe_map, rxe->msg_id, rxe);
 
-	if (rxe->atomrsp_data) {
-		ofi_buf_free(rxe->atomrsp_data);
-		rxe->atomrsp_data = NULL;
-	}
+	assert(rxe->proto);
+	if (rxe->proto->release_rxe)
+		rxe->proto->release_rxe(rxe);
 
 	/*
 	 * Drop any deferred blocking copies that still reference this rxe. The
