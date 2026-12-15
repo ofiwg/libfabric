@@ -112,6 +112,11 @@ v2.8.0, Tue Dec 15, 2026
 
 ## EFA ##
 
+- Use a relaxed load in the shm_active checks
+- Report solicited write recv errors to the CQ
+- Bound RDMA read and write iovs by the protocol's limit
+- Mark only the first descriptor of a direct receive FIRST
+- test: Give the FI_MORE test peer the local device version
 - Decode EQ errors with efa_strerror
 - test: Update shm atomic limit unit tests for SAR atomics
 - Build a direct path read in the 128-byte WQE layout
@@ -358,6 +363,7 @@ v2.8.0, Tue Dec 15, 2026
 
 ## LNX ##
 
+- Keep one core registration per core domain
 - Unwind failed core fabric setup
 
 ## MRAIL ##
@@ -414,6 +420,7 @@ v2.8.0, Tue Dec 15, 2026
 
 ## RXM ##
 
+- Use the application's MR for a buffer that has a desc
 - Drop the conn when our accept is rejected
 - Bounce small RMA writes through the tx buffer
 - Bounce small RMA reads through the tx buffer
@@ -422,6 +429,7 @@ v2.8.0, Tue Dec 15, 2026
 
 ## SHM ##
 
+- Add cached lock/unlock callbacks to fi_ops_srx_owner
 - Reject atomic SAR with an unknown datatype
 - Support large atomics via SAR
 - Inline small fetch, compare, and delivery-complete atomics
@@ -464,11 +472,13 @@ v2.8.0, Tue Dec 15, 2026
 
 ## UCX ##
 
+- Propagate and report operation errors
 - Use FAST_CMPL for inject sends to avoid deadlock
 - Properly handle UCX_REQ_UNEXPECTED_ERR in recvmsg
 
 ## Util ##
 
+- Add cached lock/unlock callbacks to fi_ops_srx_owner
 - Share MR cache monitor name parsing
 - Take mm_state_lock before mm_list_rwlock
 - Match relaxed ordering in MR cache lookups
