@@ -139,6 +139,11 @@ struct efa_proto_iface {
 	 */
 	efa_proto_pke_callback handle_rxe_pke;
 
+	/* Called by efa_proto_ep_alloc_rxe(). Clears the fields only this
+	 * protocol's rxe reads before it writes them. NULL if there are none.
+	 */
+	void (*init_rxe)(struct efa_proto_ope *rxe);
+
 	/* Send the next batch of data for a flow-controlled transfer (long
 	 * CTS) if its peer has granted more window, or return 0 if it has
 	 * not. Called from the progress engine for an ope on
