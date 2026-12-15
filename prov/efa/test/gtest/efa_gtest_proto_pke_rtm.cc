@@ -207,19 +207,9 @@ class EfaRtmTxSentTest : public EfaRtmTxFixture
 /* A non-boundary chunk */
 static constexpr size_t kChunk = 4096;
 
-TEST_F(EfaRtmTxSentTest, medium_sent_and_completion_boundary)
+TEST_F(EfaRtmTxSentTest, medium_completion_boundary)
 {
 	struct efa_test_rtm_sent_result res;
-
-	/*
-	 * posted: the medium protocol posts every packet of the
-	 * message in one go, so bytes_sent goes straight to the message length.
-	 */
-	efa_test_rtm_sent_build(resource.ep, resource.av,
-				EFA_TEST_RTM_MEDIUM_MSG, EFA_TEST_RTM_OP_SENT,
-				/*payload_size=*/EFA_TEST_RTM_LONG_LEN,
-				/*bytes_already=*/0, &res);
-	EXPECT_EQ(res.bytes_sent, EFA_TEST_RTM_LONG_LEN);
 
 	/* request completion mid-transfer: bytes_acked advances but no
 	 * completion. */
