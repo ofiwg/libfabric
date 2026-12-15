@@ -698,7 +698,9 @@ static struct efa_proto_pke *create_runtread_msgrtm_pkt(struct efa_proto_ep *ep,
 
 /**
  * @brief The function must release the WHOLE chain via efa_proto_pke_release_rx_list().
- * Verify: the call returns the truncation error, and BOTH packets are returned to the rx pool.
+ * Verify: the rxe, built in a slot that held a read length, starts with no read
+ * posted, the call returns the truncation error, and BOTH packets are returned
+ * to the rx pool.
  * @param state
  */
 void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **state)
@@ -706,7 +708,7 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	struct efa_resource *resource = *state;
 	struct efa_proto_ep *efa_proto_ep;
 	struct efa_proto_pke *pkt_entry, *pkt_entry2;
-	struct efa_proto_ope *rxe;
+	struct efa_proto_ope *rxe, *dirty;
 	struct efa_proto_peer peer = {0};
 	char buf[16];
 	size_t to_post_before;
@@ -721,9 +723,17 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	assert_non_null(pkt_entry2);
 	pkt_entry->next = pkt_entry2;
 
+	/* Leave a read length in a free slot, as a runt read rxe does */
+	dirty = ofi_buf_alloc(efa_proto_ep->base_ep.rxe_pool);
+	assert_non_null(dirty);
+	dirty->bytes_read_total_len = 768;
+	ofi_buf_free(dirty);
+
 	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
 				     &efa_proto_runtread);
-	assert_non_null(rxe);
+	assert_ptr_equal(rxe, dirty);
+	/* the runt read init_rxe() marks the rxe as having no read posted */
+	assert_int_equal(rxe->bytes_read_total_len, 0);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->internal_flags = 0;
 	/* Undersized receive: iov total (16) < total_len (1024) -> ofi_truncate_iov
@@ -734,7 +744,6 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	rxe->desc[0] = NULL;
 	rxe->cq_entry.len = sizeof buf;
 	rxe->total_len = 1024;
-	rxe->bytes_read_total_len = 0;
 	rxe->bytes_received = 0;
 	rxe->bytes_received_via_mulreq = 0;
 	dlist_init(&peer.rxe_list);
