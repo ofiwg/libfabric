@@ -6623,10 +6623,12 @@ void test_efa_proto_txe_handle_error_emulated_canceled_not_peer_aborted(void **s
  */
 static void efa_unit_test_shrink_ope_pool(struct ofi_bufpool **pool)
 {
+	size_t entry_size = (*pool)->attr.size;
+
 	ofi_bufpool_destroy(*pool);
 	/* a test leaves entries held on purpose, so opt out of the tracking
 	 * that would make destroying the pool complain about them */
-	assert_int_equal(ofi_bufpool_create(pool, sizeof(struct efa_proto_ope),
+	assert_int_equal(ofi_bufpool_create(pool, entry_size,
 					    EFA_PROTO_BUFPOOL_ALIGNMENT, 2, 2,
 					    OFI_BUFPOOL_NO_TRACK),
 			 0);

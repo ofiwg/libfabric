@@ -287,7 +287,7 @@ int efa_proto_ep_create_buffer_pools(struct efa_proto_ep *ep)
 		goto err_free;
 
 	ret = ofi_bufpool_create(&ep->base_ep.rxe_pool,
-				 sizeof(struct efa_proto_ope),
+				 sizeof(union efa_proto_rxe_slot),
 				 EFA_PROTO_BUFPOOL_ALIGNMENT,
 				 EFA_PROTO_RXE_POOL_MAX_CNT,
 				 ep->base_ep.info->rx_attr->size, 0);
