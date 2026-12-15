@@ -157,7 +157,12 @@ struct efa_data_path_direct_rq {
  */
 struct efa_data_path_direct_sq {
 	/* Mirror of efa_sq in rdma-core/providers/efa/efa.h */
+	/* Embedded in efa_qp at offset 40, the cache line markers count from
+	 * the start of efa_qp. */
+	/* cache line 2 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_data_path_direct_wq wq;  /**< Work queue management structure */
+	/* tx fast path fields */
 	uint8_t *desc;                      /**< Hardware send queue buffer ("buf" for SQ) */
 
 	/**
