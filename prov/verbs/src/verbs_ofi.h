@@ -657,6 +657,7 @@ struct vrb_ep {
 		void                    *src_addr;
 		void                    *dest_addr;
 		void                    *handle;
+		uint32_t                tclass;
 	} info_attr;
 	struct vrb_eq			*eq;
 	struct vrb_srx			*srx;
@@ -743,6 +744,7 @@ int vrb_open_ep(struct fid_domain *domain, struct fi_info *info,
 		   struct fid_ep **ep, void *context);
 int vrb_passive_ep(struct fid_fabric *fabric, struct fi_info *info,
 		      struct fid_pep **pep, void *context);
+int vrb_set_tos(struct rdma_cm_id *id, uint32_t tclass);
 int vrb_create_ep(struct vrb_ep *ep, enum rdma_port_space ps,
 		     struct rdma_cm_id **id);
 int vrb_dgram_av_open(struct fid_domain *domain_fid, struct fi_av_attr *attr,

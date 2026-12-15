@@ -335,6 +335,46 @@ err1:
 	return ret;
 }
 
+/*
+ * A DSCP traffic class (fi_tc_dscp_set) becomes the rdma_cm ToS of the id:
+ * DSCP << 2 with ECN ECT(0), as the per-port rdma_cm default_roce_tos is
+ * usually set for RoCE with ECN. It must be set before rdma_resolve_route,
+ * which takes the ToS into the path (and, on RoCE, the GRH traffic class and
+ * the SL/priority). On a reliable connection the active side's ToS travels in
+ * the CM REQ and the passive side's QP takes it from there, so the class of
+ * the side that connects marks the connection both ways. Labels (FI_TC_*)
+ * keep the rdma_cm default: there is no agreed DSCP for them.
+ */
+int vrb_set_tos(struct rdma_cm_id *id, uint32_t tclass)
+{
+	uint8_t tos;
+
+	if (!(tclass & FI_TC_DSCP))
+		return 0;
+
+	if ((tclass & ~FI_TC_DSCP) > 63) {
+		VRB_WARN(FI_LOG_EP_CTRL, "invalid DSCP traffic class 0x%x\n",
+			 tclass);
+		return -FI_EINVAL;
+	}
+
+#ifdef _WIN32
+	/* NetworkDirect's rdma_cm has no rdma_set_option: keep the default. */
+	VRB_WARN(FI_LOG_EP_CTRL, "DSCP traffic class not supported, ignored\n");
+	return 0;
+#else
+	tos = (uint8_t) ((fi_tc_dscp_get(tclass) << 2) | 0x2);
+	if (rdma_set_option(id, RDMA_OPTION_ID, RDMA_OPTION_ID_TOS,
+			    &tos, sizeof(tos))) {
+		VRB_WARN_ERRNO(FI_LOG_EP_CTRL, "rdma_set_option(RDMA_OPTION_ID_TOS)");
+		return -errno;
+	}
+	VRB_INFO(FI_LOG_EP_CTRL, "rdma_cm ToS %u (DSCP %u)\n", tos,
+		 fi_tc_dscp_get(tclass));
+	return 0;
+#endif
+}
+
 int vrb_create_ep(struct vrb_ep *ep, enum rdma_port_space ps,
 		     struct rdma_cm_id **id)
 {
@@ -356,6 +396,13 @@ int vrb_create_ep(struct vrb_ep *ep, enum rdma_port_space ps,
 		goto err1;
 	}
 	vrb_prof_func_end("rdma_create_id");
+
+	ret = vrb_set_tos(*id, ep->info_attr.tclass);
+	if (ret) {
+		rdma_destroy_id(*id);
+		*id = NULL;
+		goto err1;
+	}
 
 	rdma_freeaddrinfo(rai);
 	return 0;
