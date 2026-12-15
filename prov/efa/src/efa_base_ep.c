@@ -352,9 +352,11 @@ int efa_qp_create(struct efa_qp **qp, struct ibv_qp_init_attr_ex *init_attr_ex,
 {
 	struct efadv_qp_init_attr efa_attr = { 0 };
 
-	*qp = calloc(1, sizeof(struct efa_qp));
-	if (!*qp)
+	if (ofi_memalign((void **) qp, EFA_MEM_ALIGNMENT, sizeof(**qp))) {
+		*qp = NULL;
 		return -FI_ENOMEM;
+	}
+	memset(*qp, 0, sizeof(**qp));
 
 	(*qp)->max_inline_send = init_attr_ex->cap.max_inline_data;
 
@@ -417,7 +419,7 @@ int efa_qp_create(struct efa_qp **qp, struct ibv_qp_init_attr_ex *init_attr_ex,
 
 	if (!(*qp)->ibv_qp) {
 		EFA_WARN(FI_LOG_EP_CTRL, "ibv_create_qp failed. errno: %d\n", errno);
-		free(*qp);
+		ofi_freealign(*qp);
 		*qp = NULL;
 		return -errno;
 	}
@@ -707,7 +709,7 @@ void efa_qp_destruct(struct efa_qp *qp)
 	if (qp->data_path_direct_enabled)
 		efa_data_path_direct_qp_finalize(qp);
 #endif
-	free(qp);
+	ofi_freealign(qp);
 }
 
 int efa_base_ep_enable(struct efa_base_ep *base_ep)
