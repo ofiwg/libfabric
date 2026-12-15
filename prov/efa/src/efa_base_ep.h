@@ -48,18 +48,27 @@
 #define efa_tx_flags(efa_base_ep) ((efa_base_ep)->util_ep.tx_op_flags)
 
 struct efa_qp {
-	struct ibv_qp *ibv_qp;
+	/*
+	 * The cache line markers in this struct describe the build with
+	 * HAVE_EFA_DATA_PATH_DIRECT, where the direct queues follow the
+	 * header fields. The efa_qp allocation starts a cache line.
+	 */
+	/* cache line 1 start */
+	/* tx fast path fields */
 	struct ibv_qp_ex *ibv_qp_ex;
-	struct efa_base_ep *base_ep;
-	uint32_t qp_num;
 	uint32_t qkey;
-	bool data_path_direct_enabled;
 	uint16_t max_inline_send;
 	uint16_t max_inline_write;
+	bool unsolicited_write_recv_enabled;
+	/* shared fast path fields */
+	bool data_path_direct_enabled;
+	uint32_t qp_num;
+	struct ibv_qp *ibv_qp;
+	struct efa_base_ep *base_ep;
 #if HAVE_EFA_DATA_PATH_DIRECT
+	/* cache line 2-4 starts inside following struct */
 	struct efa_data_path_direct_qp data_path_direct_qp;
 #endif
-	bool unsolicited_write_recv_enabled;
 };
 
 /*
