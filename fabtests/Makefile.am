@@ -78,7 +78,8 @@ bin_PROGRAMS = \
 	component/dmabuf-rdma/cuda_check_dmabuf \
 	regression/sighandler_test \
 	regression/pep_close_eq_read \
-	regression/ep_close_eq_events
+	regression/ep_close_eq_events \
+	regression/av_disabled_ep
 
 if HAVE_ZE_DEVEL
 if HAVE_VERBS_DEVEL
@@ -671,6 +672,11 @@ component_dmabuf_rdma_xe_memcopy_LDADD = libfabtests.la
 component_dmabuf_rdma_xe_memcopy_CFLAGS = \
 	$(AM_CFLAGS)
 endif HAVE_ZE_DEVEL
+
+regression_av_disabled_ep_SOURCES = \
+	regression/av_disabled_ep.c
+
+regression_av_disabled_ep_LDADD = libfabtests.la
 
 regression_sighandler_test_SOURCES = \
 	regression/sighandler_test.c
