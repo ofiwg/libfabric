@@ -30,6 +30,8 @@
 #include "protocols/efa_proto_atomic.h"
 #include "protocols/efa_proto_longcts.h"
 #include "protocols/efa_proto_medium.h"
+#include "protocols/efa_proto_runtread.h"
+#include "protocols/efa_proto_handshake.h"
 #include "protocols/efa_proto_rma_pending.h"
 #include "protocols/efa_proto_device_read.h"
 #include "protocols/efa_proto_device_write.h"
@@ -131,6 +133,30 @@ struct efa_proto_ope *efa_unit_test_alloc_txe(struct efa_resource *resource, uin
 struct efa_proto_ope *
 efa_unit_test_alloc_txe_of_proto(struct efa_resource *resource, uint32_t op,
 				 struct efa_proto_iface *proto);
+
+/* The sender of a long CTS message txe */
+static inline struct efa_proto_ctsdata_send_progress *
+efa_unit_test_longcts_sender(struct efa_proto_ope *txe)
+{
+	assert_true(txe->proto == &efa_proto_longcts);
+	return &((struct efa_proto_txe_longcts_msg *) txe)->sender;
+}
+
+/* The runt sender of a runt read message txe */
+static inline struct efa_proto_runt_send_progress *
+efa_unit_test_runt_sender(struct efa_proto_ope *txe)
+{
+	assert_true(txe->proto == &efa_proto_runtread);
+	return &((struct efa_proto_txe_runtread_msg *) txe)->runt;
+}
+
+/* The txe of a medium message */
+static inline struct efa_proto_txe_medium_msg *
+efa_unit_test_medium_txe(struct efa_proto_ope *txe)
+{
+	assert_true(txe->proto == &efa_proto_medium);
+	return (struct efa_proto_txe_medium_msg *) txe;
+}
 
 void efa_unit_test_txe_construct(struct efa_proto_ope *txe,
 				 struct efa_proto_ep *ep,
@@ -379,6 +405,15 @@ void test_efa_proto_srx_entry_released_matched_msg(void **state);
 void test_efa_proto_srx_entry_released_unmatched_msg(void **state);
 void test_efa_proto_srx_entry_released_matched_tagged(void **state);
 void test_efa_proto_srx_entry_released_unmatched_tagged(void **state);
+void test_efa_proto_txe_fill_clears_medium_progress(void **state);
+void test_efa_proto_txe_fill_clears_longcts_progress(void **state);
+void test_efa_proto_txe_fill_clears_runtread_progress(void **state);
+void test_efa_proto_txe_fill_clears_longcts_write_progress(void **state);
+void test_efa_proto_txe_fill_clears_short_rtr_progress(void **state);
+void test_efa_proto_txe_fill_clears_longcts_rtr_progress(void **state);
+void test_efa_proto_ep_alloc_rxe_clears_msg_receiver(void **state);
+void test_efa_proto_ep_alloc_rxe_clears_write_receiver(void **state);
+void test_efa_proto_ep_alloc_rxe_clears_read_rsp_sender(void **state);
 void test_efa_proto_ope_id_carries_ope_type(void **state);
 void test_efa_proto_ope_id_selects_pool(void **state);
 void test_efa_proto_ope_txe_pool_capped(void **state);

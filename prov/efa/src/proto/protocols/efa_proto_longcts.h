@@ -9,13 +9,34 @@
 
 extern struct efa_proto_iface efa_proto_longcts;
 
+#define EFA_PROTO_LONGCTS_TXE struct efa_proto_txe_longcts_msg
+#define EFA_PROTO_LONGCTS_RXE struct efa_proto_rxe_msg
+
+static inline EFA_PROTO_LONGCTS_TXE *
+efa_proto_longcts_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_longcts);
+	return (EFA_PROTO_LONGCTS_TXE *) txe;
+}
+
+static inline EFA_PROTO_LONGCTS_RXE *
+efa_proto_longcts_rxe(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto == &efa_proto_longcts);
+	return (EFA_PROTO_LONGCTS_RXE *) rxe;
+}
+
 void efa_proto_longcts_handle_cts_recv(struct efa_proto_pke *pkt_entry);
 void efa_proto_longcts_handle_ctsdata_recv(struct efa_proto_pke *pkt_entry);
 
 ssize_t efa_proto_ctsdata_sender_handle_cts(
-	struct efa_proto_pke *pkt_entry);
+	struct efa_proto_pke *pkt_entry,
+	struct efa_proto_ctsdata_send_progress *sender);
 ssize_t efa_proto_ctsdata_receiver_handle_ctsdata(
-	struct efa_proto_pke *pkt_entry);
+	struct efa_proto_pke *pkt_entry,
+	struct efa_proto_recv_progress *receiver);
 
 int efa_proto_longcts_construct_req_pke(struct efa_proto_ep *ep,
 					    struct efa_proto_ope *txe,
@@ -39,13 +60,22 @@ static inline void
 efa_proto_longcts_set_sent(struct efa_proto_ope *txe, uint64_t bytes_sent,
 			   uint64_t bytes_acked)
 {
-	txe->bytes_sent = bytes_sent;
-	txe->bytes_acked = bytes_acked;
+	struct efa_proto_ctsdata_send_progress *sender =
+		&efa_proto_longcts_txe(txe)->sender;
+
+	sender->bytes_sent = bytes_sent;
+	sender->bytes_acked = bytes_acked;
 }
 
-ssize_t efa_proto_ctsdata_handle_send_completion(
+ssize_t efa_proto_longcts_handle_ctsdata_send_completion(
 	struct efa_proto_pke *pkt_entry);
 
-ssize_t efa_proto_post_ctsdata(struct efa_proto_ope *ope);
+ssize_t efa_proto_ctsdata_handle_send_completion(
+	struct efa_proto_pke *pkt_entry,
+	struct efa_proto_ctsdata_send_progress *sender);
+
+ssize_t efa_proto_post_ctsdata(struct efa_proto_ope *ope,
+			       struct efa_proto_ctsdata_send_progress *sender,
+			       efa_proto_pke_callback handle_send_completion);
 
 #endif /* _EFA_PROTO_LONGCTS_H */

@@ -906,7 +906,9 @@ static void efa_proto_ep_destroy_buffer_pools(struct efa_proto_ep *efa_proto_ep)
 	while (efa_proto_ep->queued_copy_num > 0) {
 		pkt_entry = efa_proto_ep->queued_copy_vec[0].pkt_entry;
 		assert(pkt_entry->ope);
-		efa_proto_ep_purge_queued_blocking_copy_for_ope(pkt_entry->ope);
+		efa_proto_ep_purge_queued_blocking_copy(
+			pkt_entry->ope,
+			efa_proto_ope_recv_progress(pkt_entry->ope));
 	}
 
 	dlist_foreach_safe(&efa_proto_ep->rx_posted_buf_list, entry, tmp) {

@@ -9,6 +9,9 @@
 #include "proto/efa_proto_ep.h"
 #include "proto/efa_proto_mr.h"
 #include "proto/efa_proto_rma_fiops.h"
+#include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_medium.h"
+#include "proto/protocols/efa_proto_runtread.h"
 #include "ofi_mr.h"
 #include "efa_gtest_common_helpers.h"
 
@@ -445,4 +448,24 @@ void efa_test_txe_construct(struct efa_proto_ope *txe, struct efa_proto_ep *ep,
 	       sizeof(union efa_proto_txe_slot) - sizeof(struct efa_proto_ope));
 	efa_proto_txe_construct(txe, ep, peer, msg, op, proto, fi_flags,
 				internal_flags);
+}
+
+struct efa_proto_ctsdata_send_progress *
+efa_test_longcts_sender(struct efa_proto_ope *txe)
+{
+	assert(txe->proto == &efa_proto_longcts);
+	return &((struct efa_proto_txe_longcts_msg *) txe)->sender;
+}
+
+struct efa_proto_runt_send_progress *
+efa_test_runt_sender(struct efa_proto_ope *txe)
+{
+	assert(txe->proto == &efa_proto_runtread);
+	return &((struct efa_proto_txe_runtread_msg *) txe)->runt;
+}
+
+uint64_t *efa_test_medium_bytes_acked(struct efa_proto_ope *txe)
+{
+	assert(txe->proto == &efa_proto_medium);
+	return &((struct efa_proto_txe_medium_msg *) txe)->bytes_acked;
 }
