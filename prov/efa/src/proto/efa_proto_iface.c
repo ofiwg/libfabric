@@ -401,10 +401,25 @@ int efa_proto_select_send_protocol(struct efa_proto_ep *ep,
 	if (mr_attempted)
 		efa_proto_ope_close_mrs(txe);
 
+	*proto = NULL;
+
+	/*
+	 * A protocol that depends on the peer's capabilities, such as RDMA read,
+	 * cannot be chosen before the peer's handshake. When it is the only one
+	 * that fits, ask for the handshake and let the caller retry rather than
+	 * fail a send the peer may well support.
+	 */
+	if (efa_proto_ep_peer_needs_handshake(ep, peer)) {
+		err = efa_proto_ep_trigger_handshake(ep, peer);
+		EFA_DBG(FI_LOG_EP_DATA,
+			"No send protocol fits a %" PRIu64 " byte send before the peer's handshake; waiting for it\n",
+			txe->total_len);
+		return err ? err : -FI_EAGAIN;
+	}
+
 	EFA_WARN(FI_LOG_EP_DATA,
 		 "No send protocol can carry a %" PRIu64 " byte op %u send (flags 0x%" PRIx64 ", iface %d, p2p %d)\n",
 		 txe->total_len, op, effective_flags, hmem_iface, use_p2p);
-	*proto = NULL;
 	return -FI_EOPNOTSUPP;
 }
 

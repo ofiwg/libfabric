@@ -608,6 +608,20 @@ bool efa_both_support_rdma_read(struct efa_proto_ep *ep, struct efa_proto_peer *
 }
 
 /**
+ * @brief Whether what @peer supports is still unknown to @ep: it is not @ep
+ * itself, peers are not declared homogeneous, and its handshake has not
+ * arrived. A protocol that depends on the peer's capabilities, such as RDMA
+ * read, cannot be chosen until then.
+ */
+static inline
+bool efa_proto_ep_peer_needs_handshake(struct efa_proto_ep *ep,
+				       struct efa_proto_peer *peer)
+{
+	return !ep->homogeneous_peers && !peer->is_self &&
+	       !(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
+}
+
+/**
  * @brief Determine interoperability for RDMA read between peers
  *
  * RDMA read is currently not interoperable between all EFA platforms; older

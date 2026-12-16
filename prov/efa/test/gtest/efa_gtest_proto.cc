@@ -647,7 +647,7 @@ TEST_P(EfaProtoBeforeHandshakeTest, selects_before_handshake)
 
 	ASSERT_EQ(efa_test_proto_select_before_handshake(
 			  resource.ep, resource.av, resource.domain,
-			  c.homogeneous_peers, &res),
+			  c.homogeneous_peers, NULL, &res),
 		  0);
 	ASSERT_EQ(res.ret, 0);
 	EXPECT_STREQ(res.proto_name, c.expected_proto);
@@ -661,6 +661,24 @@ INSTANTIATE_TEST_SUITE_P(
 	[](const testing::TestParamInfo<EfaProtoBeforeHandshakeCase> &info) {
 		return std::string(info.param.name);
 	});
+
+/*
+ * A send only a protocol that needs the peer's capabilities can carry waits for
+ * the handshake: with long read forced, selection before the handshake asks
+ * for it and returns -FI_EAGAIN rather than refusing the send.
+ */
+TEST_F(EfaProtoReadTest, forced_longread_before_handshake_waits)
+{
+	struct efa_test_proto_select_result res = {};
+
+	ASSERT_EQ(efa_test_proto_select_before_handshake(
+			  resource.ep, resource.av, resource.domain, 0,
+			  "longread", &res),
+		  0);
+	EXPECT_EQ(res.ret, -FI_EAGAIN);
+	EXPECT_STREQ(res.proto_name, "");
+	EXPECT_TRUE(res.handshake_requested);
+}
 
 TEST_F(EfaProtoReadTest, longread_construct_builds_one_pke)
 {
