@@ -273,8 +273,11 @@ efa_proto_txe_switch_protocol(struct efa_proto_ope *txe,
 	new_txe->state = old.state;
 	new_txe->msg_id = old.msg_id;
 	new_txe->remote_ope_id = old.remote_ope_id;
-	new_txe->rma_iov_count = old.rma_iov_count;
-	memcpy(new_txe->rma_iov, old.rma_iov, sizeof(old.rma_iov));
+	/* a long read write continues as a long CTS write to the same iovs */
+	if (proto == &efa_proto_longcts_write) {
+		new_txe->rma_iov_count = old.rma_iov_count;
+		memcpy(new_txe->rma_iov, old.rma_iov, sizeof(old.rma_iov));
+	}
 	new_txe->bytes_sent = old.bytes_sent;
 	new_txe->bytes_acked = old.bytes_acked;
 	new_txe->bytes_runt = old.bytes_runt;
