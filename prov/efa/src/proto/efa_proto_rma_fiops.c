@@ -220,7 +220,7 @@ ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 	ssize_t err;
 
 	/* Check p2p support. Cannot use device read when p2p is not available. */
-	err = efa_proto_ep_use_p2p_for_mr(ep, txe->desc[0]);
+	err = efa_proto_ep_use_p2p_for_iovs(ep, txe->desc, txe->iov_count);
 	if (err < 0)
 		return err;
 
@@ -572,7 +572,7 @@ ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
 	int use_p2p;
 	struct efa_proto_iface *proto;
 
-	err = efa_proto_ep_use_p2p_for_mr(ep, txe->desc[0]);
+	err = efa_proto_ep_use_p2p_for_iovs(ep, txe->desc, txe->iov_count);
 	if (err < 0)
 		return err;
 
