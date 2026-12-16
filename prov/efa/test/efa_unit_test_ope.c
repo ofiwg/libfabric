@@ -3053,7 +3053,7 @@ void test_efa_proto_pke_handle_tx_error_longread_tagged_peer_aborts(void **state
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 	rxe->cq_entry.flags = FI_RECV | FI_TAGGED;
 	rxe->cq_entry.op_context = (void *) 0xa1;
-	rxe->tag = tag_value;
+	rxe->cq_entry.tag = tag_value;
 
 	run_longread_read_error(resource, rxe,
 				EFA_IO_COMP_STATUS_REMOTE_ERROR_BAD_ADDRESS);
@@ -4295,7 +4295,7 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_tagged(void **state)
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 	rxe->cq_entry.flags = FI_RECV | FI_TAGGED;
-	rxe->tag = tag_value;
+	rxe->cq_entry.tag = tag_value;
 
 	/* Build the inbound PEER_ERROR_PKT pointing at our tagged rxe via recv_id. */
 	pkt_entry = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
@@ -5516,7 +5516,7 @@ static void run_medium_inbound_peer_abort(struct efa_resource *resource,
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 	rxe->msg_id = msg_id;
-	rxe->tag = tag;
+	rxe->cq_entry.tag = tag;
 	rxe->cq_entry.flags = (op == ofi_op_tagged) ? (FI_RECV | FI_TAGGED)
 						    : (FI_RECV | FI_MSG);
 	/* A medium message inserts its rxe into the peer's rxe_map

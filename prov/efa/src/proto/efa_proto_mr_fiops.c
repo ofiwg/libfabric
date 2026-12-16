@@ -694,13 +694,12 @@ static void efa_proto_mr_close_check_inflight_ope(struct efa_mr *efa_mr)
 {
 	struct efa_domain *efa_domain = efa_mr->domain;
 	struct efa_base_ep *base_ep;
+	struct efa_proto_ope *ope;
 	struct dlist_entry *tmp;
 
 	ofi_genlock_lock(&efa_domain->util_domain.lock);
 	dlist_foreach_container(&efa_domain->base_ep_list, struct efa_base_ep,
 				base_ep, base_ep_entry) {
-		struct efa_proto_ope *ope;
-
 		dlist_foreach_container_safe (
 			&base_ep->ope_list, struct efa_proto_ope,
 			ope, ep_entry, tmp) {

@@ -116,8 +116,6 @@ struct efa_proto_ope {
 	uint32_t msg_id;
 	uint32_t efa_outstanding_tx_ops;
 
-	uint64_t tag;
-
 	uint64_t total_len;
 
 	uint64_t fi_flags;

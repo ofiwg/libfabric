@@ -879,7 +879,8 @@ efa_proto_msg_alloc_rxe_for_msgrtm(struct efa_proto_ep *ep,
 		efa_proto_tracepoint(msg_recv_unexpected_nontagged, (uint64_t) orig_pke_ptr,
 				   (*pkt_entry_ptr)->pkt_size, rxe->msg_id,
 				   (size_t) rxe->cq_entry.op_context,
-				   rxe->total_len, rxe->tag, efa_proto_peer_av_index(rxe->peer));
+				   rxe->total_len, rxe->cq_entry.tag,
+				   efa_proto_peer_av_index(rxe->peer));
 #endif
 
 	} else { /* Unexpected errors */
@@ -981,7 +982,8 @@ efa_proto_msg_alloc_rxe_for_tagrtm(struct efa_proto_ep *ep,
 		efa_proto_tracepoint(msg_recv_unexpected_tagged, (uint64_t) orig_pke_ptr,
 				   (*pkt_entry_ptr)->pkt_size, rxe->msg_id,
 				   (size_t) rxe->cq_entry.op_context,
-				   rxe->total_len, rxe->tag, efa_proto_peer_av_index(rxe->peer));
+				   rxe->total_len, rxe->cq_entry.tag,
+				   efa_proto_peer_av_index(rxe->peer));
 #endif
 
 	} else { /* Unexpected errors */
