@@ -1283,13 +1283,16 @@ static void test_proto_atomic_fail_request(
 static void test_proto_atomic_assert_response_rxe(struct efa_proto_ope *rxe,
 						  uint32_t op, size_t outstanding,
 						  bool has_atomrsp_data){
+	char *atomrsp_data;
+
 	assert_non_null(rxe);
 	assert_true(rxe->internal_flags & EFA_PROTO_OPE_INTERNAL);
 	assert_int_equal(rxe->op, op);
 	assert_int_equal(rxe->efa_outstanding_tx_ops, outstanding);
 	if (has_atomrsp_data) {
-		assert_non_null(rxe->atomrsp_data);
-		assert_int_equal(((uint8_t *) rxe->atomrsp_data)[0], 1);
+		atomrsp_data = efa_proto_atomic_rxe(rxe)->atomrsp_data;
+		assert_non_null(atomrsp_data);
+		assert_int_equal(((uint8_t *) atomrsp_data)[0], 1);
 	}
 }
 
@@ -1609,10 +1612,11 @@ void test_proto_atomic_write_post_and_complete(void **state)
 	hdr = efa_proto_pke_get_rta_hdr(pke);
 	hdr_size = efa_proto_pke_get_req_hdr_size(pke);
 	assert_int_equal(efa_proto_pkt_type_of(pke), EFA_PROTO_WRITE_RTA_PKT);
-	assert_ptr_equal(txe->atomic_rta, &efa_proto_atomic_write_rta);
+	assert_ptr_equal(efa_proto_atomic_txe(txe)->atomic_rta,
+			 &efa_proto_atomic_write_rta);
 	assert_ptr_equal(txe->proto, &efa_proto_atomic);
 	assert_ptr_equal(pke->handle_pke,
-			 txe->atomic_rta->handle_send_completion);
+			 efa_proto_atomic_write_rta.handle_send_completion);
 	assert_int_equal(hdr->atomic_datatype, FI_UINT8);
 	assert_int_equal(hdr->atomic_op, FI_ATOMIC_WRITE);
 	assert_memory_equal(pke->wiredata + hdr_size,
@@ -1643,9 +1647,10 @@ void test_proto_atomic_write_post_and_complete(void **state)
 	txe = pke->ope;
 	hdr_size = efa_proto_pke_get_req_hdr_size(pke);
 	assert_true(txe->internal_flags & EFA_PROTO_TXE_NO_COMPLETION);
-	assert_ptr_equal(txe->atomic_rta, &efa_proto_atomic_write_rta);
+	assert_ptr_equal(efa_proto_atomic_txe(txe)->atomic_rta,
+			 &efa_proto_atomic_write_rta);
 	assert_ptr_equal(pke->handle_pke,
-			 txe->atomic_rta->handle_send_completion);
+			 efa_proto_atomic_write_rta.handle_send_completion);
 	memset(ctx.send_buff.buff, 0, sizeof(expected));
 	assert_memory_equal(pke->wiredata + hdr_size,
 			    expected, sizeof(expected));
@@ -1683,8 +1688,9 @@ void test_proto_atomic_dc_write_completion_orders(void **state)
 				 EFA_PROTO_DC_WRITE_RTA_PKT);
 		assert_int_equal(efa_proto_pke_get_rta_hdr(req_pke)->send_id,
 				 txe->local_ope_id);
-		assert_ptr_equal(req_pke->handle_pke,
-				 txe->atomic_rta->handle_send_completion);
+		assert_ptr_equal(
+			req_pke->handle_pke,
+			efa_proto_atomic_write_rta.handle_send_completion);
 		receipt_pke =
 			test_proto_atomic_receipt(&ctx, txe->local_ope_id);
 
@@ -2025,11 +2031,12 @@ void test_proto_atomic_fetch_compare_request(void **state) {
 		hdr = efa_proto_pke_get_rta_hdr(pke);
 		hdr_size = efa_proto_pke_get_req_hdr_size(pke);
 		assert_int_equal(efa_proto_pkt_type_of(pke), pkt_types[i]);
-		assert_ptr_equal(pke->ope->atomic_rta, protos[i]);
+		assert_ptr_equal(efa_proto_atomic_txe(pke->ope)->atomic_rta,
+				 protos[i]);
 		assert_ptr_equal(pke->ope->proto, &efa_proto_atomic);
 		assert_ptr_equal(
 			pke->handle_pke,
-			pke->ope->atomic_rta->handle_send_completion);
+			protos[i]->handle_send_completion);
 		assert_int_equal(hdr->recv_id, pke->ope->local_ope_id);
 		assert_int_equal(hdr->rma_iov[0].len, count);
 		assert_memory_equal(pke->wiredata + hdr_size, source, count);
@@ -2427,7 +2434,7 @@ void test_proto_atomic_read_null_source(void **state) {
 		pke = test_proto_atomic_posted_pke(&ctx);
 		txe = pke->ope;
 		hdr_size = efa_proto_pke_get_req_hdr_size(pke);
-		assert_ptr_equal(txe->atomic_rta,
+		assert_ptr_equal(efa_proto_atomic_txe(txe)->atomic_rta,
 				 &efa_proto_atomic_fetch_rta);
 		assert_int_equal(txe->total_len, sizeof(old));
 		assert_int_equal(txe->cq_entry.len, sizeof(old));

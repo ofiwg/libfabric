@@ -1661,8 +1661,9 @@ void test_efa_proto_atomic_compare_desc_persistence(void **state)
 	txe = efa_unit_test_get_first_ope(efa_proto_ep, EFA_PROTO_TXE);
 
 	/* Verify compare_desc was copied, not just pointer stored */
-	assert_ptr_equal(txe->atomic_ex.compare_desc[0], original_desc_value);
-	assert_ptr_equal(txe->atomic_ex.result_desc[0],
+	assert_ptr_equal(efa_proto_atomic_txe(txe)->atomic_ex.compare_desc[0],
+			 original_desc_value);
+	assert_ptr_equal(efa_proto_atomic_txe(txe)->atomic_ex.result_desc[0],
 			 original_result_desc_value);
 	efa_proto_pke_handle_send_completion(efa_proto_ep->send_pkt_entry_vec[0]);
 	efa_proto_txe_release(txe);
@@ -4066,7 +4067,6 @@ void test_efa_proto_pke_handle_peer_error_recv_atomic_txe_dropped(void **state)
 	txe = efa_unit_test_alloc_txe(resource, ofi_op_atomic_fetch);
 	assert_non_null(txe);
 	txe->msg_id = 0x1234;
-	txe->atomic_rta = &efa_proto_atomic_fetch_rta;
 	tx_id = txe->local_ope_id;
 
 	request_pke = efa_proto_pke_alloc(ep, ep->efa_tx_pkt_pool,
@@ -4111,7 +4111,7 @@ void test_efa_proto_pke_handle_peer_error_recv_atomic_txe_dropped(void **state)
 	 * Reproduce the next error CQE from the review finding.  Because the
 	 * bogus PEER_ERROR was dropped, the ordinary atomic error path owns the
 	 * sole TXE release; the old behavior released it once in peer-abort
-	 * progress and then again below the atomic_rta gate.
+	 * progress and then again below the atomic protocol gate.
 	 */
 	efa_proto_pke_handle_tx_error(
 		request_pke, EFA_IO_COMP_STATUS_LOCAL_ERROR_UNRESP_REMOTE);
