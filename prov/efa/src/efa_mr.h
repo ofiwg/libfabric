@@ -73,6 +73,12 @@ static inline bool efa_mr_is_synapseai(struct efa_mr *efa_mr)
 	return efa_mr ? (efa_mr->iface == FI_HMEM_SYNAPSEAI) : false;
 }
 
+/* Whether the host can copy out of the memory @efa_mr registers. */
+static inline bool efa_mr_host_can_copy_from(struct efa_mr *efa_mr)
+{
+	return !efa_mr_is_neuron(efa_mr) && !efa_mr_is_synapseai(efa_mr);
+}
+
 static inline bool efa_mr_is_rocr(struct efa_mr *efa_mr)
 {
 	return efa_mr && efa_mr->iface == FI_HMEM_ROCR;

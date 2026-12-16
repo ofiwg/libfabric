@@ -222,16 +222,11 @@ ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 		/* only a local read has a source packet */
 		txe->local_read_pkt_entry = NULL;
 		return 0;
-	} else if (efa_mr_is_neuron(txe->desc[0])) {
-		EFA_WARN(FI_LOG_EP_CTRL, "rdma read is required to post read for AWS trainium memory\n");
+	} else if (!efa_proto_txe_host_can_copy(txe)) {
+		/* An emulated read cannot read into Neuron or SynapseAI memory. */
+		EFA_WARN(FI_LOG_EP_CTRL, "RDMA read is required to read into AWS Trainium or SynapseAI memory\n");
 		return -FI_EOPNOTSUPP;
 	}
-
-	/* SynapseAI only supports device read; it must never reach
-	 * emulated protocol selection. If it did, protocol selection
-	 * would fail to find a usable protocol. */
-	assert((txe->desc[0] ? ((struct efa_mr *) txe->desc[0])->iface
-			      : FI_HMEM_SYSTEM) != FI_HMEM_SYNAPSEAI);
 
 	/* Use a registered read protocol if one applies. */
 	efa_proto_select_emulated_read_protocol(ep, txe->peer, txe, &proto);

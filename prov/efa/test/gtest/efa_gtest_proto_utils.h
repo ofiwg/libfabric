@@ -230,6 +230,15 @@ int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
 				    bool dev_p2p, uint64_t flags, size_t len,
 				    struct efa_test_proto_select_result *out);
 
+/**
+ * @brief efa_test_proto_select_multi_iov() for a 128 byte send with device
+ * p2p, before the peer's handshake.
+ */
+int efa_test_proto_select_multi_iov_before_handshake(
+	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
+	enum fi_hmem_iface dev_iface, int dev_iov,
+	struct efa_test_proto_select_result *out);
+
 int efa_test_proto_force_select_send(
 	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
 	const char *forced, struct efa_test_proto_select_result *out);

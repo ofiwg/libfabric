@@ -290,6 +290,48 @@ void efa_proto_txe_init_buffers(struct efa_proto_ep *ep,
 	txe->total_len = ofi_total_iov_len(msg->msg_iov, msg->iov_count);
 }
 
+/*
+ * Whether a send or emulated write must use a long read protocol. A packet
+ * protocol copies a packet whose payload spans iovs through a host bounce
+ * buffer (efa_proto_pke_init_payload_from_ope()), and the host cannot copy
+ * from Neuron or SynapseAI memory. Long read has the peer RDMA-read each iov
+ * instead, without a copy, so it is the only protocol that can carry a
+ * transfer from several iovs that include such memory. A zero-byte transfer
+ * copies nothing, so a packet protocol carries it.
+ */
+bool efa_proto_txe_needs_longread(struct efa_proto_ope *txe)
+{
+	return txe->total_len && txe->iov_count >= 2 &&
+	       !efa_proto_txe_host_can_copy(txe);
+}
+
+/* Whether the host can copy from every iov of @txe. */
+bool efa_proto_txe_host_can_copy(struct efa_proto_ope *txe)
+{
+	size_t i;
+
+	for (i = 0; i < txe->iov_count; i++)
+		if (txe->desc[i] && !efa_mr_host_can_copy_from(txe->desc[i]))
+			return false;
+
+	return true;
+}
+
+/*
+ * Whether every iov is registered, as a protocol whose REQ describes every iov
+ * for the peer to read requires.
+ */
+bool efa_proto_txe_iovs_registered(struct efa_proto_ope *txe)
+{
+	size_t i;
+
+	for (i = 0; i < txe->iov_count; i++)
+		if (!txe->desc[i])
+			return false;
+
+	return true;
+}
+
 int efa_proto_select_send_protocol(struct efa_proto_ep *ep,
 				       struct efa_proto_peer *peer,
 				       const struct fi_msg *msg, uint32_t op,
@@ -299,7 +341,7 @@ int efa_proto_select_send_protocol(struct efa_proto_ep *ep,
 	struct efa_proto_iface *selected_proto;
 	int req_pkt_type, hmem_iface, err;
 	size_t i;
-	bool use_p2p, mr_attempted = false;
+	bool use_p2p, needs_longread, mr_attempted = false;
 	uint16_t header_flags = 0;
 	uint64_t effective_flags, mr_access_flags;
 
@@ -359,9 +401,13 @@ int efa_proto_select_send_protocol(struct efa_proto_ep *ep,
 	}
 
 	header_flags = efa_proto_req_header_flags(peer, effective_flags);
+	needs_longread = efa_proto_txe_needs_longread(txe);
 
 	for (i = 0; i < efa_proto_send_protocol_count; ++i) {
 		selected_proto = efa_proto_ifaces[i];
+
+		if (needs_longread && selected_proto != &efa_proto_longread)
+			continue;
 
 		req_pkt_type = efa_proto_req_pkt_type(
 			selected_proto, op, effective_flags, peer);
@@ -507,7 +553,7 @@ void efa_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 	struct efa_proto_iface *selected_proto;
 	uint16_t header_flags;
 	int req_pkt_type, hmem_iface, i;
-	bool mr_attempted = false;
+	bool mr_attempted = false, needs_longread;
 
 	hmem_iface = txe->desc[0] ?
 			((struct efa_mr *) txe->desc[0])->iface :
@@ -515,8 +561,14 @@ void efa_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 
 	header_flags = efa_proto_req_header_flags(peer, txe->fi_flags);
 
+	needs_longread = efa_proto_txe_needs_longread(txe);
+
 	for (i = 0; i < ARRAY_SIZE(efa_proto_emulated_write_protocols); ++i) {
 		selected_proto = efa_proto_emulated_write_protocols[i];
+
+		if (needs_longread &&
+		    selected_proto != &efa_proto_longread_write)
+			continue;
 
 		req_pkt_type = efa_proto_req_pkt_type(
 			selected_proto, txe->op, txe->fi_flags, peer);
@@ -550,8 +602,9 @@ void efa_proto_select_emulated_write_protocol(struct efa_proto_ep *ep,
 	}
 
 	/*
-	 * No emulated write protocol matched. This is not expected; the caller
-	 * reports an error.
+	 * No emulated write protocol matched, as for a write that only long read
+	 * write can carry to a peer without RDMA read; the caller reports an
+	 * error.
 	 */
 	EFA_WARN(FI_LOG_EP_DATA,
 		 "No emulated write protocol can carry a %" PRIu64 " byte write\n",
