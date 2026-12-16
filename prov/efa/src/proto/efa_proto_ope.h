@@ -5,6 +5,7 @@
 #define _EFA_PROTO_OPE_H
 
 #include <assert.h>
+#include <ofi_proto.h>
 
 #include "efa_proto_pke.h"
 
@@ -105,15 +106,11 @@ struct efa_proto_ope {
 	struct efa_proto_ep *ep;
 	struct efa_proto_peer *peer;
 	struct efa_proto_iface *proto; /**< protocol of the operation */
-	const struct efa_proto_atomic_rta *atomic_rta;
 
 	/** this ope's own id, from efa_proto_ope_get_ope_id() */
 	uint32_t local_ope_id;
 	/** the id of the peer's ope of the same transfer */
 	uint32_t remote_ope_id;
-
-	struct efa_proto_atomic_hdr atomic_hdr;
-	struct efa_proto_atomic_ex atomic_ex;
 
 	uint32_t msg_id;
 	uint32_t efa_outstanding_tx_ops;
@@ -186,7 +183,6 @@ struct efa_proto_ope {
 #endif
 
 	struct efa_proto_pke *unexp_pkt;
-	char *atomrsp_data;
 	enum efa_proto_cuda_copy_method cuda_copy_method;
 	/* Pending error from posting the next CTS, or zero. */
 	int cts_post_err;
@@ -274,10 +270,31 @@ static_assert(sizeof(((struct efa_proto_ope *) NULL)->gen) == sizeof(uint8_t),
 	      "the generation field must match the width of ope::gen");
 
 /**
+ * @brief The txe of an atomic
+ */
+struct efa_proto_txe_atomic {
+	struct efa_proto_ope base;
+	struct efa_proto_atomic_hdr atomic_hdr;
+	const struct efa_proto_atomic_rta *atomic_rta;
+	struct efa_proto_atomic_ex atomic_ex;
+};
+
+/**
+ * @brief The rxe of an atomic's RTA
+ */
+struct efa_proto_rxe_atomic {
+	struct efa_proto_ope base;
+	struct efa_proto_atomic_hdr atomic_hdr;
+	/* the response of a fetch or compare atomic */
+	char *atomrsp_data;
+};
+
+/**
  * @brief An entry of the txe pool, which holds a txe of any protocol
  */
 union efa_proto_txe_slot {
 	struct efa_proto_ope txe;
+	struct efa_proto_txe_atomic atomic;
 };
 
 /**
@@ -285,6 +302,7 @@ union efa_proto_txe_slot {
  */
 union efa_proto_rxe_slot {
 	struct efa_proto_ope rxe;
+	struct efa_proto_rxe_atomic atomic;
 };
 
 /**

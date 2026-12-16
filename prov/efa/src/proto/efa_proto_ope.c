@@ -34,7 +34,6 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	txe->remote_ope_id = EFA_PROTO_OPE_ID_INVALID;
 	txe->state = EFA_PROTO_TXE_REQ;
 	txe->peer = peer;
-	txe->atomic_rta = NULL;
 	/* peer would be NULL for local read operation */
 	if (txe->peer) {
 		dlist_insert_tail(&txe->peer_entry, &txe->peer->txe_list);
@@ -2675,7 +2674,7 @@ int efa_proto_ope_process_queued_ope(struct efa_proto_ope *ope)
 
 		/* Release terminal atomic responses after queue bookkeeping. */
 		release_atomic_txe = (ope->type == EFA_PROTO_TXE &&
-				      ope->atomic_rta);
+				      ope->proto == &efa_proto_atomic);
 		release_atomic_response =
 			efa_proto_ope_is_internal_atomic_response(ope, queued_response_pkt_type);
 		if (ope->type == EFA_PROTO_TXE)
