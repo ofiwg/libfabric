@@ -403,7 +403,7 @@ static inline struct efa_proto_pke* efa_proto_tx_pke_init_common(struct efa_prot
 
 	if (tagged) {
 		rtm_hdr->flags |= EFA_PROTO_REQ_TAGGED;
-		efa_proto_pke_set_rtm_tag(pkt_entry, txe->tag);
+		efa_proto_pke_set_rtm_tag(pkt_entry, txe->cq_entry.tag);
 	}
 
 	return pkt_entry;

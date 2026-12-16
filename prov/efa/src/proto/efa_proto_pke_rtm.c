@@ -100,10 +100,8 @@ void efa_proto_pke_rtm_update_rxe(struct efa_proto_pke *pkt_entry,
 
 	rxe->msg_id = efa_proto_pke_get_rtm_msg_id(pkt_entry);
 	rxe->total_len = efa_proto_pke_get_rtm_msg_length(pkt_entry);
-	if (rxe->op == ofi_op_tagged) {
-		rxe->tag = efa_proto_pke_get_rtm_tag(pkt_entry);
-		rxe->cq_entry.tag = rxe->tag;
-	}
+	if (rxe->op == ofi_op_tagged)
+		rxe->cq_entry.tag = efa_proto_pke_get_rtm_tag(pkt_entry);
 }
 
 void efa_proto_pke_prepare_matched_rtm(struct efa_proto_pke *pkt_entry)
