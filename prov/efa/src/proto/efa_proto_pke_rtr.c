@@ -70,7 +70,8 @@ efa_proto_pke_alloc_rtr_rxe(struct efa_proto_pke *pkt_entry,
 
 	rtr_hdr = (struct efa_proto_rtr_hdr *)pkt_entry->wiredata;
 	rxe->remote_ope_id = rtr_hdr->recv_id;
-	rxe->window = rtr_hdr->recv_length;
+	efa_proto_rxe_read_rsp_send_progress(rxe)->window =
+		rtr_hdr->recv_length;
 	rxe->iov_count = rtr_hdr->rma_iov_count;
 	rxe->internal_flags |= EFA_PROTO_OPE_INTERNAL;
 

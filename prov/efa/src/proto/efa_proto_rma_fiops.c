@@ -68,8 +68,7 @@ static inline void efa_proto_rma_msg(const struct fi_msg_rma *msg_rma,
 }
 
 /**
- * @brief Fill the txe of an RMA that waits for the handshake, or that the
- * device does
+ * @brief Fill the txe of a read or write the device does
  */
 void efa_proto_rma_fill_txe(struct efa_proto_ope *txe,
 			    struct efa_proto_ep *ep,

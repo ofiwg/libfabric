@@ -185,6 +185,7 @@ int efa_proto_pke_init_ctsdata(struct efa_proto_pke *pkt_entry,
 
 void efa_proto_pke_proc_ctsdata(struct efa_proto_pke *pkt_entry,
 			      struct efa_proto_ope *ope,
+			      struct efa_proto_recv_progress *receiver,
 			      char *data,
 			      size_t seg_offset,
 			      size_t seg_size);
@@ -205,7 +206,8 @@ ssize_t efa_proto_pke_handle_readrsp_send_completion(struct efa_proto_pke *pkt_e
 
 void efa_proto_pke_handle_readrsp_recv(struct efa_proto_pke *pkt_entry);
 
-ssize_t efa_proto_pke_proc_readrsp(struct efa_proto_pke *pkt_entry);
+ssize_t efa_proto_pke_proc_readrsp(struct efa_proto_pke *pkt_entry,
+				   struct efa_proto_recv_progress *receiver);
 
 /*
  *  RMA context packet, used to differentiate the normal RMA read, normal RMA

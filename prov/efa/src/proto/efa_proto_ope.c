@@ -19,6 +19,8 @@
 #include "protocols/efa_proto_longcts.h"
 #include "protocols/efa_proto_longcts_write.h"
 #include "protocols/efa_proto_device_read.h"
+#include "protocols/efa_proto_longcts_rtr.h"
+#include "protocols/efa_proto_short_rtr.h"
 
 void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 				  struct efa_proto_ep *ep,
@@ -41,12 +43,6 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 	}
 
 	txe->internal_flags = internal_flags;
-	txe->bytes_received = 0;
-	txe->bytes_copied = 0;
-	txe->bytes_queued_blocking_copy = 0;
-	txe->bytes_acked = 0;
-	txe->bytes_sent = 0;
-	txe->window = 0;
 	txe->msg_id = 0;
 	txe->efa_outstanding_tx_ops = 0;
 	dlist_init(&txe->queued_pkts);
@@ -59,9 +55,6 @@ void efa_proto_txe_construct_common(struct efa_proto_ope *txe,
 
 	/* set flags */
 	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
-	txe->bytes_runt = 0;
-	txe->bytes_runt_in_flight = 0;
-	txe->cuda_copy_method = EFA_PROTO_CUDA_COPY_UNSPEC;
 	dlist_init(&txe->entry);
 
 	switch (op) {
@@ -143,6 +136,18 @@ void efa_proto_ope_close_mrs(struct efa_proto_ope *ope)
 	}
 }
 
+/**
+ * @brief Whether a txe is an emulated read, the only txe that receives its
+ * data as packets
+ */
+static inline bool
+efa_proto_txe_is_emulated_read(const struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	return txe->proto == &efa_proto_short_rtr ||
+	       txe->proto == &efa_proto_longcts_rtr;
+}
+
 void efa_proto_txe_release(struct efa_proto_ope *txe)
 {
 	uint8_t gen;
@@ -186,7 +191,9 @@ void efa_proto_txe_release(struct efa_proto_ope *txe)
 		efa_proto_pke_release_tx(pkt_entry);
 	}
 
-	efa_proto_ep_purge_queued_blocking_copy_for_ope(txe);
+	if (efa_proto_txe_is_emulated_read(txe))
+		efa_proto_ep_purge_queued_blocking_copy(
+			txe, efa_proto_ope_recv_progress(txe));
 
 	if (txe->internal_flags & EFA_PROTO_OPE_QUEUED_FLAGS) {
 		dlist_remove(&txe->queued_entry);
@@ -399,7 +406,9 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 	 * down early (e.g. peer-aborted) can leave held packets pointing at it;
 	 * purging here keeps a later flush from touching the freed rxe.
 	 */
-	efa_proto_ep_purge_queued_blocking_copy_for_ope(rxe);
+	if (efa_proto_rxe_has_receiver(rxe))
+		efa_proto_ep_purge_queued_blocking_copy(
+			rxe, efa_proto_ope_recv_progress(rxe));
 
 	efa_proto_ope_close_mrs(rxe);
 
@@ -683,7 +692,7 @@ void efa_proto_rxe_handle_error(struct efa_proto_ope *rxe, int err, int prov_err
 		rxe->unexp_pkt = NULL;
 	}
 
-	if (!rxe->cts_post_err)
+	if (!efa_proto_rxe_cts_post_err(rxe))
 		efa_proto_rxe_report_error(rxe, err, prov_errno, prev_state == EFA_PROTO_RXE_UNEXP);
 }
 
@@ -742,17 +751,21 @@ static void efa_proto_rxe_report_error(struct efa_proto_ope *rxe, int err, int p
 }
 
 void efa_proto_rxe_finish_cts_post_error(struct efa_proto_ope *rxe) {
-	assert(rxe->cts_post_err);
+	assert(efa_proto_rxe(rxe)->cts_post_err);
 	if (rxe->efa_outstanding_tx_ops)
 		return;
 
-	efa_proto_rxe_report_error(rxe, rxe->cts_post_err, FI_EFA_ERR_PKT_POST, false);
+	efa_proto_rxe_report_error(rxe, efa_proto_rxe(rxe)->cts_post_err,
+				  FI_EFA_ERR_PKT_POST, false);
 	efa_proto_rxe_release(rxe);
 }
 
 void efa_proto_rxe_handle_cts_post_error(struct efa_proto_ope *rxe, int err) {
+	struct efa_proto_recv_progress *receiver =
+		efa_proto_ope_recv_progress(rxe);
+
 	/* The previous grant is exhausted and the next one never posted. */
-	assert(!rxe->window);
+	assert(!receiver->window);
 	if (rxe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING) {
 		efa_proto_rxe_release_peer_abort_if_drained(rxe);
 		return;
@@ -762,9 +775,9 @@ void efa_proto_rxe_handle_cts_post_error(struct efa_proto_ope *rxe, int err) {
 		return;
 
 	/* The error completion lets the app reuse its receive buffer. */
-	rxe->cts_post_err = err;
+	efa_proto_rxe(rxe)->cts_post_err = err;
 	efa_proto_rxe_handle_error(rxe, err, FI_EFA_ERR_PKT_POST);
-	efa_proto_ep_purge_queued_blocking_copy_for_ope(rxe);
+	efa_proto_ep_purge_queued_blocking_copy(rxe, receiver);
 	efa_proto_rxe_finish_cts_post_error(rxe);
 }
 
@@ -1219,7 +1232,9 @@ static bool efa_proto_txe_handle_error_impl(struct efa_proto_ope *txe, int err, 
 				     pkt_entry, entry, tmp)
 		efa_proto_pke_release_tx(pkt_entry);
 
-	efa_proto_ep_purge_queued_blocking_copy_for_ope(txe);
+	if (efa_proto_txe_is_emulated_read(txe))
+		efa_proto_ep_purge_queued_blocking_copy(
+			txe, efa_proto_ope_recv_progress(txe));
 	err_entry.flags = txe->cq_entry.flags;
 	err_entry.op_context = txe->cq_entry.op_context;
 	err_entry.buf = txe->cq_entry.buf;
@@ -2302,7 +2317,7 @@ int efa_proto_ope_post_remote_read_or_queue(
  *
  * The ope is a device read txe, or an rxe that reads its data from the sender.
  * This is generic code that picks the txe or rxe layout by the ope's type, as
- * a queued read can be either.
+ * a queued read can be either. efa_proto_ope_recv_progress() does the same.
  */
 static int efa_proto_ope_post_queued_read(struct efa_proto_ope *ope)
 {
@@ -2465,8 +2480,9 @@ static ssize_t efa_proto_ope_post_nonreq_ctrl(struct efa_proto_ope *ope, int pkt
 		pke_handle_sent = &efa_proto_pke_handle_cts_sent;
 		break;
 	case EFA_PROTO_READRSP_PKT:
-		/* READRSP and ATOMRSP carry data from the start of the buffer. */
-		assert(ope->bytes_sent == 0);
+		/* READRSP carries data from the start of the buffer. */
+		assert(efa_proto_rxe_read_rsp_send_progress(ope)->bytes_sent ==
+		       0);
 		err = efa_proto_pke_init_readrsp(pkt_entry, ope);
 		pke_handle_sent = &efa_proto_pke_handle_readrsp_sent;
 		break;
@@ -2474,7 +2490,6 @@ static ssize_t efa_proto_ope_post_nonreq_ctrl(struct efa_proto_ope *ope, int pkt
 		err = efa_proto_pke_init_eor(pkt_entry, ope);
 		break;
 	case EFA_PROTO_ATOMRSP_PKT:
-		assert(ope->bytes_sent == 0);
 		err = efa_proto_pke_init_atomrsp(pkt_entry, ope);
 		break;
 	case EFA_PROTO_RECEIPT_PKT:
