@@ -379,8 +379,8 @@ void efa_proto_ep_record_tx_op_submitted(struct efa_proto_ep *ep, struct efa_pro
 	switch (efa_proto_pkt_type_of(pkt_entry)) {
 	case EFA_PROTO_RECEIPT_PKT:
 	case EFA_PROTO_EOR_PKT:
-		assert(ope->type == EFA_PROTO_RXE);
-		dlist_insert_tail(&ope->ack_list_entry, &ope->ep->ope_posted_ack_list);
+		dlist_insert_tail(&efa_proto_rxe(ope)->ack_list_entry,
+				  &ope->ep->ope_posted_ack_list);
 	default:
 		break;
 	}
@@ -505,8 +505,7 @@ void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_pro
 		switch(efa_proto_pkt_type_of(pkt_entry)) {
 		case EFA_PROTO_RECEIPT_PKT:
 		case EFA_PROTO_EOR_PKT:
-			assert(ope->type == EFA_PROTO_RXE);
-			dlist_remove(&ope->ack_list_entry);
+			dlist_remove(&efa_proto_rxe(ope)->ack_list_entry);
 		default:
 			break;
 		}

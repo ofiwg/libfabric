@@ -1027,7 +1027,8 @@ bool efa_proto_ep_close_should_wait_send(struct efa_proto_ep *efa_proto_ep)
 	assert(EFA_GENLOCK_HELD(&efa_proto_ep->srx_lock, efa_srx_lock_sym));
 
 	dlist_foreach(&efa_proto_ep->ope_posted_ack_list, entry) {
-		ope = container_of(entry, struct efa_proto_ope, ack_list_entry);
+		ope = &container_of(entry, struct efa_proto_rxe,
+				    ack_list_entry)->base;
 		if (ope->peer && !(ope->peer->flags & EFA_PROTO_PEER_UNRESP))
 			return true;
 	}
