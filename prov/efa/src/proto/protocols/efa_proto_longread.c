@@ -11,6 +11,7 @@
 #include "efa_proto_pkt_type.h"
 #include "efa_proto_tracepoint.h"
 
+#define EFA_PROTO_LONGREAD_TXE struct efa_proto_txe_msg
 #define EFA_PROTO_LONGREAD_RXE struct efa_proto_rxe_msg
 
 static inline EFA_PROTO_LONGREAD_RXE *

@@ -5,6 +5,8 @@
 #include "efa.h"
 #include "efa_proto_pke_utils.h"
 
+#define EFA_PROTO_ZERO_COPY_TXE struct efa_proto_txe_msg
+
 /*
  * This protocol exists for backwards compatibility with older peers that have
  * zero-copy receive enabled. Such a peer posts application buffers directly on
