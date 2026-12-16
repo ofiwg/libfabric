@@ -105,6 +105,8 @@ void test_efa_proto_ope_post_write_0_byte(void **state)
 	mock_txe.iov[0].iov_base = local_buff.buff;
 	mock_txe.iov[0].iov_len = 0;
 	mock_txe.desc[0] = fi_mr_desc(local_buff.mr);
+	mock_txe.type = EFA_PROTO_TXE;
+	mock_txe.proto = &efa_proto_device_write;
 	mock_txe.rma_iov_count = 1;
 	mock_txe.rma_iov[0].addr = 0x87654321;
 	mock_txe.rma_iov[0].key = 123456;
@@ -1063,8 +1065,8 @@ void test_efa_proto_txe_prepare_local_read_pkt_entry(void **state)
 
 	txe = ofi_buf_alloc(efa_proto_ep->base_ep.txe_pool);
 	assert_non_null(txe);
-	efa_proto_txe_construct(txe, efa_proto_ep, NULL, &msg, ofi_op_msg,
-				&efa_proto_longcts, 0, 0);
+	efa_proto_txe_construct(txe, efa_proto_ep, NULL, &msg, ofi_op_read_req,
+				&efa_proto_device_read, 0, 0);
 
 	/* Use ooo rx pkt because it doesn't have mr so a read_copy pkt clone is enforced. */
 	pkt_entry = efa_proto_pke_alloc(efa_proto_ep, efa_proto_ep->rx_ooo_pkt_pool, EFA_PROTO_PKE_FROM_OOO_POOL);

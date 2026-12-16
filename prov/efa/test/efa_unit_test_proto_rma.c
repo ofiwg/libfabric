@@ -7,6 +7,13 @@
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_cq.h"
 
+/* A write txe waiting for its protocol, as fi_write builds it */
+#define EFA_UNIT_TEST_RMA_WRITE_TXE_INIT {		\
+	.type = EFA_PROTO_TXE,				\
+	.op = ofi_op_write,				\
+	.proto = &efa_proto_rma_pending,		\
+}
+
 static bool test_efa_proto_rma_should_write_using_rdma_helper(
 		struct efa_proto_ep *ep, struct efa_proto_peer *peer,
 		struct efa_proto_ope *txe, bool use_device_rdma,
@@ -43,7 +50,7 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_ret
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 
@@ -73,7 +80,7 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 
@@ -103,7 +110,7 @@ void test_efa_proto_rma_should_write_using_rdma_use_device_rdma_false_returns_fa
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 
@@ -133,7 +140,7 @@ void test_efa_proto_rma_should_write_using_rdma_peer_no_rdma_write_support_retur
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 
@@ -163,7 +170,7 @@ void test_efa_proto_rma_should_write_using_rdma_no_p2p_support_returns_false(
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 
@@ -193,7 +200,7 @@ void test_efa_proto_rma_should_write_using_rdma_p2p_and_rdma_write_support_retur
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 
@@ -223,7 +230,7 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 
@@ -254,7 +261,7 @@ void test_efa_proto_rma_should_write_using_rdma_unsolicited_write_recv_not_match
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer *peer;
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 	struct efa_ep_addr raw_addr = {0};
@@ -1023,7 +1030,7 @@ void test_efa_proto_rma_should_write_using_rdma_peer_p2p_false_returns_false(voi
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	bool result;
 	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
@@ -1126,7 +1133,7 @@ void test_efa_proto_rma_should_write_using_rdma_self_no_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_peer peer = {0};
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
 	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	bool result;

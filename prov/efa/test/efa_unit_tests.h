@@ -31,6 +31,8 @@
 #include "protocols/efa_proto_longcts.h"
 #include "protocols/efa_proto_medium.h"
 #include "protocols/efa_proto_rma_pending.h"
+#include "protocols/efa_proto_device_read.h"
+#include "protocols/efa_proto_device_write.h"
 
 /**
  * Maximum value of hardware completion counters on the EFA device.
