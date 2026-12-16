@@ -18,8 +18,9 @@ void efa_proto_longread_handle_tx_pkes_posted(struct efa_proto_ep *ep,
 ssize_t efa_proto_longread_handle_rtm_send_completion(
 	struct efa_proto_pke *pkt_entry);
 
-ssize_t efa_proto_longread_handle_read_nack(
-	struct efa_proto_pke *pkt_entry);
+ssize_t efa_proto_longread_handle_read_nack(struct efa_proto_pke *pkt_entry,
+					    uint64_t bytes_sent,
+					    uint64_t bytes_acked);
 
 ssize_t efa_proto_longread_handle_txe_pke(
 	struct efa_proto_pke *pkt_entry);

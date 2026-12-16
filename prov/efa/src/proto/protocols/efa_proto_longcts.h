@@ -5,6 +5,7 @@
 #define _EFA_PROTO_LONGCTS_H
 
 #include "efa_proto_iface.h"
+#include "efa_proto_ope.h"
 
 extern struct efa_proto_iface efa_proto_longcts;
 
@@ -25,6 +26,22 @@ void efa_proto_longcts_handle_req_posted(
 
 ssize_t efa_proto_longcts_handle_req_send_completion(
 	struct efa_proto_pke *pkt_entry);
+
+/**
+ * @brief Set the bytes a long CTS message's txe takes over from the runt
+ * read txe it continues after a READ_NACK
+ *
+ * @param[in,out]	txe		the long CTS message's txe
+ * @param[in]		bytes_sent	bytes the runt read sent
+ * @param[in]		bytes_acked	bytes of those that were acked
+ */
+static inline void
+efa_proto_longcts_set_sent(struct efa_proto_ope *txe, uint64_t bytes_sent,
+			   uint64_t bytes_acked)
+{
+	txe->bytes_sent = bytes_sent;
+	txe->bytes_acked = bytes_acked;
+}
 
 ssize_t efa_proto_ctsdata_handle_send_completion(
 	struct efa_proto_pke *pkt_entry);
