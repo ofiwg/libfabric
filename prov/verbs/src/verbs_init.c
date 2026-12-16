@@ -358,11 +358,6 @@ int vrb_set_tos(struct rdma_cm_id *id, uint32_t tclass)
 		return -FI_EINVAL;
 	}
 
-#ifdef _WIN32
-	/* NetworkDirect's rdma_cm has no rdma_set_option: keep the default. */
-	VRB_WARN(FI_LOG_EP_CTRL, "DSCP traffic class not supported, ignored\n");
-	return 0;
-#else
 	tos = (uint8_t) ((fi_tc_dscp_get(tclass) << 2) | 0x2);
 	if (rdma_set_option(id, RDMA_OPTION_ID, RDMA_OPTION_ID_TOS,
 			    &tos, sizeof(tos))) {
@@ -372,7 +367,6 @@ int vrb_set_tos(struct rdma_cm_id *id, uint32_t tclass)
 	VRB_INFO(FI_LOG_EP_CTRL, "rdma_cm ToS %u (DSCP %u)\n", tos,
 		 fi_tc_dscp_get(tclass));
 	return 0;
-#endif
 }
 
 int vrb_create_ep(struct vrb_ep *ep, enum rdma_port_space ps,
