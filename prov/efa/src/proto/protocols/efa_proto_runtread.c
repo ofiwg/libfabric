@@ -190,6 +190,17 @@ static void efa_proto_runtread_release_txe(struct efa_proto_ope *txe)
 	txe->peer->num_runt_bytes_in_flight -= txe->bytes_runt_in_flight;
 }
 
+/**
+ * @brief Continue a drained runt read txe on the long CTS protocol from the
+ * bytes it sent
+ */
+static void
+efa_proto_runtread_continue_after_read_nack(struct efa_proto_ope *txe)
+{
+	efa_proto_txe_continue_after_read_nack(txe, txe->bytes_sent,
+					       txe->bytes_acked);
+}
+
 EFA_PROTO_IFACE_DEF(runtread,
 	.fill_txe = &efa_proto_runtread_fill_txe,
 	.init_rxe = &efa_proto_runtread_init_rxe,
@@ -304,7 +315,7 @@ ssize_t efa_proto_runtread_handle_rtm_send_completion(
 		efa_proto_ope_handle_send_completed(txe);
 	else if ((txe->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_drained(txe))
-		efa_proto_txe_continue_after_read_nack(txe);
+		efa_proto_runtread_continue_after_read_nack(txe);
 
 	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
@@ -537,8 +548,11 @@ static ssize_t efa_proto_runtread_handle_eor(
 ssize_t efa_proto_runtread_handle_txe_pke(
 	struct efa_proto_pke *pkt_entry)
 {
+	struct efa_proto_ope *txe = pkt_entry->ope;
+
 	if (efa_proto_pke_get_base_hdr(pkt_entry)->type == EFA_PROTO_EOR_PKT)
 		return efa_proto_runtread_handle_eor(pkt_entry);
 
-	return efa_proto_longread_handle_read_nack(pkt_entry);
+	return efa_proto_longread_handle_read_nack(pkt_entry, txe->bytes_sent,
+						   txe->bytes_acked);
 }

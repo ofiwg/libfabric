@@ -181,7 +181,7 @@ ssize_t efa_proto_longread_handle_rtm_send_completion(
 		efa_proto_txe_progress_peer_abort_if_drained(txe);
 	else if ((txe->internal_flags & EFA_PROTO_OPE_READ_NACK) &&
 		 efa_proto_ope_drained(txe))
-		efa_proto_txe_continue_after_read_nack(txe);
+		efa_proto_txe_continue_after_read_nack(txe, 0, 0);
 
 	efa_proto_pke_release_tx(pkt_entry);
 	return 0;
@@ -276,9 +276,14 @@ static ssize_t efa_proto_longread_handle_eor(
  * receiver, and continue it on the long CTS protocol once it has drained
  *
  * Reports any other packet type that names the txe as an EQ error.
+ *
+ * @param[in]	pkt_entry	the received packet
+ * @param[in]	bytes_sent	bytes of the message the txe sent
+ * @param[in]	bytes_acked	bytes of the message the txe had acked
  */
-ssize_t efa_proto_longread_handle_read_nack(
-	struct efa_proto_pke *pkt_entry)
+ssize_t efa_proto_longread_handle_read_nack(struct efa_proto_pke *pkt_entry,
+					    uint64_t bytes_sent,
+					    uint64_t bytes_acked)
 {
 	struct efa_proto_ope *txe = pkt_entry->ope;
 
@@ -295,7 +300,8 @@ ssize_t efa_proto_longread_handle_read_nack(
 
 	/* Otherwise the read protocol's last send completion continues it. */
 	if (efa_proto_ope_drained(txe))
-		efa_proto_txe_continue_after_read_nack(txe);
+		efa_proto_txe_continue_after_read_nack(txe, bytes_sent,
+						       bytes_acked);
 	return 0;
 }
 
@@ -309,5 +315,5 @@ ssize_t efa_proto_longread_handle_txe_pke(
 	if (efa_proto_pke_get_base_hdr(pkt_entry)->type == EFA_PROTO_EOR_PKT)
 		return efa_proto_longread_handle_eor(pkt_entry);
 
-	return efa_proto_longread_handle_read_nack(pkt_entry);
+	return efa_proto_longread_handle_read_nack(pkt_entry, 0, 0);
 }
