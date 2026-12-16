@@ -196,21 +196,9 @@ static ssize_t efa_proto_rma_post_read_proto(struct efa_proto_ep *ep,
 	return FI_SUCCESS;
 }
 
-/*
- * A handshake is required to choose the correct protocol (whether to use device
- * read/write). For local read/write (to self ep), such handshake is not needed
- * because we only need to check the local ep's capabilities.
- */
-static bool efa_proto_rma_needs_handshake(struct efa_proto_ep *ep,
-					struct efa_proto_peer *peer)
-{
-	return !ep->homogeneous_peers && !peer->is_self &&
-	       !(peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED);
-}
-
 /**
  * @brief Choose an RMA read's protocol and set txe->proto to it. Call only
- * when efa_proto_rma_needs_handshake() is false.
+ * when efa_proto_ep_peer_needs_handshake() is false.
  */
 ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 					 struct efa_proto_ope *txe)
@@ -326,7 +314,7 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 			     ofi_op_read_req, fi_flags, txe);
 
 	/* Without the peer's handshake the protocol is chosen on repost */
-	needs_handshake = efa_proto_rma_needs_handshake(efa_proto_ep, peer);
+	needs_handshake = efa_proto_ep_peer_needs_handshake(efa_proto_ep, peer);
 	if (!needs_handshake) {
 		err = efa_proto_rma_choose_read_protocol(efa_proto_ep, txe);
 		if (OFI_UNLIKELY(err)) {
@@ -563,7 +551,7 @@ ssize_t efa_proto_rma_post_write_proto(struct efa_proto_ep *ep,
 
 /**
  * @brief Choose an RMA write's protocol and set txe->proto to it. Call only
- * when efa_proto_rma_needs_handshake() is false.
+ * when efa_proto_ep_peer_needs_handshake() is false.
  */
 ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
 					  struct efa_proto_ope *txe)
@@ -659,7 +647,7 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 			     fi_flags, txe);
 
 	/* Without the peer's handshake the protocol is chosen on repost */
-	needs_handshake = efa_proto_rma_needs_handshake(efa_proto_ep, peer);
+	needs_handshake = efa_proto_ep_peer_needs_handshake(efa_proto_ep, peer);
 	if (!needs_handshake) {
 		err = efa_proto_rma_choose_write_protocol(efa_proto_ep, txe);
 		if (OFI_UNLIKELY(err)) {

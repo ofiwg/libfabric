@@ -177,6 +177,8 @@ struct efa_test_proto_select_result {
 	ssize_t ret;
 	/** Name of the protocol selection picked, empty when it picked none. */
 	char proto_name[32];
+	/** Whether selection asked the peer for its handshake. */
+	int handshake_requested;
 };
 
 /**
@@ -250,9 +252,15 @@ enum efa_test_proto_bounds_case {
  */
 int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain, enum efa_test_proto_bounds_case test_case, struct efa_test_proto_select_result *out);
 
+/**
+ * @brief Run protocol selection for a large send before the peer's handshake.
+ *
+ * @param[in]	forced	name of the protocol to force, or NULL for none
+ */
 int efa_test_proto_select_before_handshake(
 	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
-	int homogeneous_peers, struct efa_test_proto_select_result *out);
+	int homogeneous_peers, const char *forced,
+	struct efa_test_proto_select_result *out);
 
 struct efa_test_proto_longread_construct_result {
 	ssize_t ret;

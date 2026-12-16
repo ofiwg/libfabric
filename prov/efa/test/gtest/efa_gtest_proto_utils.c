@@ -222,36 +222,52 @@ static struct efa_proto_iface *efa_test_proto_find_send(const char *name)
 	return NULL;
 }
 
+struct efa_test_proto_force_state {
+	struct efa_test_proto_bounds bounds[ARRAY_SIZE(efa_test_send_protocols)];
+	struct efa_proto_iface *restore_proto;
+};
+
+/* Force @forced, as FI_EFA_RDM_FORCE_SEND_PROTO would, saving what it changes. */
+static void efa_test_proto_force_begin(const char *forced,
+				       struct efa_test_proto_force_state *st)
+{
+	size_t i;
+
+	st->restore_proto = efa_test_proto_find_send(efa_env.rdm_force_send_proto);
+	if (!st->restore_proto)
+		st->restore_proto = &efa_proto_eager;
+
+	for (i = 0; i < ARRAY_SIZE(efa_test_send_protocols); ++i) {
+		memcpy(st->bounds[i].min_size, efa_test_send_protocols[i]->min_size, sizeof(st->bounds[i].min_size));
+		memcpy(st->bounds[i].max_size, efa_test_send_protocols[i]->max_size, sizeof(st->bounds[i].max_size));
+	}
+
+	efa_proto_configure_force_send(forced);
+}
+
+/* Restore both the protocol ordering and the force configuration. */
+static void efa_test_proto_force_end(struct efa_test_proto_force_state *st)
+{
+	size_t i;
+
+	efa_proto_configure_force_send(st->restore_proto->name);
+	efa_proto_configure_force_send(efa_env.rdm_force_send_proto);
+	for (i = 0; i < ARRAY_SIZE(efa_test_send_protocols); ++i) {
+		memcpy(efa_test_send_protocols[i]->min_size, st->bounds[i].min_size, sizeof(st->bounds[i].min_size));
+		memcpy(efa_test_send_protocols[i]->max_size, st->bounds[i].max_size, sizeof(st->bounds[i].max_size));
+	}
+}
+
 int efa_test_proto_force_select_send(
 	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
 	const char *forced, struct efa_test_proto_select_result *out)
 {
-	struct efa_test_proto_bounds saved_bounds[
-		ARRAY_SIZE(efa_test_send_protocols)];
-	struct efa_proto_iface *restore_proto;
-	size_t i;
+	struct efa_test_proto_force_state st;
 	int err;
 
-	restore_proto = efa_test_proto_find_send(efa_env.rdm_force_send_proto);
-	if (!restore_proto)
-		restore_proto = &efa_proto_eager;
-
-	for (i = 0; i < ARRAY_SIZE(efa_test_send_protocols); ++i) {
-		memcpy(saved_bounds[i].min_size, efa_test_send_protocols[i]->min_size, sizeof(saved_bounds[i].min_size));
-		memcpy(saved_bounds[i].max_size, efa_test_send_protocols[i]->max_size, sizeof(saved_bounds[i].max_size));
-	}
-
-	efa_proto_configure_force_send(forced);
+	efa_test_proto_force_begin(forced, &st);
 	err = efa_test_proto_select(ep, av, domain, 0, 0, 1, 0, out);
-
-	/* Restore both the protocol ordering and the force configuration. */
-	efa_proto_configure_force_send(restore_proto->name);
-	efa_proto_configure_force_send(efa_env.rdm_force_send_proto);
-	for (i = 0; i < ARRAY_SIZE(efa_test_send_protocols); ++i) {
-		memcpy(efa_test_send_protocols[i]->min_size, saved_bounds[i].min_size, sizeof(saved_bounds[i].min_size));
-		memcpy(efa_test_send_protocols[i]->max_size, saved_bounds[i].max_size, sizeof(saved_bounds[i].max_size));
-	}
-
+	efa_test_proto_force_end(&st);
 	return err;
 }
 int efa_test_proto_medium_plan(struct fid_ep *ep, struct fid_av *av,
@@ -1013,8 +1029,10 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 
 int efa_test_proto_select_before_handshake(
 	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
-	int homogeneous_peers, struct efa_test_proto_select_result *out)
+	int homogeneous_peers, const char *forced,
+	struct efa_test_proto_select_result *out)
 {
+	struct efa_test_proto_force_state st;
 	struct efa_test_proto_ctx ctx = {0};
 	struct efa_proto_iface *proto = NULL;
 	struct efa_proto_ope *txe;
@@ -1044,10 +1062,22 @@ int efa_test_proto_select_before_handshake(
 
 	saved_homogeneous_peers = ctx.ep->homogeneous_peers;
 	ctx.ep->homogeneous_peers = homogeneous_peers;
+	if (forced)
+		efa_test_proto_force_begin(forced, &st);
 
+	/*
+	 * Hold the lock the send path holds: before the handshake, selection may
+	 * post the packet that asks for it.
+	 */
+	EFA_GENLOCK_LOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
 	out->ret = efa_proto_select_send_protocol(
 		ctx.ep, ctx.peer, &msg, ofi_op_msg, 0, txe, &proto);
+	EFA_GENLOCK_UNLOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
+	out->handshake_requested =
+		!!(ctx.peer->flags & EFA_PROTO_PEER_REQ_SENT);
 
+	if (forced)
+		efa_test_proto_force_end(&st);
 	ctx.ep->homogeneous_peers = saved_homogeneous_peers;
 
 	efa_test_proto_copy_name(out->proto_name, sizeof(out->proto_name),
