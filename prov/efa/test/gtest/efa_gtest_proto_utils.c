@@ -826,6 +826,7 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 	bool write = test_case >= EFA_TEST_PROTO_BOUNDS_WRITE_GAP;
 	struct efa_test_proto_ctx ctx = {0};
 	struct efa_proto_iface *proto = NULL;
+	struct efa_proto_rma_target *rma;
 	uint64_t flags = 0;
 	struct efa_proto_ope *txe;
 	struct fi_msg msg;
@@ -871,12 +872,13 @@ int efa_test_proto_bounds_select(struct fid_ep *ep, struct fid_av *av, struct fi
 	if (write) {
 		/* efa_proto_rma_choose_write_protocol() picks an emulated write
 		 * protocol for a txe, so build one first */
-		efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg,
-					ofi_op_write,
-					&efa_proto_rma_pending, flags,
-					0);
-		txe->rma_iov_count = 1;
-		txe->rma_iov[0].len = len;
+		efa_test_txe_construct(txe, ctx.ep, ctx.peer, &msg,
+				       ofi_op_write,
+				       &efa_proto_rma_pending, flags,
+				       0);
+		rma = efa_proto_txe_rma(txe);
+		rma->rma_iov_count = 1;
+		rma->rma_iov[0].len = len;
 		efa_proto_select_emulated_write_protocol(ctx.ep, ctx.peer, txe, false, &proto);
 		out->ret = proto ? 0 : -FI_EOPNOTSUPP;
 	} else {
@@ -1703,8 +1705,8 @@ int efa_test_longcts_read_nack_req_completes_txe_last(
 		efa_test_proto_teardown_buf(&ctx);
 		return -FI_ENOMEM;
 	}
-	efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg, ofi_op_msg,
-				&efa_proto_longcts, 0, 0);
+	efa_test_txe_construct(txe, ctx.ep, ctx.peer, &msg, ofi_op_msg,
+			       &efa_proto_longcts, 0, 0);
 	txe->fi_flags |= FI_COMPLETION;
 	txe->internal_flags |= EFA_PROTO_OPE_READ_NACK;
 	txe->req_pkt_type = EFA_PROTO_LONGCTS_MSGRTM_PKT;
@@ -1897,7 +1899,8 @@ int efa_test_rma_device_read_after_handshake(
 	out->queued_list_empty_after = dlist_empty(&ctx.ep->ope_queued_list);
 	out->device_read = txe->proto == &efa_proto_device_read;
 	if (out->device_read)
-		out->no_local_read_pkt = !txe->local_read_pkt_entry;
+		out->no_local_read_pkt =
+			!efa_proto_device_read_txe(txe)->local_read_pkt_entry;
 out:
 	ctx.ep->homogeneous_peers = saved_homogeneous_peers;
 	efa_test_proto_teardown_buf(&ctx);

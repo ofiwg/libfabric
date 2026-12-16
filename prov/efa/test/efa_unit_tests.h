@@ -132,6 +132,13 @@ struct efa_proto_ope *
 efa_unit_test_alloc_txe_of_proto(struct efa_resource *resource, uint32_t op,
 				 struct efa_proto_iface *proto);
 
+void efa_unit_test_txe_construct(struct efa_proto_ope *txe,
+				 struct efa_proto_ep *ep,
+				 struct efa_proto_peer *peer,
+				 const struct fi_msg *msg, uint32_t op,
+				 struct efa_proto_iface *proto,
+				 uint64_t fi_flags, uint32_t internal_flags);
+
 struct efa_proto_ope *efa_unit_test_alloc_rxe(struct efa_resource *resource, uint32_t op);
 
 void efa_unit_test_set_pke_handler(struct efa_proto_pke *pkt_entry);
