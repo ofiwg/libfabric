@@ -5,6 +5,7 @@
 #define _EFA_PROTO_OPE_H
 
 #include <assert.h>
+#include <stddef.h>
 #include <ofi_proto.h>
 
 #include "efa_proto_pke.h"
@@ -144,9 +145,6 @@ struct efa_proto_ope {
 	uint32_t desc_gen[EFA_PROTO_IOV_LIMIT];
 	struct fid_mr *mr[EFA_PROTO_IOV_LIMIT];
 
-	size_t rma_iov_count;
-	struct fi_rma_iov rma_iov[EFA_PROTO_IOV_LIMIT];
-
 	struct fi_cq_tagged_entry cq_entry;
 
 	/* entry is linked with ope_longcts_send_list in efa_proto_ep */
@@ -194,21 +192,8 @@ struct efa_proto_ope {
 	uint64_t bytes_sent;
 	/* end of TX only variables */
 
-	uint64_t bytes_read_completed;
-	uint64_t bytes_read_submitted;
-	uint64_t bytes_read_total_len;
-	uint64_t bytes_read_offset;
-
-	/* counters for rma writes */
-	uint64_t bytes_write_completed;
-	uint64_t bytes_write_submitted;
-	uint64_t bytes_write_total_len;
-
 	/* used by peer SRX ops */
 	struct fi_peer_rx_entry *peer_rxe;
-
-	/** the source packet entry of a local read operation */
-	struct efa_proto_pke *local_read_pkt_entry;
 
 	/**
 	 * @brief Provider errno to attach when emitting an EFA_PROTO_PEER_ERROR_PKT
@@ -270,13 +255,117 @@ static_assert(sizeof(((struct efa_proto_ope *) NULL)->gen) == sizeof(uint8_t),
 	      "the generation field must match the width of ope::gen");
 
 /**
+ * @brief The remote memory an ope writes, reads or applies an atomic to
+ */
+struct efa_proto_rma_target {
+	size_t rma_iov_count;
+	struct fi_rma_iov rma_iov[EFA_PROTO_IOV_LIMIT];
+};
+
+/**
+ * @brief The progress of the RDMA reads an ope posts
+ */
+struct efa_proto_read_progress {
+	uint64_t bytes_read_completed;
+	uint64_t bytes_read_submitted;
+	uint64_t bytes_read_total_len;
+	uint64_t bytes_read_offset;
+};
+
+/**
+ * @brief The progress of the RDMA writes a txe posts
+ */
+struct efa_proto_write_progress {
+	uint64_t bytes_write_completed;
+	uint64_t bytes_write_submitted;
+	uint64_t bytes_write_total_len;
+};
+
+/*
+ * An RMA txe sets its remote iovs before its protocol is chosen, and takes
+ * that protocol in place. Every RMA and atomic txe struct starts with struct
+ * efa_proto_txe_rma, so the remote iovs stay where they are when the txe's
+ * protocol changes.
+ */
+
+/**
+ * @brief The txe of an RMA waiting for the handshake, an emulated eager write,
+ * an emulated long read write and a handshake txe
+ */
+struct efa_proto_txe_rma {
+	struct efa_proto_ope base;
+	struct efa_proto_rma_target rma;
+};
+
+/**
+ * @brief The txe of an emulated long CTS write
+ */
+struct efa_proto_txe_longcts_write {
+	struct efa_proto_txe_rma rma_txe;
+};
+
+/**
+ * @brief The txe of an emulated short or long CTS read
+ */
+struct efa_proto_txe_rtr {
+	struct efa_proto_txe_rma rma_txe;
+};
+
+/**
+ * @brief The txe of a read the device does, or of a local read
+ */
+struct efa_proto_txe_device_read {
+	struct efa_proto_txe_rma rma_txe;
+	struct efa_proto_read_progress read;
+	/** the source packet entry of a local read, or NULL */
+	struct efa_proto_pke *local_read_pkt_entry;
+};
+
+/**
+ * @brief The txe of a write the device does
+ */
+struct efa_proto_txe_device_write {
+	struct efa_proto_txe_rma rma_txe;
+	struct efa_proto_write_progress write;
+};
+
+/**
  * @brief The txe of an atomic
  */
 struct efa_proto_txe_atomic {
-	struct efa_proto_ope base;
+	struct efa_proto_txe_rma rma_txe;
 	struct efa_proto_atomic_hdr atomic_hdr;
 	const struct efa_proto_atomic_rta *atomic_rta;
 	struct efa_proto_atomic_ex atomic_ex;
+};
+
+/**
+ * @brief The start of every message and write rxe
+ */
+struct efa_proto_rxe_recv {
+	struct efa_proto_ope base;
+	struct efa_proto_rma_target rma;
+	struct efa_proto_read_progress read;
+};
+
+/**
+ * @brief The rxe of a message
+ *
+ * Only an rxe that reads the message from the sender uses recv.rma and
+ * recv.read.
+ */
+struct efa_proto_rxe_msg {
+	struct efa_proto_rxe_recv recv;
+};
+
+/**
+ * @brief The rxe of an emulated write
+ *
+ * Only an rxe that reads the data from the sender uses recv.rma and
+ * recv.read.
+ */
+struct efa_proto_rxe_write {
+	struct efa_proto_rxe_recv recv;
 };
 
 /**
@@ -294,6 +383,11 @@ struct efa_proto_rxe_atomic {
  */
 union efa_proto_txe_slot {
 	struct efa_proto_ope txe;
+	struct efa_proto_txe_rma rma;
+	struct efa_proto_txe_longcts_write longcts_write;
+	struct efa_proto_txe_rtr rtr;
+	struct efa_proto_txe_device_read device_read;
+	struct efa_proto_txe_device_write device_write;
 	struct efa_proto_txe_atomic atomic;
 };
 
@@ -302,8 +396,36 @@ union efa_proto_txe_slot {
  */
 union efa_proto_rxe_slot {
 	struct efa_proto_ope rxe;
+	struct efa_proto_rxe_msg msg;
+	struct efa_proto_rxe_write write;
 	struct efa_proto_rxe_atomic atomic;
 };
+
+/**
+ * @brief The remote memory of an RMA or atomic txe, whatever its protocol
+ *
+ * Asserts the txe's op, not its protocol: every RMA and atomic txe keeps the
+ * rma group at the same offset.
+ */
+static inline struct efa_proto_rma_target *
+efa_proto_txe_rma(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->op == ofi_op_write || txe->op == ofi_op_read_req ||
+	       txe->op == ofi_op_atomic || txe->op == ofi_op_atomic_fetch ||
+	       txe->op == ofi_op_atomic_compare);
+	return &((struct efa_proto_txe_rma *) txe)->rma;
+}
+
+/**
+ * @brief The start of an rxe that reads its data from the sender
+ */
+static inline struct efa_proto_rxe_recv *
+efa_proto_rxe_recv(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	return (struct efa_proto_rxe_recv *) rxe;
+}
 
 /**
  * @brief whether an ope id names an rxe, which is to say its tag is clear
@@ -704,16 +826,23 @@ static inline bool efa_proto_txe_emulated_read_ready_for_release(struct efa_prot
 }
 
 int efa_proto_ope_prepare_to_post_read(struct efa_proto_ope *ope,
+				       struct efa_proto_rma_target *rma,
+				       struct efa_proto_read_progress *read,
 				       uint64_t offset);
 
-void efa_proto_ope_prepare_to_post_write(struct efa_proto_ope *ope);
+void efa_proto_ope_prepare_to_post_write(
+	struct efa_proto_txe_device_write *device_write);
 
-int efa_proto_ope_post_read(struct efa_proto_ope *ope);
+int efa_proto_ope_post_read(struct efa_proto_ope *ope,
+			    struct efa_proto_rma_target *rma,
+			    struct efa_proto_read_progress *read);
 
-int efa_proto_ope_post_remote_write(struct efa_proto_ope *ope);
+int efa_proto_ope_post_remote_write(
+	struct efa_proto_txe_device_write *device_write);
 
-int efa_proto_ope_post_remote_read_or_queue(struct efa_proto_ope *ope,
-					    uint64_t offset);
+int efa_proto_ope_post_remote_read_or_queue(
+	struct efa_proto_ope *ope, struct efa_proto_rma_target *rma,
+	struct efa_proto_read_progress *read, uint64_t offset);
 
 int efa_proto_rxe_post_local_read_or_queue(struct efa_proto_ope *rxe,
 					  size_t rx_data_offset,

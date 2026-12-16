@@ -8,4 +8,14 @@
 
 extern struct efa_proto_iface efa_proto_rma_pending;
 
+#define EFA_PROTO_RMA_PENDING_TXE struct efa_proto_txe_rma
+
+static inline EFA_PROTO_RMA_PENDING_TXE *
+efa_proto_rma_pending_txe(struct efa_proto_ope *txe)
+{
+	assert(txe->type == EFA_PROTO_TXE);
+	assert(txe->proto == &efa_proto_rma_pending);
+	return (EFA_PROTO_RMA_PENDING_TXE *) txe;
+}
+
 #endif /* _EFA_PROTO_RMA_PENDING_H */

@@ -95,17 +95,22 @@ static void efa_proto_rma_txe_init(struct efa_proto_ep *ep,
 				 uint32_t op, uint64_t fi_flags,
 				 struct efa_proto_ope *txe)
 {
+	struct efa_proto_rma_target *rma;
+
 	assert(msg_rma->rma_iov_count > 0);
 	assert(msg_rma->rma_iov);
 
 	efa_proto_txe_init_buffers(ep, msg, txe);
+	txe->type = EFA_PROTO_TXE;
 	txe->peer = peer;
 	txe->op = op;
 	txe->fi_flags = efa_proto_msg_get_tx_flags(ep, fi_flags);
 	txe->proto = &efa_proto_rma_pending;
 	txe->req_pkt_type = 0;
-	txe->rma_iov_count = msg_rma->rma_iov_count;
-	memcpy(txe->rma_iov, msg_rma->rma_iov,
+	/* the protocol chosen later finds the remote iovs at the same offset */
+	rma = &efa_proto_rma_pending_txe(txe)->rma;
+	rma->rma_iov_count = msg_rma->rma_iov_count;
+	memcpy(rma->rma_iov, msg_rma->rma_iov,
 	       sizeof(struct fi_rma_iov) * msg_rma->rma_iov_count);
 }
 
@@ -117,6 +122,7 @@ efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 		      uint64_t fi_flags,
 		      uint32_t internal_flags)
 {
+	EFA_PROTO_DEVICE_READ_TXE *device_read;
 	struct efa_proto_ope *txe;
 	struct fi_msg msg;
 
@@ -133,8 +139,9 @@ efa_proto_rma_alloc_txe(struct efa_proto_ep *efa_proto_ep,
 
 	assert(msg_rma->rma_iov_count > 0);
 	assert(msg_rma->rma_iov);
-	txe->rma_iov_count = msg_rma->rma_iov_count;
-	memcpy(txe->rma_iov, msg_rma->rma_iov,
+	device_read = efa_proto_device_read_txe(txe);
+	device_read->rma_txe.rma.rma_iov_count = msg_rma->rma_iov_count;
+	memcpy(device_read->rma_txe.rma.rma_iov, msg_rma->rma_iov,
 	       sizeof(struct fi_rma_iov) * msg_rma->rma_iov_count);
 
 	return txe;
@@ -220,7 +227,7 @@ ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
 		 */
 		txe->proto = &efa_proto_device_read;
 		/* only a local read has a source packet */
-		txe->local_read_pkt_entry = NULL;
+		efa_proto_device_read_txe(txe)->local_read_pkt_entry = NULL;
 		return 0;
 	} else if (!efa_proto_txe_host_can_copy(txe)) {
 		/* An emulated read cannot read into Neuron or SynapseAI memory. */
@@ -243,18 +250,22 @@ ssize_t efa_proto_rma_choose_read_protocol(struct efa_proto_ep *ep,
  */
 ssize_t efa_proto_rma_post_read(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
 {
+	EFA_PROTO_DEVICE_READ_TXE *device_read;
 	ssize_t ret;
 
 	if (txe->proto != &efa_proto_device_read)
 		return efa_proto_rma_post_read_proto(ep, txe, txe->proto);
 
+	device_read = efa_proto_device_read_txe(txe);
 	/* only a local read has a source packet */
-	assert(!txe->local_read_pkt_entry || !txe->peer);
-	ret = efa_proto_ope_prepare_to_post_read(txe, 0);
+	assert(!device_read->local_read_pkt_entry || !txe->peer);
+	ret = efa_proto_ope_prepare_to_post_read(txe, &device_read->rma_txe.rma,
+						 &device_read->read, 0);
 	if (ret)
 		return ret;
 
-	ret = efa_proto_ope_post_read(txe);
+	ret = efa_proto_ope_post_read(txe, &device_read->rma_txe.rma,
+				      &device_read->read);
 	if (OFI_UNLIKELY(ret)) {
 		if (ret == -FI_ENOBUFS)
 			ret = -FI_EAGAIN;
@@ -268,6 +279,8 @@ ssize_t efa_proto_rma_generic_readmsg(struct efa_proto_ep *efa_proto_ep,
 {
 	ssize_t err;
 	struct efa_proto_ope *txe = NULL;
+	EFA_PROTO_DEVICE_READ_TXE *device_read;
+	struct efa_proto_read_progress *read;
 	struct efa_proto_peer *peer;
 	struct fi_msg txe_msg;
 	bool needs_handshake;
@@ -343,7 +356,12 @@ out:
 			 * not write a CQ entry (NO_COMPLETION) nor bump the
 			 * counter (NO_COUNTER) for this op.
 			 */
-			txe->bytes_read_total_len = txe->bytes_read_submitted;
+			if (txe->proto == &efa_proto_device_read) {
+				device_read = efa_proto_device_read_txe(txe);
+				read = &device_read->read;
+				read->bytes_read_total_len =
+					read->bytes_read_submitted;
+			}
 			txe->internal_flags |= EFA_PROTO_TXE_NO_COMPLETION |
 					       EFA_PROTO_TXE_NO_COUNTER;
 		}
@@ -587,11 +605,14 @@ ssize_t efa_proto_rma_choose_write_protocol(struct efa_proto_ep *ep,
  */
 ssize_t efa_proto_rma_post_write(struct efa_proto_ep *ep, struct efa_proto_ope *txe)
 {
+	EFA_PROTO_DEVICE_WRITE_TXE *device_write;
+
 	if (txe->proto != &efa_proto_device_write)
 		return efa_proto_rma_post_write_proto(ep, txe, txe->proto);
 
-	efa_proto_ope_prepare_to_post_write(txe);
-	return efa_proto_ope_post_remote_write(txe);
+	device_write = efa_proto_device_write_txe(txe);
+	efa_proto_ope_prepare_to_post_write(device_write);
+	return efa_proto_ope_post_remote_write(device_write);
 }
 
 static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_proto_ep,
@@ -600,6 +621,7 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 			 uint32_t internal_flags)
 {
 	ssize_t err;
+	struct efa_proto_write_progress *write;
 	struct efa_proto_ope *txe;
 	struct efa_proto_peer *peer;
 	struct fi_msg txe_msg;
@@ -673,7 +695,11 @@ static inline ssize_t efa_proto_rma_generic_writemsg(struct efa_proto_ep *efa_pr
 			 * not write a CQ entry (NO_COMPLETION) nor bump the
 			 * counter (NO_COUNTER) for this op.
 			 */
-			txe->bytes_write_total_len = txe->bytes_write_submitted;
+			if (txe->proto == &efa_proto_device_write) {
+				write = &efa_proto_device_write_txe(txe)->write;
+				write->bytes_write_total_len =
+					write->bytes_write_submitted;
+			}
 			txe->internal_flags |= EFA_PROTO_TXE_NO_COMPLETION |
 					       EFA_PROTO_TXE_NO_COUNTER;
 		}
