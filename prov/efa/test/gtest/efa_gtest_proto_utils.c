@@ -854,12 +854,11 @@ int efa_test_proto_select(struct fid_ep *ep, struct fid_av *av,
 }
 
 
-int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
-				    struct fid_domain *domain, int read_peer,
-				    enum efa_test_proto_op op,
-				    enum fi_hmem_iface dev_iface, int dev_iov,
-				    bool dev_p2p, uint64_t flags, size_t len,
-				    struct efa_test_proto_select_result *out)
+static int efa_test_proto_select_multi_iov_impl(
+	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
+	int read_peer, enum efa_test_proto_op op, enum fi_hmem_iface dev_iface,
+	int dev_iov, bool dev_p2p, uint64_t flags, size_t len,
+	bool before_handshake, struct efa_test_proto_select_result *out)
 {
 	struct efa_test_proto_ctx ctx = {0};
 	struct efa_proto_iface *proto = NULL;
@@ -872,12 +871,17 @@ int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
 	int saved_opt, err, i;
 
 	memset(out, 0, sizeof(*out));
-	assert(len >= 2 && len <= EFA_TEST_PROTO_LARGE_LEN);
+	assert(len <= EFA_TEST_PROTO_LARGE_LEN);
 
 	err = efa_test_proto_setup(ep, av, domain, read_peer, 0,
 				   EFA_TEST_PROTO_LARGE_LEN, &ctx);
 	if (err)
 		return err;
+
+	if (before_handshake) {
+		ctx.peer->flags &= ~EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+		ctx.peer->extra_info[0] = 0;
+	}
 
 	for (i = 0; i < 2; i++) {
 		iov[i].iov_base = (char *) ctx.buf + i * (len / 2);
@@ -919,8 +923,16 @@ int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
 					 FI_HMEM_P2P_DISABLED;
 
 	if (op == EFA_TEST_PROTO_OP_SEND) {
+		/*
+		 * Hold the lock the send path holds: before the handshake,
+		 * selection may post the packet that asks for it.
+		 */
+		EFA_GENLOCK_LOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
 		out->ret = efa_proto_select_send_protocol(
 			ctx.ep, ctx.peer, &msg, ofi_op_msg, flags, txe, &proto);
+		EFA_GENLOCK_UNLOCK(&ctx.ep->srx_lock, efa_srx_lock_sym);
+		out->handshake_requested =
+			!!(ctx.peer->flags & EFA_PROTO_PEER_REQ_SENT);
 	} else {
 		efa_proto_txe_construct(txe, ctx.ep, ctx.peer, &msg,
 					op == EFA_TEST_PROTO_OP_WRITE ?
@@ -947,6 +959,30 @@ int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
 		efa_proto_txe_release(txe);
 	efa_test_proto_teardown_buf(&ctx);
 	return 0;
+}
+
+int efa_test_proto_select_multi_iov(struct fid_ep *ep, struct fid_av *av,
+				    struct fid_domain *domain, int read_peer,
+				    enum efa_test_proto_op op,
+				    enum fi_hmem_iface dev_iface, int dev_iov,
+				    bool dev_p2p, uint64_t flags, size_t len,
+				    struct efa_test_proto_select_result *out)
+{
+	return efa_test_proto_select_multi_iov_impl(ep, av, domain, read_peer,
+						    op, dev_iface, dev_iov,
+						    dev_p2p, flags, len, false,
+						    out);
+}
+
+int efa_test_proto_select_multi_iov_before_handshake(
+	struct fid_ep *ep, struct fid_av *av, struct fid_domain *domain,
+	enum fi_hmem_iface dev_iface, int dev_iov,
+	struct efa_test_proto_select_result *out)
+{
+	return efa_test_proto_select_multi_iov_impl(ep, av, domain, 1,
+						    EFA_TEST_PROTO_OP_SEND,
+						    dev_iface, dev_iov, true, 0,
+						    128, true, out);
 }
 
 static void efa_test_proto_set_system_bounds(struct efa_proto_iface *proto, size_t min, size_t max)

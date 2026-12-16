@@ -265,6 +265,12 @@ void efa_proto_handle_receipt_recv(struct efa_proto_pke *pkt_entry);
 
 void efa_proto_handle_eor_recv(struct efa_proto_pke *pkt_entry);
 
+bool efa_proto_txe_needs_longread(struct efa_proto_ope *txe);
+
+bool efa_proto_txe_host_can_copy(struct efa_proto_ope *txe);
+
+bool efa_proto_txe_iovs_registered(struct efa_proto_ope *txe);
+
 void efa_proto_handle_ope_pke(struct efa_proto_pke *pkt_entry,
 			      struct efa_proto_ope *ope);
 

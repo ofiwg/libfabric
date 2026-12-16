@@ -83,8 +83,6 @@ static bool efa_proto_runtread_can_use_for_send(struct efa_proto_iface *proto,
 						    int hmem_iface,
 						    bool use_p2p)
 {
-	int i;
-
 	if (!efa_proto_msg_size_in_bounds(proto, hmem_iface, txe->total_len))
 		return false;
 
@@ -96,12 +94,8 @@ static bool efa_proto_runtread_can_use_for_send(struct efa_proto_iface *proto,
 	 * construct_tx_pkes() with -FI_ENOMR. Ruling it out here instead lets
 	 * the selection fall through to a protocol that needs no registration.
 	 */
-	if (!use_p2p)
+	if (!use_p2p || !efa_proto_txe_iovs_registered(txe))
 		return false;
-
-	for (i = 0; i < txe->iov_count; ++i)
-		if (!txe->desc[i])
-			return false;
 
 	if (!efa_proto_interop_rdma_read(txe->ep, txe->peer))
 		return false;
