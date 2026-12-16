@@ -412,7 +412,7 @@ uint64_t efa_test_proto_srx_update_rxe_flags(struct fid_ep *ep_fid,
 	efa_proto_srx_update_rxe(&peer_rxe, rxe);
 	fi_flags = rxe->fi_flags;
 
-	rxe->peer_rxe = NULL;
+	efa_proto_rxe_msg(rxe)->peer_rxe = NULL;
 	efa_proto_rxe_release(rxe);
 	return fi_flags;
 }

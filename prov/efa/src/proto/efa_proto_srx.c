@@ -43,7 +43,7 @@ void efa_proto_srx_update_rxe(struct fi_peer_rx_entry *peer_rxe,
 		memset(&rxe->desc[0], 0, sizeof(rxe->desc));
 
 	rxe->cq_entry.op_context = peer_rxe->context;
-	rxe->peer_rxe = peer_rxe;
+	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 }
 
 /**
@@ -76,7 +76,7 @@ static int efa_proto_srx_start(struct fi_peer_rx_entry *peer_rxe)
 	 * Since the rxe is now matched, we need to clean the unexp_pkt
 	 * as the pkts are now processed.
 	 */
-	rxe->unexp_pkt = NULL;
+	efa_proto_rxe_msg(rxe)->unexp_pkt = NULL;
 
 	ret = pkt_entry->handle_pke(pkt_entry);
 	if (OFI_UNLIKELY(ret)) {
@@ -105,6 +105,7 @@ static int efa_proto_srx_start(struct fi_peer_rx_entry *peer_rxe)
  */
 static int efa_proto_srx_discard(struct fi_peer_rx_entry *peer_rxe)
 {
+	struct efa_proto_rxe_msg *msg_rxe;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_ope *rxe;
 
@@ -113,11 +114,12 @@ static int efa_proto_srx_discard(struct fi_peer_rx_entry *peer_rxe)
 	pkt_entry = peer_rxe->peer_context;
 	assert(pkt_entry);
 	rxe = pkt_entry->ope;
+	msg_rxe = efa_proto_rxe_msg(rxe);
 	EFA_WARN(FI_LOG_EP_CTRL,
 		"Discarding unmatched unexpected rxe: %p pkt_entry %p\n",
-		rxe, rxe->unexp_pkt);
-	efa_proto_pke_release_rx_list(rxe->unexp_pkt);
-	rxe->unexp_pkt = NULL;
+		rxe, msg_rxe->unexp_pkt);
+	efa_proto_pke_release_rx_list(msg_rxe->unexp_pkt);
+	msg_rxe->unexp_pkt = NULL;
 	efa_proto_rxe_release_internal(rxe);
 	return FI_SUCCESS;
 }
