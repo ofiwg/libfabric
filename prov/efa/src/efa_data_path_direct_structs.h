@@ -14,11 +14,9 @@
  * Key Components:
  * - Work queue structures that mirror rdma-core's internal representations
  * - Completion queue structures for direct hardware access
- * - Queue pair structures combining send and receive queues
  *
- * The structures in this file are designed to be binary-compatible with
- * rdma-core's internal structures while providing the additional metadata
- * needed for direct completion queue operations.
+ * These structures hold queue attributes queried through rdma-core and
+ * metadata for direct completion queue operations.
  *
  * @note This file is only compiled when HAVE_EFA_DATA_PATH_DIRECT is defined,
  *       indicating that the system supports direct completion queue operations
@@ -45,13 +43,27 @@
  * @struct efa_data_path_direct_wq
  * @brief Direct work queue structure mirroring rdma-core's efa_wq
  *
- * This structure provides direct access to work queue state and is designed
- * to be binary-compatible with rdma-core's internal efa_wq structure.
+ * This structure provides direct access to work queue state.
  * It manages work request IDs, queue indices, and synchronization for
  * both send and receive operations.
  */
 struct efa_data_path_direct_wq {
 	/* Mirror of `struct efa_wq` in rdma-core/providers/efa/efa.h */
+	uint32_t wqe_posted;    /**< Number of work requests posted */
+	uint32_t wqe_completed; /**< Number of work requests completed */
+	uint32_t wqe_cnt;       /**< Total number of work queue entries */
+
+	/**
+	 * Generation-based stale completion detection.
+	 * gen_mask covers the upper bits of req_id above the wrid index.
+	 * shifted_gen is the current QP generation pre-shifted into position.
+	 * Both are uint16_t to match the hardware req_id field width.
+	 */
+	uint16_t gen_mask;
+	bool req_id_64_bit;	/**< WQ supports 64-bit request IDs */
+
+	uint32_t *db;                 /**< Hardware doorbell register pointer */
+	struct ofi_genlock *wqlock;   /**< Lock for thread-safe queue operations */
 
 	/** Array of work request IDs indexed by queue position */
 	uint64_t *wrid;
@@ -64,33 +76,18 @@ struct efa_data_path_direct_wq {
 	 */
 	uint32_t *wrid_idx_pool;
 
-	uint32_t wqe_cnt;       /**< Total number of work queue entries */
-	uint32_t wqe_size;      /**< Size of each work queue entry in bytes */
-	uint32_t wqe_posted;    /**< Number of work requests posted */
-	uint32_t wqe_completed; /**< Number of work requests completed */
-	uint16_t pc;            /**< Producer counter for device queue indexing */
-	uint16_t desc_mask;     /**< Mask for wrapping queue indices */
-	bool req_id_64_bit;	/**< WQ supports 64-bit request IDs */
-
 	/**
 	 * Index of the next entry to use in wrid_idx_pool. This tracks the
 	 * next available slot for assigning work request IDs.
 	 */
 	uint16_t wrid_idx_pool_next;
+	uint16_t shifted_gen;   /**< Pre-shifted QP generation (see gen_mask) */
 
+	uint16_t pc;            /**< Producer counter for device queue indexing */
+	uint16_t desc_mask;     /**< Mask for wrapping queue indices */
 	int phase;                    /**< Current phase bit for queue wrapping */
-	struct ofi_genlock *wqlock;   /**< Lock for thread-safe queue operations */
-	uint32_t *db;                 /**< Hardware doorbell register pointer */
+	uint32_t wqe_size;      /**< Size of each work queue entry in bytes */
 	uint32_t max_batch;           /**< max wqe cnt that can be posted in a batch */
-
-	/**
-	 * Generation-based stale completion detection.
-	 * gen_mask covers the upper bits of req_id above the wrid index.
-	 * shifted_gen is the current QP generation pre-shifted into position.
-	 * Both are uint16_t to match the hardware req_id field width.
-	 */
-	uint16_t gen_mask;
-	uint16_t shifted_gen;
 };
 
 /**
@@ -131,8 +128,8 @@ struct efa_data_path_direct_cq {
  */
 struct efa_data_path_direct_rq {
 	/* Mirror of efa_rq in rdma-core/providers/efa/efa.h */
-	struct efa_data_path_direct_wq wq;  /**< Work queue management structure */
 	uint8_t *buf;                       /**< Hardware receive queue buffer */
+	struct efa_data_path_direct_wq wq;  /**< Work queue management structure */
 };
 
 /**
@@ -168,21 +165,6 @@ struct efa_data_path_direct_sq {
 	 */
 	uint16_t action_block_offset;
 };
-
-/**
- * @struct efa_data_path_direct_qp
- * @brief Direct queue pair structure
- *
- * Combines send and receive queues with error tracking and performance
- * to an EFA queue pair's hardware resources.
- * to an EFA queue pair's hardware resources.
- */
-struct efa_data_path_direct_qp {
-	struct efa_data_path_direct_sq sq;        /**< Send queue structure */
-	struct efa_data_path_direct_rq rq;        /**< Receive queue structure */
-	uint16_t gen;                             /**< QP generation counter */
-};
-
 
 #endif /* HAVE_EFA_DATA_PATH_DIRECT */
 #endif /* _EFA_DATA_PATH_DIRECT_STRUCTS_H */

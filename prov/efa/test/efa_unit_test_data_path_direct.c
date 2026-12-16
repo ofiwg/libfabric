@@ -107,8 +107,8 @@ void test_efa_data_path_direct_qp_gen_initialization(void **state)
 	base_ep = efa_unit_test_construct_data_path_direct_ep(resource);
 	qp = base_ep->qp;
 
-	sq_wq = &qp->data_path_direct_qp.sq.wq;
-	rq_wq = &qp->data_path_direct_qp.rq.wq;
+	sq_wq = &qp->sq.wq;
+	rq_wq = &qp->rq.wq;
 
 	/* gen_mask should be the inverse of desc_mask, within 16 bits */
 	assert_int_equal(sq_wq->gen_mask, (uint16_t)~sq_wq->desc_mask);
@@ -116,9 +116,9 @@ void test_efa_data_path_direct_qp_gen_initialization(void **state)
 
 	/* shifted_gen should be gen shifted into the upper bits */
 	assert_int_equal(sq_wq->shifted_gen,
-			 (uint16_t)(qp->data_path_direct_qp.gen << __bf_shf(sq_wq->desc_mask + 1)));
+			 (uint16_t)(qp->gen << __bf_shf(sq_wq->desc_mask + 1)));
 	assert_int_equal(rq_wq->shifted_gen,
-			 (uint16_t)(qp->data_path_direct_qp.gen << __bf_shf(rq_wq->desc_mask + 1)));
+			 (uint16_t)(qp->gen << __bf_shf(rq_wq->desc_mask + 1)));
 
 	/* gen_mask and desc_mask together should cover all 16 bits (no gap) */
 	assert_int_equal((uint16_t)(sq_wq->gen_mask | sq_wq->desc_mask), 0xFFFF);
@@ -160,7 +160,7 @@ void test_efa_data_path_direct_dev_req_id_roundtrip(void **state)
 
 	base_ep = efa_unit_test_construct_data_path_direct_ep(resource);
 	qp = base_ep->qp;
-	sq_wq = &qp->data_path_direct_qp.sq.wq;
+	sq_wq = &qp->sq.wq;
 
 	pool_next_before = sq_wq->wrid_idx_pool_next;
 
@@ -208,7 +208,7 @@ void test_efa_data_path_direct_stale_completion_detected(void **state)
 
 	base_ep = efa_unit_test_construct_data_path_direct_ep(resource);
 	qp = base_ep->qp;
-	sq_wq = &qp->data_path_direct_qp.sq.wq;
+	sq_wq = &qp->sq.wq;
 
 	/* Build a fake CQE for a send completion with correct generation */
 	fake_cqe.req_id = sq_wq->shifted_gen;
@@ -247,7 +247,7 @@ void test_efa_data_path_direct_qp_gen_increments_across_qps(void **state)
 	uint8_t first_gen;
 
 	base_ep = efa_unit_test_construct_data_path_direct_ep(resource);
-	first_gen = base_ep->qp->data_path_direct_qp.gen;
+	first_gen = base_ep->qp->gen;
 
 	efa_unit_test_resource_destruct(resource);
 	memset(resource, 0, sizeof(*resource));
@@ -255,7 +255,7 @@ void test_efa_data_path_direct_qp_gen_increments_across_qps(void **state)
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_DIRECT_FABRIC_NAME);
 	base_ep = container_of(resource->ep, struct efa_base_ep, util_ep.ep_fid);
 
-	assert_int_equal(base_ep->qp->data_path_direct_qp.gen, (uint8_t) (first_gen + 1));
+	assert_int_equal(base_ep->qp->gen, (uint8_t) (first_gen + 1));
 #else
 	skip();
 #endif
@@ -329,7 +329,7 @@ void test_efa_data_path_direct_64_bit_cqe_finalize_no_pool(void **state)
 
 	base_ep = efa_unit_test_construct_data_path_direct_ep(resource);
 	qp = base_ep->qp;
-	sq_wq = &qp->data_path_direct_qp.sq.wq;
+	sq_wq = &qp->sq.wq;
 
 	/* Force 64-bit mode */
 	sq_wq->req_id_64_bit = true;
@@ -368,7 +368,7 @@ void test_efa_data_path_direct_64_bit_comp_detection(void **state)
 	qp = base_ep->qp;
 
 	/* Force 64-bit mode on SQ */
-	qp->data_path_direct_qp.sq.wq.req_id_64_bit = true;
+	qp->sq.wq.req_id_64_bit = true;
 
 	/* SQ CQE should be detected as 64-bit */
 	EFA_SET(&fake_cqe.flags, EFA_IO_CDESC_COMMON_Q_TYPE, EFA_IO_SEND_QUEUE);

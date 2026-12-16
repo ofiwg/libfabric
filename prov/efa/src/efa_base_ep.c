@@ -352,9 +352,10 @@ int efa_qp_create(struct efa_qp **qp, struct ibv_qp_init_attr_ex *init_attr_ex,
 {
 	struct efadv_qp_init_attr efa_attr = { 0 };
 
-	*qp = calloc(1, sizeof(struct efa_qp));
-	if (!*qp)
+	*qp = NULL;
+	if (ofi_memalign((void **) qp, _Alignof(struct efa_qp), sizeof(**qp)))
 		return -FI_ENOMEM;
+	memset(*qp, 0, sizeof(**qp));
 
 	(*qp)->max_inline_send = init_attr_ex->cap.max_inline_data;
 
@@ -417,7 +418,7 @@ int efa_qp_create(struct efa_qp **qp, struct ibv_qp_init_attr_ex *init_attr_ex,
 
 	if (!(*qp)->ibv_qp) {
 		EFA_WARN(FI_LOG_EP_CTRL, "ibv_create_qp failed. errno: %d\n", errno);
-		free(*qp);
+		ofi_freealign(*qp);
 		*qp = NULL;
 		return -errno;
 	}
@@ -674,16 +675,16 @@ int efa_base_ep_enable_qp(struct efa_base_ep *base_ep, struct efa_qp *qp)
 
 #if HAVE_EFA_DATA_PATH_DIRECT
 	if (qp->data_path_direct_enabled) {
-		struct efa_data_path_direct_wq *sq_wq = &qp->data_path_direct_qp.sq.wq;
-		struct efa_data_path_direct_wq *rq_wq = &qp->data_path_direct_qp.rq.wq;
+		struct efa_data_path_direct_wq *sq_wq = &qp->sq.wq;
+		struct efa_data_path_direct_wq *rq_wq = &qp->rq.wq;
 
 		assert(ofi_genlock_held(&base_ep->domain->device->qp_table_lock));
-		qp->data_path_direct_qp.gen = ++base_ep->domain->device->qp_gen_table[qp->qp_num & base_ep->domain->device->qp_table_sz_m1];
+		qp->gen = ++base_ep->domain->device->qp_gen_table[qp->qp_num & base_ep->domain->device->qp_table_sz_m1];
 
 		sq_wq->gen_mask = ~sq_wq->desc_mask;
-		sq_wq->shifted_gen = qp->data_path_direct_qp.gen << __builtin_ctz(sq_wq->desc_mask + 1);
+		sq_wq->shifted_gen = qp->gen << __builtin_ctz(sq_wq->desc_mask + 1);
 		rq_wq->gen_mask = ~rq_wq->desc_mask;
-		rq_wq->shifted_gen = qp->data_path_direct_qp.gen << __builtin_ctz(rq_wq->desc_mask + 1);
+		rq_wq->shifted_gen = qp->gen << __builtin_ctz(rq_wq->desc_mask + 1);
 	}
 #endif
 
@@ -707,7 +708,7 @@ void efa_qp_destruct(struct efa_qp *qp)
 	if (qp->data_path_direct_enabled)
 		efa_data_path_direct_qp_finalize(qp);
 #endif
-	free(qp);
+	ofi_freealign(qp);
 }
 
 int efa_base_ep_enable(struct efa_base_ep *base_ep)
