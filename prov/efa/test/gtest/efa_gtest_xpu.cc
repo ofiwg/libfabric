@@ -397,6 +397,15 @@ class EfaXpuExportTest : public Test
 	}
 };
 
+/* EFA does not export a CQ yet, so the call is refused rather than made. */
+TEST_F(EfaXpuExportTest, cq_export_is_not_supported)
+{
+	struct fid_xpu_cq xpu_cq = {};
+
+	ASSERT_NE(resource.cq, nullptr);
+	EXPECT_EQ(fi_cq_export_xpu(resource.cq, FI_XPU, &xpu_cq), -FI_ENOSYS);
+}
+
 /* The endpoint, not the negotiation, is what decides the data path it uses. */
 TEST_F(EfaXpuExportTest, ep_export_requires_the_direct_data_path)
 {
@@ -1324,4 +1333,45 @@ TEST_F(EfaXpuDeviceTest, group_enter_refuses_a_value_that_is_not_a_scope)
 
 	EXPECT_EQ(efa_xpu_group_enter(&g, 0x7fff), -FI_EOPNOTSUPP);
 	EXPECT_FALSE(g.leader);
+}
+
+/* A provider that leaves an XPU op unset, or predates it, gets -FI_ENOSYS. */
+TEST(EfaXpuCoreTest, xpu_wrappers_refuse_a_missing_op)
+{
+	struct fi_ops_domain dom_ops = {};
+	struct fi_ops_ep ep_ops = {};
+	struct fi_ops_cq cq_ops = {};
+	struct fi_ops_cntr cntr_ops = {};
+	struct fid_domain domain = {};
+	struct fid_ep ep = {};
+	struct fid_cq cq = {};
+	struct fid_cntr cntr = {};
+	struct fid_xpu_ctx *ctx = nullptr;
+	struct fid_xpu_ep xpu_ep = {};
+	struct fid_xpu_cq xpu_cq = {};
+	struct fid_xpu_cntr xpu_cntr = {};
+	struct fi_xpu_attr attr = {};
+
+	dom_ops.size = sizeof(dom_ops);
+	ep_ops.size = sizeof(ep_ops);
+	cq_ops.size = sizeof(cq_ops);
+	cntr_ops.size = sizeof(cntr_ops);
+	domain.ops = &dom_ops;
+	ep.ops = &ep_ops;
+	cq.ops = &cq_ops;
+	cntr.ops = &cntr_ops;
+
+	for (int old = 0; old < 2; old++) {
+		if (old) {
+			dom_ops.size = offsetof(struct fi_ops_domain, xpu_ctx);
+			ep_ops.size = offsetof(struct fi_ops_ep, export_xpu);
+			cq_ops.size = offsetof(struct fi_ops_cq, export_xpu);
+			cntr_ops.size = offsetof(struct fi_ops_cntr, export_xpu);
+		}
+		EXPECT_EQ(fi_xpu_ctx(&domain, &attr, &ctx, NULL), -FI_ENOSYS);
+		EXPECT_EQ(fi_ep_export_xpu(&ep, 0, &xpu_ep), -FI_ENOSYS);
+		EXPECT_EQ(fi_cq_export_xpu(&cq, FI_XPU, &xpu_cq), -FI_ENOSYS);
+		EXPECT_EQ(fi_cntr_export_xpu(&cntr, FI_XPU, &xpu_cntr),
+			  -FI_ENOSYS);
+	}
 }
