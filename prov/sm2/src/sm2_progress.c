@@ -835,7 +835,7 @@ void sm2_ep_progress(struct util_ep *util_ep)
 	ep = container_of(util_ep, struct sm2_ep, util_ep);
 	ofi_genlock_lock(&ep->util_ep.lock);
 	/* A bound CQ or counter progresses the EP even before FI_ENABLE */
-	if (ep->self_region)
+	if (OFI_LIKELY(ep->self_region != NULL))
 		sm2_progress_recv(ep);
 	ofi_genlock_unlock(&ep->util_ep.lock);
 }
