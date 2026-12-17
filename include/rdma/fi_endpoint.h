@@ -384,7 +384,8 @@ static inline int
 fi_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 		 struct fid_xpu_ep *xpu_ep)
 {
-	return ep->ops->export_xpu(ep, flags, xpu_ep);
+	return FI_CHECK_OP(ep->ops, struct fi_ops_ep, export_xpu) ?
+		ep->ops->export_xpu(ep, flags, xpu_ep) : -FI_ENOSYS;
 }
 
 #endif
