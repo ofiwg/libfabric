@@ -211,7 +211,6 @@ static BOOL CALLBACK ofi_init_once_cb(PINIT_ONCE once, void* data, void** ctx)
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 {
 	OFI_UNUSED(instance);
-	OFI_UNUSED(reserved);
 
 	switch (reason) {
 	case DLL_PROCESS_ATTACH:
@@ -221,7 +220,12 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 	case DLL_THREAD_ATTACH:
 		break;
 	case DLL_PROCESS_DETACH:
-		fi_fini();
+		/* reserved != NULL: the process is terminating and other DLLs
+		 * (e.g. NetworkDirect providers) may already be detached, so
+		 * calling into them from fi_fini() can crash. Only clean up on
+		 * FreeLibrary (reserved == NULL). */
+		if (!reserved)
+			fi_fini();
 		break;
 	case DLL_THREAD_DETACH:
 		break;
