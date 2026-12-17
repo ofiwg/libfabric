@@ -42,7 +42,7 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_iovs_ret
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -72,7 +72,7 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_multiple_rma_iovs
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -102,7 +102,7 @@ void test_efa_proto_rma_should_write_using_rdma_use_device_rdma_false_returns_fa
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -132,7 +132,7 @@ void test_efa_proto_rma_should_write_using_rdma_peer_no_rdma_write_support_retur
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -162,7 +162,7 @@ void test_efa_proto_rma_should_write_using_rdma_no_p2p_support_returns_false(
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -192,7 +192,7 @@ void test_efa_proto_rma_should_write_using_rdma_p2p_and_rdma_write_support_retur
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -222,7 +222,7 @@ void test_efa_proto_rma_should_write_using_rdma_remote_cq_data_single_iovs_with_
 		void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -942,7 +942,7 @@ void test_efa_proto_rma_partial_post_retry_no_double_free_read(
 void test_efa_proto_rma_should_read_using_rdma_peer_p2p_false(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	uint32_t vendor_part_id_orig;
@@ -978,7 +978,7 @@ void test_efa_proto_rma_should_read_using_rdma_peer_p2p_false(void **state)
 void test_efa_proto_rma_should_read_using_rdma_peer_p2p_true(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	uint32_t vendor_part_id_orig;
@@ -1014,7 +1014,7 @@ void test_efa_proto_rma_should_read_using_rdma_peer_p2p_true(void **state)
 void test_efa_proto_rma_should_write_using_rdma_peer_p2p_false_returns_false(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	bool result;
 	struct efa_proto_ep *ep;
@@ -1053,7 +1053,7 @@ void test_efa_proto_rma_should_write_using_rdma_peer_p2p_false_returns_false(voi
 void test_efa_proto_rma_should_read_using_rdma_homogeneous_no_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	bool result;
@@ -1086,7 +1086,7 @@ void test_efa_proto_rma_should_read_using_rdma_homogeneous_no_p2p(void **state)
 void test_efa_proto_rma_should_read_using_rdma_homogeneous_with_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;
 	bool result;
@@ -1117,7 +1117,7 @@ void test_efa_proto_rma_should_read_using_rdma_homogeneous_with_p2p(void **state
 void test_efa_proto_rma_should_write_using_rdma_self_no_p2p(void **state)
 {
 	struct efa_resource *resource = *state;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_proto_ope txe = {0};
 	struct efa_proto_ep *ep;
 	uint32_t efa_device_caps_orig;

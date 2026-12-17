@@ -238,7 +238,7 @@ int efa_test_proto_medium_plan(struct fid_ep *ep, struct fid_av *av,
 	struct efa_proto_ep *efa_proto_ep = efa_test_proto_ep(ep);
 	struct efa_proto_mr mock_mr;
 	struct efa_proto_ope mock_txe;
-	struct efa_proto_peer mock_peer = {0};
+	struct efa_proto_peer mock_peer = {};
 	size_t saved_outstanding, pkt_entry_cnt = 0;
 	size_t data_sizes[EFA_TEST_PROTO_MAX_PKES] = {0};
 	bool saved_align128;

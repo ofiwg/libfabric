@@ -8,6 +8,7 @@
 #include "efa_proto_ope.h"
 #include "efa_proto_wire.h"
 #include "efa_proto_rxe_map.h"
+#include "efa_cacheline.h"
 
 #define EFA_PROTO_PEER_DEFAULT_REORDER_BUFFER_SIZE	(16)
 
@@ -87,7 +88,7 @@ struct efa_proto_peer_overflow_pke_list_entry {
 
 struct efa_proto_peer {
 	/* cache line 1 start */
-	/* shared fast path fields */
+	EFA_CACHELINE_GROUP_BEGIN(shared) /* shared fast path fields */
 	struct dlist_entry outstanding_tx_pkts; /**< a list of outstanding pkts sent to the peer */
 	struct dlist_entry txe_list; /**< a list of txe related to this peer */
 	/**
@@ -96,7 +97,9 @@ struct efa_proto_peer {
 	 */
 	int64_t num_runt_bytes_in_flight;
 	uint32_t flags;			/**< flags such as #EFA_PROTO_PEER_REQ_SENT #EFA_PROTO_PEER_HANDSHAKE_SENT #EFA_PROTO_PEER_HANDSHAKE_RECEIVED and #EFA_PROTO_PEER_IN_BACKOFF */
-	/* tx fast path fields */
+	EFA_CACHELINE_GROUP_END(shared)
+
+	EFA_CACHELINE_GROUP_BEGIN(tx) /* tx fast path fields */
 	uint32_t next_msg_id;		/**< msg_id to be assigned to the next packet sent to the peer. */
 	/**
 	 * @brief Address handle, QP number and QKey of the peer
@@ -127,7 +130,9 @@ struct efa_proto_peer {
 	/* cache line 2 start */
 	uint32_t device_version;	/**< EFA device version */
 	uint64_t extra_info[EFA_PROTO_MAX_NUM_EXINFO]; /**< the feature/request flag for each version (See protocol v4 document section 2.1)*/
-	/* progress fast path fields */
+	EFA_CACHELINE_GROUP_END(tx)
+
+	EFA_CACHELINE_GROUP_BEGIN(progress) /* progress fast path fields */
 	/**
 	 * @brief Explicit fi_addr of the peer
 	 *
@@ -155,6 +160,8 @@ struct efa_proto_peer {
 	/* cache line 4 start */
 	uint64_t rnr_backoff_begin_ts;	/**< timestamp for RNR backoff period begin */
 	uint64_t rnr_backoff_wait_time;	/**< how long the RNR backoff period last */
+	EFA_CACHELINE_GROUP_END(progress)
+
 	/* slow path fields */
 	/**
 	 * only valid when (extra_info[0] & EFA_PROTO_EXTRA_FEATURE_REQUEST_USER_RECV_QP) is non-zero
@@ -165,6 +172,23 @@ struct efa_proto_peer {
 	uint64_t host_id; 		/* Optional peer host id. Default 0 */
 	struct dlist_entry handshake_queued_entry; /**< linked with efa_proto_ep->handshake_queued_peer_list */
 };
+
+/*
+ * Cache line layout checks. They are compiled only with CHECK_STRUCT_ORDERING.
+ * The fast path ends with the progress group. The slow path fields come
+ * after it, so they never move a fast path field.
+ */
+/* Shared code structs that struct efa_proto_peer embeds */
+EFA_ASSERT_SHARED_STRUCT_SIZE(struct dlist_entry, 2 * sizeof(void *));
+EFA_ASSERT_SHARED_STRUCT_SIZE(struct efa_proto_robuf, 2 * sizeof(uint32_t) + sizeof(void *));
+
+/* The fast path does not grow past the four cache lines it uses now */
+EFA_ASSERT_FAST_PATH_MAX_CACHELINES(struct efa_proto_peer, progress, 4);
+
+/* No group grows past the cache lines it uses now */
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_peer, shared, 1);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_peer, tx, 2);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_peer, progress, 3);
 
 /**
  * @brief check for peer's RDMA_READ support, assuming HANDSHAKE has already occurred
