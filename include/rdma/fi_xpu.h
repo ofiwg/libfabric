@@ -155,7 +155,8 @@ static inline int
 fi_xpu_ctx(struct fid_domain *domain, struct fi_xpu_attr *attr,
 	   struct fid_xpu_ctx **ctx, void *context)
 {
-	return domain->ops->xpu_ctx(domain, attr, ctx, context);
+	return FI_CHECK_OP(domain->ops, struct fi_ops_domain, xpu_ctx) ?
+		domain->ops->xpu_ctx(domain, attr, ctx, context) : -FI_ENOSYS;
 }
 
 static inline int

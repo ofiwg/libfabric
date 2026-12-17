@@ -489,14 +489,16 @@ static inline int
 fi_cq_export_xpu(struct fid_cq *cq, uint64_t flags,
 		 struct fid_xpu_cq *xpu_cq)
 {
-	return cq->ops->export_xpu(cq, flags, xpu_cq);
+	return FI_CHECK_OP(cq->ops, struct fi_ops_cq, export_xpu) ?
+		cq->ops->export_xpu(cq, flags, xpu_cq) : -FI_ENOSYS;
 }
 
 static inline int
 fi_cntr_export_xpu(struct fid_cntr *cntr, uint64_t flags,
 		   struct fid_xpu_cntr *xpu_cntr)
 {
-	return cntr->ops->export_xpu(cntr, flags, xpu_cntr);
+	return FI_CHECK_OP(cntr->ops, struct fi_ops_cntr, export_xpu) ?
+		cntr->ops->export_xpu(cntr, flags, xpu_cntr) : -FI_ENOSYS;
 }
 
 #endif
