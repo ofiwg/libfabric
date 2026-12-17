@@ -66,6 +66,62 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 			       const struct efa_test_xpu_wq_geometry *sq,
 			       const struct efa_test_xpu_wq_geometry *rq);
 
+/**
+ * @brief Fill a struct efadv_cq_attr from the given ring geometry.
+ *
+ * @return 0, or -FI_EOPNOTSUPP if this build has no efadv_query_cq.
+ */
+int efa_test_xpu_fill_cq_attr(void *cq_attr, uint32_t num_entries,
+			      uint32_t entry_size, void *buffer);
+
+/**
+ * @brief Attach XPU state to an open CQ, as efa_cq_open() does for a CQ opened
+ * with FI_XPU, but with a caller-provided ring buffer. Lets a test reach
+ * fi_cq_export_xpu() without the device memory allocation the real open
+ * performs, which needs an XPU runtime.
+ *
+ * The state takes ownership of cq_buf_dev: closing the CQ releases it through
+ * the XPU context's memory ops.
+ */
+int efa_test_xpu_install_cq_state(struct fid_cq *cq, struct fid_xpu_ctx *ctx,
+				  void *cq_buf_dev);
+
+/**
+ * @brief How many XPU endpoint queues a read of this CQ publishes a done
+ * cursor for.
+ */
+int efa_test_xpu_cq_publishers(struct fid_cq *cq);
+
+/**
+ * @brief How many device allocations of closed endpoints an XPU CQ holds
+ * until it closes, because a kernel reading it may still reach them.
+ */
+size_t efa_test_xpu_cq_retired(struct fid_cq *cq);
+
+/**
+ * @brief The context table a host poll of the endpoint's QP reads for its send
+ * queue (@rq false) or receive queue (@rq true), or NULL.
+ */
+const void *efa_test_xpu_qp_ctx(struct fid_ep *ep, bool rq);
+
+/** @brief The QP number of the endpoint's QP. */
+uint32_t efa_test_xpu_ep_qpn(struct fid_ep *ep);
+
+/**
+ * @brief Count one consumed completion against an exported endpoint's send
+ * queue (@rq false) or receive queue (@rq true), as a host CQ read does.
+ */
+void efa_test_xpu_ep_note_done(struct fid_ep *ep, bool rq, uint16_t req_id);
+void efa_test_xpu_cq_flush(struct fid_cq *cq);
+
+/**
+ * @brief Counter equivalent of efa_test_xpu_install_cq_state. The state takes
+ * ownership of both buffers.
+ */
+int efa_test_xpu_install_cntr_state(struct fid_cntr *cntr,
+				    struct fid_xpu_ctx *ctx, void *value_dev,
+				    void *err_dev);
+
 #ifdef __cplusplus
 }
 #endif

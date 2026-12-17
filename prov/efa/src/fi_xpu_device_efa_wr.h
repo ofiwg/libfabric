@@ -20,20 +20,6 @@ efa_xpu_wr_rx_size(size_t num_sge)
 	return num_sge * sizeof(struct efa_io_rx_desc);
 }
 
-/*
- * The immediate as the host writes it: byte swapped from the application's
- * value, like be32toh() on a little-endian host (efa_send_wr_set_imm_data()).
- * Written out so the header compiles under CUDA and HIP.
- */
-FI_XPU_FUNC uint32_t
-efa_xpu_wr_imm(uint64_t data)
-{
-	uint32_t v = (uint32_t) data;
-
-	return (v << 24) | ((v & 0xFF00u) << 8) | ((v >> 8) & 0xFF00u) |
-	       (v >> 24);
-}
-
 FI_XPU_FUNC struct efa_xpu_peer *
 efa_xpu_wr_peer(fi_addr_t addr)
 {
@@ -84,7 +70,7 @@ efa_xpu_wr_prepare_send(struct efa_io_tx_wqe_128 *wqe,
 	efa_xpu_init_meta(md, EFA_IO_SEND, efa_xpu_wr_peer(msg->addr));
 
 	if (op->flags & FI_REMOTE_CQ_DATA)
-		efa_xpu_set_imm(md, efa_xpu_wr_imm(msg->data));
+		efa_xpu_set_imm(md, msg->data);
 
 	if (msg->iov_count && !msg->msg_iov)
 		return -FI_EINVAL;
@@ -169,7 +155,7 @@ efa_xpu_wr_prepare_write(struct efa_io_tx_wqe_128 *wqe,
 		return ret;
 
 	if (op->flags & FI_REMOTE_CQ_DATA)
-		efa_xpu_set_imm(md, efa_xpu_wr_imm(msg->data));
+		efa_xpu_set_imm(md, msg->data);
 
 	if (op->flags & FI_EFA_WR_HIGH_PPS)
 		md->ctrl3 = (uint8_t) ((md->ctrl3 &

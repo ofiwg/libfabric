@@ -101,6 +101,9 @@ uint16_t efa_test_wr_tx_length(const void *wr);
 
 int efa_test_wr_tx_has_imm(const void *wr);
 
+/* The immediate a transmit work request's descriptor carries. */
+uint32_t efa_test_wr_tx_imm(const void *wr);
+
 uint32_t efa_test_wr_tx_imm_data(const void *wr);
 
 int efa_test_wr_tx_processing_hints(const void *wr);

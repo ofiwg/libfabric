@@ -467,6 +467,21 @@ int efa_user_info_alter_rdm(int version, struct fi_info *info, const struct fi_i
 		info->caps &= ~FI_HMEM;
 	}
 
+	/*
+	 * FI_XPU is never supported on efa-rdm: the XPU kernel drives the
+	 * NIC queues itself, which bypasses the rdm protocol layer.
+	 */
+	if (hints && (hints->caps & FI_XPU)) {
+		EFA_WARN(FI_LOG_CORE,
+			 "FI_XPU capability is not supported on the efa fabric, "
+			 "use the " EFA_DIRECT_FABRIC_NAME " fabric instead\n");
+		return -FI_ENODATA;
+	}
+	info->caps &= ~FI_XPU;
+	info->domain_attr->caps &= ~FI_XPU;
+	info->domain_attr->max_xpu_ctx_cnt = 0;
+	info->domain_attr->mr_mode &= ~FI_MR_XPU_DESC;
+
 	if (info->caps & FI_HMEM) {
 		/* Add FI_MR_HMEM to mr_mode when claiming support of FI_HMEM
 		 * because EFA provider's HMEM support rely on
@@ -583,16 +598,16 @@ int efa_user_info_alter_rdm(int version, struct fi_info *info, const struct fi_i
 /**
  * @brief advertise FI_CONTEXT2 for an efa base-ep (efa-direct or DGRAM) info
  *
- * Advertises FI_CONTEXT2 when the application requested it (or passed NULL
- * hints). Calls using an API version before 2.7 are validated here with the
- * legacy FI_CONTEXT2 requirement. Without FI_CONTEXT2 the endpoint runs
- * without touching the caller's context buffer, which also disables inject; a
- * nonzero inject_size hint therefore cannot be satisfied and the info is
- * rejected.
+ * Advertises FI_CONTEXT2 when requested (or with NULL hints). API versions
+ * before 2.7 are held to the legacy FI_CONTEXT2 requirement here. Without
+ * FI_CONTEXT2 the endpoint never touches the caller's context buffer, which
+ * also disables inject, so a nonzero inject_size hint rejects the info.
  *
- * @param	version[in]	libfabric API version
- * @param	info[in,out]	info to be updated
- * @param	hints[in]	user provided hints
+ * FI_XPU always takes the no-FI_CONTEXT2 path: a kernel's operation context
+ * travels with the descriptor (64-bit request ID or context table), and
+ * inject is unavailable. Its API version check is in
+ * efa_user_info_alter_direct().
+ *
  * @return	0 to keep the info, -FI_ENODATA if the caller should skip it
  */
 static int efa_user_info_set_context2(uint32_t version, struct fi_info *info,
@@ -607,6 +622,9 @@ static int efa_user_info_set_context2(uint32_t version, struct fi_info *info,
 	bool use_context2 = !wr_requested &&
 			    (!hints || (hints->mode & FI_CONTEXT2));
 
+	if (hints && (hints->caps & FI_XPU))
+		use_context2 = false;
+
 	if (FI_VERSION_LT(version, FI_VERSION(2, 7)) && !use_context2)
 		return -FI_ENODATA;
 
@@ -619,6 +637,14 @@ static int efa_user_info_set_context2(uint32_t version, struct fi_info *info,
 		info->rx_attr->caps &= ~FI_WR;
 		return 0;
 	}
+
+	/*
+	 * Clear it: hints may have offered FI_CONTEXT2, and an info that does
+	 * not require it must not report it.
+	 */
+	info->mode &= ~FI_CONTEXT2;
+	info->tx_attr->mode &= ~FI_CONTEXT2;
+	info->rx_attr->mode &= ~FI_CONTEXT2;
 
 	if (hints->tx_attr && hints->tx_attr->inject_size)
 		return -FI_ENODATA;
@@ -665,6 +691,75 @@ int efa_user_info_alter_direct(int version, struct fi_info *info, const struct f
 		info->caps |= FI_HMEM;
 	} else {
 		info->caps &= ~FI_HMEM;
+	}
+
+	/*
+	 * FI_XPU is opt-in: prov_info carries it only where supported
+	 * (efa_util_prov_initialize), and info->caps keeps it only when the
+	 * application asks, so a plain fi_getinfo() never returns it.
+	 */
+	if (!hints || !(hints->caps & FI_XPU)) {
+		info->caps &= ~FI_XPU;
+		info->domain_attr->caps &= ~FI_XPU;
+		info->domain_attr->max_xpu_ctx_cnt = 0;
+		info->domain_attr->mr_mode &= ~FI_MR_XPU_DESC;
+	} else if (!efa_env.use_data_path_direct) {
+		/*
+		 * The kernel writes the NIC rings, i.e. the direct data
+		 * path. With the runtime knob off the host posts through
+		 * rdma-core, and the two would drive the SQ by different rules,
+		 * so refuse.
+		 */
+		EFA_WARN(FI_LOG_CORE,
+			 "FI_XPU requires EFA's direct data path, which "
+			 "FI_EFA_USE_DATA_PATH_DIRECT has turned off\n");
+		return -FI_ENODATA;
+	} else if (FI_VERSION_LT(version, FI_VERSION(2, 7))) {
+		/*
+		 * An XPU info drops the FI_CONTEXT2 requirement and inject,
+		 * which only the 2.7 API can express; below 2.7 efa-direct
+		 * requires FI_CONTEXT2, so refuse older versions.
+		 */
+		EFA_WARN(FI_LOG_CORE,
+			 "FI_XPU requires libfabric API version 2.7 or later, "
+			 "the application requested %d.%d\n",
+			 FI_MAJOR(version), FI_MINOR(version));
+		return -FI_ENODATA;
+	} else if (!(info->caps & FI_XPU)) {
+		EFA_WARN(FI_LOG_CORE,
+			 "FI_XPU capability requested but not supported. It "
+			 "requires the " EFA_DIRECT_FABRIC_NAME " fabric and an "
+			 "rdma-core with the queue geometry queries the export "
+			 "relies on\n");
+		return -FI_ENODATA;
+	} else {
+		/*
+		 * XPU transfers take the key from fi_mr_get_xpu_desc() (the
+		 * XPU analog of FI_MR_LOCAL), so the requirement goes in
+		 * mr_mode here; in prov_info it would apply to non-XPU
+		 * applications too.
+		 */
+		if (hints->domain_attr &&
+		    !(hints->domain_attr->mr_mode & FI_MR_XPU_DESC)) {
+			EFA_WARN(FI_LOG_CORE,
+				 "FI_XPU capability requires XPU memory "
+				 "descriptors (FI_MR_XPU_DESC)\n");
+			return -FI_ENODATA;
+		}
+
+		/*
+		 * FI_SOURCE is unsupported with FI_XPU: it needs a reverse AV
+		 * lookup in a host hash table, which a device poller would have
+		 * to walk in device memory. There is no device cq_readfrom(),
+		 * so refuse the combination rather than ignore it.
+		 */
+		if (hints->caps & FI_SOURCE) {
+			EFA_WARN(FI_LOG_CORE,
+				 "FI_SOURCE is not supported with FI_XPU\n");
+			return -FI_ENODATA;
+		}
+
+		info->domain_attr->mr_mode |= FI_MR_XPU_DESC;
 	}
 
 	if (info->caps & FI_HMEM) {
