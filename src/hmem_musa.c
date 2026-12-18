@@ -797,6 +797,51 @@ void musa_dev_free(uint64_t device, void *addr)
 		(void) musa_ops.free(addr);
 }
 
+int musa_get_dmabuf_fd(const void *addr, uint64_t len, int *fd, uint64_t *offset)
+{
+#if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	size_t size;
+	void *base;
+	MUresult result;
+	int ret;
+
+	if (!fd || !offset || !len || len > SIZE_MAX)
+		return -FI_EINVAL;
+	if (!musa_ops.export_fd)
+		return -FI_ENOSYS;
+
+	ret = musa_get_base_addr(addr, len, &base, &size);
+	if (ret)
+		return ret;
+
+	result = musa_ops.export_fd(fd, (MUdeviceptr) base, size,
+				    MU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0);
+	if (result == MUSA_ERROR_INVALID_VALUE)
+		return -FI_EINVAL;
+	if (result != MUSA_SUCCESS)
+		return result == MUSA_ERROR_NOT_SUPPORTED ? -FI_EOPNOTSUPP : -FI_EIO;
+
+	*offset = (uintptr_t) addr - (uintptr_t) base;
+	return FI_SUCCESS;
+#else
+	(void) addr;
+	(void) len;
+	(void) fd;
+	(void) offset;
+	return -FI_ENOSYS;
+#endif
+}
+
+int musa_put_dmabuf_fd(int fd)
+{
+#if HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
+	return close(fd) ? -errno : FI_SUCCESS;
+#else
+	(void) fd;
+	return -FI_ENOSYS;
+#endif
+}
+
 #else /* HAVE_MUSA */
 
 int musa_copy_to_dev(uint64_t device, void *dev, const void *host, size_t size)
@@ -876,44 +921,19 @@ void musa_dev_free(uint64_t device, void *addr)
 	(void) addr;
 }
 
-#endif /* HAVE_MUSA */
-
 int musa_get_dmabuf_fd(const void *addr, uint64_t len, int *fd, uint64_t *offset)
 {
-#if HAVE_MUSA && HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
-	size_t size;
-	void *base;
-	MUresult result;
-	int ret;
-
-	if (!fd || !offset || !len || len > SIZE_MAX)
-		return -FI_EINVAL;
-	if (!musa_ops.export_fd)
-		return -FI_ENOSYS;
-
-	ret = musa_get_base_addr(addr, len, &base, &size);
-	if (ret)
-		return ret;
-
-	result = musa_ops.export_fd(fd, (MUdeviceptr) base, size,
-				    MU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0);
-	if (result == MUSA_ERROR_INVALID_VALUE)
-		return -FI_EINVAL;
-	if (result != MUSA_SUCCESS)
-		return result == MUSA_ERROR_NOT_SUPPORTED ? -FI_EOPNOTSUPP : -FI_EIO;
-
-	*offset = (uintptr_t) addr - (uintptr_t) base;
-	return FI_SUCCESS;
-#else
+	(void) addr;
+	(void) len;
+	(void) fd;
+	(void) offset;
 	return -FI_ENOSYS;
-#endif
 }
 
 int musa_put_dmabuf_fd(int fd)
 {
-#if HAVE_MUSA && HAVE_DECL_MUMEMGETHANDLEFORADDRESSRANGE
-	return close(fd) ? -errno : FI_SUCCESS;
-#else
+	(void) fd;
 	return -FI_ENOSYS;
-#endif
 }
+
+#endif /* HAVE_MUSA */
