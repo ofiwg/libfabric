@@ -68,12 +68,18 @@ static int check_addr(void *addr, size_t addrlen, char *str)
 	return 0;
 }
 
-static int check_srcaddr(struct fi_info *info)
+/* An FI_ADDR_STR length covers the string's terminating NUL */
+static int check_str_addr(struct fi_info *info, void *addr, size_t addrlen,
+			  char *str)
 {
-	return check_addr(info->src_addr, info->src_addrlen, "source");
+	if (info->addr_format == FI_ADDR_STR && !memchr(addr, '\0', addrlen)) {
+		sprintf(err_buf, "%s address is not NUL terminated", str);
+		return EXIT_FAILURE;
+	}
+	return 0;
 }
 
-static int check_src_dest_addr(struct fi_info *info)
+static int check_srcaddr(struct fi_info *info)
 {
 	int ret;
 
@@ -81,7 +87,23 @@ static int check_src_dest_addr(struct fi_info *info)
 	if (ret)
 		return ret;
 
-	return check_addr(info->dest_addr, info->dest_addrlen, "destination");
+	return check_str_addr(info, info->src_addr, info->src_addrlen, "source");
+}
+
+static int check_src_dest_addr(struct fi_info *info)
+{
+	int ret;
+
+	ret = check_srcaddr(info);
+	if (ret)
+		return ret;
+
+	ret = check_addr(info->dest_addr, info->dest_addrlen, "destination");
+	if (ret)
+		return ret;
+
+	return check_str_addr(info, info->dest_addr, info->dest_addrlen,
+			      "destination");
 }
 
 static int check_util_prov(struct fi_info *info)
