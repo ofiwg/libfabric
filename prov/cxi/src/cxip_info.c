@@ -841,7 +841,7 @@ static void cxip_env_init(void)
 	}
 
 	fi_param_define(&cxip_prov, "device_name", FI_PARAM_STRING,
-			"Restrict CXI provider to specific CXI devices. Format is a comma separated list of CXI devices (e.g. cxi0,cxi1).");
+			"Restrict CXI provider to specific CXI devices. Format is a comma-separated list of CXI device names (e.g. cxi0,cxi1); entries must match exactly.");
 	fi_param_get_str(&cxip_prov, "device_name", &cxip_env.device_name);
 
 	if (cxip_env.device_name) {
