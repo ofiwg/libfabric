@@ -664,6 +664,9 @@ static int smr_ep_close(struct fid *fid)
 	if (ep->pend_pool)
 		ofi_bufpool_destroy(ep->pend_pool);
 
+	if (ep->atomic_pend_pool)
+		ofi_bufpool_destroy(ep->atomic_pend_pool);
+
 	free((void *)ep->name);
 	free(ep);
 	return 0;
@@ -1012,8 +1015,16 @@ static int smr_create_pools(struct smr_ep *ep, struct fi_info *info)
 	if (ret)
 		goto free1;
 
+	ret = ofi_bufpool_create(&ep->atomic_pend_pool,
+				 sizeof(struct smr_atomic_pend),
+				 16, 0, 16, OFI_BUFPOOL_NO_TRACK);
+	if (ret)
+		goto free0;
+
 	return FI_SUCCESS;
 
+free0:
+	ofi_bufpool_destroy(ep->pend_pool);
 free1:
 	ofi_bufpool_destroy(ep->unexp_buf_pool);
 free2:
