@@ -232,7 +232,7 @@ void test_efa_proto_peer_construct_robuf_failure(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_proto_ep *efa_proto_ep;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	struct efa_ep_addr raw_addr;
 	struct efa_proto_av_entry av_entry = {0};
 	fi_addr_t peer_addr;

@@ -709,7 +709,7 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	struct efa_proto_ep *efa_proto_ep;
 	struct efa_proto_pke *pkt_entry, *pkt_entry2;
 	struct efa_proto_ope *rxe, *dirty;
-	struct efa_proto_peer peer = {0};
+	struct efa_proto_peer peer = {};
 	char buf[16];
 	size_t to_post_before;
 	int err;
