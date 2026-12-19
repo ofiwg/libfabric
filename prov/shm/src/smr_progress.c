@@ -526,23 +526,6 @@ static int smr_ipc_async_copy(struct smr_ep *ep, struct smr_cmd *cmd,
 	if (ret < 0)
 		goto fail;
 
-#if HAVE_MUSA
-	if (iface == FI_HMEM_MUSA) {
-		ssize_t copied;
-
-		ipc_entry->ipc_mapping = (char *) ptr - cmd->data.ipc_info.offset;
-		copied = musa_ipc_copy(ptr, cmd->hdr.size, iov, iov_count,
-				       cmd->hdr.op == ofi_op_read_req,
-				       ipc_entry->async_event);
-		if (copied < 0 || copied != cmd->hdr.size) {
-			ofi_free_async_copy_event(iface, device, ipc_entry->async_event);
-			ret = copied < 0 ? copied : -FI_ETRUNC;
-			goto fail;
-		}
-		dlist_insert_tail(&ipc_entry->entry, &ep->async_cpy_list);
-		return FI_SUCCESS;
-	}
-#endif
 	if (cmd->hdr.op == ofi_op_read_req) {
 		ret = ofi_async_copy_from_hmem_iov(ptr, cmd->hdr.size,
 						   iface, device, iov,
@@ -574,33 +557,6 @@ static ssize_t smr_ipc_copy(struct smr_ep *ep, struct smr_cmd *cmd,
 	struct ofi_mr_entry *mr_entry;
 	struct smr_domain *domain;
 
-#if HAVE_MUSA
-	if (cmd->data.ipc_info.iface == FI_HMEM_MUSA) {
-		struct ipc_info *info = &cmd->data.ipc_info;
-		ssize_t copied;
-
-		ret = musa_ipc_map(info, cmd->hdr.size, &ptr);
-		if (ret)
-			goto out;
-		if (async) {
-			ret = smr_ipc_async_copy(ep, cmd, rx_entry, NULL, iov,
-						 iov_count, (char *) ptr + info->offset);
-			if (!ret)
-				return FI_SUCCESS;
-			if (ret != -FI_EAGAIN && ret != -FI_ENOMEM) {
-				musa_close_handle(ptr, NULL);
-				goto out;
-			}
-		}
-		copied = musa_ipc_copy((char *) ptr + info->offset, cmd->hdr.size,
-				       iov, iov_count, cmd->hdr.op == ofi_op_read_req,
-				       NULL);
-		ret = musa_close_handle(ptr, NULL);
-		if (copied < 0 || copied != cmd->hdr.size)
-			ret = copied < 0 ? copied : -FI_ETRUNC;
-		goto out;
-	}
-#endif
 	domain = container_of(ep->util_ep.domain, struct smr_domain,
 			      util_domain);
 
@@ -1582,20 +1538,8 @@ static void smr_progress_async_ipc(struct smr_ep *ep,
 	if (ret == -FI_EBUSY)
 		return;
 
-#if HAVE_MUSA
-	if (iface == FI_HMEM_MUSA) {
-		int close_ret;
-
-		ofi_free_async_copy_event(iface, device, ipc_entry->async_event);
-		close_ret = musa_close_handle(ipc_entry->ipc_mapping, NULL);
-		if (!ret)
-			ret = close_ret;
-	} else
-#endif
-	{
-		ofi_mr_cache_delete(domain->ipc_cache, ipc_entry->ipc_entry);
-		ofi_free_async_copy_event(iface, device, ipc_entry->async_event);
-	}
+	ofi_mr_cache_delete(domain->ipc_cache, ipc_entry->ipc_entry);
+	ofi_free_async_copy_event(iface, device, ipc_entry->async_event);
 
 	if (ret) {
 		FI_WARN(&smr_prov, FI_LOG_EP_CTRL,

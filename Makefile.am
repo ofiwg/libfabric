@@ -91,6 +91,7 @@ common_srcs =				\
 	prov/util/src/cuda_ipc_monitor.c \
 	prov/util/src/rocr_ipc_monitor.c \
 	prov/util/src/ze_ipc_monitor.c	\
+	prov/util/src/musa_ipc_monitor.c \
 	prov/util/src/xpmem_monitor.c	\
         prov/util/src/kdreg2_mem_monitor.c \
 	prov/util/src/uffd_mem_monitor.c \

@@ -203,7 +203,7 @@ static int sm2_progress_cma(struct sm2_ep *ep,
 	struct ofi_mr **mr = (struct ofi_mr **) rx_entry->desc;
 	enum fi_hmem_iface iface;
 
-	if (ofi_mr_has_musa(mr, rx_entry->count))
+	if (mr && !ofi_mr_all_host(mr, rx_entry->count))
 		return -FI_EOPNOTSUPP;
 
 	if (mr && mr[0])
@@ -292,18 +292,6 @@ static int sm2_progress_ipc(struct sm2_xfer_entry *xfer_entry,
 	struct ofi_mr_entry *mr_entry;
 	struct ipc_info *ipc_info = (struct ipc_info *) xfer_entry->user_data;
 
-#if HAVE_MUSA
-	if (ipc_info->iface == FI_HMEM_MUSA) {
-		ret = musa_ipc_map(ipc_info, xfer_entry->hdr.size, &ptr);
-		if (ret)
-			return ret;
-		hmem_copy_ret = musa_ipc_copy((char *) ptr + ipc_info->offset,
-					      xfer_entry->hdr.size, iov,
-					      iov_count, false, NULL);
-		ret = musa_close_handle(ptr, NULL);
-		goto check_copy;
-	}
-#endif
 	domain = container_of(ep->util_ep.domain, struct sm2_domain,
 			      util_domain);
 
@@ -322,9 +310,6 @@ static int sm2_progress_ipc(struct sm2_xfer_entry *xfer_entry,
 
 	ofi_mr_cache_delete(domain->ipc_cache, mr_entry);
 
-#if HAVE_MUSA
-check_copy:
-#endif
 	if (hmem_copy_ret < 0) {
 		FI_WARN(&sm2_prov, FI_LOG_EP_CTRL,
 			"IPC recv failed with code %d\n",

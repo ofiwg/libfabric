@@ -385,7 +385,8 @@ int smr_select_proto(void **desc, size_t iov_count, bool vma_avail,
 	*smr_flags = 0;
 	*smr_flags |= (op_flags & FI_DELIVERY_COMPLETE) ? SMR_RETURN_CMD : 0;
 	*smr_flags |= (op_flags & FI_REMOTE_CQ_DATA) ? SMR_REMOTE_CQ_DATA : 0;
-	if (vma_avail && ofi_mr_has_musa((struct ofi_mr **) desc, iov_count))
+	if (vma_avail && desc &&
+	    !ofi_mr_all_host((struct ofi_mr **) desc, iov_count))
 		vma_avail = false;
 
 	/* Do not inline/inject if IPC is available so device to device

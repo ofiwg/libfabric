@@ -296,6 +296,7 @@ extern struct ofi_mem_monitor *rocr_monitor;
 extern struct ofi_mem_monitor *rocr_ipc_monitor;
 extern struct ofi_mem_monitor *ze_monitor;
 extern struct ofi_mem_monitor *ze_ipc_monitor;
+extern struct ofi_mem_monitor *musa_ipc_monitor;
 extern struct ofi_mem_monitor *import_monitor;
 extern struct ofi_mem_monitor *xpmem_monitor;
 
@@ -359,19 +360,6 @@ static inline bool ofi_mr_all_host(struct ofi_mr **mr, size_t count)
 			return false;
 	}
 	return true;
-}
-
-static inline bool ofi_mr_has_musa(struct ofi_mr **mr, size_t count)
-{
-#if HAVE_MUSA
-	size_t i;
-
-	for (i = 0; mr && i < count; i++) {
-		if (mr[i] && mr[i]->iface == FI_HMEM_MUSA)
-			return true;
-	}
-#endif
-	return false;
 }
 
 static inline

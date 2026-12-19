@@ -541,53 +541,17 @@ static int musa_query_base_addr(const void *ptr, void **base, size_t *size)
 	return -FI_EIO;
 }
 
-static int musa_validate_device_range(const void *addr, size_t len,
-				      uint64_t *device)
-{
-	void *base;
-	size_t allocation_size;
-	uintptr_t addr_value;
-	uintptr_t base_value;
-	size_t offset;
-	int ret;
-
-	ret = musa_validate_device_pointer(addr, device);
-	if (ret || !len)
-		return ret;
-
-	ret = musa_query_base_addr(addr, &base, &allocation_size);
-	if (ret)
-		return ret;
-
-	addr_value = (uintptr_t) addr;
-	base_value = (uintptr_t) base;
-	if (addr_value < base_value)
-		return -FI_EFAULT;
-	offset = addr_value - base_value;
-	if (offset > allocation_size || len > allocation_size - offset)
-		return -FI_EFAULT;
-
-	return FI_SUCCESS;
-}
-
 int musa_copy_to_dev(uint64_t device, void *dev, const void *host, size_t size)
 {
 	musaError_t error;
-	uint64_t detected_device;
-	int ret;
 
-	ret = musa_validate_device_range(dev, size, &detected_device);
-	if (ret)
-		return ret;
-	if (device != detected_device)
-		return -FI_EINVAL;
-
-	error = musa_ops.memcpy(dev, host, size, musaMemcpyHostToDevice);
+	(void) device;
+	error = musa_ops.memcpy(dev, host, size, musaMemcpyDefault);
 	if (error == musaSuccess)
 		return FI_SUCCESS;
 
 	FI_WARN(&core_prov, FI_LOG_CORE,
-		"Failed to perform musaMemcpy H2D: %s\n",
+		"Failed to perform musaMemcpy: %s\n",
 		musa_error_string(error));
 	return musa_error_to_fi(error);
 }
@@ -595,21 +559,14 @@ int musa_copy_to_dev(uint64_t device, void *dev, const void *host, size_t size)
 int musa_copy_from_dev(uint64_t device, void *host, const void *dev, size_t size)
 {
 	musaError_t error;
-	uint64_t detected_device;
-	int ret;
 
-	ret = musa_validate_device_range(dev, size, &detected_device);
-	if (ret)
-		return ret;
-	if (device != detected_device)
-		return -FI_EINVAL;
-
-	error = musa_ops.memcpy(host, dev, size, musaMemcpyDeviceToHost);
+	(void) device;
+	error = musa_ops.memcpy(host, dev, size, musaMemcpyDefault);
 	if (error == musaSuccess)
 		return FI_SUCCESS;
 
 	FI_WARN(&core_prov, FI_LOG_CORE,
-		"Failed to perform musaMemcpy D2H: %s\n",
+		"Failed to perform musaMemcpy: %s\n",
 		musa_error_string(error));
 	return musa_error_to_fi(error);
 }
@@ -723,38 +680,6 @@ int musa_open_handle(void **handle, size_t len, uint64_t device, void **mapped)
 int musa_close_handle(void *mapped, void **handle)
 {
 	return musa_error_to_fi(musa_ops.ipc_close(mapped));
-}
-
-ssize_t musa_ipc_copy(void *ptr, size_t len, struct iovec *iov, size_t count,
-		      bool read, ofi_hmem_async_event_t event)
-{
-	size_t i, done = 0, bytes;
-	musaError_t error;
-	void *local, *peer;
-
-	/* The local IOV may be host memory or a different GPU. The sender's
-	 * ordinal is not a device selector in this process. */
-	for (i = 0; i < count && done < len; i++) {
-		bytes = MIN(iov[i].iov_len, len - done);
-		if (!bytes)
-			continue;
-		local = iov[i].iov_base;
-		peer = (char *) ptr + done;
-		if (event) {
-			int ret = musa_async_copy(0, read ? peer : local,
-						  read ? local : peer, bytes, event);
-			if (ret)
-				return ret;
-			done += bytes;
-			continue;
-		}
-		error = musa_ops.memcpy(read ? peer : local, read ? local : peer,
-					bytes, musaMemcpyDefault);
-		if (error != musaSuccess)
-			return musa_error_to_fi(error);
-		done += bytes;
-	}
-	return done;
 }
 
 int musa_dev_alloc(uint64_t device, uint64_t size, uint64_t alignment,
@@ -899,6 +824,41 @@ int musa_get_base_addr(const void *ptr, size_t len, void **base, size_t *size)
 	(void) len;
 	(void) base;
 	(void) size;
+	return -FI_ENOSYS;
+}
+
+bool musa_is_ipc_enabled(void)
+{
+	return false;
+}
+
+int musa_get_ipc_handle_size(size_t *size)
+{
+	(void) size;
+	return -FI_ENOSYS;
+}
+
+int musa_get_handle(void *base, size_t len, void **handle)
+{
+	(void) base;
+	(void) len;
+	(void) handle;
+	return -FI_ENOSYS;
+}
+
+int musa_open_handle(void **handle, size_t len, uint64_t device, void **mapped)
+{
+	(void) handle;
+	(void) len;
+	(void) device;
+	(void) mapped;
+	return -FI_ENOSYS;
+}
+
+int musa_close_handle(void *mapped, void **handle)
+{
+	(void) mapped;
+	(void) handle;
 	return -FI_ENOSYS;
 }
 
