@@ -98,6 +98,12 @@ int ofi_ipc_cache_open(struct ofi_mr_cache **cache,
 		!ofi_hmem_is_ipc_enabled(FI_HMEM_ZE))
 		return FI_SUCCESS;
 
+	/* No memory monitor can serve the cache if none of these initialized */
+	if (!ofi_hmem_is_initialized(FI_HMEM_CUDA) &&
+		!ofi_hmem_is_initialized(FI_HMEM_ROCR) &&
+		!ofi_hmem_is_initialized(FI_HMEM_ZE))
+		return FI_SUCCESS;
+
 	memory_monitors[FI_HMEM_CUDA] = cuda_ipc_monitor;
 	memory_monitors[FI_HMEM_ROCR] = rocr_ipc_monitor;
 	memory_monitors[FI_HMEM_ZE] = ze_ipc_monitor;
