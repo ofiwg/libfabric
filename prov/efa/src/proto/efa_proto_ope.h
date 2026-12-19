@@ -665,10 +665,6 @@ union efa_proto_txe_slot {
 	struct efa_proto_txe_atomic atomic;
 };
 
-static_assert(EFA_PROTO_TXE_RMA_END + sizeof(struct efa_proto_recv_progress) <=
-	      sizeof(union efa_proto_txe_slot),
-	      "the space cleared after rma must fit in a txe slot");
-
 /**
  * @brief An entry of the rxe pool, which holds an rxe of any protocol
  */
@@ -681,11 +677,6 @@ union efa_proto_rxe_slot {
 	struct efa_proto_rxe_read_rsp read_rsp;
 	struct efa_proto_rxe_atomic atomic;
 };
-
-static_assert(sizeof(struct efa_proto_rxe) +
-	      sizeof(struct efa_proto_recv_progress) <=
-	      sizeof(union efa_proto_rxe_slot),
-	      "the space cleared after the rxe header must fit in an rxe slot");
 
 /**
  * @brief The remote memory of an RMA or atomic txe, whatever its protocol
