@@ -711,15 +711,12 @@ static int sm2_progress_atomic(struct sm2_ep *ep,
 	if (err) {
 		FI_WARN(&sm2_prov, FI_LOG_EP_CTRL,
 			"error processing atomic op\n");
-		ret = sm2_write_err_comp(
-			ep->util_ep.rx_cq, NULL,
-			sm2_rx_cq_flags(xfer_entry->hdr.op, 0,
-					xfer_entry->hdr.op_flags),
-			0, err);
+		ret = sm2_write_err_comp(ep->util_ep.rx_cq, NULL,
+					 ofi_rx_cq_flags(xfer_entry->hdr.op), 0,
+					 err);
 	} else {
 		ret = sm2_complete_rx(ep, NULL, xfer_entry->hdr.op,
-				      sm2_rx_cq_flags(xfer_entry->hdr.op, 0,
-						      xfer_entry->hdr.op_flags),
+				      ofi_rx_cq_flags(xfer_entry->hdr.op),
 				      total_len, ioc_count ? ioc[0].addr : NULL,
 				      xfer_entry->hdr.sender_gid, 0,
 				      xfer_entry->hdr.cq_data);

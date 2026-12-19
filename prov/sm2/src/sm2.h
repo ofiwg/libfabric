@@ -308,10 +308,12 @@ int sm2_complete_rx(struct sm2_ep *ep, void *context, uint32_t op,
 		    uint64_t tag, uint64_t data);
 
 static inline uint64_t sm2_rx_cq_flags(uint32_t op, uint64_t rx_flags,
-				       uint16_t op_flags)
+				       uint32_t op_flags)
 {
+	/* FI_COMPLETION is the receiver's choice, so ignore the sender's */
 	return ofi_rx_cq_flags(op) |
-	       ((rx_flags | op_flags) & (FI_REMOTE_CQ_DATA | FI_COMPLETION));
+	       (rx_flags & (FI_REMOTE_CQ_DATA | FI_COMPLETION)) |
+	       (op_flags & FI_REMOTE_CQ_DATA);
 }
 
 void sm2_ep_progress(struct util_ep *util_ep);
