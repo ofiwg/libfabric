@@ -21421,6 +21421,12 @@ Only FI_MR_BASIC mode is supported. Adding regions via s/g list is
 supported only up to a s/g list size of 1. No support for binding memory
 regions to a counter.
 
+### Device memory receives
+
+Disable scatter-to-CQE when using device memory for receive buffers. For
+mlx5, set *MLX5_SCATTER_TO_CQE* to `0` before starting the application
+to prevent CPU copies of inline receive data into device memory.
+
 ### Wait objects
 
 Only FI_WAIT_FD wait object is supported only for FI_EP_MSG endpoint
@@ -21487,6 +21493,15 @@ only reuses a registration for requests with the same relaxed ordering
 setting. The flag is ignored if libibverbs does not define
 `IBV_ACCESS_RELAXED_ORDERING` or the platform does not support relaxed
 ordering.
+
+For FI_HMEM_MUSA, with *FI_VERBS_USE_DMABUF* enabled, the provider can
+export an existing allocation as a DMA-BUF and register the requested
+subrange. If export or import fails, the provider may fall back to peer
+memory.
+
+An explicit *FI_MR_DMABUF* request never falls back to peer memory. The
+application owns the file descriptor and may close it after
+`fi_mr_regattr()` returns.
 
 # RUNTIME PARAMETERS
 
