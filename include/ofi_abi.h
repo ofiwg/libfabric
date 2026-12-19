@@ -103,10 +103,22 @@ extern "C" {
 /* symbol -> external symbol mappings */
 #if HAVE_SYMVER_SUPPORT
 
+#if defined(__has_attribute) && __has_attribute(__symver__)
+/*
+ * LTO can emit a top-level .symver asm in a different partition than the
+ * function it names, and the version is then silently dropped.  The symver
+ * attribute stays with the function.
+ */
+#define COMPAT_SYMVER(name, api, ver) \
+	extern __typeof__(name) name __attribute__((__symver__(#api "@" #ver)))
+#define DEFAULT_SYMVER(name, api, ver) \
+	extern __typeof__(name) name __attribute__((__symver__(#api "@@" #ver)))
+#else
 #define COMPAT_SYMVER(name, api, ver) \
 	asm(".symver " #name "," #api "@" #ver "\n")
 #define DEFAULT_SYMVER(name, api, ver) \
 	asm(".symver " #name "," #api "@@" #ver "\n")
+#endif
 
 #else
 
