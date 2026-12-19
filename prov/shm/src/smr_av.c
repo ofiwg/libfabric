@@ -40,6 +40,10 @@ void smr_map_to_endpoint(struct smr_ep *ep, int64_t id)
 	struct smr_peer_data *local_peers;
 
 	assert(&ep->util_ep.av->lock);
+	/* the region does not exist before FI_ENABLE */
+	if (!ep->region)
+		return;
+
 	peer_smr = smr_peer_region(ep, id);
 	if (!ep->map->peers[id].id_assigned || !peer_smr)
 	    return;
@@ -206,7 +210,7 @@ static void smr_unmap_from_endpoint(struct smr_ep *ep, int64_t id)
 	struct smr_peer_data *local_peers, *peer_peers;
 	int64_t peer_id;
 
-	if (!ep->map->peers[id].id_assigned)
+	if (!ep->region || !ep->map->peers[id].id_assigned)
 		return;
 
 	peer_smr = smr_peer_region(ep, id);
@@ -474,6 +478,9 @@ static int smr_av_insert(struct fid_av *av_fid, const void *addr, size_t count,
         		util_ep = container_of(av_entry, struct util_ep,
 					       av_entry);
         		smr_ep = container_of(util_ep, struct smr_ep, util_ep);
+			/* the region and srx do not exist before FI_ENABLE */
+			if (!smr_ep->region)
+				continue;
 			smr_ep->region->max_sar_buf_per_peer =
 				smr_sar_bufs_per_peer(smr_av->smr_map.num_peers);
 			smr_ep->srx->owner_ops->foreach_unspec_addr(
@@ -515,6 +522,9 @@ static int smr_av_remove(struct fid_av *av_fid, fi_addr_t *fi_addr,
 			util_ep = container_of(av_entry, struct util_ep,
 					       av_entry);
 			smr_ep = container_of(util_ep, struct smr_ep, util_ep);
+			/* the region and srx do not exist before FI_ENABLE */
+			if (!smr_ep->region)
+				continue;
 			smr_ep->region->max_sar_buf_per_peer =
 				smr_sar_bufs_per_peer(smr_av->smr_map.num_peers);
 		}
