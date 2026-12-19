@@ -64,7 +64,7 @@ int nd_is_same_file(const wchar_t* path1, const wchar_t* path2)
 	if (!lstrcmpiW(path1, path2))
 		return 1;
 
-	int is_same = 1;
+	int is_same = 0;
 
 	if (nd_file_exists(path1) && nd_file_exists(path2)) {
 		if (nd_is_directory(path1) ^ nd_is_directory(path2))
