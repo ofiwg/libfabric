@@ -234,6 +234,7 @@ enum rxm_cm_state {
 
 enum {
 	RXM_CONN_INDEXED = BIT(0),
+	RXM_CONN_REJECTED_CONNREQ = BIT(1),
 };
 
 /* Each local rxm ep will have at most 1 connection to a single
