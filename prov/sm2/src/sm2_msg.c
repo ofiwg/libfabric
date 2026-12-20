@@ -54,15 +54,22 @@ static inline int sm2_select_proto(void **desc, size_t iov_count,
 				assert(sm2_desc->hmem_data);
 				return sm2_proto_inject;
 			}
-		}
-
-		/* Do not inject if IPC is available so device to device
-		 * transfer may occur if possible. */
-		if (iface != FI_HMEM_SYSTEM && iov_count == 1 &&
-		    total_len > SM2_INJECT_SIZE && !(op_flags & FI_INJECT) &&
-		    (sm2_desc->flags & FI_HMEM_DEVICE_ONLY) &&
-		    ofi_hmem_is_ipc_enabled(iface))
+			/* Do not inject if IPC is available so device to device
+			 * transfer may occur if possible. */
+			/* TODO - multi IOV support */
+			if (iov_count == 1 && desc && desc[0]) {
+				if (ofi_hmem_is_ipc_enabled(iface) &&
+				    sm2_desc->flags & FI_HMEM_DEVICE_ONLY &&
+				    !(op_flags & FI_INJECT)) {
+					return sm2_proto_ipc;
+				}
+			}
+		} else if (iface == FI_HMEM_MUSA && iov_count == 1 &&
+			   !(op_flags & FI_INJECT) &&
+			   (sm2_desc->flags & FI_HMEM_DEVICE_ONLY) &&
+			   ofi_hmem_is_ipc_enabled(iface)) {
 			return sm2_proto_ipc;
+		}
 	}
 
 	if (total_len <= SM2_INJECT_SIZE)
@@ -134,10 +141,6 @@ static ssize_t sm2_generic_sendmsg(struct sm2_ep *ep, const struct iovec *iov,
 	assert(!(op_flags & FI_INJECT) || total_len <= SM2_INJECT_SIZE);
 
 	proto = sm2_select_proto(desc, iov_count, op_flags, total_len);
-	if (proto < 0) {
-		ret = proto;
-		goto unlock_cq;
-	}
 	ret = sm2_proto_ops[proto](ep, peer_smr, peer_gid, op, tag, data,
 				   op_flags, mr, iov, iov_count, total_len,
 				   context);

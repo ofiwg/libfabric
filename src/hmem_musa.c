@@ -140,6 +140,8 @@ static int musa_error_to_fi(musaError_t error)
 		return FI_SUCCESS;
 	case musaErrorMemoryAllocation:
 		return -FI_ENOMEM;
+	case musaErrorAlreadyMapped:
+		return -FI_EALREADY;
 	case musaErrorInvalidValue:
 	case musaErrorInvalidDevice:
 		return -FI_EINVAL;
@@ -333,6 +335,72 @@ static struct musa_event {
 } musa_events[16];
 static pthread_mutex_t musa_event_lock = PTHREAD_MUTEX_INITIALIZER;
 
+struct musa_ipc_mapping {
+	void *base;
+	size_t size;
+	struct musa_ipc_mapping *next;
+};
+
+static struct musa_ipc_mapping *musa_ipc_mappings;
+static pthread_mutex_t musa_ipc_mapping_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static bool musa_ipc_mapping_contains(const void *addr, size_t len)
+{
+	struct musa_ipc_mapping *mapping;
+	uintptr_t addr_value = (uintptr_t) addr;
+	bool found = false;
+
+	pthread_mutex_lock(&musa_ipc_mapping_lock);
+	for (mapping = musa_ipc_mappings; mapping; mapping = mapping->next) {
+		uintptr_t base_value = (uintptr_t) mapping->base;
+		size_t offset;
+
+		if (addr_value < base_value)
+			continue;
+		offset = addr_value - base_value;
+		if (offset <= mapping->size &&
+		    len <= mapping->size - offset) {
+			found = true;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&musa_ipc_mapping_lock);
+	return found;
+}
+
+static int musa_ipc_mapping_add(void *base, size_t size)
+{
+	struct musa_ipc_mapping *mapping;
+
+	mapping = calloc(1, sizeof(*mapping));
+	if (!mapping)
+		return -FI_ENOMEM;
+	mapping->base = base;
+	mapping->size = size;
+	pthread_mutex_lock(&musa_ipc_mapping_lock);
+	mapping->next = musa_ipc_mappings;
+	musa_ipc_mappings = mapping;
+	pthread_mutex_unlock(&musa_ipc_mapping_lock);
+	return FI_SUCCESS;
+}
+
+static void musa_ipc_mapping_remove(void *base)
+{
+	struct musa_ipc_mapping **prev;
+	struct musa_ipc_mapping *mapping;
+
+	pthread_mutex_lock(&musa_ipc_mapping_lock);
+	for (prev = &musa_ipc_mappings; *prev; prev = &(*prev)->next) {
+		if ((*prev)->base != base)
+			continue;
+		mapping = *prev;
+		*prev = mapping->next;
+		free(mapping);
+		break;
+	}
+	pthread_mutex_unlock(&musa_ipc_mapping_lock);
+}
+
 static int musa_event_create(uint64_t device, ofi_hmem_async_event_t *event)
 {
 	struct musa_event *slot;
@@ -433,7 +501,7 @@ int musa_hmem_init(void)
 	musa_state.device_count = device_count;
 	musa_state.initialized = true;
 	fi_param_define(NULL, "hmem_musa_enable_ipc", FI_PARAM_BOOL,
-			"Enable MUSA IPC for shared memory (default: no)");
+			"Enable MUSA IPC for SHM and SM2 (default: no)");
 	fi_param_get_bool(NULL, "hmem_musa_enable_ipc", &ipc);
 	musa_state.ipc = ipc && musa_ops.ipc_get && musa_ops.ipc_open &&
 			 musa_ops.ipc_close;
@@ -464,6 +532,7 @@ int musa_hmem_init(void)
 int musa_hmem_cleanup(void)
 {
 	size_t i;
+	struct musa_ipc_mapping *mapping;
 
 	hmem_ops[FI_HMEM_MUSA].async_copy_enabled = false;
 	for (i = 0; i < ARRAY_SIZE(musa_events); i++) {
@@ -471,6 +540,11 @@ int musa_hmem_cleanup(void)
 			musa_ops.stream_destroy(musa_events[i].stream);
 	}
 	memset(musa_events, 0, sizeof(musa_events));
+	while (musa_ipc_mappings) {
+		mapping = musa_ipc_mappings;
+		musa_ipc_mappings = mapping->next;
+		free(mapping);
+	}
 	if (default_musa_monitor) {
 		ofi_monitor_cleanup(default_musa_monitor);
 		default_musa_monitor = NULL;
@@ -541,17 +615,53 @@ static int musa_query_base_addr(const void *ptr, void **base, size_t *size)
 	return -FI_EIO;
 }
 
+static int musa_validate_device_range(const void *addr, size_t len,
+				      uint64_t *device)
+{
+	void *base;
+	size_t allocation_size;
+	uintptr_t addr_value;
+	uintptr_t base_value;
+	size_t offset;
+	int ret;
+
+	ret = musa_validate_device_pointer(addr, device);
+	if (ret || !len)
+		return ret;
+
+	ret = musa_query_base_addr(addr, &base, &allocation_size);
+	if (ret)
+		return ret;
+
+	addr_value = (uintptr_t) addr;
+	base_value = (uintptr_t) base;
+	if (addr_value < base_value)
+		return -FI_EFAULT;
+	offset = addr_value - base_value;
+	if (offset > allocation_size || len > allocation_size - offset)
+		return -FI_EFAULT;
+
+	return FI_SUCCESS;
+}
+
 int musa_copy_to_dev(uint64_t device, void *dev, const void *host, size_t size)
 {
 	musaError_t error;
+	uint64_t detected_device;
+	int ret;
 
-	(void) device;
-	error = musa_ops.memcpy(dev, host, size, musaMemcpyDefault);
+	ret = musa_validate_device_range(dev, size, &detected_device);
+	if (ret)
+		return ret;
+	if (device != detected_device &&
+	    !musa_ipc_mapping_contains(dev, size))
+		return -FI_EINVAL;
+	error = musa_ops.memcpy(dev, host, size, musaMemcpyHostToDevice);
 	if (error == musaSuccess)
 		return FI_SUCCESS;
 
 	FI_WARN(&core_prov, FI_LOG_CORE,
-		"Failed to perform musaMemcpy: %s\n",
+		"Failed to perform musaMemcpy H2D: %s\n",
 		musa_error_string(error));
 	return musa_error_to_fi(error);
 }
@@ -559,14 +669,21 @@ int musa_copy_to_dev(uint64_t device, void *dev, const void *host, size_t size)
 int musa_copy_from_dev(uint64_t device, void *host, const void *dev, size_t size)
 {
 	musaError_t error;
+	uint64_t detected_device;
+	int ret;
 
-	(void) device;
-	error = musa_ops.memcpy(host, dev, size, musaMemcpyDefault);
+	ret = musa_validate_device_range(dev, size, &detected_device);
+	if (ret)
+		return ret;
+	if (device != detected_device &&
+	    !musa_ipc_mapping_contains(dev, size))
+		return -FI_EINVAL;
+	error = musa_ops.memcpy(host, dev, size, musaMemcpyDeviceToHost);
 	if (error == musaSuccess)
 		return FI_SUCCESS;
 
 	FI_WARN(&core_prov, FI_LOG_CORE,
-		"Failed to perform musaMemcpy: %s\n",
+		"Failed to perform musaMemcpy D2H: %s\n",
 		musa_error_string(error));
 	return musa_error_to_fi(error);
 }
@@ -661,6 +778,7 @@ int musa_open_handle(void **handle, size_t len, uint64_t device, void **mapped)
 	musaError_t error;
 	MUdeviceptr base;
 	size_t size;
+	int ret;
 
 	if (!musa_is_ipc_enabled())
 		return -FI_EOPNOTSUPP;
@@ -674,12 +792,21 @@ int musa_open_handle(void **handle, size_t len, uint64_t device, void **mapped)
 		musa_ops.ipc_close(*mapped);
 		return -FI_EFAULT;
 	}
+	ret = musa_ipc_mapping_add(*mapped, size);
+	if (ret) {
+		musa_ops.ipc_close(*mapped);
+		return ret;
+	}
 	return FI_SUCCESS;
 }
 
 int musa_close_handle(void *mapped, void **handle)
 {
-	return musa_error_to_fi(musa_ops.ipc_close(mapped));
+	int ret;
+
+	ret = musa_error_to_fi(musa_ops.ipc_close(mapped));
+	musa_ipc_mapping_remove(mapped);
+	return ret;
 }
 
 int musa_dev_alloc(uint64_t device, uint64_t size, uint64_t alignment,

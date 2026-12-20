@@ -33,8 +33,10 @@ static bool musa_ipc_monitor_valid(struct ofi_mem_monitor *monitor,
 				   const struct ofi_mr_info *info,
 				   struct ofi_mr_entry *entry)
 {
+	size_t handle_size = ofi_hmem_get_ipc_handle_size(FI_HMEM_MUSA);
+
 	return memcmp((void **) &info->handle, (void **) &entry->info.handle,
-		      sizeof(musaIpcMemHandle_t)) == 0;
+		      handle_size) == 0;
 }
 
 #else
