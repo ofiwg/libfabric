@@ -25,4 +25,7 @@ ssize_t efa_proto_longread_handle_read_nack(struct efa_proto_pke *pkt_entry,
 ssize_t efa_proto_longread_handle_txe_pke(
 	struct efa_proto_pke *pkt_entry);
 
+struct efa_proto_rxe_reader *
+efa_proto_read_msg_rxe_reader(struct efa_proto_ope *rxe);
+
 #endif /* _EFA_PROTO_LONGREAD_H */

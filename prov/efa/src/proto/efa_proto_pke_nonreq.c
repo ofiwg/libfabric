@@ -717,7 +717,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 			return;
 		}
 
-		read = &efa_proto_rxe_recv(rxe)->read;
+		read = &efa_proto_rxe_reader(rxe)->read;
 		read->bytes_read_completed += rma_context_pkt->seg_size;
 		assert(read->bytes_read_completed <=
 		       read->bytes_read_total_len);

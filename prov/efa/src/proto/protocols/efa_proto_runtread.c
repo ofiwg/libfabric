@@ -13,7 +13,7 @@
 #include "efa_proto_tracepoint.h"
 
 #define EFA_PROTO_RUNTREAD_TXE struct efa_proto_txe_runtread_msg
-#define EFA_PROTO_RUNTREAD_RXE struct efa_proto_rxe_msg
+#define EFA_PROTO_RUNTREAD_RXE struct efa_proto_rxe_read_msg
 
 static inline EFA_PROTO_RUNTREAD_TXE *
 efa_proto_runtread_txe(struct efa_proto_ope *txe)
@@ -54,7 +54,7 @@ static ssize_t
 efa_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 {
 	struct efa_proto_ope *rxe = pkt_entry->ope;
-	EFA_PROTO_RUNTREAD_RXE *msg_rxe = efa_proto_runtread_rxe(rxe);
+	EFA_PROTO_RUNTREAD_RXE *read_rxe = efa_proto_runtread_rxe(rxe);
 	struct efa_proto_runtread_rtm_base_hdr *rtm_hdr =
 		efa_proto_pke_get_runtread_rtm_base_hdr(pkt_entry);
 	struct fi_rma_iov *read_iov = (struct fi_rma_iov *)
@@ -62,34 +62,34 @@ efa_proto_runtread_handle_matched_rtm(struct efa_proto_pke *pkt_entry)
 	ssize_t ret;
 
 	efa_proto_pke_prepare_matched_rtm(pkt_entry);
-	msg_rxe->bytes_runt = rtm_hdr->runt_length;
-	if (rxe->total_len > msg_rxe->bytes_runt &&
-	    msg_rxe->recv.read.bytes_read_total_len == 0) {
+	read_rxe->msg.bytes_runt = rtm_hdr->runt_length;
+	if (rxe->total_len > read_rxe->msg.bytes_runt &&
+	    read_rxe->reader.read.bytes_read_total_len == 0) {
 		rxe->remote_ope_id = rtm_hdr->send_id;
-		msg_rxe->recv.rma.rma_iov_count = rtm_hdr->read_iov_count;
-		memcpy(msg_rxe->recv.rma.rma_iov, read_iov,
-		       msg_rxe->recv.rma.rma_iov_count *
+		read_rxe->reader.rma.rma_iov_count = rtm_hdr->read_iov_count;
+		memcpy(read_rxe->reader.rma.rma_iov, read_iov,
+		       read_rxe->reader.rma.rma_iov_count *
 			       sizeof (struct fi_rma_iov));
 		efa_proto_tracepoint(runtread_read_posted, rxe->msg_id,
 				   (size_t) rxe->cq_entry.op_context,
 				   rxe->total_len);
 
 		ret = efa_proto_pke_post_remote_read_or_nack(
-			pkt_entry->ep, pkt_entry, rxe, &msg_rxe->recv.rma,
-			&msg_rxe->recv.read, msg_rxe->bytes_runt);
+			pkt_entry->ep, pkt_entry, rxe, &read_rxe->reader.rma,
+			&read_rxe->reader.read, read_rxe->msg.bytes_runt);
 		if (ret) {
 			EFA_WARN(FI_LOG_CQ,
 				 "runt read: posting RDMA read failed, msg_id %u, total_len %" PRIu64 ", bytes_runt %" PRIu64 ": %s\n",
 				 rxe->msg_id, rxe->total_len,
-				 msg_rxe->bytes_runt,
+				 read_rxe->msg.bytes_runt,
 				 fi_strerror((int) -ret));
 			efa_proto_pke_release_rx_list(pkt_entry);
 			return ret;
 		}
 	}
 
-	return efa_proto_pke_proc_matched_mulreq_rtm(pkt_entry,
-						     &msg_rxe->recv.receiver);
+	return efa_proto_pke_proc_matched_mulreq_rtm(
+		pkt_entry, &read_rxe->msg.recv.receiver);
 }
 
 /**
@@ -186,7 +186,7 @@ static void efa_proto_runtread_fill_txe(struct efa_proto_ope *txe,
  */
 static void efa_proto_runtread_init_rxe(struct efa_proto_ope *rxe)
 {
-	efa_proto_runtread_rxe(rxe)->recv.read.bytes_read_total_len = 0;
+	efa_proto_runtread_rxe(rxe)->reader.read.bytes_read_total_len = 0;
 }
 
 /**
@@ -223,6 +223,7 @@ efa_proto_runtread_continue_after_read_nack(struct efa_proto_ope *txe)
 EFA_PROTO_IFACE_DEF(runtread,
 	.fill_txe = &efa_proto_runtread_fill_txe,
 	.init_rxe = &efa_proto_runtread_init_rxe,
+	.rxe_reader = &efa_proto_read_msg_rxe_reader,
 	.release_txe = &efa_proto_runtread_release_txe,
 	.wants_mr = true,
 	.min_param_name = "inter_min_read_message_size",

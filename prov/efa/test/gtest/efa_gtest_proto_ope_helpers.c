@@ -19,6 +19,7 @@
 #include "proto/efa_proto_srx.h"
 #include "proto/protocols/efa_proto_longcts.h"
 #include "proto/protocols/efa_proto_longcts_rtr.h"
+#include "proto/protocols/efa_proto_longread.h"
 #include "proto/protocols/efa_proto_device_read.h"
 #include "ofi_util.h"
 #include <sys/mman.h>
@@ -692,7 +693,7 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 {
 	struct efa_proto_ep *ep = container_of(ep_fid, struct efa_proto_ep,
 					     base_ep.util_ep.ep_fid);
-	struct efa_proto_rxe_recv *recv;
+	struct efa_proto_rxe_reader *reader;
 	struct efa_proto_rma_target *rma;
 	struct efa_proto_ope *rxe;
 	struct fid_mr *mr = NULL;
@@ -711,7 +712,7 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 		goto out;
 
 	rxe = efa_proto_ep_alloc_rxe(ep, NULL, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	if (!rxe) {
 		ret = -FI_ENOMEM;
 		goto out;
@@ -725,19 +726,19 @@ int efa_test_post_read_missing_later_desc_posts_nothing(
 	rxe->desc[0] = fi_mr_desc(mr);
 	rxe->desc[1] = NULL;
 	rxe->total_len = 2 * sizeof(buf) - ep->msg_prefix_size;
-	recv = efa_proto_rxe_recv(rxe);
-	rma = &recv->rma;
+	reader = efa_proto_rxe_reader(rxe);
+	rma = &reader->rma;
 	rma->rma_iov_count = 1;
 	rma->rma_iov[0].addr = 0x1000;
 	rma->rma_iov[0].len = rxe->total_len;
 	rma->rma_iov[0].key = 0x1234;
 
-	ret = efa_proto_ope_prepare_to_post_read(rxe, rma, &recv->read, 0);
+	ret = efa_proto_ope_prepare_to_post_read(rxe, rma, &reader->read, 0);
 	if (!ret) {
-		res->ret = efa_proto_ope_post_read(rxe, rma, &recv->read);
+		res->ret = efa_proto_ope_post_read(rxe, rma, &reader->read);
 		res->second_desc_filled = rxe->desc[1] != NULL;
 		res->outstanding_tx_ops = rxe->efa_outstanding_tx_ops;
-		res->bytes_read_submitted = recv->read.bytes_read_submitted;
+		res->bytes_read_submitted = reader->read.bytes_read_submitted;
 	}
 
 	efa_proto_rxe_release(rxe);

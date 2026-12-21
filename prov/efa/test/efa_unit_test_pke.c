@@ -736,15 +736,16 @@ void test_efa_proto_pke_proc_matched_mulreq_rtm_runtread_trunc_chain(void **stat
 	/* Leave a read length in a free slot, as a runt read rxe does */
 	dirty = ofi_buf_alloc(efa_proto_ep->base_ep.rxe_pool);
 	assert_non_null(dirty);
-	((struct efa_proto_rxe_msg *) dirty)->recv.read.bytes_read_total_len =
-		768;
+	((struct efa_proto_rxe_read_msg *) dirty)
+		->reader.read.bytes_read_total_len = 768;
 	ofi_buf_free(dirty);
 
 	rxe = efa_proto_ep_alloc_rxe(efa_proto_ep, NULL, ofi_op_msg,
 				     &efa_proto_runtread);
 	assert_ptr_equal(rxe, dirty);
 	/* the runt read init_rxe() marks the rxe as having no read posted */
-	assert_int_equal(efa_proto_rxe_recv(rxe)->read.bytes_read_total_len, 0);
+	assert_int_equal(efa_proto_rxe_reader(rxe)->read.bytes_read_total_len,
+			 0);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->internal_flags = 0;
 	/* Undersized receive: iov total (16) < total_len (1024) -> ofi_truncate_iov
