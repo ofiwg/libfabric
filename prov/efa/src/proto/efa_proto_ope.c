@@ -931,7 +931,9 @@ void efa_proto_rxe_emit_peer_error(struct efa_proto_ope *rxe, int prov_errno)
 		return;
 	}
 
-	efa_proto_rxe_msg(rxe)->peer_error_prov_errno = prov_errno;
+	/* Only a message rxe that posted reads gets here, and only a long read
+	 * or runt read message rxe posts reads. */
+	efa_proto_rxe_read_msg(rxe)->peer_error_prov_errno = prov_errno;
 	err = efa_proto_ope_post_send_or_queue(rxe, EFA_PROTO_PEER_ERROR_PKT);
 	if (OFI_UNLIKELY(err)) {
 		EFA_WARN(FI_LOG_CQ,

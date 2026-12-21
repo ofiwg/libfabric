@@ -211,6 +211,17 @@ efa_proto_rxe_reader(struct efa_proto_ope *rxe)
 	return rxe->proto->rxe_reader(rxe);
 }
 
+/**
+ * @brief The read message rxe of a long read or runt read message
+ */
+static inline struct efa_proto_rxe_read_msg *
+efa_proto_rxe_read_msg(struct efa_proto_ope *rxe)
+{
+	assert(efa_proto_rxe_is_msg(rxe));
+	assert(efa_proto_rxe_reads_from_sender(rxe));
+	return (struct efa_proto_rxe_read_msg *) rxe;
+}
+
 #define EFA_PROTO_IFACE_DEF(_name, ...) \
 	struct efa_proto_iface efa_proto_##_name = { \
 		.name = #_name, \

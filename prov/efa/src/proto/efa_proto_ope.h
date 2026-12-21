@@ -415,19 +415,38 @@ static_assert(sizeof(struct efa_proto_ctsdata_send_progress) <=
 
 /**
  * @brief The start of every message and write rxe
+ *
+ * It sits at offset 0 of each message and write rxe, and every rxe starts a
+ * 64-byte aligned rxe pool slot, so in a release build its cache line
+ * comments are the real lines.
  */
 struct efa_proto_rxe_recv {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_rxe rxe;
+	/* cache line 7 starts inside following struct */
 	struct efa_proto_recv_progress receiver;
 };
 
 /**
  * @brief The remote memory an rxe reads its data from, and the progress of
  * those reads
+ *
+ * The read progress comes first, so a read of one remote iov touches one
+ * contiguous range: read, rma_iov_count and rma_iov[0].
+ *
+ * Its cache line comments count from the start of the reader. In a release
+ * build the reader starts at offset 448 of a read message rxe, where cache
+ * line 8 of the rxe starts, and at offset 416 of a read write rxe, in cache
+ * line 7.
  */
 struct efa_proto_rxe_reader {
-	struct efa_proto_rma_target rma;
+	/* cache line 1 start */
+	/* shared fast path fields */
 	struct efa_proto_read_progress read;
+	/* cache line 2-3 starts inside following struct */
+	struct efa_proto_rma_target rma;
 };
 
 /**
@@ -436,6 +455,9 @@ struct efa_proto_rxe_reader {
  * Every message rxe struct starts with it.
  */
 struct efa_proto_rxe_msg {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_rxe_recv recv;
 	/** the head of the list of the unexpected packets of the message */
 	struct efa_proto_pke *unexp_pkt;
@@ -445,8 +467,6 @@ struct efa_proto_rxe_msg {
 	struct efa_proto_rxe_map *rxe_map;
 	/** bytes the sender sent in the REQ packets of a runt read */
 	uint64_t bytes_runt;
-	/** provider errno the PEER_ERROR packet of an aborted read carries */
-	int peer_error_prov_errno;
 };
 
 /**
@@ -456,14 +476,28 @@ struct efa_proto_rxe_msg {
  * it starts with the message rxe.
  */
 struct efa_proto_rxe_read_msg {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_rxe_msg msg;
+	/* cache line 8 start */
+	/* cache line 9-10 starts inside following struct */
 	struct efa_proto_rxe_reader reader;
+	/* slow path fields */
+	/**
+	 * provider errno the PEER_ERROR packet of an aborted read carries. Only
+	 * a message rxe whose RDMA read fails sends that packet.
+	 */
+	int peer_error_prov_errno;
 };
 
 /**
  * @brief The rxe of an emulated eager or long CTS write
  */
 struct efa_proto_rxe_write {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* progress fast path fields */
 	struct efa_proto_rxe_recv recv;
 };
 
@@ -471,7 +505,11 @@ struct efa_proto_rxe_write {
  * @brief The rxe of an emulated long read write
  */
 struct efa_proto_rxe_read_write {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* progress fast path fields */
 	struct efa_proto_rxe_recv recv;
+	/* cache line 8-9 starts inside following struct */
 	struct efa_proto_rxe_reader reader;
 };
 

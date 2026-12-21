@@ -17,6 +17,7 @@
 #include "proto/protocols/efa_proto_eager.h"
 #include "proto/protocols/efa_proto_atomic.h"
 #include "proto/protocols/efa_proto_longcts.h"
+#include "proto/protocols/efa_proto_longread.h"
 #include "proto/protocols/efa_proto_short_rtr.h"
 #include "proto/protocols/efa_proto_longcts_rtr.h"
 #include "proto/protocols/efa_proto_longcts_write.h"
@@ -102,6 +103,8 @@ static struct efa_proto_iface *efa_test_ctrl_rxe_proto_for(int which)
 		return &efa_proto_short_rtr;
 	case EFA_TEST_CTRL_ATOMRSP:
 		return &efa_proto_atomic;
+	case EFA_TEST_CTRL_PEER_ERROR_RXE:
+		return &efa_proto_longread;
 	default:
 		return &efa_proto_longcts;
 	}
@@ -227,7 +230,7 @@ static int efa_test_ctrl_build_ope(int which, struct efa_test_ctrl_result *out)
 		memcpy(out->source_bytes, g_ctrl.source, len);
 		break;
 	case EFA_TEST_CTRL_PEER_ERROR_RXE:
-		efa_proto_rxe_msg(ope)->peer_error_prov_errno =
+		efa_proto_rxe_read_msg(ope)->peer_error_prov_errno =
 			EFA_TEST_CTRL_PROV_ERRNO;
 		out->ids.prov_errno = EFA_TEST_CTRL_PROV_ERRNO;
 		break;

@@ -3131,7 +3131,7 @@ void test_efa_proto_rxe_emit_peer_error_emits_pkt(void **state)
 	assert_int_equal(ret, FI_SUCCESS);
 
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
@@ -3151,7 +3151,7 @@ void test_efa_proto_rxe_emit_peer_error_emits_pkt(void **state)
 	/* rxe is still alive with the in-flight flag set; no user CQ
 	 * entry yet (deferred to drain). */
 	assert_true(rxe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
-	assert_int_equal(efa_proto_rxe_msg(rxe)->peer_error_prov_errno,
+	assert_int_equal(efa_proto_rxe_read_msg(rxe)->peer_error_prov_errno,
 			 EFA_IO_COMP_STATUS_REMOTE_ERROR_BAD_ADDRESS);
 
 	/* A TX pkt was posted (efa_outstanding_tx_ops increments). */
@@ -3264,7 +3264,7 @@ void test_efa_proto_rxe_emit_peer_error_multi_recv_emits_pkt(
 	assert_int_equal(owner_entry->multi_recv_ref, 1);
 
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
@@ -3289,7 +3289,7 @@ void test_efa_proto_rxe_emit_peer_error_multi_recv_emits_pkt(
 	/* Emit-PEER_ERROR_PKT: in-flight flag set, prov_errno stashed,
 	 * and a TX op posted. */
 	assert_true(rxe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
-	assert_int_equal(efa_proto_rxe_msg(rxe)->peer_error_prov_errno,
+	assert_int_equal(efa_proto_rxe_read_msg(rxe)->peer_error_prov_errno,
 			 EFA_IO_COMP_STATUS_REMOTE_ERROR_BAD_ADDRESS);
 	assert_int_equal(ep->efa_outstanding_tx_ops, outstanding_before + 1);
 
@@ -3476,7 +3476,7 @@ void test_efa_proto_rxe_emit_peer_error_with_homogeneous_peers(void **state)
 	assert_int_equal(ret, FI_SUCCESS);
 
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
@@ -3830,7 +3830,7 @@ void test_efa_proto_rxe_emit_peer_error_reentry_safe(void **state)
 	assert_int_equal(ret, FI_SUCCESS);
 
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
