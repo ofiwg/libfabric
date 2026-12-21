@@ -9,6 +9,7 @@
 #include <ofi_proto.h>
 
 #include "efa_proto_pke.h"
+#include "efa_cacheline.h"
 
 #define EFA_PROTO_IOV_LIMIT		(4)
 
@@ -96,6 +97,7 @@ enum efa_proto_cuda_copy_method {
 struct efa_proto_ope {
 	/* cache line 1 start */
 	/* shared fast path fields */
+	EFA_CACHELINE_GROUP_BEGIN(pkt)
 	/* enum efa_proto_ope_type */
 	uint8_t type;
 	/* enum efa_proto_ope_state */
@@ -122,13 +124,19 @@ struct efa_proto_ope {
 	uint32_t efa_outstanding_tx_ops;
 	/** this ope's own id, from efa_proto_ope_get_ope_id() */
 	uint32_t local_ope_id;
+	EFA_CACHELINE_GROUP_END(pkt)
 	/* cache line 2 starts inside following struct */
+	EFA_CACHELINE_GROUP_BEGIN(iov)
 	struct iovec iov[EFA_PROTO_IOV_LIMIT];
 	/* queued_entry is linked with ope_queued_list in efa_proto_ep */
 	struct dlist_entry queued_entry;
+	EFA_CACHELINE_GROUP_END(iov)
 	/* cache line 3 start */
+	EFA_CACHELINE_GROUP_BEGIN(copy)
 	struct fi_cq_tagged_entry cq_entry;
+	EFA_CACHELINE_GROUP_END(copy)
 	/* cache line 4 starts inside following struct */
+	EFA_CACHELINE_GROUP_BEGIN(lists)
 	void *desc[EFA_PROTO_IOV_LIMIT];
 	/* ep_entry is linked to base_ep.ope_list */
 	struct dlist_entry ep_entry;
@@ -136,7 +144,9 @@ struct efa_proto_ope {
 	struct dlist_entry peer_entry;
 	/* Queued packets due to TX queue full or RNR backoff */
 	struct dlist_entry queued_pkts;
+	EFA_CACHELINE_GROUP_END(lists)
 	/* cache line 5 start */
+	EFA_CACHELINE_GROUP_BEGIN(ctsdata)
 	/**
 	 * Snapshots of each desc[i] efa_proto_mr generation counter,
 	 * captured at dispatch time (and re-captured whenever desc[] is
@@ -162,14 +172,29 @@ struct efa_proto_ope {
 	/** the id of the peer's ope of the same transfer */
 	uint32_t remote_ope_id;
 	uint64_t fi_flags;
+	EFA_CACHELINE_GROUP_END(ctsdata)
 	/* cache line 6 starts inside following struct */
+	EFA_CACHELINE_GROUP_BEGIN(mr)
 	struct fid_mr *mr[EFA_PROTO_IOV_LIMIT];
+	EFA_CACHELINE_GROUP_END(mr)
 #if ENABLE_DEBUG
 	/* slow path fields */
 	/* linked with ope_recv_list in efa_proto_ep */
 	struct dlist_entry pending_recv_entry;
 #endif
 };
+
+EFA_ASSERT_SHARED_STRUCT_SIZE(struct dlist_entry, 2 * sizeof(void *));
+EFA_ASSERT_SHARED_STRUCT_SIZE(struct fi_cq_tagged_entry,
+			      2 * sizeof(void *) + sizeof(size_t) +
+			      3 * sizeof(uint64_t));
+EFA_ASSERT_FAST_PATH_MAX_CACHELINES(struct efa_proto_ope, mr, 6);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_ope, pkt, type, 1);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_ope, iov, iov, 2);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_ope, copy, cq_entry, 1);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_ope, lists, desc, 2);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_ope, ctsdata, desc_gen, 1);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_ope, mr, mr, 2);
 
 /* Every bit set is reserved as an ope id that is never legal, so a peer-owned
  * id that has not been learned yet cannot be mistaken for a pool index. */
@@ -382,8 +407,10 @@ struct efa_proto_txe_medium_msg {
 	/* cache line 1 start */
 	/* cache line 2-6 starts inside following struct */
 	/* shared fast path fields */
+	EFA_CACHELINE_GROUP_BEGIN(shared)
 	struct efa_proto_txe_msg msg;
 	uint64_t bytes_acked;
+	EFA_CACHELINE_GROUP_END(shared)
 };
 
 /**
@@ -393,8 +420,10 @@ struct efa_proto_txe_longcts_msg {
 	/* cache line 1 start */
 	/* cache line 2-6 starts inside following struct */
 	/* shared fast path fields */
+	EFA_CACHELINE_GROUP_BEGIN(shared)
 	struct efa_proto_txe_msg msg;
 	struct efa_proto_ctsdata_send_progress sender;
+	EFA_CACHELINE_GROUP_END(shared)
 };
 
 /**
@@ -497,6 +526,14 @@ struct efa_proto_txe_atomic {
 	struct efa_proto_atomic_ex atomic_ex;
 };
 
+/* Release build only: a debug-only ope member moves these by 16 bytes */
+#if !ENABLE_DEBUG
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_txe_medium_msg,
+				shared, msg, 6);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_txe_longcts_msg,
+				shared, msg, 6);
+#endif
+
 /*
  * An RMA waiting for the handshake clears the space after its rma group,
  * where a long CTS write keeps its sender and an emulated read its receiver.
@@ -557,6 +594,7 @@ struct efa_proto_rxe_msg {
 	/* cache line 1 start */
 	/* cache line 2-7 starts inside following struct */
 	/* shared fast path fields */
+	EFA_CACHELINE_GROUP_BEGIN(shared)
 	struct efa_proto_rxe_recv recv;
 	/** the head of the list of the unexpected packets of the message */
 	struct efa_proto_pke *unexp_pkt;
@@ -566,7 +604,13 @@ struct efa_proto_rxe_msg {
 	struct efa_proto_rxe_map *rxe_map;
 	/** bytes the sender sent in the REQ packets of a runt read */
 	uint64_t bytes_runt;
+	EFA_CACHELINE_GROUP_END(shared)
 };
+
+/* Release build only: a debug-only ope member moves these by 16 bytes */
+#if !ENABLE_DEBUG
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_rxe_msg, shared, recv, 7);
+#endif
 
 /**
  * @brief The rxe of a long read or runt read message
@@ -578,10 +622,14 @@ struct efa_proto_rxe_read_msg {
 	/* cache line 1 start */
 	/* cache line 2-7 starts inside following struct */
 	/* shared fast path fields */
+	EFA_CACHELINE_GROUP_BEGIN(msg)
 	struct efa_proto_rxe_msg msg;
+	EFA_CACHELINE_GROUP_END(msg)
 	/* cache line 8 start */
 	/* cache line 9-10 starts inside following struct */
+	EFA_CACHELINE_GROUP_BEGIN(reader)
 	struct efa_proto_rxe_reader reader;
+	EFA_CACHELINE_GROUP_END(reader)
 	/* slow path fields */
 	/**
 	 * provider errno the PEER_ERROR packet of an aborted read carries. Only
@@ -589,6 +637,14 @@ struct efa_proto_rxe_read_msg {
 	 */
 	int peer_error_prov_errno;
 };
+
+/* Release build only: a debug-only ope member moves these by 16 bytes */
+#if !ENABLE_DEBUG
+EFA_ASSERT_FAST_PATH_MAX_CACHELINES(struct efa_proto_rxe_read_msg, reader, 10);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_rxe_read_msg, msg, msg, 7);
+EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_rxe_read_msg, reader, reader,
+				3);
+#endif
 
 /**
  * @brief The rxe of an emulated eager or long CTS write
