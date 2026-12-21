@@ -2874,7 +2874,7 @@ static struct efa_proto_ope *build_matched_rxe(struct efa_resource *resource)
 	assert_non_null(peer_rxe);
 
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
@@ -3047,7 +3047,7 @@ void test_efa_proto_pke_handle_tx_error_longread_tagged_peer_aborts(void **state
 
 	/* Build a tagged rxe owning the matched peer_rxe. */
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_tagged,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
@@ -3905,7 +3905,7 @@ void test_efa_proto_pke_handle_tx_error_sibling_read_wr_does_not_release_rxe(
 	assert_non_null(peer);
 
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	rxe->cq_entry.flags = FI_RECV | FI_MSG;
@@ -5226,12 +5226,12 @@ void test_efa_proto_pke_handle_rma_read_completion_drains_recovered_rxe(
 	assert_int_equal(ret, FI_SUCCESS);
 
 	rxe = efa_proto_ep_alloc_rxe(ep, peer, ofi_op_msg,
-				     &efa_proto_longcts);
+				     &efa_proto_longread);
 	assert_non_null(rxe);
 	rxe->state = EFA_PROTO_RXE_MATCHED;
 	efa_proto_rxe_msg(rxe)->peer_rxe = peer_rxe;
 	/* two 16-byte READ WRs */
-	efa_proto_rxe_recv(rxe)->read.bytes_read_total_len = 32;
+	efa_proto_rxe_reader(rxe)->read.bytes_read_total_len = 32;
 
 	ep->efa_outstanding_tx_ops += 2;
 	rxe->efa_outstanding_tx_ops += 2;

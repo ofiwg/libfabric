@@ -150,18 +150,23 @@ struct efa_proto_iface {
 	 * this protocol's rxe holds. NULL if there is nothing to release.
 	 */
 	void (*release_rxe)(struct efa_proto_ope *rxe);
+
+	/* Returns the reader of an rxe of this protocol. NULL if this
+	 * protocol's rxe does not read its data from the sender.
+	 */
+	struct efa_proto_rxe_reader *(*rxe_reader)(struct efa_proto_ope *rxe);
 	/* slow path fields */
 	int req_pkt_type_tagged;
 
 	/* Fatal errors can release the TXE after all of its WRs drain. */
 	bool release_txe_on_error;
 
+	/* cache line 5 starts inside following struct */
 	/* Human readable protocol name, e.g. "eager". Used for tracing the
 	 * outcome of protocol selection and in unit test assertions.
 	 */
 	char name[32];
 
-	/* cache line 5 start */
 	/* Optional provider arguments that override the message size window. */
 	const char *min_param_name;
 	const char *max_param_name;
@@ -180,6 +185,30 @@ static inline bool efa_proto_txe_releases_on_error(const struct efa_proto_ope *t
 	return txe->state == EFA_PROTO_OPE_ERR &&
 	       txe->proto->release_txe_on_error &&
 	       !(txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
+}
+
+/**
+ * @brief Whether an rxe's protocol reads its data from the sender
+ */
+static inline bool
+efa_proto_rxe_reads_from_sender(const struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	return rxe->proto->rxe_reader != NULL;
+}
+
+/**
+ * @brief The reader of an rxe that reads its data from the sender
+ *
+ * For code that only has the rxe, such as the read completion and the
+ * queued read paths. The rxe's protocol returns it.
+ */
+static inline struct efa_proto_rxe_reader *
+efa_proto_rxe_reader(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(rxe->proto->rxe_reader);
+	return rxe->proto->rxe_reader(rxe);
 }
 
 #define EFA_PROTO_IFACE_DEF(_name, ...) \
