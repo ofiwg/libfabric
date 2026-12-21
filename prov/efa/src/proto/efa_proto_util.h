@@ -10,9 +10,7 @@
 
 #define EFA_PROTO_MSG_PREFIX_SIZE (sizeof(struct efa_proto_pke) + sizeof(struct efa_proto_eager_msgrtm_hdr) + EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE)
 
-#if defined(static_assert)
 static_assert(EFA_PROTO_MSG_PREFIX_SIZE % 8 == 0, "message prefix size alignment check");
-#endif
 
 
 bool efa_proto_get_use_device_rdma(uint32_t fabric_api_version);
