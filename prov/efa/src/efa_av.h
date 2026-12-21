@@ -39,6 +39,9 @@ struct efa_ep_addr_hashable {
 
 #define EFA_EP_ADDR_LEN sizeof(struct efa_ep_addr)
 
+_Static_assert(EFA_EP_ADDR_LEN == 32,
+	       "the raw address must stay 32 bytes on the wire");
+
 /* util_av implementation requires the first element of efa_av_entry to be
  * ep_addr */
 struct efa_av_entry {

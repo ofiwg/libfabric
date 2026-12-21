@@ -5,6 +5,7 @@
 #define _EFA_PROTO_WIRE_H
 
 #include <assert.h>
+#include <stddef.h>
 
 /*
  * This header file contains constants, flags and data structures
@@ -146,6 +147,8 @@ struct efa_rma_iov {
 	uint64_t		key;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_rma_iov, 24);
+
 /*
  * @brief header format of CTS packet (Packet Type ID 3)
  *
@@ -185,6 +188,8 @@ struct efa_proto_ctsdata_opt_connid_hdr {
 	uint32_t connid;
 	uint32_t padding;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_ctsdata_opt_connid_hdr, 8);
 
 /*
  * @brief header format of CTSDATA packet header (Packet Type ID 4)
@@ -423,6 +428,8 @@ struct efa_proto_receipt_hdr {
 	};
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_receipt_hdr, 16);
+
 /*
  * The following are REQ packets related constants, flags
  * and data structures.
@@ -464,16 +471,27 @@ struct efa_proto_req_opt_connid_hdr {
 	uint32_t connid; /* sender's connection ID */
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_req_opt_raw_addr_hdr, 4);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_req_opt_cq_data_hdr, 8);
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_req_opt_connid_hdr, 4);
+
 #define EFA_PROTO_REQ_OPT_HDR_ALIGNMENT 8
 #define EFA_PROTO_REQ_OPT_RAW_ADDR_HDR_SIZE (((sizeof(struct efa_proto_req_opt_raw_addr_hdr) + EFA_EP_ADDR_LEN - 1)/EFA_PROTO_REQ_OPT_HDR_ALIGNMENT + 1) * EFA_PROTO_REQ_OPT_HDR_ALIGNMENT)
 
 /*
  * Base header for all RTM packets
  */
+#define EFA_PROTO_RTM_BASE_HEADER()		\
+	struct {				\
+		EFA_PROTO_BASE_HEADER();	\
+		uint32_t	msg_id;		\
+	}
+
 struct efa_proto_rtm_base_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t msg_id;
+	EFA_PROTO_RTM_BASE_HEADER();
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_rtm_base_hdr, 8);
 
 /**
  * @brief header format of EAGER_MSGRTM packet (Packet Type ID 64)
@@ -482,6 +500,7 @@ struct efa_proto_eager_msgrtm_hdr {
 	struct efa_proto_rtm_base_hdr hdr;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_eager_msgrtm_hdr, 8);
 
 /**
  * @brief header format of EAGER_TAGRTM packet (Packet Type ID 65)
@@ -491,11 +510,15 @@ struct efa_proto_eager_tagrtm_hdr {
 	uint64_t tag;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_eager_tagrtm_hdr, 16);
+
 struct efa_proto_medium_rtm_base_hdr {
 	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
 	uint64_t seg_offset;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_medium_rtm_base_hdr, 24);
 
 /**
  * @brief header format of MEDIUM_MSGRTM packet (Packet Type ID 66)
@@ -503,6 +526,8 @@ struct efa_proto_medium_rtm_base_hdr {
 struct efa_proto_medium_msgrtm_hdr {
 	struct efa_proto_medium_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_medium_msgrtm_hdr, 24);
 
 /**
  * @brief header format of MEDIUM_TAGRTM packet (Packet Type ID 67)
@@ -512,6 +537,8 @@ struct efa_proto_medium_tagrtm_hdr {
 	uint64_t tag;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_medium_tagrtm_hdr, 32);
+
 struct efa_proto_longcts_rtm_base_hdr {
 	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
@@ -519,12 +546,16 @@ struct efa_proto_longcts_rtm_base_hdr {
 	uint32_t credit_request;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longcts_rtm_base_hdr, 24);
+
 /**
  * @brief header format of LONGCTS_MSGRTM packet (Packet Type ID 68)
  */
 struct efa_proto_longcts_msgrtm_hdr {
 	struct efa_proto_longcts_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longcts_msgrtm_hdr, 24);
 
 /**
  * @brief header format of LONGCTS_TAGRTM packet (Packet Type ID 69)
@@ -534,31 +565,45 @@ struct efa_proto_longcts_tagrtm_hdr {
 	uint64_t tag;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longcts_tagrtm_hdr, 32);
+
+/*
+ * Base header for all RTW packets.
+ */
+#define EFA_PROTO_RTW_BASE_HEADER()		\
+	struct {				\
+		EFA_PROTO_BASE_HEADER();	\
+		uint32_t	rma_iov_count;	\
+	}
+
 struct efa_proto_rtw_base_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t rma_iov_count;
+	EFA_PROTO_RTW_BASE_HEADER();
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_rtw_base_hdr, 8);
 
 /**
  * @brief header format of EAGER_RTW packet (Packet Type ID 70)
  */
 struct efa_proto_eager_rtw_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t rma_iov_count;
+	EFA_PROTO_RTW_BASE_HEADER();
 	struct efa_rma_iov rma_iov[0];
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_eager_rtw_hdr, 8);
 
 /**
  * @brief header format of LONGCTS_RTW packet (Packet Type ID 71)
  */
 struct efa_proto_longcts_rtw_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t rma_iov_count;
+	EFA_PROTO_RTW_BASE_HEADER();
 	uint64_t msg_length;
 	uint32_t send_id;
 	uint32_t credit_request;
 	struct efa_rma_iov rma_iov[0];
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longcts_rtw_hdr, 24);
 
 /*
  * efa_proto_rtr_hdr is used by both SHORT_RTR (Packet Type ID 72)
@@ -573,6 +618,8 @@ struct efa_proto_rtr_hdr {
 	struct efa_rma_iov rma_iov[0];
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_rtr_hdr, 24);
+
 /* @brief efa_proto_rta_hdr are shared by 4 types of RTA:
  *    WRITE_RTA (Packet Type ID 74),
  *    FETCH_RTA (Packet Type ID 75),
@@ -580,9 +627,8 @@ struct efa_proto_rtr_hdr {
  *    DC_WRTIE_RTA (Packe Type ID 141)
  */
 struct efa_proto_rta_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t msg_id;
-	/* end of rtm_base_hdr, atomic packet need msg_id for reordering */
+	/* msg_id is read through efa_proto_rtm_base_hdr to order atomics */
+	EFA_PROTO_RTM_BASE_HEADER();
 	uint32_t rma_iov_count;
 	uint32_t atomic_datatype;
 	uint32_t atomic_op;
@@ -602,6 +648,8 @@ struct efa_proto_rta_hdr {
 	struct efa_rma_iov rma_iov[0];
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_rta_hdr, 24);
+
 /*
  * Extra request: RDMA read based data transfer (section 4.1)
  */
@@ -612,12 +660,16 @@ struct efa_proto_longread_rtm_base_hdr {
 	uint32_t read_iov_count;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longread_rtm_base_hdr, 24);
+
 /**
  * @brief header format of LONGREAD_MSGRTM (Packet Type ID 128)
  */
 struct efa_proto_longread_msgrtm_hdr {
 	struct efa_proto_longread_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longread_msgrtm_hdr, 24);
 
 /**
  * @brief header format of LONGREAD_MSGRTM (Packet Type ID 129)
@@ -627,28 +679,32 @@ struct efa_proto_longread_tagrtm_hdr {
 	uint64_t tag;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longread_tagrtm_hdr, 32);
+
 /**
  * @brief header format of LONGREAD_MSGRTM (Packet Type ID 130)
  */
 struct efa_proto_longread_rtw_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t rma_iov_count;
+	EFA_PROTO_RTW_BASE_HEADER();
 	uint64_t msg_length;
 	uint32_t send_id;
 	uint32_t read_iov_count;
 	struct efa_rma_iov rma_iov[0];
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_longread_rtw_hdr, 24);
+
 /*
  * Extra requester: delivery complete (section 4.2)
  */
 
 struct efa_proto_dc_eager_rtm_base_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t msg_id;
+	EFA_PROTO_RTM_BASE_HEADER();
 	uint32_t send_id;
 	uint32_t padding;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_eager_rtm_base_hdr, 16);
 
 /**
  * @brief header format of a DC_EAGER_MSGRTM packet
@@ -656,6 +712,8 @@ struct efa_proto_dc_eager_rtm_base_hdr {
 struct efa_proto_dc_eager_msgrtm_hdr {
 	struct efa_proto_dc_eager_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_eager_msgrtm_hdr, 16);
 
 /**
  * @brief header format of a DC_EAGER_TAGRTM packet
@@ -665,6 +723,8 @@ struct efa_proto_dc_eager_tagrtm_hdr {
 	uint64_t tag;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_eager_tagrtm_hdr, 24);
+
 struct efa_proto_dc_medium_rtm_base_hdr {
 	struct efa_proto_rtm_base_hdr hdr;
 	uint32_t send_id;
@@ -673,12 +733,16 @@ struct efa_proto_dc_medium_rtm_base_hdr {
 	uint64_t seg_offset;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_medium_rtm_base_hdr, 32);
+
 /**
  * @brief header format of a DC_MEDIUM_MSGRTM packet
  */
 struct efa_proto_dc_medium_msgrtm_hdr {
 	struct efa_proto_dc_medium_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_medium_msgrtm_hdr, 32);
 
 /**
  * @brief header format of a DC_MEDIUM_TAGRTM packet
@@ -688,12 +752,16 @@ struct efa_proto_dc_medium_tagrtm_hdr {
 	uint64_t tag;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_medium_tagrtm_hdr, 40);
+
 /**
  * @brief header format of a DC_LONGCTS_MSGRTM packet
  */
 struct efa_proto_dc_longcts_msgrtm_hdr {
 	struct efa_proto_longcts_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_longcts_msgrtm_hdr, 24);
 
 /**
  * @brief header format of a DC_LONGCTS_TAGRTM packet
@@ -703,29 +771,32 @@ struct efa_proto_dc_longcts_tagrtm_hdr {
 	uint64_t tag;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_longcts_tagrtm_hdr, 32);
+
 /**
  * @brief header format of a DC_EAGER_RTW packet
  */
 struct efa_proto_dc_eager_rtw_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t rma_iov_count;
-	/* end of efa_proto_rtw_base_hdr */
+	EFA_PROTO_RTW_BASE_HEADER();
 	uint32_t send_id;
 	uint32_t padding;
 	struct efa_rma_iov rma_iov[0];
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_eager_rtw_hdr, 16);
+
 /**
  * @brief header format of a DC_LONGCTS_RTW packet
  */
 struct efa_proto_dc_longcts_rtw_hdr {
-	EFA_PROTO_BASE_HEADER();
-	uint32_t rma_iov_count;
+	EFA_PROTO_RTW_BASE_HEADER();
 	uint64_t msg_length;
 	uint32_t send_id;
 	uint32_t credit_request;
 	struct efa_rma_iov rma_iov[0];
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_dc_longcts_rtw_hdr, 24);
 
 /* DC_WRITE_RTA header format is merged into efa_proto_rta_hdr */
 
@@ -740,12 +811,16 @@ struct efa_proto_runtcts_rtm_base_hdr {
 	uint64_t runt_length;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtcts_rtm_base_hdr, 40);
+
 /**
  * @brief header format of RUNTCTS_MSGRTM (Packet Type ID 142)
  */
 struct efa_proto_runtcts_msgrtm_hdr {
 	struct efa_proto_runtcts_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtcts_msgrtm_hdr, 40);
 
 /**
  * @brief header format of RUNTCTS_TAGRTM (Packet Type ID 143)
@@ -754,6 +829,8 @@ struct efa_proto_runtcts_tagrtm_hdr {
 	struct efa_proto_runtcts_rtm_base_hdr hdr;
 	uint64_t tag;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtcts_tagrtm_hdr, 48);
 
 /**
  * @brief header format of RUNTCTS_RTW (Packet Type ID 144)
@@ -769,6 +846,8 @@ struct efa_proto_runtcts_rtw_hdr {
 	struct efa_rma_iov rma_iov[0];
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtcts_rtw_hdr, 40);
+
 struct efa_proto_runtread_rtm_base_hdr {
 	struct efa_proto_rtm_base_hdr hdr;
 	uint64_t msg_length;
@@ -778,12 +857,16 @@ struct efa_proto_runtread_rtm_base_hdr {
 	uint64_t runt_length;
 };
 
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtread_rtm_base_hdr, 40);
+
 /**
  * @brief header format of RUNTREAD_MSGRTM (Packet Type ID 145)
  */
 struct efa_proto_runtread_msgrtm_hdr {
 	struct efa_proto_runtread_rtm_base_hdr hdr;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtread_msgrtm_hdr, 40);
 
 /**
  * @brief header format of RUNTREAD_MSGRTM (Packet Type ID 146)
@@ -792,6 +875,8 @@ struct efa_proto_runtread_tagrtm_hdr {
 	struct efa_proto_runtread_rtm_base_hdr hdr;
 	uint64_t tag;
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtread_tagrtm_hdr, 48);
 
 /**
  * @brief header format of RUNTREAD_RTW (Packet Type ID 147)
@@ -806,5 +891,7 @@ struct efa_proto_runtread_rtw_hdr {
 	uint64_t runt_length;
 	struct efa_rma_iov rma_iov[0];
 };
+
+EFA_PROTO_ENSURE_HEADER_SIZE(efa_proto_runtread_rtw_hdr, 40);
 
 #endif
