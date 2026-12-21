@@ -143,7 +143,7 @@ void test_proto_select_eager_for_zero_len_msg(void **state)
 void test_proto_medium_rejects_zero_len_msg(void **state)
 {
 	struct efa_proto_iface proto = efa_proto_medium;
-	struct efa_proto_ope txe = {0};
+	struct efa_proto_ope txe = {};
 
 	(void) state;
 	proto.min_size[FI_HMEM_SYSTEM] = 0;
@@ -1339,7 +1339,7 @@ void test_efa_proto_ope_internal_atomic_response_predicate(void **state){
 		{EFA_PROTO_RXE, true, ofi_op_write, EFA_PROTO_RECEIPT_PKT, false},
 		{EFA_PROTO_RXE, false, ofi_op_tagged, EFA_PROTO_RECEIPT_PKT, false},
 	};
-	struct efa_proto_ope ope = {0};
+	struct efa_proto_ope ope = {};
 	size_t i;
 
 	(void) state;
@@ -1578,7 +1578,7 @@ void test_proto_atomic_write_post_and_complete(void **state)
 {
 	struct efa_resource *resource = *state;
 	struct efa_unit_test_atomic_ctx ctx;
-	struct efa_proto_ope probe = {0};
+	struct efa_proto_ope probe = {};
 	struct efa_proto_ope *txe;
 	struct efa_proto_pke *pke;
 	struct efa_proto_rta_hdr *hdr;
@@ -1991,7 +1991,7 @@ void test_proto_atomic_fetch_compare_request(void **state) {
 	enum fi_op ops[] = {FI_SUM, FI_CSWAP};
 	int pkt_types[] = {EFA_PROTO_FETCH_RTA_PKT, EFA_PROTO_COMPARE_RTA_PKT};
 	struct efa_unit_test_atomic_ctx ctx;
-	struct efa_proto_ope probe = {0};
+	struct efa_proto_ope probe = {};
 	struct efa_proto_pke *pke;
 	struct efa_proto_rta_hdr *hdr;
 	uint8_t *source, *compare, *result;

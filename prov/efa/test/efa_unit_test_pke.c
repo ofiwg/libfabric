@@ -1116,8 +1116,8 @@ void test_efa_proto_pke_init_peer_error_for_ope_ope_index(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_peer_error_hdr *hdr;
-	struct efa_proto_rxe_read_msg rxe = {0};
-	struct efa_proto_txe_longcts_msg txe = {0};
+	struct efa_proto_rxe_read_msg rxe = {};
+	struct efa_proto_txe_longcts_msg txe = {};
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	ep = container_of(resource->ep, struct efa_proto_ep,
@@ -1183,7 +1183,7 @@ void test_efa_proto_pke_init_peer_error_for_ope_unlearned_op_id(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_peer_error_hdr *hdr;
-	struct efa_proto_rxe_read_msg rxe = {0};
+	struct efa_proto_rxe_read_msg rxe = {};
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	ep = container_of(resource->ep, struct efa_proto_ep,
@@ -1412,7 +1412,7 @@ void test_efa_proto_pke_init_peer_error_for_ope_medium_msg_id(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_peer_error_hdr *hdr;
-	struct efa_proto_txe_medium_msg txe = {0};
+	struct efa_proto_txe_medium_msg txe = {};
 	uint64_t bytes_acked_cases[] = {128, 0};
 	int i;
 
@@ -1465,7 +1465,7 @@ void test_efa_proto_pke_init_peer_error_for_ope_runtread(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_peer_error_hdr *hdr;
-	struct efa_proto_txe_runtread_msg txe = {0};
+	struct efa_proto_txe_runtread_msg txe = {};
 	int i;
 	struct { size_t total_len; size_t bytes_runt; uint64_t bytes_acked; } cases[] = {
 		{ 4096, 4096, 128 },     /* runt-only, partial acked */
@@ -1519,7 +1519,7 @@ void test_efa_proto_pke_init_peer_error_for_ope_eager_skip(void **state)
 	struct efa_proto_ep *ep;
 	struct efa_proto_pke *pkt_entry;
 	struct efa_proto_peer_error_hdr *hdr;
-	struct efa_proto_txe_msg txe = {0};
+	struct efa_proto_txe_msg txe = {};
 
 	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
 	ep = container_of(resource->ep, struct efa_proto_ep,
