@@ -4,6 +4,8 @@
 #ifndef _EFA_PROTO_WIRE_H
 #define _EFA_PROTO_WIRE_H
 
+#include <assert.h>
+
 /*
  * This header file contains constants, flags and data structures
  * that are defined in EFA proto protocol v4. Any change to this
@@ -106,12 +108,8 @@
 #define EFA_PROTO_RUNT_PKT_END		148
 #define EFA_PROTO_EXTRA_REQ_PKT_END   	148
 
-#if defined(static_assert)
 #define EFA_PROTO_ENSURE_HEADER_SIZE(hdr, size)	\
 	static_assert(sizeof (struct hdr) == (size), #hdr " size check")
-#else
-#define EFA_PROTO_ENSURE_HEADER_SIZE(hdr, size)
-#endif
 
 /*
  * Fields common to all packets.

@@ -4,6 +4,7 @@
 #ifndef _EFA_PROTO_PKE_H
 #define _EFA_PROTO_PKE_H
 
+#include <assert.h>
 #include <stdalign.h>
 #include <uthash.h>
 #include <ofi_mem.h>
@@ -274,12 +275,10 @@ struct efa_proto_pke {
 	_Alignas(EFA_PROTO_PKE_ALIGNMENT) char wiredata[0];
 };
 
-#if defined(static_assert)
 static_assert(sizeof (struct efa_proto_pke) % EFA_PROTO_PKE_ALIGNMENT == 0, "efa_proto_pke alignment check");
 #if !ENABLE_DEBUG
 /* In optimized builds, packet entry structure is designed to fit into two x86 cache lines */
 static_assert(sizeof (struct efa_proto_pke) == EFA_PROTO_PKE_ALIGNMENT, "efa_proto_pke size check");
-#endif
 #endif
 
 struct efa_proto_ep;

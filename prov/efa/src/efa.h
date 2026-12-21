@@ -111,10 +111,8 @@ struct efa_context {
 	fi_addr_t addr;
 };
 
-#if defined(static_assert)
 static_assert(sizeof(struct efa_context) <= sizeof(struct fi_context2),
 	      "efa_context must not be larger than fi_context2");
-#endif
 
 /*
  * Per-work-request completion-action descriptor, passed by the message-form
