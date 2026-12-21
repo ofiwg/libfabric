@@ -309,7 +309,11 @@ struct efa_proto_recv_progress {
  * Every message txe struct starts with it.
  */
 struct efa_proto_txe_msg {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_ope base;
+	/* slow path fields */
 	/** provider errno the PEER_ERROR packet of an aborted send carries */
 	int peer_error_prov_errno;
 };
@@ -318,6 +322,9 @@ struct efa_proto_txe_msg {
  * @brief The txe of a medium message
  */
 struct efa_proto_txe_medium_msg {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_msg msg;
 	uint64_t bytes_acked;
 };
@@ -326,6 +333,9 @@ struct efa_proto_txe_medium_msg {
  * @brief The txe of a long CTS message
  */
 struct efa_proto_txe_longcts_msg {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_msg msg;
 	struct efa_proto_ctsdata_send_progress sender;
 };
@@ -334,6 +344,9 @@ struct efa_proto_txe_longcts_msg {
  * @brief The txe of a runt read message
  */
 struct efa_proto_txe_runtread_msg {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_msg msg;
 	struct efa_proto_runt_send_progress runt;
 };
@@ -350,7 +363,11 @@ struct efa_proto_txe_runtread_msg {
  * an emulated long read write and a handshake txe
  */
 struct efa_proto_txe_rma {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_ope base;
+	/* cache line 7 starts inside following struct */
 	struct efa_proto_rma_target rma;
 };
 
@@ -358,7 +375,11 @@ struct efa_proto_txe_rma {
  * @brief The txe of an emulated long CTS write
  */
 struct efa_proto_txe_longcts_write {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_rma rma_txe;
+	/* cache line 8 start */
 	struct efa_proto_ctsdata_send_progress sender;
 };
 
@@ -366,7 +387,11 @@ struct efa_proto_txe_longcts_write {
  * @brief The txe of an emulated short or long CTS read
  */
 struct efa_proto_txe_rtr {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_rma rma_txe;
+	/* cache line 8 start */
 	struct efa_proto_recv_progress receiver;
 };
 
@@ -374,7 +399,11 @@ struct efa_proto_txe_rtr {
  * @brief The txe of a read the device does, or of a local read
  */
 struct efa_proto_txe_device_read {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_rma rma_txe;
+	/* cache line 8 start */
 	struct efa_proto_read_progress read;
 	/** the source packet entry of a local read, or NULL */
 	struct efa_proto_pke *local_read_pkt_entry;
@@ -384,17 +413,30 @@ struct efa_proto_txe_device_read {
  * @brief The txe of a write the device does
  */
 struct efa_proto_txe_device_write {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_rma rma_txe;
+	/* cache line 8 start */
 	struct efa_proto_write_progress write;
 };
 
 /**
  * @brief The txe of an atomic
+ *
+ * atomic_hdr and atomic_rta are tx fast path fields, but they sit among the
+ * shared fast path fields ahead of atomic_ex, so that a fetch or compare
+ * atomic finds them in cache line 8 with the start of atomic_ex.
  */
 struct efa_proto_txe_atomic {
+	/* cache line 1 start */
+	/* cache line 2-7 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_txe_rma rma_txe;
+	/* cache line 8 start */
 	struct efa_proto_atomic_hdr atomic_hdr;
 	const struct efa_proto_atomic_rta *atomic_rta;
+	/* cache line 9-11 starts inside following struct */
 	struct efa_proto_atomic_ex atomic_ex;
 };
 
