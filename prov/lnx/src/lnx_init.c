@@ -117,6 +117,7 @@ struct fi_domain_attr lnx_domain_attr = {
 	.mr_iov_limit 		= SIZE_MAX,
 	.caps			= ~0x0ULL,
 	.auth_key_size		= SIZE_MAX,
+	.max_ep_auth_key	= SIZE_MAX,
 	.max_err_data		= SIZE_MAX,
 	.mr_cnt			= SIZE_MAX,
 };
