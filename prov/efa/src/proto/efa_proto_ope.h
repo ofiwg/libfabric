@@ -45,8 +45,13 @@ enum efa_proto_ope_state {
 /**
  * @brief basic information of an atomic operation
  * used by all 3 types of atomic operations: fetch, compare and write
+ *
+ * It is embedded at offset 448 of an atomic txe and 368 of an atomic rxe in
+ * a release build. Its cache line comments count from its own start.
  */
 struct efa_proto_atomic_hdr {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	/* atomic_op is different from tx_op */
 	uint32_t atomic_op;
 	uint32_t datatype;
@@ -57,13 +62,22 @@ struct efa_proto_atomic_hdr {
  * used by fetch atomic and compare atomic.
  *     resp stands for response
  *     comp stands for compare
+ *
+ * It is embedded at offset 464 of an atomic txe in a release build. Its
+ * cache line comments count from its own start.
  */
 struct efa_proto_atomic_ex {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	struct iovec resp_iov[EFA_PROTO_IOV_LIMIT];
-	int resp_iov_count;
-	struct iovec comp_iov[EFA_PROTO_IOV_LIMIT];
-	int comp_iov_count;
+	/* cache line 2 start */
 	void *result_desc[EFA_PROTO_IOV_LIMIT];
+	int resp_iov_count;
+	/* tx fast path fields */
+	int comp_iov_count;
+	/* cache line 3 starts inside following struct */
+	struct iovec comp_iov[EFA_PROTO_IOV_LIMIT];
+	/* cache line 4 starts inside following struct */
 	void *compare_desc[EFA_PROTO_IOV_LIMIT];
 };
 
@@ -209,9 +223,13 @@ static_assert(sizeof(((struct efa_proto_ope *) NULL)->gen) == sizeof(uint8_t),
  * @brief The header of every rxe
  */
 struct efa_proto_rxe {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* shared fast path fields */
 	struct efa_proto_ope base;
 	/** linked to ope_posted_ack_list in efa_proto_ep */
 	struct dlist_entry ack_list_entry;
+	/* progress fast path fields */
 	/** error from posting the rxe's next CTS, or zero */
 	int cts_post_err;
 };
@@ -243,16 +261,30 @@ static inline int efa_proto_rxe_cts_post_err(struct efa_proto_ope *rxe)
 
 /**
  * @brief The remote memory an ope writes, reads or applies an atomic to
+ *
+ * In a release build it is embedded at offset 344 of every RMA and atomic
+ * txe and at offset 32 of a reader, so at 480 of a read message rxe and
+ * 448 of a read write rxe. Its cache line comments count from its own
+ * start.
  */
 struct efa_proto_rma_target {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	size_t rma_iov_count;
+	/* cache line 2 starts inside following struct */
 	struct fi_rma_iov rma_iov[EFA_PROTO_IOV_LIMIT];
 };
 
 /**
  * @brief The progress of the RDMA reads an ope posts
+ *
+ * In a release build it is embedded at offset 448 of a device read txe and
+ * at the start of a reader, so at 448 of a read message rxe and 416 of a
+ * read write rxe. Its cache line comments count from its own start.
  */
 struct efa_proto_read_progress {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	uint64_t bytes_read_completed;
 	uint64_t bytes_read_submitted;
 	uint64_t bytes_read_total_len;
@@ -261,39 +293,64 @@ struct efa_proto_read_progress {
 
 /**
  * @brief The progress of the RDMA writes a txe posts
+ *
+ * In a release build it is embedded at offset 448 of a device write txe.
+ * Its cache line comments count from its own start.
  */
 struct efa_proto_write_progress {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	uint64_t bytes_write_completed;
-	uint64_t bytes_write_submitted;
 	uint64_t bytes_write_total_len;
+	/* tx fast path fields */
+	uint64_t bytes_write_submitted;
 };
 
 /**
  * @brief The progress of an ope that sends its data as CTSDATA
+ *
+ * In a release build it is embedded at offset 352 of a long CTS message
+ * txe, 448 of a long CTS write txe and 368 of a read responder rxe. Its
+ * cache line comments count from its own start.
  */
 struct efa_proto_ctsdata_send_progress {
+	/* cache line 1 start */
+	/* shared fast path fields */
+	uint64_t bytes_sent;
+	/* progress fast path fields */
 	/** bytes the receiver allows to be sent */
 	int64_t window;
-	uint64_t bytes_sent;
 	uint64_t bytes_acked;
 };
 
 /**
  * @brief The progress of a runt read txe, which sends the runt of its data
+ *
+ * In a release build it is embedded at offset 352 of a runt read txe. Its
+ * cache line comments count from its own start.
  */
 struct efa_proto_runt_send_progress {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	uint64_t bytes_sent;
-	uint64_t bytes_acked;
 	/** bytes sent in the REQ packets */
 	uint64_t bytes_runt;
 	/** runt bytes sent and not yet completed */
 	uint64_t bytes_runt_in_flight;
+	/* progress fast path fields */
+	uint64_t bytes_acked;
 };
 
 /**
  * @brief The progress of an ope that receives its data
+ *
+ * In a release build it is embedded at offset 368 of every message and
+ * write rxe and 448 of an emulated read txe. Its cache line comments count
+ * from its own start.
  */
 struct efa_proto_recv_progress {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	/** bytes the receiver allowed the sender to send */
 	int64_t window;
 	uint64_t bytes_received;
@@ -559,7 +616,11 @@ struct efa_proto_rxe_read_write {
  * @brief The rxe of an emulated read's responder
  */
 struct efa_proto_rxe_read_rsp {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* progress fast path fields */
 	struct efa_proto_rxe rxe;
+	/* cache line 7 starts inside following struct */
 	struct efa_proto_ctsdata_send_progress sender;
 };
 
@@ -578,6 +639,9 @@ static_assert(offsetof(struct efa_proto_rxe_read_rsp, sender) ==
  * @brief The rxe of an atomic's RTA
  */
 struct efa_proto_rxe_atomic {
+	/* cache line 1 start */
+	/* cache line 2-6 starts inside following struct */
+	/* progress fast path fields */
 	struct efa_proto_rxe rxe;
 	struct efa_proto_atomic_hdr atomic_hdr;
 	/* the response of a fetch or compare atomic */
