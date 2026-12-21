@@ -969,7 +969,7 @@ int efa_proto_pke_init_peer_error_for_ope(struct efa_proto_pke *pkt_entry,
 		 * to resolve its txe. It is still the sentinel if no RTM ever
 		 * carried one. */
 		op_id = ope->remote_ope_id;
-		prov_errno = efa_proto_rxe_msg(ope)->peer_error_prov_errno;
+		prov_errno = efa_proto_rxe_read_msg(ope)->peer_error_prov_errno;
 	} else {
 		/* An aborting sender never learns the receiver's rxe id, so
 		 * msg_id is the only key it can offer. */
