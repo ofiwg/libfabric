@@ -78,48 +78,19 @@ enum efa_proto_cuda_copy_method {
 
 /**
  * @brief EFA proto operation entry (ope)
- *
  */
 struct efa_proto_ope {
+	/* cache line 1 start */
+	/* shared fast path fields */
 	/* enum efa_proto_ope_type */
 	uint8_t type;
-	/**
-	 * @brief generation of this pool slot
-	 *
-	 * Bumped on release and preserved across the release-time poisoning,
-	 * so it tells this occupant of the slot from any earlier one. A pke
-	 * snapshots it to catch a stale ope back-pointer, and a txe id carries
-	 * it so a peer's id stops resolving once the slot moves on. That second
-	 * use is not debug only, so this must stay correct in release builds.
-	 */
-	uint8_t gen;
 	/* enum efa_proto_ope_state */
 	uint8_t state;
-	/* ofi_op_* */
-	uint8_t op;
+	uint8_t iov_count;
 	/**
 	 * @brief The REQ packet type selected for this ope.
 	 */
 	uint8_t req_pkt_type;
-	uint8_t iov_count;
-	uint8_t queued_ctrl_type;
-
-	struct efa_proto_ep *ep;
-	struct efa_proto_peer *peer;
-	struct efa_proto_iface *proto; /**< protocol of the operation */
-
-	/** this ope's own id, from efa_proto_ope_get_ope_id() */
-	uint32_t local_ope_id;
-	/** the id of the peer's ope of the same transfer */
-	uint32_t remote_ope_id;
-
-	uint32_t msg_id;
-	uint32_t efa_outstanding_tx_ops;
-
-	uint64_t total_len;
-
-	uint64_t fi_flags;
-
 	/**
 	 * @brief used by EFA provider to check status of an operation entry
 	 * @details
@@ -130,36 +101,57 @@ struct efa_proto_ope {
 	 * applied to CQ entry's returned to user.
 	 */
 	uint32_t internal_flags;
-
+	struct efa_proto_iface *proto; /**< protocol of the operation */
+	struct efa_proto_peer *peer;
+	uint64_t total_len;
+	uint32_t msg_id;
+	uint32_t efa_outstanding_tx_ops;
+	/** this ope's own id, from efa_proto_ope_get_ope_id() */
+	uint32_t local_ope_id;
+	/* cache line 2 starts inside following struct */
 	struct iovec iov[EFA_PROTO_IOV_LIMIT];
+	/* queued_entry is linked with ope_queued_list in efa_proto_ep */
+	struct dlist_entry queued_entry;
+	/* cache line 3 start */
+	struct fi_cq_tagged_entry cq_entry;
+	/* cache line 4 starts inside following struct */
 	void *desc[EFA_PROTO_IOV_LIMIT];
+	/* ep_entry is linked to base_ep.ope_list */
+	struct dlist_entry ep_entry;
+	/* linked with tx/rxe_list in rdm_peer */
+	struct dlist_entry peer_entry;
+	/* Queued packets due to TX queue full or RNR backoff */
+	struct dlist_entry queued_pkts;
+	/* cache line 5 start */
 	/**
 	 * Snapshots of each desc[i] efa_proto_mr generation counter,
 	 * captured at dispatch time (and re-captured whenever desc[] is
 	 * rewritten). Used by the data path to detect a closed MR.
 	 */
 	uint32_t desc_gen[EFA_PROTO_IOV_LIMIT];
-	struct fid_mr *mr[EFA_PROTO_IOV_LIMIT];
-
-	struct fi_cq_tagged_entry cq_entry;
-
+	struct efa_proto_ep *ep;
 	/* entry is linked with ope_longcts_send_list in efa_proto_ep */
 	struct dlist_entry entry;
-
-	/* ep_entry is linked to base_ep.ope_list */
-	struct dlist_entry ep_entry;
-
-	/* queued_entry is linked with ope_queued_list in efa_proto_ep */
-	struct dlist_entry queued_entry;
-
-	/* Queued packets due to TX queue full or RNR backoff */
-	struct dlist_entry queued_pkts;
-
-
-	/* linked with tx/rxe_list in rdm_peer */
-	struct dlist_entry peer_entry;
-
+	uint8_t queued_ctrl_type;
+	/**
+	 * @brief generation of this pool slot
+	 *
+	 * Bumped on release and preserved across the release-time poisoning,
+	 * so it tells this occupant of the slot from any earlier one. A pke
+	 * snapshots it to catch a stale ope back-pointer, and a txe id carries
+	 * it so a peer's id stops resolving once the slot moves on. That second
+	 * use is not debug only, so this must stay correct in release builds.
+	 */
+	uint8_t gen;
+	/* ofi_op_* */
+	uint8_t op;
+	/** the id of the peer's ope of the same transfer */
+	uint32_t remote_ope_id;
+	uint64_t fi_flags;
+	/* cache line 6 starts inside following struct */
+	struct fid_mr *mr[EFA_PROTO_IOV_LIMIT];
 #if ENABLE_DEBUG
+	/* slow path fields */
 	/* linked with ope_recv_list in efa_proto_ep */
 	struct dlist_entry pending_recv_entry;
 #endif
