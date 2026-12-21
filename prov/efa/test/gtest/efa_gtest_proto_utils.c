@@ -866,6 +866,7 @@ static int efa_test_proto_select_multi_iov_impl(
 	struct efa_test_proto_ctx ctx = {0};
 	struct efa_proto_iface *proto = NULL;
 	struct efa_proto_ope *txe;
+	struct efa_proto_rma_target *rma;
 	struct efa_proto_mr dev_mr;
 	struct iovec iov[2];
 	void *desc[2];
@@ -941,8 +942,9 @@ static int efa_test_proto_select_multi_iov_impl(
 					op == EFA_TEST_PROTO_OP_WRITE ?
 						ofi_op_write : ofi_op_read_req,
 					&efa_proto_rma_pending, flags, 0);
-		txe->rma_iov_count = 1;
-		txe->rma_iov[0].len = txe->total_len;
+		rma = efa_proto_txe_rma(txe);
+		rma->rma_iov_count = 1;
+		rma->rma_iov[0].len = txe->total_len;
 		out->ret = op == EFA_TEST_PROTO_OP_WRITE ?
 				   efa_proto_rma_choose_write_protocol(ctx.ep, txe) :
 				   efa_proto_rma_choose_read_protocol(ctx.ep, txe);
