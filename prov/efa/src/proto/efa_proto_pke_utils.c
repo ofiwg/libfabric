@@ -215,7 +215,7 @@ int efa_proto_ep_flush_queued_blocking_copy_to_hmem(struct efa_proto_ep *ep)
  * @param[in,out] ope ope being released
  * @param[in,out] receiver the receiver of @p ope
  */
-void efa_proto_ep_purge_queued_blocking_copy(
+void efa_proto_ep_purge_queued_blocking_copy_impl(
 	struct efa_proto_ope *ope, struct efa_proto_recv_progress *receiver)
 {
 	struct efa_proto_ep *ep = ope->ep;

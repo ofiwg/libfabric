@@ -267,8 +267,24 @@ void efa_proto_ep_enqueue_progress_list(struct efa_proto_ep *ep);
 void efa_proto_ep_dequeue_progress_list(struct efa_proto_ep *ep)
 	OFI_TSA_REQUIRES(efa_srx_lock_sym);
 
-void efa_proto_ep_purge_queued_blocking_copy(
+void efa_proto_ep_purge_queued_blocking_copy_impl(
 	struct efa_proto_ope *ope, struct efa_proto_recv_progress *receiver);
+
+/**
+ * @brief Purge the queued blocking copies of a releasing ope and return its
+ * blocking copy slot, if it holds either
+ *
+ * @param[in,out] ope ope being released
+ * @param[in,out] receiver the receiver of @p ope
+ */
+static inline void efa_proto_ep_purge_queued_blocking_copy(
+	struct efa_proto_ope *ope, struct efa_proto_recv_progress *receiver)
+{
+	if (OFI_UNLIKELY(receiver->bytes_queued_blocking_copy ||
+			 receiver->cuda_copy_method ==
+				 EFA_PROTO_CUDA_COPY_BLOCKING))
+		efa_proto_ep_purge_queued_blocking_copy_impl(ope, receiver);
+}
 
 #define efa_proto_rx_flags(efa_proto_ep) ((efa_proto_ep)->base_ep.util_ep.rx_op_flags)
 #define efa_proto_tx_flags(efa_proto_ep) ((efa_proto_ep)->base_ep.util_ep.tx_op_flags)
