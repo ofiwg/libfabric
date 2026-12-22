@@ -112,9 +112,11 @@ struct efa_proto_peer {
 	 * address handle, so ah outlives the peer. ah, qkey and qpn are read
 	 * together on the send path and kept on one cache line.
 	 */
+	EFA_CACHELINE_GROUP_BEGIN(tx_addr)
 	struct efa_ah *ah;
 	uint32_t qkey;
 	uint16_t qpn;
+	EFA_CACHELINE_GROUP_END(tx_addr)
 	bool is_self;			/**< flag indicating whether the peer is the endpoint itself */
 	/**
 	 * @brief Whether this peer's buffers can be accessed by the NIC directly.
@@ -191,14 +193,8 @@ EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_peer, shared, outstanding_tx_pk
 EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_peer, tx, next_msg_id, 2);
 EFA_ASSERT_GROUP_MAX_CACHELINES(struct efa_proto_peer, progress, fi_addr, 3);
 
-/*
- * The send path reads ah, qkey and qpn together. The tx group check above
- * still passes if they split across two lines, so pin each to the first
- * cache line.
- */
-EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_peer, ah, 0);
-EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_peer, qkey, 0);
-EFA_ASSERT_FIELD_IN_CACHELINE(struct efa_proto_peer, qpn, 0);
+/* The send path reads ah, qkey and qpn together, keep them in one cache line */
+EFA_ASSERT_GROUP_IN_CACHELINE(struct efa_proto_peer, tx_addr, ah);
 
 /**
  * @brief check for peer's RDMA_READ support, assuming HANDSHAKE has already occurred
