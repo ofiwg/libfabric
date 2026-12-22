@@ -420,6 +420,13 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 				 "efadv_query_qp_wqs failed: %d\n", ret);
 			return (ret == EOPNOTSUPP) ? -FI_EOPNOTSUPP : -FI_EINVAL;
 		}
+		/* EFA creates every QP with a send and a receive queue. */
+		if (!qp_sq_attr.num_entries || !qp_sq_attr.buffer ||
+		    !qp_rq_attr.num_entries || !qp_rq_attr.buffer) {
+			EFA_WARN(FI_LOG_EP_CTRL,
+				 "QP has no send or receive queue\n");
+			return -FI_EINVAL;
+		}
 
 		state = efa_xpu_ep_state_create(fid_ctx);
 		if (!state)
@@ -454,17 +461,14 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 		h_ep.sq.init_phase = 0;
 
 		/* RQ geometry */
-		if (qp_rq_attr.num_entries) {
-			h_ep.rq.queue_mask = qp_rq_attr.num_entries - 1;
-			h_ep.rq.queue_size_shift =
-				__builtin_ctz(qp_rq_attr.num_entries);
-			h_ep.rq.max_batch = qp_rq_attr.max_batch;
-			h_ep.rq.entry_size = qp_rq_attr.entry_size;
-			h_ep.rq.pc = 0;
-			h_ep.rq.released = 0;
-			h_ep.rq.db_rung = 0;
-			h_ep.rq.init_phase = 0;
-		}
+		h_ep.rq.queue_mask = qp_rq_attr.num_entries - 1;
+		h_ep.rq.queue_size_shift = __builtin_ctz(qp_rq_attr.num_entries);
+		h_ep.rq.max_batch = qp_rq_attr.max_batch;
+		h_ep.rq.entry_size = qp_rq_attr.entry_size;
+		h_ep.rq.pc = 0;
+		h_ep.rq.released = 0;
+		h_ep.rq.db_rung = 0;
+		h_ep.rq.init_phase = 0;
 
 		/*
 		 * Map the SQ ring buffer (BAR MMIO) into device-accessible
@@ -511,8 +515,8 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 			h_ep.sq.db = (uint32_t *) sq_db_dev;
 		}
 
-		/* Map RQ buffer (host RAM) and doorbell (BAR MMIO) if present. */
-		if (qp_rq_attr.buffer) {
+		/* Map the RQ buffer (host RAM) and doorbell (BAR MMIO). */
+		{
 			void *rq_buf_dev = NULL;
 			void *rq_db_dev = NULL;
 
