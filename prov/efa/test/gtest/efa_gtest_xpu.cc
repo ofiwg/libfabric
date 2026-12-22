@@ -415,25 +415,37 @@ TEST_F(EfaXpuExportTest, ep_export_requires_the_direct_data_path)
 	efa_test_xpu_set_ep_data_path_direct(resource.ep, saved);
 }
 
-TEST_F(EfaXpuExportTest, ep_export_without_rq_leaves_rq_empty)
+/*
+ * EFA creates every QP with a send and a receive queue, so a QP missing either
+ * is refused before anything is allocated or mapped.
+ */
+TEST_F(EfaXpuExportTest, ep_export_without_rq_returns_einval)
 {
 	struct fid_xpu_ep xpu_ep = {};
-	struct efa_xpu_ep *dev_ep;
 
 	ASSERT_NO_FATAL_FAILURE(enable_ep());
 	expect_qp_wqs_query(false);
 
-	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	EXPECT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), -FI_EINVAL);
+	EXPECT_EQ(xpu_ep.fid.prov_ctx, 0u);
+	EXPECT_EQ(g_xpu.alloc_calls, 0u);
+	EXPECT_EQ(g_xpu.import_calls, 0u);
+	EXPECT_TRUE(g_xpu.live.empty());
+}
 
-	/* Only the send ring and its doorbell are mapped. */
-	EXPECT_EQ(g_xpu.import_calls, 2u);
+TEST_F(EfaXpuExportTest, ep_export_without_sq_returns_einval)
+{
+	struct fid_xpu_ep xpu_ep = {};
 
-	dev_ep = device_ep(xpu_ep);
-	EXPECT_EQ(dev_ep->sq.buf, sq_ring.data());
-	EXPECT_EQ(dev_ep->rq.buf, nullptr);
-	EXPECT_EQ(dev_ep->rq.db, nullptr);
-	EXPECT_EQ(dev_ep->rq.queue_mask, 0u);
-	EXPECT_EQ(dev_ep->rq.entry_size, 0u);
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	sq_geo = {};
+
+	EXPECT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), -FI_EINVAL);
+	EXPECT_EQ(xpu_ep.fid.prov_ctx, 0u);
+	EXPECT_EQ(g_xpu.alloc_calls, 0u);
+	EXPECT_EQ(g_xpu.import_calls, 0u);
+	EXPECT_TRUE(g_xpu.live.empty());
 }
 
 TEST_F(EfaXpuExportTest, ep_export_without_context_returns_einval)
