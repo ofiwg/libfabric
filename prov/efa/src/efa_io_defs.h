@@ -10,7 +10,32 @@
 
 #if HAVE_EFA_DATA_PATH_DIRECT
 
+#include <assert.h>
+#include <stddef.h>
+
 #include "fi_efa_io_defs.h"
+
+#define EFA_IO_ASSERT_SIZE(desc, size) \
+	static_assert(sizeof(struct desc) == (size), #desc " size check")
+
+/* Send queue entries */
+EFA_IO_ASSERT_SIZE(efa_io_tx_wqe, 64);
+EFA_IO_ASSERT_SIZE(efa_io_tx_wqe_128, 128);
+EFA_IO_ASSERT_SIZE(efa_io_tx_buf_desc, 16);
+EFA_IO_ASSERT_SIZE(efa_io_rdma_req, 32);
+EFA_IO_ASSERT_SIZE(efa_io_action_block, 24);
+static_assert(offsetof(struct efa_io_tx_wqe, data) == 32 &&
+	      offsetof(struct efa_io_tx_wqe_128, data) == 32,
+	      "the 64- and 128-byte WQEs must place data at the same offset");
+
+/* Receive queue entry */
+EFA_IO_ASSERT_SIZE(efa_io_rx_desc, 16);
+
+/* Completion queue entries */
+EFA_IO_ASSERT_SIZE(efa_io_tx_cdesc, 16);
+EFA_IO_ASSERT_SIZE(efa_io_rx_cdesc, 16);
+EFA_IO_ASSERT_SIZE(efa_io_rx_cdesc_ex, 32);
+EFA_IO_ASSERT_SIZE(efa_io_rx_cdesc_rdma_write, 2);
 
 /* Barriers for DMA.
 
