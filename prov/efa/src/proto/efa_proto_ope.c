@@ -115,25 +115,21 @@ static void efa_proto_ope_remove_pending_recv(struct efa_proto_ope *ope)
 #endif
 
 /**
- * @brief Close the MRs the provider registered for an ope's buffers
+ * @brief Close the MR the provider registered for one of an ope's iovs
  */
-void efa_proto_ope_close_mrs(struct efa_proto_ope *ope)
+void efa_proto_ope_close_mr(struct efa_proto_ope *ope, size_t i)
 {
-	size_t i;
 	int err;
 
-	for (i = 0; i < ope->iov_count; i++) {
-		if (ope->mr[i]) {
-			err = fi_close((struct fid *)ope->mr[i]);
-			if (OFI_UNLIKELY(err)) {
-				EFA_WARN(FI_LOG_CQ, "mr dereg failed. err=%d\n", err);
-				efa_base_ep_write_eq_error(&ope->ep->base_ep, err, FI_EFA_ERR_MR_DEREG);
-			}
-
-			ope->mr[i] = NULL;
-			ope->desc[i] = NULL;
-		}
+	assert(ope->mr[i]);
+	err = fi_close((struct fid *)ope->mr[i]);
+	if (OFI_UNLIKELY(err)) {
+		EFA_WARN(FI_LOG_CQ, "mr dereg failed. err=%d\n", err);
+		efa_base_ep_write_eq_error(&ope->ep->base_ep, err, FI_EFA_ERR_MR_DEREG);
 	}
+
+	ope->mr[i] = NULL;
+	ope->desc[i] = NULL;
 }
 
 /**
