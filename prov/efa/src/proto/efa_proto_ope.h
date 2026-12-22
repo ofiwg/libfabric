@@ -682,11 +682,15 @@ struct efa_proto_rxe_read_rsp {
 
 /*
  * efa_proto_ep_alloc_rxe() clears the space after the rxe header, where a
- * message or write rxe keeps its receiver and a read responder its sender.
+ * message or write rxe keeps its receiver, a message rxe its message state
+ * after it, and a read responder its sender.
  */
 static_assert(offsetof(struct efa_proto_rxe_recv, receiver) ==
 	      sizeof(struct efa_proto_rxe),
 	      "an rxe must keep its receiver right after the header");
+static_assert(offsetof(struct efa_proto_rxe_msg, unexp_pkt) ==
+	      sizeof(struct efa_proto_rxe_recv),
+	      "a message rxe must keep its message state after the receiver");
 static_assert(offsetof(struct efa_proto_rxe_read_rsp, sender) ==
 	      sizeof(struct efa_proto_rxe),
 	      "a read responder must keep its sender right after the header");

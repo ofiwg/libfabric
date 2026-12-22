@@ -242,7 +242,6 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
 					     uint32_t op,
 					     struct efa_proto_iface *proto)
 {
-	struct efa_proto_rxe_msg *msg_rxe;
 	struct efa_proto_ope *rxe;
 
 	rxe = ofi_buf_alloc(ep->base_ep.rxe_pool);
@@ -283,20 +282,14 @@ struct efa_proto_ope *efa_proto_ep_alloc_rxe(struct efa_proto_ep *ep,
 
 	/*
 	 * Clear the space right after the rxe header, where a message or write
-	 * rxe keeps its receiver and a read responder its sender.
+	 * rxe keeps its receiver, a message rxe its message state after it, and
+	 * a read responder its sender.
 	 */
 	memset((char *) rxe + sizeof(struct efa_proto_rxe), 0,
-	       sizeof(struct efa_proto_recv_progress));
+	       sizeof(struct efa_proto_rxe_msg) - sizeof(struct efa_proto_rxe));
 	efa_proto_rxe(rxe)->cts_post_err = 0;
 	rxe->efa_outstanding_tx_ops = 0;
 	rxe->op = op;
-	if (efa_proto_rxe_is_msg(rxe)) {
-		msg_rxe = efa_proto_rxe_msg(rxe);
-		msg_rxe->unexp_pkt = NULL;
-		msg_rxe->peer_rxe = NULL;
-		msg_rxe->rxe_map = NULL;
-		msg_rxe->bytes_runt = 0;
-	}
 	if (proto->init_rxe)
 		proto->init_rxe(rxe);
 
