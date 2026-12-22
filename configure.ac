@@ -1022,6 +1022,7 @@ AC_ARG_WITH([neuron],
 			Optional=<Path to where the Neuron libraries
 			and headers are installed.>]))
 
+AS_IF([test x"$with_neuron" != x"no"], [
 _FI_CHECK_PACKAGE_HEADER([neuron], [nrt/nrt.h], [$with_neuron],
 	[
 		AS_IF([test "$with_dlopen" = "no"],
@@ -1029,6 +1030,7 @@ _FI_CHECK_PACKAGE_HEADER([neuron], [nrt/nrt.h], [$with_neuron],
 		have_neuron=1
 	],
 )
+])
 
 AS_IF([test x"$with_neuron" != x"no" && test -n "$with_neuron" && test "$have_neuron" = "0" ],
 	[AC_MSG_ERROR([Neuron support requested but headers are not available.])])
