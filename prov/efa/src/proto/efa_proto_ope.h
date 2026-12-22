@@ -770,6 +770,20 @@ efa_proto_ope_recv_progress(struct efa_proto_ope *ope)
 }
 
 /**
+ * @brief The receiver of an rxe that receives its data
+ *
+ * For code that knows it has an rxe, which keeps its receiver right after
+ * the rxe header.
+ */
+static inline struct efa_proto_recv_progress *
+efa_proto_rxe_recv_progress(struct efa_proto_ope *rxe)
+{
+	assert(rxe->type == EFA_PROTO_RXE);
+	assert(efa_proto_rxe_has_receiver(rxe));
+	return &((struct efa_proto_rxe_recv *) rxe)->receiver;
+}
+
+/**
  * @brief The sender of an emulated read's responder rxe
  */
 static inline struct efa_proto_ctsdata_send_progress *

@@ -414,7 +414,7 @@ void efa_proto_rxe_release_internal(struct efa_proto_ope *rxe)
 	 */
 	if (efa_proto_rxe_has_receiver(rxe))
 		efa_proto_ep_purge_queued_blocking_copy(
-			rxe, efa_proto_ope_recv_progress(rxe));
+			rxe, efa_proto_rxe_recv_progress(rxe));
 
 	efa_proto_ope_close_mrs(rxe);
 
@@ -779,7 +779,7 @@ void efa_proto_rxe_finish_cts_post_error(struct efa_proto_ope *rxe) {
 
 void efa_proto_rxe_handle_cts_post_error(struct efa_proto_ope *rxe, int err) {
 	struct efa_proto_recv_progress *receiver =
-		efa_proto_ope_recv_progress(rxe);
+		efa_proto_rxe_recv_progress(rxe);
 
 	/* The previous grant is exhausted and the next one never posted. */
 	assert(!receiver->window);

@@ -696,7 +696,7 @@ void efa_proto_pke_handle_rma_read_completion(struct efa_proto_pke *context_pkt_
 	} else {
 		assert(x_entry_type == EFA_PROTO_RXE);
 		rxe = context_pkt_entry->ope;
-		receiver = efa_proto_ope_recv_progress(rxe);
+		receiver = efa_proto_rxe_recv_progress(rxe);
 
 		if (efa_proto_rxe(rxe)->cts_post_err) {
 			efa_proto_rxe_finish_cts_post_error(rxe);
@@ -838,7 +838,7 @@ ssize_t efa_proto_pke_handle_eor_send_completion(struct efa_proto_pke *pkt_entry
 	assert(rxe && rxe->local_ope_id ==
 			      efa_proto_pke_get_eor_hdr(pkt_entry)->recv_id);
 
-	if (efa_proto_ope_recv_progress(rxe)->bytes_copied == rxe->total_len) {
+	if (efa_proto_rxe_recv_progress(rxe)->bytes_copied == rxe->total_len) {
 		efa_proto_rxe_release(rxe);
 	} else {
 		rxe->internal_flags &= ~EFA_PROTO_RXE_ACK_IN_FLIGHT;
