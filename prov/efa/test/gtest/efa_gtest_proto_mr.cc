@@ -441,3 +441,65 @@ INSTANTIATE_TEST_SUITE_P(
 	[](const testing::TestParamInfo<EfaProtoMrCacheMonitorCase> &info) {
 		return std::string(info.param.name);
 	});
+
+class EfaProtoMrCacheAccessTest : public Test
+{
+	protected:
+	struct efa_resource resource = {};
+	struct fid_mr *mr = nullptr;
+	char buf[64] = {};
+
+	void SetUp() override
+	{
+		struct fi_info *hints;
+
+		if (!efa_test_memhooks_monitor_built())
+			GTEST_SKIP() << "memhooks monitor not built";
+
+		hints = efa_test_alloc_default_hints(FI_EP_RDM, EFA_FABRIC_NAME);
+		ASSERT_NE(hints, nullptr);
+		hints->domain_attr->mr_mode &= ~FI_MR_LOCAL;
+		ASSERT_NO_FATAL_FAILURE(efa_test_resource_getinfo(&resource, hints));
+
+		efa_test_mr_monitor_save();
+		saved = true;
+		efa_test_mr_monitor_set_default(EFA_TEST_MR_MONITOR_MEMHOOKS,
+						nullptr);
+
+		ASSERT_NO_FATAL_FAILURE(efa_test_resource_open(&resource));
+		ASSERT_EQ(efa_test_proto_domain_mr_cache_monitor(resource.domain),
+			  EFA_TEST_MR_MONITOR_MEMHOOKS);
+	}
+
+	void TearDown() override
+	{
+		if (mr)
+			EXPECT_EQ(fi_close(&mr->fid), 0);
+		efa_test_resource_destruct(&resource);
+		if (saved)
+			efa_test_mr_monitor_restore();
+	}
+
+	int verify(uint64_t access)
+	{
+		return efa_test_proto_mr_map_verify(resource.domain, buf,
+						    sizeof(buf), fi_mr_key(mr),
+						    access);
+	}
+
+	private:
+	bool saved = false;
+};
+
+TEST_F(EfaProtoMrCacheAccessTest, cached_mr_denies_remote_write)
+{
+	ASSERT_EQ(efa_test_proto_mr_cache_reg(resource.domain, buf, sizeof(buf),
+					      FI_REMOTE_READ, &mr),
+		  0);
+	ASSERT_NE(mr, nullptr);
+
+	EXPECT_EQ(verify(FI_SEND | FI_RECV | FI_READ | FI_WRITE), 0);
+	EXPECT_EQ(verify(FI_REMOTE_READ), 0);
+	EXPECT_EQ(verify(FI_REMOTE_WRITE), -FI_EACCES);
+	EXPECT_EQ(verify(FI_REMOTE_READ | FI_REMOTE_WRITE), -FI_EACCES);
+}
