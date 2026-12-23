@@ -74,6 +74,8 @@
 	atomicExch((unsigned int *)(ptr), (val))
   #define EFA_XPU_ATOMIC_ADD(ptr, val) \
 	atomicAdd((unsigned int *)(ptr), (val))
+  #define EFA_XPU_ATOMIC_CAS_BLOCK(ptr, exp, des) \
+	atomicCAS_block((unsigned int *)(ptr), (exp), (des))
   #define EFA_XPU_ATOMIC_ADD64(ptr, val) \
 	atomicAdd((unsigned long long *)(ptr), (unsigned long long)(val))
   #define EFA_XPU_ATOMIC_MIN(ptr, val) \
@@ -120,6 +122,12 @@
 	atomicExch((unsigned int *)(ptr), (val))
   #define EFA_XPU_ATOMIC_ADD(ptr, val) \
 	atomicAdd((unsigned int *)(ptr), (val))
+  #define EFA_XPU_ATOMIC_CAS_BLOCK(ptr, exp, des) \
+	({ unsigned int _e = (exp); \
+	   __hip_atomic_compare_exchange_strong((unsigned int *)(ptr), &_e, \
+		(des), __ATOMIC_RELAXED, __ATOMIC_RELAXED, \
+		__HIP_MEMORY_SCOPE_WORKGROUP); \
+	   _e; })
   #define EFA_XPU_ATOMIC_ADD64(ptr, val) \
 	atomicAdd((unsigned long long *)(ptr), (unsigned long long)(val))
   #define EFA_XPU_ATOMIC_MIN(ptr, val) \
@@ -174,6 +182,8 @@
   #define EFA_XPU_ATOMIC_EXCH(ptr, val) \
 	({ unsigned int _o = *(unsigned int *)(ptr); \
 	   *(unsigned int *)(ptr) = (val); _o; })
+  #define EFA_XPU_ATOMIC_CAS_BLOCK(ptr, exp, des) \
+	EFA_XPU_ATOMIC_CAS(ptr, exp, des)
   #define EFA_XPU_ATOMIC_ADD(ptr, val) \
 	({ unsigned int _o = *(unsigned int *)(ptr); \
 	   *(unsigned int *)(ptr) = _o + (val); _o; })
@@ -622,14 +632,36 @@ efa_xpu_set_rx_desc(struct efa_io_rx_desc *rqe, uint64_t addr, size_t len,
 			 (last ? EFA_IO_RX_DESC_LAST_MASK : 0);
 }
 
+/**
+ * Move the cursor @ptr from @exp to @des with the narrowest atomic the
+ * caller's @sharing_mode needs, and return the value it held, as a compare
+ * and swap does. With FI_XPU_SHARE_SINGLE no other thread moves it, so a store
+ * does; with FI_XPU_SHARE_GROUP only the work group's threads do, so a block
+ * scope compare and swap does. Any other mode keeps device scope.
+ */
+FI_XPU_FUNC uint32_t
+efa_xpu_cursor_cas(uint32_t *ptr, uint32_t exp, uint32_t des, int sharing_mode)
+{
+	switch (sharing_mode) {
+	case FI_XPU_SHARE_SINGLE:
+		EFA_XPU_STORE(ptr, des);
+		return exp;
+	case FI_XPU_SHARE_GROUP:
+		return EFA_XPU_ATOMIC_CAS_BLOCK(ptr, exp, des);
+	default:
+		return EFA_XPU_ATOMIC_CAS(ptr, exp, des);
+	}
+}
+
 /*
  * Work queue production
  *
  * Posting is lock free. A poster claims a run of slots, one per descriptor,
- * with a compare and swap of pc, writes its descriptors, then rings the
+ * by moving pc (efa_xpu_cursor_cas()), writes its descriptors, then rings the
  * doorbell once released reaches its first slot. Claiming keeps posters out
  * of each other's slots; ringing in slot order keeps the doorbell from naming
- * a descriptor still being written.
+ * a descriptor still being written. With FI_XPU_SHARE_SINGLE the caller is the
+ * only poster, so released is always its first slot and is not waited on.
  */
 
 /**
@@ -729,11 +761,11 @@ efa_xpu_wq_wait_handoffs(struct efa_xpu_wq *wq, uint32_t b)
  * entries up to the first busy one (efa_xpu_wq_slot_free()). The rest get
  * -FI_EAGAIN. The leader claims with a compare and swap of pc and retries if
  * another poster claimed in between, and looks once more after a refusal
- * (efa_xpu_wq_wait_handoffs()).
+ * (efa_xpu_wq_wait_handoffs()) unless it is the only poster.
  */
 FI_XPU_FUNC uint32_t
 efa_xpu_wq_claim(struct efa_xpu_wq *wq, struct efa_xpu_group *g,
-		 uint32_t *base)
+		 uint32_t *base, int sharing_mode)
 {
 	uint32_t want = (uint32_t) g->size;
 	uint32_t b = 0, n, looked_b = 0;
@@ -752,9 +784,11 @@ efa_xpu_wq_claim(struct efa_xpu_wq *wq, struct efa_xpu_group *g,
 		if (g->leader) {
 			n = efa_xpu_wq_room(wq, b, n, &fresh);
 			/* ~0u: another poster claimed first, look again. */
-			if (n && EFA_XPU_ATOMIC_CAS(&wq->pc, b, b + n) != b)
+			if (n && efa_xpu_cursor_cas(&wq->pc, b, b + n,
+						    sharing_mode) != b)
 				n = ~0u;
-			else if (!n && (!looked || looked_b != b)) {
+			else if (!n && sharing_mode != FI_XPU_SHARE_SINGLE &&
+				 (!looked || looked_b != b)) {
 				n = efa_xpu_wq_wait_handoffs(wq, b);
 				looked = 1;
 				looked_b = b;
@@ -828,15 +862,16 @@ efa_xpu_wq_wait_room(struct efa_xpu_wq *wq, uint32_t base, uint32_t count)
  */
 FI_XPU_FUNC void
 efa_xpu_wq_handoff(struct efa_xpu_wq *wq, uint32_t base, uint32_t count,
-		   int defer, int solo)
+		   int defer, int solo, int sharing_mode)
 {
 	uint32_t next = base + count;
 	uint32_t db_rung;
 	int fresh = 0;
 
 	/* Take the turn in slot order, which keeps the doorbell sane. */
-	while (EFA_XPU_LOAD(&wq->released) != base)
-		;
+	if (sharing_mode != FI_XPU_SHARE_SINGLE)
+		while (EFA_XPU_LOAD(&wq->released) != base)
+			;
 
 	if (solo)
 		EFA_XPU_FENCE_SYSTEM();
@@ -891,11 +926,12 @@ struct efa_xpu_post {
 	int active;		/* this thread writes this chunk */
 	int open;		/* a chunk is open */
 	int defer;		/* FI_MORE: leave the doorbell */
+	int sharing_mode;	/* the caller's FI_XPU_SHARE_* */
 };
 
 FI_XPU_FUNC void
 efa_xpu_post_begin(struct efa_xpu_post *p, struct efa_xpu_wq *wq,
-		   struct efa_xpu_group *g, uint64_t flags)
+		   struct efa_xpu_group *g, uint64_t flags, int sharing_mode)
 {
 	uint32_t base = 0;
 
@@ -908,9 +944,10 @@ efa_xpu_post_begin(struct efa_xpu_post *p, struct efa_xpu_wq *wq,
 	p->active = 0;
 	p->open = 0;
 	p->defer = efa_xpu_group_all(g, !!(flags & FI_MORE));
+	p->sharing_mode = sharing_mode;
 
 	/* One claim for the batch, which is what makes the run contiguous. */
-	p->size = efa_xpu_wq_claim(wq, g, &base);
+	p->size = efa_xpu_wq_claim(wq, g, &base, sharing_mode);
 	p->base = base;
 
 	/* Lanes refused return an error, which must flush deferred work. */
@@ -967,7 +1004,7 @@ efa_xpu_post_close(struct efa_xpu_post *p)
 	 */
 	if (g->size == 1) {
 		efa_xpu_wq_handoff(p->wq, p->chunk_base, p->chunk_size,
-				   p->defer, 1);
+				   p->defer, 1, p->sharing_mode);
 		p->open = 0;
 		return;
 	}
@@ -981,7 +1018,7 @@ efa_xpu_post_close(struct efa_xpu_post *p)
 
 	if (g->leader)
 		efa_xpu_wq_handoff(p->wq, p->chunk_base, p->chunk_size,
-				   p->defer, 0);
+				   p->defer, 0, p->sharing_mode);
 
 	/*
 	 * Hold the group until the chunk is handed on, so the next chunk sees a
@@ -1057,13 +1094,13 @@ efa_xpu_set_wrid(struct efa_io_tx_meta_desc *md, void *context)
 FI_XPU_FUNC int
 efa_xpu_post_wqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
 		       struct efa_io_tx_wqe_128 *wqe, void *context,
-		       uint64_t flags)
+		       uint64_t flags, int sharing_mode)
 {
 	/* A 128-byte entry takes the whole WQE, any other entry 64 bytes. */
 	int wide = ep->sq.entry_size >= (uint32_t)sizeof(*wqe);
 	struct efa_xpu_post p;
 
-	efa_xpu_post_begin(&p, &ep->sq, g, flags);
+	efa_xpu_post_begin(&p, &ep->sq, g, flags, sharing_mode);
 
 	while (efa_xpu_post_next(&p)) {
 		uint32_t sq_offset;
@@ -1108,12 +1145,13 @@ efa_xpu_post_wqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
  */
 FI_XPU_FUNC int
 efa_xpu_post_wqe(struct efa_xpu_ep *ep, struct efa_io_tx_wqe_128 *wqe,
-		 void *context, uint64_t flags)
+		 void *context, uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_group batch;
 
 	efa_xpu_group_coalesce(&batch, ep);
-	return efa_xpu_post_wqe_batch(ep, &batch, wqe, context, flags);
+	return efa_xpu_post_wqe_batch(ep, &batch, wqe, context, flags,
+				      sharing_mode);
 }
 
 /**
@@ -1128,11 +1166,11 @@ efa_xpu_post_wqe(struct efa_xpu_ep *ep, struct efa_io_tx_wqe_128 *wqe,
 FI_XPU_FUNC int
 efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
 		       void *buf, size_t len, uint32_t lkey, void *context,
-		       uint64_t flags)
+		       uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_post p;
 
-	efa_xpu_post_begin(&p, &ep->rq, g, flags);
+	efa_xpu_post_begin(&p, &ep->rq, g, flags, sharing_mode);
 
 	while (efa_xpu_post_next(&p)) {
 		struct efa_io_rx_desc rqe;
@@ -1175,13 +1213,13 @@ efa_xpu_post_rqe_batch(struct efa_xpu_ep *ep, struct efa_xpu_group *g,
  */
 FI_XPU_FUNC int
 efa_xpu_post_rqe(struct efa_xpu_ep *ep, void *buf, size_t len, uint32_t lkey,
-		 void *context, uint64_t flags)
+		 void *context, uint64_t flags, int sharing_mode)
 {
 	struct efa_xpu_group batch;
 
 	efa_xpu_group_coalesce(&batch, ep);
 	return efa_xpu_post_rqe_batch(ep, &batch, buf, len, lkey, context,
-				      flags);
+				      flags, sharing_mode);
 }
 
 /* Start a send queue descriptor for @op_type to @peer. */
