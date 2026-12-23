@@ -740,13 +740,15 @@ int efa_proto_mr_cache_entry_reg(struct ofi_mr_cache *cache,
 			       struct ofi_mr_entry *entry)
 {
 	int ret = 0;
-	/* TODO
-	 * Since, access is not passed as a parameter to efa_proto_mr_cache_entry_reg,
-	 * for now we will set access to all supported access modes. Once access
-	 * information is available this can be removed.
+	/*
+	 * The MR cache does not pass the requested access to this function, so
+	 * register with every access an internal registration can need.
+	 * Exclude FI_REMOTE_WRITE: the read based protocols send the key of a
+	 * cached MR to the peer, which must only be able to read with it.
+	 * TODO: use the requested access once the MR cache passes it.
 	 * Issue: https://github.com/ofiwg/libfabric/issues/5677
 	 */
-	uint64_t access = EFA_MR_SUPPORTED_PERMISSIONS;
+	uint64_t access = EFA_MR_SUPPORTED_PERMISSIONS & ~FI_REMOTE_WRITE;
 	struct fi_mr_attr attr = {0};
 	struct efa_mr *efa_mr = (struct efa_mr *)entry->data;
 
