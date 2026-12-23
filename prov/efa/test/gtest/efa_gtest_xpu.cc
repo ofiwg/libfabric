@@ -397,6 +397,52 @@ class EfaXpuExportTest : public Test
 	}
 };
 
+/*
+ * Without the send queue's 64-bit request ID a kernel's work request cannot
+ * carry its context, so the send queue gets a context table, as the receive
+ * queue always does, rather than the export being refused. Both tables are
+ * read by the host here, so the host poll is pointed at the same memory the
+ * device writes.
+ */
+TEST_F(EfaXpuExportTest, ep_export_without_64_bit_request_id_uses_a_send_context_table)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct efa_xpu_ep *dev_ep;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	sq_has_req_id_64_bit = 0;
+	expect_qp_wqs_query(true);
+
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	ASSERT_NE(dev_ep->sq.ctx, nullptr);
+	ASSERT_NE(dev_ep->rq.ctx, nullptr);
+	EXPECT_EQ((const void *) dev_ep->sq.ctx,
+		  efa_test_xpu_qp_ctx(resource.ep, false));
+	EXPECT_EQ((const void *) dev_ep->rq.ctx,
+		  efa_test_xpu_qp_ctx(resource.ep, true));
+}
+
+/* With 64-bit request IDs the send queue carries its contexts itself. */
+TEST_F(EfaXpuExportTest, ep_export_with_64_bit_request_id_has_only_a_receive_context_table)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct efa_xpu_ep *dev_ep;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	EXPECT_EQ(dev_ep->sq.ctx, nullptr);
+	EXPECT_EQ(efa_test_xpu_qp_ctx(resource.ep, false), nullptr);
+	ASSERT_NE(dev_ep->rq.ctx, nullptr);
+	EXPECT_EQ((const void *) dev_ep->rq.ctx,
+		  efa_test_xpu_qp_ctx(resource.ep, true));
+}
+
 /* The endpoint, not the negotiation, is what decides the data path it uses. */
 TEST_F(EfaXpuExportTest, ep_export_requires_the_direct_data_path)
 {
@@ -413,6 +459,22 @@ TEST_F(EfaXpuExportTest, ep_export_requires_the_direct_data_path)
 	EXPECT_EQ(xpu_ep.fid.prov_ctx, 0u);
 
 	efa_test_xpu_set_ep_data_path_direct(resource.ep, saved);
+}
+
+/*
+ * A kernel's receive carries its receive queue slot as the request ID, with no
+ * host generation bits and no host wrid entry, so once the receive queue is
+ * exported a host poll has to take the IDs as they are.
+ */
+TEST_F(EfaXpuExportTest, ep_export_hands_the_receive_queue_to_the_device)
+{
+	struct fid_xpu_ep xpu_ep = {};
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	EXPECT_EQ(efa_test_xpu_qp_ctx(resource.ep, true), nullptr);
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	EXPECT_NE(efa_test_xpu_qp_ctx(resource.ep, true), nullptr);
 }
 
 /*

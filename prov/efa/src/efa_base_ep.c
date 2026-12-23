@@ -993,6 +993,20 @@ struct efa_cq *efa_base_ep_get_rx_cq(struct efa_base_ep *ep)
 	return ep->util_ep.rx_cq ? container_of(ep->util_ep.rx_cq, struct efa_cq, util_cq) : NULL;
 }
 
+/*
+ * The CQs the QP reports to: the one bound for each direction, else the
+ * other. NULL only on an endpoint bound to no CQ.
+ */
+void efa_base_ep_get_qp_cqs(struct efa_base_ep *ep, struct efa_cq **scq,
+			    struct efa_cq **rcq)
+{
+	struct efa_cq *tx = efa_base_ep_get_tx_cq(ep);
+	struct efa_cq *rx = efa_base_ep_get_rx_cq(ep);
+
+	*scq = tx ? tx : rx;
+	*rcq = rx ? rx : tx;
+}
+
 /**
  * @brief check the in order aligned 128 bytes support for a given ibv_wr_op code
  *
@@ -1184,8 +1198,7 @@ int efa_base_ep_create_and_enable_qp(struct efa_base_ep *ep)
 		return -FI_ENOCQ;
 	}
 
-	scq = txcq ? txcq : rxcq;
-	rcq = rxcq ? rxcq : txcq;
+	efa_base_ep_get_qp_cqs(ep, &scq, &rcq);
 
 	/*
 	 * Two locks are required for QP table thread safety:

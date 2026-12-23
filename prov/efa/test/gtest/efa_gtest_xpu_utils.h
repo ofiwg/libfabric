@@ -66,6 +66,12 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 			       const struct efa_test_xpu_wq_geometry *sq,
 			       const struct efa_test_xpu_wq_geometry *rq);
 
+/**
+ * @brief The context table a host poll of the endpoint's QP reads for its send
+ * queue (@rq false) or receive queue (@rq true), or NULL.
+ */
+const void *efa_test_xpu_qp_ctx(struct fid_ep *ep, bool rq);
+
 #ifdef __cplusplus
 }
 #endif

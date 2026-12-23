@@ -78,3 +78,18 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 	return -FI_EOPNOTSUPP;
 #endif
 }
+
+const void *efa_test_xpu_qp_ctx(struct fid_ep *ep_fid, bool rq)
+{
+	struct efa_base_ep *base_ep =
+		container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid);
+
+#if HAVE_EFA_DATA_PATH_DIRECT
+	return rq ? base_ep->qp->data_path_direct_qp.rq_xpu_ctx :
+		    base_ep->qp->data_path_direct_qp.sq_xpu_ctx;
+#else
+	(void) base_ep;
+	(void) rq;
+	return NULL;
+#endif
+}
