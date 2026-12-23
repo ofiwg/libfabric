@@ -367,14 +367,16 @@ def build_pmc_test_stages() {
     def efa_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider efa --test-list test_pr_ci_fabtests test_run_efa_unit_tests ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
     def efa_hpc_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider efa --test-list test_pr_ci_fabtests test_pr_ci_imb test_run_efa_unit_tests ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
     def efa_hpc_dso_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider efa --test-list test_pr_ci_fabtests test_pr_ci_imb test_run_efa_unit_tests test_pr_ci_dso ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
+    // A struct layout can differ by architecture: one x86_64 and one aarch64 stage run the struct ordering build
+    def efa_struct_ordering_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider efa --test-list test_pr_ci_fabtests test_run_efa_unit_tests test_efa_struct_ordering_build ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
     def tcp_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider tcp --enable-efa false --test-list test_pr_ci_fabtests test_run_efa_unit_tests ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
     def sockets_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider sockets --enable-efa false --test-list test_pr_ci_fabtests test_run_efa_unit_tests ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
     def sm2_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider sm2 --enable-efa false --test-list test_pr_ci_fabtests test_run_efa_unit_tests ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
     def shm_addl_args = "${timeout} ${generic_pf} --test-libfabric-provider shm --enable-efa false --test-list test_pr_ci_fabtests test_run_efa_unit_tests ${job_args}${persistent_manual_cluster_addl_args}${container_addl_args}"
 
     // Multi Node Tests - EFA
-    stages["pmc_2_c5n_ubuntu2604_efa"]              = get_test_stage_with_lock_persistent("pmc_2_c5n_ubuntu2604_efa",              "c5n",        2, efa_addl_args)
-    stages["pmc_2_c7g_ubuntu2404_efa"]              = get_test_stage_with_lock_persistent("pmc_2_c7g_ubuntu2404_efa",              "c7g-ub24",   2, efa_addl_args)
+    stages["pmc_2_c5n_ubuntu2604_efa"]              = get_test_stage_with_lock_persistent("pmc_2_c5n_ubuntu2604_efa",              "c5n",        2, efa_struct_ordering_addl_args)
+    stages["pmc_2_c7g_ubuntu2404_efa"]              = get_test_stage_with_lock_persistent("pmc_2_c7g_ubuntu2404_efa",              "c7g-ub24",   2, efa_struct_ordering_addl_args)
     stages["pmc_2_c7gn_ubuntu2204_efa"]             = get_test_stage_with_lock_persistent("pmc_2_c7gn_ubuntu2204_efa",             "c7gn",       2, efa_addl_args)
     stages["pmc_2_hpc7g_rhel9_efa"]                 = get_test_stage_with_lock_persistent("pmc_2_hpc7g_rhel9_efa",                 "hpc7g",      2, efa_hpc_addl_args)
     stages["pmc_2_g4dn_alinux2023_efa"]             = get_test_stage_with_lock_persistent("pmc_2_g4dn_alinux2023_efa",             "g4dn",       2, efa_addl_args)
