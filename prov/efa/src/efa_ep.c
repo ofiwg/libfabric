@@ -643,8 +643,7 @@ static int efa_ep_open_flags(struct fid_domain *domain_fid,
 
 err_ep_destroy:
 	efa_base_ep_destruct(ep);
-	if (ep)
-		ofi_freealign(ep);
+	ofi_freealign(ep);
 	fi_freeinfo(ep_info);
 	return ret;
 }
