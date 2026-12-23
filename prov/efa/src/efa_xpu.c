@@ -332,11 +332,21 @@ void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state)
 	if (state->dev_ep)
 		efa_xpu_free(xctx, state->dev_ep);
 
+	if (state->wq_credit_host) {
+		efa_xpu_unimport(xctx, state->wq_credit_host);
+		free(state->wq_credit_host);
+	} else if (state->wq_credit_dev) {
+		ofi_hmem_dev_unregister(xctx->attr.iface,
+					state->wq_credit_handle);
+		efa_xpu_free(xctx, state->wq_credit_dev);
+	}
+
 	for (i = 0; i < EFA_XPU_WQ_CNT; i++) {
 		if (state->ctx_table[i]) {
 			efa_xpu_unimport(xctx, state->ctx_table[i]);
 			free(state->ctx_table[i]);
 		}
+		free(state->ctx_slot_cnt[i]);
 	}
 
 	free(state);
@@ -370,7 +380,8 @@ static void efa_xpu_qp_set_ctx(struct efa_base_ep *base_ep, int wq_idx,
  * finds it (device stores are posted PCIe writes, coherent for the host poll).
  * Completions can return out of order, so a poster also checks a per-slot
  * count of consumed completions before reusing an entry
- * (efa_xpu_wq_slot_free()).
+ * (efa_xpu_wq_slot_free()); the counts share the WQ credit memory with the
+ * done cursors (efa_xpu_ep_wq_credit_setup()).
  */
 static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
 				struct efa_base_ep *base_ep,
@@ -425,6 +436,132 @@ static int efa_xpu_ep_ctx_setup(struct efa_xpu_ctx *xctx,
 }
 
 /*
+ * Give the endpoint's queues their WQ credit memory, which the host CQ read
+ * publishes to: device memory registered for host stores (gdrcopy for CUDA),
+ * so waiting posters read locally; failing that, a host page mapped for the
+ * device, read by a poster only when its cached view says the queue is full.
+ * If neither works the export fails: every exported queue has a done cursor.
+ *
+ * Depths are the endpoint's advertised ones, so a CQ sized for tx + rx depth
+ * cannot overflow. A post gets -FI_EAGAIN until descriptors older than the
+ * depth complete, and only those older than the staging limit are known to
+ * be rung (efa_xpu_wq_room()), so a staging limit not below the depth is
+ * lowered to half the depth.
+ *
+ * Queues with a context table also get slot counts here, after the cursors,
+ * so a late completion's context is not overwritten.
+ */
+static int efa_xpu_ep_wq_credit_setup(struct efa_xpu_ctx *xctx,
+				      struct efa_base_ep *base_ep,
+				      struct efa_xpu_ep_state *state,
+				      struct efa_xpu_ep *h_ep)
+{
+	struct efa_cq *cq[EFA_XPU_WQ_CNT];
+	struct efa_xpu_wq *wq[EFA_XPU_WQ_CNT] = {
+		[EFA_XPU_SQ] = &h_ep->sq,
+		[EFA_XPU_RQ] = &h_ep->rq,
+	};
+	uint32_t depth[EFA_XPU_WQ_CNT];
+	bool slots = false;
+	size_t page = ofi_get_page_size();
+	size_t size = 64;	/* the cursors, then the slot counts */
+	void *dev = NULL, *zero;
+	int i, ret;
+
+	/* Never NULL: an enabled endpoint is bound to at least one CQ. */
+	efa_base_ep_get_qp_cqs(base_ep, &cq[EFA_XPU_SQ], &cq[EFA_XPU_RQ]);
+	/*
+	 * Use the advertised depths (what the QP was created with and what
+	 * applications size CQs from), not the possibly larger rings, or a
+	 * kernel could overflow a CQ sized for tx + rx depth.
+	 */
+	depth[EFA_XPU_SQ] = MIN(h_ep->sq.queue_mask + 1,
+				(uint32_t) efa_base_ep_get_tx_pool_size(base_ep));
+	depth[EFA_XPU_RQ] = MIN(h_ep->rq.queue_mask + 1,
+				(uint32_t) efa_base_ep_get_rx_pool_size(base_ep));
+
+	/*
+	 * Ringing early is always safe, so a queue whose depth is within its
+	 * staging limit (max_batch) rings at least every half queue.
+	 */
+	for (i = 0; i < EFA_XPU_WQ_CNT; i++) {
+		if (depth[i] <= wq[i]->max_batch)
+			wq[i]->max_batch = depth[i] / 2;
+
+		if (state->ctx_table[i]) {
+			uint32_t entries = wq[i]->queue_mask + 1;
+
+			state->ctx_slot_cnt[i] = calloc(entries,
+							sizeof(uint32_t));
+			if (!state->ctx_slot_cnt[i])
+				return -FI_ENOMEM;
+			state->ctx_slot_off[i] = size;
+			size += ofi_get_aligned_size(entries * sizeof(uint32_t),
+						     64);
+			slots = true;
+		}
+	}
+	zero = calloc(1, size);
+	if (!zero)
+		return -FI_ENOMEM;
+	ret = efa_xpu_alloc(xctx, size, 64, 0, &dev, NULL, NULL);
+	if (!ret)
+		ret = ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device,
+				       dev, zero, size);
+	free(zero);
+	if (!ret)
+		ret = ofi_hmem_dev_register(xctx->attr.iface, dev, size,
+					    &state->wq_credit_handle);
+	if (!ret) {
+		state->wq_credit_dev = dev;
+	} else {
+		if (dev)
+			efa_xpu_free(xctx, dev);
+		dev = NULL;
+
+		size = ofi_get_aligned_size(size, page);
+		ret = ofi_memalign(&state->wq_credit_host, page, size);
+		if (!ret) {
+			memset(state->wq_credit_host, 0, size);
+			ret = efa_xpu_import(xctx, state->wq_credit_host, size,
+					     FI_XPU_IMPORT_DEVICEMAP, &dev);
+		}
+		if (ret) {
+			free(state->wq_credit_host);
+			state->wq_credit_host = NULL;
+			EFA_WARN(FI_LOG_EP_CTRL,
+				 "no device memory for the XPU done cursors%s: "
+				 "%d\n", slots ? " and slot counts" : "", ret);
+			return ret;
+		}
+		state->wq_credit_dev = dev;
+	}
+
+	for (i = 0; i < EFA_XPU_WQ_CNT; i++) {
+		if (state->ctx_slot_cnt[i])
+			wq[i]->slot_done = (uint32_t *)
+				((char *) state->wq_credit_dev +
+				 state->ctx_slot_off[i]);
+		wq[i]->done = (uint32_t *) state->wq_credit_dev + i;
+		wq[i]->depth = depth[i];
+		wq[i]->done_seen = 0;
+	}
+
+	/*
+	 * Start publishing under the CQs' lock, so a read in progress never
+	 * sees half of it.
+	 */
+	efa_cq_lock_ep_list(base_ep);
+	for (i = 0; i < EFA_XPU_WQ_CNT; i++) {
+		state->cq[i] = cq[i];
+		cq[i]->xpu.publishers++;
+		cq[i]->ibv_cq.need_xpu_publish = true;
+	}
+	efa_cq_unlock_ep_list(base_ep);
+	return 0;
+}
+
+/*
  * Release the endpoint's XPU state, first taking it out of reach of a host CQ
  * read that may be using it.
  */
@@ -436,7 +573,18 @@ void efa_xpu_ep_detach(struct efa_base_ep *base_ep)
 	if (!state)
 		return;
 
+	efa_cq_lock_ep_list(base_ep);
+	for (i = 0; i < EFA_XPU_WQ_CNT; i++) {
+		struct efa_cq *cq = state->cq[i];
+
+		if (!cq)
+			continue;
+		cq->xpu.publishers--;
+		cq->ibv_cq.need_xpu_publish = cq->xpu.publishers > 0;
+		state->cq[i] = NULL;
+	}
 	base_ep->xpu_state = NULL;
+	efa_cq_unlock_ep_list(base_ep);
 
 	/* Take the context tables out of the host poll's reach before they are
 	 * freed. */
@@ -681,6 +829,10 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 
 		ret = efa_xpu_ep_ctx_setup(xctx, base_ep, state, &h_ep,
 					   support_sq_req_id_64);
+		if (ret)
+			goto err_destroy_state;
+
+		ret = efa_xpu_ep_wq_credit_setup(xctx, base_ep, state, &h_ep);
 		if (ret)
 			goto err_destroy_state;
 

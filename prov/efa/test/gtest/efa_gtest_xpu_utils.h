@@ -67,6 +67,12 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 			       const struct efa_test_xpu_wq_geometry *rq);
 
 /**
+ * @brief How many XPU endpoint queues a read of this CQ publishes a done
+ * cursor for.
+ */
+int efa_test_xpu_cq_publishers(struct fid_cq *cq);
+
+/**
  * @brief The context table a host poll of the endpoint's QP reads for its send
  * queue (@rq false) or receive queue (@rq true), or NULL.
  */

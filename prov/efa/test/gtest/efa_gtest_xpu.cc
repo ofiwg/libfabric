@@ -422,6 +422,12 @@ TEST_F(EfaXpuExportTest, ep_export_without_64_bit_request_id_uses_a_send_context
 		  efa_test_xpu_qp_ctx(resource.ep, false));
 	EXPECT_EQ((const void *) dev_ep->rq.ctx,
 		  efa_test_xpu_qp_ctx(resource.ep, true));
+
+	/* Each table comes with its per-slot completion counts, all zero. */
+	ASSERT_NE(dev_ep->sq.slot_done, nullptr);
+	ASSERT_NE(dev_ep->rq.slot_done, nullptr);
+	EXPECT_EQ(dev_ep->sq.slot_done[0], 0u);
+	EXPECT_EQ(dev_ep->rq.slot_done[dev_ep->rq.queue_mask], 0u);
 }
 
 /* With 64-bit request IDs the send queue carries its contexts itself. */
@@ -437,8 +443,10 @@ TEST_F(EfaXpuExportTest, ep_export_with_64_bit_request_id_has_only_a_receive_con
 	dev_ep = device_ep(xpu_ep);
 
 	EXPECT_EQ(dev_ep->sq.ctx, nullptr);
+	EXPECT_EQ(dev_ep->sq.slot_done, nullptr);
 	EXPECT_EQ(efa_test_xpu_qp_ctx(resource.ep, false), nullptr);
 	ASSERT_NE(dev_ep->rq.ctx, nullptr);
+	EXPECT_NE(dev_ep->rq.slot_done, nullptr);
 	EXPECT_EQ((const void *) dev_ep->rq.ctx,
 		  efa_test_xpu_qp_ctx(resource.ep, true));
 }
@@ -461,6 +469,98 @@ TEST_F(EfaXpuExportTest, ep_export_requires_the_direct_data_path)
 	efa_test_xpu_set_ep_data_path_direct(resource.ep, saved);
 }
 
+TEST_F(EfaXpuExportTest, ep_export_publishes_queue_geometry)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct efa_xpu_ep *dev_ep;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+
+	EXPECT_EQ(xpu_ep.fid.fclass, (uint32_t) FI_CLASS_EP);
+	EXPECT_EQ(xpu_ep.fid.prov_id, (uint32_t) FI_XPU_PROV_EFA);
+	ASSERT_NE(xpu_ep.fid.prov_ctx, 0u);
+
+	/*
+	 * The device struct and the done cursors a host CQ read publishes
+	 * allocated; both rings, both doorbells and the receive context table,
+	 * which the host reads here, mapped.
+	 */
+	EXPECT_EQ(g_xpu.alloc_calls, 2u);
+	EXPECT_EQ(g_xpu.import_calls, 5u);
+
+	dev_ep = device_ep(xpu_ep);
+	/* Stamped with the exporting library's version, and accepted by the
+	 * device-side compatibility check compiled from the same header. */
+	EXPECT_EQ(dev_ep->version, fi_version());
+	EXPECT_TRUE(efa_xpu_ep_compat(dev_ep));
+
+	EXPECT_EQ(dev_ep->sq.queue_mask, XPU_TEST_SQ_ENTRIES - 1);
+	EXPECT_EQ(dev_ep->sq.queue_size_shift, (uint32_t) XPU_TEST_SQ_SHIFT);
+
+	/* The QP generation a host CQ read checks in a 16-bit request ID. */
+	EXPECT_EQ(dev_ep->sq.shifted_gen,
+		  efa_test_xpu_ep_shifted_gen(resource.ep, 0));
+	EXPECT_EQ(dev_ep->rq.shifted_gen,
+		  efa_test_xpu_ep_shifted_gen(resource.ep, 1));
+	EXPECT_EQ(dev_ep->sq.max_batch, XPU_TEST_SQ_MAX_BATCH);
+	EXPECT_EQ(dev_ep->sq.entry_size, XPU_TEST_SQ_ENTRY_SIZE);
+	EXPECT_EQ(dev_ep->sq.buf, sq_ring.data());
+	EXPECT_EQ(dev_ep->sq.db, &sq_db);
+	/*
+	 * Nothing reserved, nothing handed on, no doorbell rung, and the first
+	 * pass over the ring carries phase 0 - the three cursors a kernel needs
+	 * to produce into the queue without a lock.
+	 */
+	EXPECT_EQ(dev_ep->sq.pc, 0u);
+	EXPECT_EQ(dev_ep->sq.released, 0u);
+	EXPECT_EQ(dev_ep->sq.db_rung, 0u);
+	EXPECT_EQ(dev_ep->sq.init_phase, 0);
+	EXPECT_EQ(dev_ep->sq.queue_mask, XPU_TEST_SQ_ENTRIES - 1);
+
+	EXPECT_EQ(dev_ep->rq.queue_mask, XPU_TEST_RQ_ENTRIES - 1);
+	EXPECT_EQ(dev_ep->rq.queue_size_shift, (uint32_t) XPU_TEST_RQ_SHIFT);
+	EXPECT_EQ(dev_ep->rq.max_batch, XPU_TEST_RQ_MAX_BATCH);
+	EXPECT_EQ(dev_ep->rq.entry_size, XPU_TEST_RQ_ENTRY_SIZE);
+	EXPECT_EQ(dev_ep->rq.buf, rq_ring.data());
+	EXPECT_EQ(dev_ep->rq.db, &rq_db);
+	EXPECT_EQ(dev_ep->rq.pc, 0u);
+	EXPECT_EQ(dev_ep->rq.released, 0u);
+	EXPECT_EQ(dev_ep->rq.db_rung, 0u);
+	EXPECT_EQ(dev_ep->rq.init_phase, 0);
+}
+
+/*
+ * Completions read on the host free queue slots the device posts into, so an
+ * endpoint whose CQ the host reads gets a done cursor per queue: device memory
+ * the CQ read publishes into, and the depth a poster waits against.
+ */
+TEST_F(EfaXpuExportTest, ep_export_with_a_host_cq_publishes_done_cursors)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct efa_xpu_ep *dev_ep;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	ASSERT_NE(dev_ep->sq.done, nullptr);
+	ASSERT_NE(dev_ep->rq.done, nullptr);
+	EXPECT_NE(dev_ep->sq.done, dev_ep->rq.done);
+	EXPECT_EQ(*dev_ep->sq.done, 0u);
+	EXPECT_EQ(*dev_ep->rq.done, 0u);
+	EXPECT_EQ(dev_ep->sq.depth, XPU_TEST_SQ_ENTRIES);
+	EXPECT_EQ(dev_ep->rq.depth, XPU_TEST_RQ_ENTRIES);
+	EXPECT_EQ(dev_ep->sq.done_seen, 0u);
+
+	/* One CQ serves both queues, so it publishes for two. */
+	EXPECT_EQ(efa_test_xpu_cq_publishers(resource.cq), 2);
+}
+
 /*
  * A kernel's receive carries its receive queue slot as the request ID, with no
  * host generation bits and no host wrid entry, so once the receive queue is
@@ -475,6 +575,35 @@ TEST_F(EfaXpuExportTest, ep_export_hands_the_receive_queue_to_the_device)
 	expect_qp_wqs_query(true);
 	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
 	EXPECT_NE(efa_test_xpu_qp_ctx(resource.ep, true), nullptr);
+}
+
+/*
+ * An endpoint is exported once. A second call hands back the same handle,
+ * without querying the queues again, touching the mappings a kernel may be
+ * using, or adding a second set of done cursor publishers to the CQ.
+ */
+TEST_F(EfaXpuExportTest, ep_export_twice_returns_the_same_handle)
+{
+	struct fid_xpu_ep first = {}, second = {};
+	unsigned allocs, imports;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &first), 0);
+	allocs = g_xpu.alloc_calls;
+	imports = g_xpu.import_calls;
+
+	/* The strict mock fails the test if the queues are queried again. */
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &second), 0);
+
+	EXPECT_EQ(second.fid.fclass, first.fid.fclass);
+	EXPECT_EQ(second.fid.prov_id, first.fid.prov_id);
+	EXPECT_EQ(second.fid.prov_ctx, first.fid.prov_ctx);
+	EXPECT_EQ(g_xpu.alloc_calls, allocs);
+	EXPECT_EQ(g_xpu.import_calls, imports);
+	EXPECT_EQ(g_xpu.free_calls, 0u);
+	EXPECT_EQ(g_xpu.unimport_calls, 0u);
+	EXPECT_EQ(efa_test_xpu_cq_publishers(resource.cq), 2);
 }
 
 /*

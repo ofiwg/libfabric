@@ -79,6 +79,13 @@ int efa_test_xpu_fill_wq_attrs(void *sq_attr, void *rq_attr,
 #endif
 }
 
+int efa_test_xpu_cq_publishers(struct fid_cq *cq_fid)
+{
+	struct efa_cq *cq = container_of(cq_fid, struct efa_cq, util_cq.cq_fid);
+
+	return cq->xpu.publishers;
+}
+
 const void *efa_test_xpu_qp_ctx(struct fid_ep *ep_fid, bool rq)
 {
 	struct efa_base_ep *base_ep =

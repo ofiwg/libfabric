@@ -33,6 +33,13 @@ enum efa_xpu_wq_idx {
  * Per-endpoint XPU state. Holds what fi_ep_export_xpu() obtained from the XPU
  * so that closing the endpoint gives it back. Per-queue arrays are indexed by
  * enum efa_xpu_wq_idx.
+ *
+ * WQ credit: what host CQ reads give back to the device by consuming
+ * completions of its queues. It comes in two kinds: the done cursor per queue,
+ * which bounds a post's room (efa_xpu_wq_room()), and the slot count per
+ * context table entry, which frees the entry for a new context
+ * (efa_xpu_wq_slot_free()). Both live in the WQ credit memory: the done
+ * cursors at offset 0, then the slot counts at ctx_slot_off.
  */
 struct efa_xpu_ep_state {
 	struct fid_xpu_ctx *xpu_ctx;
@@ -40,6 +47,39 @@ struct efa_xpu_ep_state {
 	/* Host addresses of the queue regions mapped for the device. */
 	void *imported[EFA_XPU_EP_MAX_IMPORTS];
 	size_t imported_cnt;
+
+	/*
+	 * The CQ each queue reports to, whose host reads publish the queue's
+	 * WQ credit. NULL until publishing starts.
+	 */
+	struct efa_cq *cq[EFA_XPU_WQ_CNT];
+
+	/*
+	 * Device address of the WQ credit memory, which the device reads: at
+	 * offset 0 the done cursors, one 32-bit word per queue, then the slot
+	 * counts of each queue with a context table, at ctx_slot_off.
+	 */
+	void *wq_credit_dev;
+	/*
+	 * NULL if the WQ credit memory is device memory, registered for host
+	 * stores (gdrcopy for CUDA). Otherwise, when that registration is not
+	 * available, the host page that backs it instead, mapped for the
+	 * device, which the host stores to directly.
+	 */
+	void *wq_credit_host;
+	/* The registration for host stores; unused with wq_credit_host. */
+	uint64_t wq_credit_handle;
+
+	/*
+	 * Host copy of the context table slot counts: per slot of the queue's
+	 * context table, the completions of that slot host CQ reads have
+	 * consumed. A post reuses a slot only once its count shows the earlier
+	 * context was taken (efa_xpu_wq_slot_free()). NULL for a queue without
+	 * a context table.
+	 */
+	uint32_t *ctx_slot_cnt[EFA_XPU_WQ_CNT];
+	/* Byte offset of the queue's slot counts in the WQ credit memory. */
+	size_t ctx_slot_off[EFA_XPU_WQ_CNT];
 
 	/* The context tables (see efa_xpu_ep_ctx_setup()), host pages mapped
 	 * for the device. */

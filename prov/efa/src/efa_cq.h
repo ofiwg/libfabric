@@ -24,6 +24,14 @@ struct efa_ibv_cq {
 	bool data_path_direct_enabled;
 	bool poll_active;
 	bool unsolicited_write_recv_enabled;
+	/*
+	 * XPU queues publish their completions through this CQ
+	 * (efa_cq_xpu_note_cqe()): set exactly when efa_cq_xpu::publishers is
+	 * not 0. The flag duplicates the count only for the cache: it is on
+	 * the line every read touches, while the count is at the end of
+	 * efa_cq, so a CQ without XPU queues checks it for free.
+	 */
+	bool need_xpu_publish;
 #if HAVE_EFA_DATA_PATH_DIRECT
 	struct efa_data_path_direct_cq data_path_direct;
 #endif
@@ -36,6 +44,15 @@ struct efa_ibv_cq {
 struct efa_ibv_cq_poll_list_entry {
 	struct dlist_entry	entry;
 	struct efa_ibv_cq	*cq;
+};
+
+/*
+ * XPU state of a CQ, kept together in one struct at the end of efa_cq, away
+ * from the lines a host read uses, so that more XPU CQ state can join it.
+ */
+struct efa_cq_xpu {
+	/* Queues publishing through the CQ. Changed under ep_list_lock. */
+	int publishers;
 };
 
 struct efa_cq {
@@ -57,6 +74,8 @@ struct efa_cq {
 	ofi_atomic32_t			nevents;
 	enum fi_wait_obj		wait_obj;
 	enum fi_cq_wait_cond	wait_cond;
+	/* XPU queues publishing done cursors through this CQ */
+	struct efa_cq_xpu		xpu;
 };
 
 extern struct fi_ops_cq efa_cq_ops;
