@@ -52,6 +52,7 @@ static uint32_t efa_test_bcast(struct efa_xpu_group *g, uint32_t val)
 }
 
 using testing::Invoke;
+using testing::Return;
 using testing::StrictMock;
 using testing::Test;
 using testing::Values;
@@ -575,6 +576,109 @@ TEST_F(EfaXpuExportTest, ep_export_hands_the_receive_queue_to_the_device)
 	expect_qp_wqs_query(true);
 	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
 	EXPECT_NE(efa_test_xpu_qp_ctx(resource.ep, true), nullptr);
+}
+
+/*
+ * Each consumed completion advances its own queue's cursor, and only that, and
+ * on a queue with a context table the count of the slot its request ID names.
+ * The cursors are published once, when the read ends, and the slot counts at
+ * once.
+ */
+TEST_F(EfaXpuExportTest, a_consumed_completion_advances_its_queue_cursor)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct efa_xpu_ep *dev_ep;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	efa_test_xpu_ep_update_wq_credit(resource.ep, false, 0);
+	efa_test_xpu_ep_update_wq_credit(resource.ep, false, 1);
+	efa_test_xpu_ep_update_wq_credit(resource.ep, false, 2);
+	efa_test_xpu_ep_update_wq_credit(resource.ep, true, 5);
+
+	EXPECT_EQ(*dev_ep->sq.done, 0u);
+	EXPECT_EQ(*dev_ep->rq.done, 0u);
+	efa_test_xpu_cq_flush_done(resource.cq);
+
+	EXPECT_EQ(*dev_ep->sq.done, 3u);
+	EXPECT_EQ(*dev_ep->rq.done, 1u);
+	ASSERT_NE(dev_ep->rq.slot_done, nullptr);
+	EXPECT_EQ(dev_ep->rq.slot_done[5], 1u);
+	EXPECT_EQ(dev_ep->rq.slot_done[0], 0u);
+}
+
+/*
+ * A read that stops at an error CQE still publishes the cursors it advanced
+ * before it: the read lets go of the CQ, and nothing else may be left pointing
+ * at the endpoint once it does. The error CQE counts when readerr consumes it.
+ */
+TEST_F(EfaXpuExportTest, a_read_stopped_by_an_error_publishes_what_it_counted)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct fi_cq_data_entry entry[2];
+	struct fi_cq_err_entry err_entry = {};
+	struct efa_xpu_ep *dev_ep;
+	struct efa_ibv_cq *ibv_cq;
+	ssize_t ret;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+
+	efa_test_arm_inert_data_path(mock_efa);
+	ibv_cq = efa_test_get_ibv_cq(resource.cq);
+	efa_test_xpu_set_cur_cqe(resource.cq, 0);
+	efa_test_set_ibv_cq_ex(ibv_cq, 0, 0);
+	EFA_EXPECT_CALL(mock_efa, efa_ibv_cq_wc_read_qp_num)
+		.WillRepeatedly(Return(efa_test_get_qp_num(resource.ep)));
+	EFA_EXPECT_CALL(mock_efa, efa_ibv_cq_start_poll).WillOnce(Return(0));
+	EFA_EXPECT_CALL(mock_efa, efa_ibv_cq_next_poll)
+		.WillOnce(Invoke([ibv_cq](struct efa_ibv_cq *) {
+			efa_test_set_ibv_cq_ex(ibv_cq, 1, 0);
+			return 0;
+		}));
+
+	/* The successful send is consumed, reported or not (FI_CONTEXT2). */
+	ret = fi_cq_readfrom(resource.cq, entry, 2, nullptr);
+	EXPECT_TRUE(ret == 1 || ret == -FI_EAVAIL) << ret;
+	EXPECT_EQ(*dev_ep->sq.done, 1u);
+
+	ASSERT_EQ(fi_cq_readerr(resource.cq, &err_entry, 0), 1);
+	EXPECT_EQ(*dev_ep->sq.done, 2u);
+	EXPECT_EQ(*dev_ep->rq.done, 0u);
+}
+
+/*
+ * Completions can come back out of order, so a slot's count follows the
+ * completions consumed there and not the order they were posted in: a late
+ * completion for an older slot still counts against that slot.
+ */
+TEST_F(EfaXpuExportTest, an_out_of_order_completion_counts_against_its_own_slot)
+{
+	struct fid_xpu_ep xpu_ep = {};
+	struct efa_xpu_ep *dev_ep;
+
+	ASSERT_NO_FATAL_FAILURE(enable_ep());
+	sq_has_req_id_64_bit = 0;
+	expect_qp_wqs_query(true);
+	ASSERT_EQ(fi_ep_export_xpu(resource.ep, 0, &xpu_ep), 0);
+	dev_ep = device_ep(xpu_ep);
+	ASSERT_NE(dev_ep->sq.slot_done, nullptr);
+
+	efa_test_xpu_ep_update_wq_credit(resource.ep, false, 1);
+	efa_test_xpu_ep_update_wq_credit(resource.ep, false, 2);
+	EXPECT_EQ(dev_ep->sq.slot_done[0], 0u);
+	efa_test_xpu_ep_update_wq_credit(resource.ep, false, 0);
+	efa_test_xpu_cq_flush_done(resource.cq);
+
+	EXPECT_EQ(*dev_ep->sq.done, 3u);
+	EXPECT_EQ(dev_ep->sq.slot_done[0], 1u);
+	EXPECT_EQ(dev_ep->sq.slot_done[1], 1u);
+	EXPECT_EQ(dev_ep->sq.slot_done[2], 1u);
 }
 
 /*

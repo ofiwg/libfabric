@@ -83,6 +83,45 @@ extern struct fi_ops_cq efa_cq_bypass_util_cq_ops;
 
 extern struct fi_ops efa_cq_fi_ops;
 
+void efa_cq_xpu_note_cqe_impl(struct efa_cq *cq, struct efa_ibv_cq *ibv_cq,
+			      struct slist *flush)
+	OFI_TSA_REQUIRES(efa_cq_ep_list_lock_sym);
+void efa_cq_xpu_flush_done_impl(struct slist *flush)
+	OFI_TSA_REQUIRES(efa_cq_ep_list_lock_sym);
+
+/*
+ * A CQ read keeps @flush, its own list of the XPU queues whose done cursor
+ * it advanced, linked through efa_xpu_ep_state::done_entry. The read starts
+ * it empty and publishes it before letting go of the CQ, so a closing
+ * endpoint is never on one.
+ */
+
+/*
+ * Publish the done cursors this read advanced, once per queue rather than
+ * per CQE. Called before the read lets go of the CQ, so waiting posters see
+ * them promptly.
+ */
+static inline void efa_cq_xpu_flush_done(struct slist *flush)
+	OFI_TSA_REQUIRES(efa_cq_ep_list_lock_sym)
+{
+	if (!slist_empty(flush))
+		efa_cq_xpu_flush_done_impl(flush);
+}
+
+/*
+ * Count the current CQE against the XPU endpoint queue it frees a slot in.
+ * Every consumed CQE counts, reported or not. Any other CQ pays one predictable
+ * branch on a flag in a cache line the read already touches.
+ */
+static inline void efa_cq_xpu_note_cqe(struct efa_cq *cq,
+				       struct efa_ibv_cq *ibv_cq,
+				       struct slist *flush)
+	OFI_TSA_REQUIRES(efa_cq_ep_list_lock_sym)
+{
+	if (cq->ibv_cq.need_xpu_publish)
+		efa_cq_xpu_note_cqe_impl(cq, ibv_cq, flush);
+}
+
 static inline void efa_cq_lock_ep_list(struct efa_base_ep *base_ep)
 	OFI_TSA_ACQUIRE(efa_cq_ep_list_lock_sym) 
 	OFI_TSA_NO_ANALYSIS // clang cannot reason about conditional locking
