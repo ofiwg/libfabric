@@ -42,7 +42,10 @@ static int ofi_uring_queue_sqe(struct ofi_sockapi_uring *uring,
 			       struct ofi_sockctx *ctx)
 {
 	io_uring_sqe_set_data(sqe, ctx);
+	/* Saved for ofi_sockctx_uring_resubmit() */
+	ctx->uring_sqe = *sqe;
 	ctx->uring_sqe_inuse = true;
+	ctx->uring_canceled = false;
 	uring->credits--;
 	return -OFI_EINPROGRESS_URING;
 }
@@ -177,7 +180,7 @@ ssize_t ofi_sockapi_recvv_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 	/* IORING_OP_READV takes a file offset, not socket flags: passing
 	 * the flags there makes the request fail with ESPIPE on a socket.
 	 * Use IORING_OP_RECVMSG, which accepts the socket flags.  The
-	 * msghdr must stay valid until the request is submitted.
+	 * msghdr must stay valid until the request has completed.
 	 */
 	ctx->msg = (struct msghdr) {
 		.msg_iov = iov,
@@ -196,6 +199,11 @@ int ofi_sockctx_uring_cancel(struct ofi_sockapi_uring *uring,
 	if (!canceled_ctx->uring_sqe_inuse)
 		return 0;
 
+	/* Set even if the cancel request cannot be queued yet: the caller
+	 * wants the request to end, so it must not be resubmitted.
+	 */
+	canceled_ctx->uring_canceled = true;
+
 	if (ctx->uring_sqe_inuse || uring->credits == 0)
 		return -FI_EAGAIN;
 
@@ -205,6 +213,38 @@ int ofi_sockctx_uring_cancel(struct ofi_sockapi_uring *uring,
 
 	io_uring_prep_cancel(sqe, canceled_ctx, 0);
 	return ofi_uring_queue_sqe(uring, sqe, ctx);
+}
+
+/* An io_uring request belongs to the thread that submitted it.  If that
+ * thread exits while the request is waiting for the socket to become ready,
+ * the kernel completes the request with -ECANCELED once the socket is ready,
+ * without executing it.  Applications may drive progress from any thread, so
+ * this is not an error: submit the same request again from this thread.
+ *
+ * Returns true if the request is queued again, in which case the completion
+ * must be ignored.  As for a new request, the caller must then submit it.
+ * Requests canceled by ofi_sockctx_uring_cancel() are not resubmitted.
+ */
+bool ofi_sockctx_uring_resubmit(struct ofi_sockapi_uring *uring,
+				struct ofi_sockctx *ctx, int res)
+{
+	struct io_uring_sqe *sqe;
+
+	if (res != -ECANCELED || ctx->uring_canceled)
+		return false;
+
+	sqe = io_uring_get_sqe(uring->io_uring);
+	if (!sqe) {
+		/* Make room in the submission queue, checked below */
+		(void) io_uring_submit(uring->io_uring);
+		sqe = io_uring_get_sqe(uring->io_uring);
+		if (!sqe)
+			return false;
+	}
+
+	/* The request keeps its credit, and ctx remains in use */
+	*sqe = ctx->uring_sqe;
+	return true;
 }
 
 int ofi_sockctx_uring_poll_add(struct ofi_sockapi_uring *uring,
