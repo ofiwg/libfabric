@@ -213,6 +213,14 @@ struct efa_data_path_direct_qp {
 	struct efa_data_path_direct_rq rq;        /**< Receive queue structure */
 	/* slow path fields */
 	uint16_t gen;                             /**< QP generation counter */
+	/**
+	 * Context tables of the queues an XPU kernel posts to, indexed by
+	 * req_id & wq.desc_mask: the send queue without 64-bit request IDs,
+	 * and the receive queue. NULL otherwise. The host poll reads them only
+	 * when efa_qp::has_xpu_ctx is set.
+	 */
+	const uint64_t *sq_xpu_ctx;
+	const uint64_t *rq_xpu_ctx;
 };
 
 

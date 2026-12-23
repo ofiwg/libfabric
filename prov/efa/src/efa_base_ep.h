@@ -62,6 +62,16 @@ struct efa_qp {
 	bool unsolicited_write_recv_enabled;
 	/* shared fast path fields */
 	bool data_path_direct_enabled;
+	/*
+	 * An XPU kernel posts to a queue of this QP with a context table, so the
+	 * host poll takes the context from data_path_direct_qp.sq_xpu_ctx or
+	 * rq_xpu_ctx. Set exactly when one of them is. The flag duplicates
+	 * them only for the cache: the tables live in data_path_direct_qp,
+	 * which a poll does not otherwise read, and the flag shares the line
+	 * the poll reads base_ep from, so a QP without XPU queues checks it
+	 * for free.
+	 */
+	bool has_xpu_ctx;
 	uint32_t qp_num;
 	struct ibv_qp *ibv_qp;
 	struct efa_base_ep *base_ep;
@@ -250,6 +260,9 @@ const char *efa_base_ep_get_peer_raw_addr_str(struct efa_base_ep *base_ep,
 struct efa_cq *efa_base_ep_get_tx_cq(struct efa_base_ep *ep);
 
 struct efa_cq *efa_base_ep_get_rx_cq(struct efa_base_ep *ep);
+
+void efa_base_ep_get_qp_cqs(struct efa_base_ep *ep, struct efa_cq **scq,
+			    struct efa_cq **rcq);
 
 int efa_base_ep_check_qp_in_order_aligned_128_bytes(struct efa_base_ep *base_ep,
 						   enum ibv_wr_opcode op_code);
