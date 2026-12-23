@@ -27,6 +27,10 @@ void efa_test_dropped_completion_advances_cc(
 
 void efa_test_cq_use_util_cq_ops(struct fid_cq *cq_fid);
 
+char *efa_test_set_host_id_file(char *path);
+
+void efa_test_set_domain_host_id(struct fid_ep *ep_fid, uint64_t host_id);
+
 #ifdef __cplusplus
 }
 #endif

@@ -49,7 +49,7 @@ void test_efa_proto_ep_host_id(void **state, bool file_exists, char *raw_id, uin
 		close(fd);
 	}
 
-	assert_int_equal(efa_proto_ep->host_id, expect_id);
+	assert_int_equal(efa_proto_ep->base_ep.domain->host_id, expect_id);
 }
 
 /**
@@ -125,7 +125,7 @@ void test_efa_proto_ep_handshake_exchange_host_id(void **state, uint64_t local_h
 	efa_proto_cq = container_of(resource->cq, struct efa_proto_cq, efa_cq.util_cq.cq_fid.fid);
 	ibv_cq = &(efa_proto_cq->efa_cq.ibv_cq);
 
-	efa_proto_ep->host_id = g_efa_unit_test_mocks.local_host_id;
+	efa_proto_ep->base_ep.domain->host_id = g_efa_unit_test_mocks.local_host_id;
 
 	/* Create and register a fake peer */
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);

@@ -121,7 +121,7 @@ int efa_proto_construct_msg_with_local_and_peer_information(struct efa_proto_ep 
 	len = sizeof(peer_addr_str);
 	efa_base_ep_get_peer_raw_addr_str(&ep->base_ep, efa_proto_peer_av_index(peer), peer_addr_str, &len);
 
-	if (!ep->host_id || EFA_HOST_ID_STRING_LENGTH != snprintf(local_host_id_str, EFA_HOST_ID_STRING_LENGTH + 1, "i-%017lx", ep->host_id)) {
+	if (!ep->base_ep.domain->host_id || EFA_HOST_ID_STRING_LENGTH != snprintf(local_host_id_str, EFA_HOST_ID_STRING_LENGTH + 1, "i-%017lx", ep->base_ep.domain->host_id)) {
 		strcpy(local_host_id_str, "N/A");
 	}
 

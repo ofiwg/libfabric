@@ -65,9 +65,9 @@ ssize_t efa_proto_pke_init_handshake(struct efa_proto_pke *pkt_entry,
 	/**
 	 * Include the optional host id if it is non-zero
 	 */
-	if (pkt_entry->ep->host_id) {
+	if (pkt_entry->ep->base_ep.domain->host_id) {
 		host_id_hdr = (struct efa_proto_handshake_opt_host_id_hdr *)(pkt_entry->wiredata + pkt_entry->pkt_size);
-		host_id_hdr->host_id = pkt_entry->ep->host_id;
+		host_id_hdr->host_id = pkt_entry->ep->base_ep.domain->host_id;
 		handshake_hdr->flags |= EFA_PROTO_HANDSHAKE_HOST_ID_HDR;
 		pkt_entry->pkt_size += sizeof(struct efa_proto_handshake_opt_host_id_hdr);
 	}

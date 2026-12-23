@@ -58,6 +58,8 @@ struct efa_domain {
 	/* XPU contexts open on the domain (efa-direct only) */
 	ofi_atomic32_t		xpu_ctx_cnt;
 	bool			mr_local;
+	/* host id read from efa_env.host_id_file at domain open, 0 if unavailable */
+	uint64_t		host_id;
 };
 
 #if HAVE_EFADV_COMP_ACTION

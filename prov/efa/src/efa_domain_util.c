@@ -110,6 +110,11 @@ int efa_domain_init_base(struct efa_domain *efa_domain,
 
 	efa_domain->mr_local = ofi_mr_local(info);
 
+	efa_domain->host_id = efa_get_host_id(efa_env.host_id_file);
+	if (efa_domain->host_id)
+		EFA_INFO(FI_LOG_DOMAIN, "efa_domain->host_id: i-%017lx\n",
+			 efa_domain->host_id);
+
 	err = efa_domain_init_device_and_pd(efa_domain, info->domain_attr->name,
 					    info->ep_attr->type);
 	if (err)

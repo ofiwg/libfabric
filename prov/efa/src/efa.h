@@ -521,24 +521,24 @@ uint64_t efa_get_host_id(char *host_id_file)
 	uint64_t host_id = 0;
 
 	if (!host_id_file) {
-		EFA_WARN(FI_LOG_EP_CTRL, "Host id file is not specified\n");
+		EFA_WARN(FI_LOG_DOMAIN, "Host id file is not specified\n");
 		goto out;
 	}
 
 	fp = fopen(host_id_file, "r");
 	if (!fp) {
-		EFA_WARN(FI_LOG_EP_CTRL, "Cannot open host id file: %s\n", host_id_file);
+		EFA_WARN(FI_LOG_DOMAIN, "Cannot open host id file: %s\n", host_id_file);
 		goto out;
 	}
 
 	if (fseek(fp, EFA_HOST_ID_PREFIX_LENGTH, SEEK_SET) < 0) {
-		EFA_WARN(FI_LOG_EP_CTRL, "Cannot locate host id in file\n");
+		EFA_WARN(FI_LOG_DOMAIN, "Cannot locate host id in file\n");
 		goto out;
 	}
 
 	length = fread(host_id_str, 1, EFA_HOST_ID_STRING_LENGTH - EFA_HOST_ID_PREFIX_LENGTH, fp);
 	if (length != EFA_HOST_ID_STRING_LENGTH - EFA_HOST_ID_PREFIX_LENGTH) {
-		EFA_WARN(FI_LOG_EP_CTRL, "Failed to read host id. Read length: %lu Expect length: %d\n",
+		EFA_WARN(FI_LOG_DOMAIN, "Failed to read host id. Read length: %lu Expect length: %d\n",
 			 length, EFA_HOST_ID_STRING_LENGTH - EFA_HOST_ID_PREFIX_LENGTH);
 		goto out;
 	}
@@ -547,7 +547,7 @@ uint64_t efa_get_host_id(char *host_id_file)
 
 	host_id = (uint64_t)strtoul(host_id_str, &end_ptr, 16);
 	if (*end_ptr != '\0') {
-		EFA_WARN(FI_LOG_EP_CTRL, "Host id is not a valid hex string: %s\n", host_id_str);
+		EFA_WARN(FI_LOG_DOMAIN, "Host id is not a valid hex string: %s\n", host_id_str);
 		host_id = 0;
 	}
 
