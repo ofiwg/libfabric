@@ -1012,6 +1012,8 @@ void efa_proto_txe_progress_peer_abort_if_drained(struct efa_proto_ope *txe)
 	 * drain" behavior is provided by the checks below.
 	 */
 	assert(txe->internal_flags & EFA_PROTO_OPE_PEER_ABORT_PENDING);
+	/* Only two-sided sends abort, and they always have a peer. */
+	assert(txe->peer);
 	/* Do not send PEER_ERROR or write completion if there are outstanding packets */
 	if (txe->efa_outstanding_tx_ops != 0)
 		return;
@@ -1035,9 +1037,8 @@ void efa_proto_txe_progress_peer_abort_if_drained(struct efa_proto_ope *txe)
 	 * it. The wire identifiers (msg_id, and an optional op_id hint) are
 	 * derived from the txe in efa_proto_pke_init_peer_error_for_ope().
 	 */
-	peer_support_err_pkt = txe->peer &&
-	    (txe->ep->homogeneous_peers || txe->peer->is_self ||
-	     efa_proto_peer_support_peer_error(txe->peer));
+	peer_support_err_pkt = txe->ep->homogeneous_peers || txe->peer->is_self ||
+			       efa_proto_peer_support_peer_error(txe->peer);
 	if (peer_support_err_pkt) {
 		txe->internal_flags |= EFA_PROTO_PEER_ERROR_EMITTED_OR_SKIPPED;
 		/* The PEER_ERROR_PKT carries no user payload, and from here on
@@ -1071,8 +1072,7 @@ void efa_proto_txe_progress_peer_abort_if_drained(struct efa_proto_ope *txe)
 	 * the peer's feature flags are known, and peer teardown reclaims the
 	 * txe if the handshake never arrives.
 	 */
-	if (txe->peer &&
-	    !(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED)) {
+	if (!(txe->peer->flags & EFA_PROTO_PEER_HANDSHAKE_RECEIVED)) {
 		EFA_WARN(FI_LOG_CQ,
 			 "Sender-side abort of msg_id %u decided before the "
 			 "peer's handshake; deferring PEER_ERROR emit until "
