@@ -155,3 +155,32 @@ bool efa_test_memhooks_monitor_built(void)
 {
 	return HAVE_MEMHOOKS_MONITOR;
 }
+
+int efa_test_proto_mr_cache_reg(struct fid_domain *domain_fid, void *buf,
+				size_t len, uint64_t access,
+				struct fid_mr **mr)
+{
+	struct iovec iov = {
+		.iov_base = buf,
+		.iov_len = len,
+	};
+
+	return efa_proto_mr_cache_regv(domain_fid, &iov, 1, access, 0, 0, 0,
+				       mr, NULL);
+}
+
+int efa_test_proto_mr_map_verify(struct fid_domain *domain_fid, void *buf,
+				 size_t len, uint64_t key, uint64_t access)
+{
+	struct efa_domain *efa_domain = container_of(
+		domain_fid, struct efa_domain, util_domain.domain_fid);
+	uintptr_t addr = (uintptr_t) buf;
+	void *context = NULL;
+	int ret;
+
+	ofi_genlock_lock(&efa_domain->util_domain.lock);
+	ret = ofi_mr_map_verify(&efa_domain->util_domain.mr_map, &addr, len,
+				key, access, &context);
+	ofi_genlock_unlock(&efa_domain->util_domain.lock);
+	return ret;
+}
