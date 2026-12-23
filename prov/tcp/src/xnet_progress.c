@@ -1224,6 +1224,12 @@ static void xnet_uring_rx_done(struct xnet_ep *ep, int res)
 	struct xnet_xfer_entry *rx_entry;
 	int ret;
 
+	if (OFI_SOCK_TRY_SND_RCV_AGAIN(-res)) {
+		/* Nothing was received, restart the receive */
+		ep->bsock.async_prefetch = false;
+		goto progress;
+	}
+
 	if (ep->bsock.async_prefetch) {
 		if (res > 0)
 			ofi_bsock_prefetch_done(&ep->bsock, res);
@@ -1231,7 +1237,7 @@ static void xnet_uring_rx_done(struct xnet_ep *ep, int res)
 			ep->bsock.async_prefetch = false;
 			goto disable_ep;
 		}
-	} else if (res <= 0 && !OFI_SOCK_TRY_SND_RCV_AGAIN(-res)) {
+	} else if (res <= 0) {
 		if (ep->cur_rx.entry)
 			xnet_complete_rx(ep, res);
 		else
@@ -1253,6 +1259,7 @@ static void xnet_uring_rx_done(struct xnet_ep *ep, int res)
 		else
 			xnet_complete_rx(ep, FI_SUCCESS);
 	}
+progress:
 	/* Completing the receive with an error, or failing to queue an
 	 * ack, disables the endpoint.  Its queues have been flushed then,
 	 * and there is nothing left to receive.
