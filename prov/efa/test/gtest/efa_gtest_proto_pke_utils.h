@@ -326,9 +326,18 @@ size_t efa_test_get_internal_rx_refill_threshold(void);
 
 #define EFA_TEST_RTA_RECV_ID 0x1234u
 
+enum efa_test_rta_malformed {
+	EFA_TEST_RTA_WELL_FORMED,
+	EFA_TEST_RTA_TRUNCATED,
+	EFA_TEST_RTA_IOV_COUNT_OVER_LIMIT,
+	EFA_TEST_RTA_LEN_OVER_OPERAND,
+};
+
 struct efa_test_rta_responder_result {
 	ssize_t ret;
 	ssize_t eq_read_ret;
+	int eq_err;
+	int eq_bad_length;
 	int registered_iface;
 	int response_valid;
 	uint8_t target;
@@ -345,6 +354,11 @@ struct efa_test_rta_responder_result {
 int efa_test_rta_responder_uses_verified_mr_desc(
 	struct fid_ep *ep, struct fid_domain *domain, fi_addr_t peer_addr,
 	enum fi_op op, struct efa_test_rta_responder_result *out);
+
+int efa_test_rta_responder_rejects_malformed(
+	struct fid_ep *ep, struct fid_domain *domain, fi_addr_t peer_addr,
+	enum fi_op op, enum efa_test_rta_malformed malformed,
+	struct efa_test_rta_responder_result *out);
 
 #ifdef __cplusplus
 }
