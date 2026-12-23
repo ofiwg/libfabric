@@ -578,11 +578,6 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 		efa_proto_ep->shm_ep = NULL;
 	}
 
-	efa_proto_ep->host_id = efa_get_host_id(efa_env.host_id_file);
-	if (efa_proto_ep->host_id) {
-		EFA_INFO(FI_LOG_EP_CTRL, "efa_proto_ep->host_id: i-%017lx\n", efa_proto_ep->host_id);
-	}
-
 	/**
 	 * These fields are set as efa device's default limit in base_ep
 	 * Override the them to the values that are supported by efa-proto.

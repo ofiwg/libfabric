@@ -267,7 +267,6 @@ static inline int efa_write_error_msg(struct efa_base_ep *ep, fi_addr_t addr,
 	const char *base_msg = efa_strerror(prov_errno);
 
 	size_t len = 0;
-	uint64_t local_host_id;
 
 	size_t buflen_in = *buflen;
 
@@ -276,11 +275,10 @@ static inline int efa_write_error_msg(struct efa_base_ep *ep, fi_addr_t addr,
 	len = sizeof(peer_addr_str);
 	efa_base_ep_get_peer_raw_addr_str(ep, addr, peer_addr_str, &len);
 
-	local_host_id = efa_get_host_id(efa_env.host_id_file);
-	if (!local_host_id ||
+	if (!ep->domain->host_id ||
 	    EFA_HOST_ID_STRING_LENGTH != snprintf(local_host_id_str,
 						  EFA_HOST_ID_STRING_LENGTH + 1,
-						  "i-%017lx", local_host_id)) {
+						  "i-%017lx", ep->domain->host_id)) {
 		strcpy(local_host_id_str, "N/A");
 	}
 

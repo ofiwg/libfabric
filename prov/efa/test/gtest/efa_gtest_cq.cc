@@ -224,6 +224,31 @@ TEST_F(EfaCqTest, readerr_falls_back_to_internal_err_buf)
 	free(ctx);
 }
 
+TEST_F(EfaCqTest, readerr_uses_cached_host_id)
+{
+	struct fi_cq_err_entry err_entry = {};
+	char missing_file[] = "/nonexistent/efa_gtest_host_id";
+
+	struct efa_context *ctx =
+		efa_test_alloc_context(FI_SEND | FI_MSG, FI_ADDR_NOTAVAIL);
+	ASSERT_NE(ctx, nullptr);
+
+	efa_test_set_domain_host_id(resource.ep, 0x123456789abcdefULL);
+	char *prev_file = efa_test_set_host_id_file(missing_file);
+
+	set_expectations_for_cq_err();
+	drive_error_cqe(ctx, &err_entry);
+
+	efa_test_set_host_id_file(prev_file);
+
+	ASSERT_NE(err_entry.err_data, nullptr);
+	EXPECT_NE(strstr((const char *) err_entry.err_data,
+			 "My host id: i-00123456789abcdef"),
+		  nullptr);
+
+	free(ctx);
+}
+
 class EfaCQPollTest : public Test
 {
 	protected:

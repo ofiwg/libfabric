@@ -194,10 +194,6 @@ struct efa_proto_ep {
 	/* self_ah necessary for local reads when application does not insert
 	 * its own address into the AV */
 	struct efa_ah *self_ah;
-	/**
-	 * Default to 0
-	 */
-	uint64_t host_id;
 
 	/* per-version extra feature/request flag */
 	uint64_t extra_info[EFA_PROTO_MAX_NUM_EXINFO];

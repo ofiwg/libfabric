@@ -51,3 +51,19 @@ void efa_test_cq_use_util_cq_ops(struct fid_cq *cq_fid)
 {
 	cq_fid->ops = &efa_cq_ops;
 }
+
+char *efa_test_set_host_id_file(char *path)
+{
+	char *prev = efa_env.host_id_file;
+
+	efa_env.host_id_file = path;
+	return prev;
+}
+
+void efa_test_set_domain_host_id(struct fid_ep *ep_fid, uint64_t host_id)
+{
+	struct efa_base_ep *base_ep =
+		container_of(ep_fid, struct efa_base_ep, util_ep.ep_fid);
+
+	base_ep->domain->host_id = host_id;
+}

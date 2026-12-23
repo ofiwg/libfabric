@@ -95,7 +95,7 @@ static void test_rdm_cq_read_bad_send_status(struct efa_resource *resource,
 	efa_unit_test_buff_construct(&send_buff, resource, 4096 /* buff_size */);
 
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep, base_ep.util_ep.ep_fid);
-	efa_proto_ep->host_id = local_host_id;
+	efa_proto_ep->base_ep.domain->host_id = local_host_id;
 
 	ret = fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len);
 	assert_int_equal(ret, 0);

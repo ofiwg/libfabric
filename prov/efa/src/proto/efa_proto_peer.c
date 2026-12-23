@@ -33,7 +33,7 @@ int efa_proto_peer_construct(struct efa_proto_peer *peer, struct efa_proto_ep *e
 	peer->fi_addr = av_entry->efa_av_entry.fi_addr;
 	peer->implicit_fi_addr = av_entry->implicit_fi_addr;
 	peer->is_self = efa_is_same_addr(&ep->base_ep.src_addr, efa_av_entry_ep_addr(&av_entry->efa_av_entry));
-	peer->host_id = peer->is_self ? ep->host_id : 0;	/* Peer host id is exchanged via handshake */
+	peer->host_id = peer->is_self ? ep->base_ep.domain->host_id : 0;	/* Peer host id is exchanged via handshake */
 	peer->num_runt_bytes_in_flight = 0;
 	/*
 	 * Default to true to stay consistent with legacy peers that do not
