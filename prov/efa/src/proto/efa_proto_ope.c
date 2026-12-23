@@ -2424,6 +2424,8 @@ int efa_proto_rxe_post_local_read_or_queue(struct efa_proto_ope *rxe,
 	msg_rma.addr = FI_ADDR_NOTAVAIL;
 	msg_rma.rma_iov = &rma_iov;
 	msg_rma.rma_iov_count = 1;
+	msg_rma.context = NULL;
+	msg_rma.data = 0;
 
 	txe = efa_proto_rma_alloc_txe(rxe->ep, NULL, &msg_rma, ofi_op_read_req,
 				    0 /* flags */, 0 /* internal_flags */);
