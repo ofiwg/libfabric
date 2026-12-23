@@ -757,13 +757,15 @@ class EfaXpuDeviceTest : public Test
 		return g;
 	}
 
-	int post_one(uint64_t flags, uint64_t context = 0)
+	int post_one(uint64_t flags, uint64_t context = 0,
+		     int sharing_mode = FI_XPU_SHARE_SAFE)
 	{
 		struct efa_io_tx_wqe_128 wqe = {};
 		struct efa_xpu_group g = solo_group();
 
 		efa_xpu_set_wrid(&wqe.meta, (void *) (uintptr_t) context);
-		return efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, (void *) (uintptr_t) context, flags);
+		return efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, (void *) (uintptr_t) context, flags,
+					      sharing_mode);
 	}
 
 	/* Post one send descriptor per rank of a batch of @size. */
@@ -777,7 +779,7 @@ class EfaXpuDeviceTest : public Test
 		/* Each rank marks its descriptor with its own rank, which is how
 		 * a test tells whose descriptor landed in which slot. */
 		efa_xpu_set_wrid(&wqe.meta, (void *) 0);
-		EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, flags), 0);
+		EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, flags, FI_XPU_SHARE_SAFE), 0);
 		/* The claim's first broadcast is the base. */
 		base = g_bcast_log.empty() ? 0 : g_bcast_log[0];
 
@@ -787,7 +789,7 @@ class EfaXpuDeviceTest : public Test
 
 			w.meta.length = 1;
 			efa_xpu_set_wrid(&w.meta, (void *) (uintptr_t) r);
-			EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &w, (void *) (uintptr_t) r, flags), 0);
+			EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &w, (void *) (uintptr_t) r, flags, FI_XPU_SHARE_SAFE), 0);
 		}
 
 		return base;
@@ -801,7 +803,7 @@ class EfaXpuDeviceTest : public Test
 
 		EXPECT_EQ(efa_xpu_post_rqe_batch(&dev_ep, &lead, data_buf,
 					   sizeof(data_buf), desc.lkey, NULL,
-					   flags),
+					   flags, FI_XPU_SHARE_SAFE),
 			  0);
 		base = g_bcast_log.empty() ? 0 : g_bcast_log[0];
 
@@ -810,7 +812,7 @@ class EfaXpuDeviceTest : public Test
 
 			EXPECT_EQ(efa_xpu_post_rqe_batch(&dev_ep, &g, data_buf,
 						   sizeof(data_buf), desc.lkey,
-						   NULL, flags),
+						   NULL, flags, FI_XPU_SHARE_SAFE),
 				  0);
 		}
 
@@ -921,7 +923,7 @@ TEST_F(EfaXpuDeviceTest, post_wqe_writes_the_claimed_slot_and_rings_the_doorbell
 
 	wqe.meta.length = 1;
 
-	EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+	EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0, FI_XPU_SHARE_SAFE), 0);
 
 	/* No 64-bit request ID on this endpoint, so it carries the slot. */
 	EXPECT_EQ(wqe_at(0).meta.req_id, 0);
@@ -944,7 +946,7 @@ TEST_F(EfaXpuDeviceTest, a_post_copies_only_what_a_regular_entry_holds)
 
 	wqe.meta.length = 1;
 	wqe.data.inline_data[sizeof(wqe.data.inline_data) - 1] = 0xab;
-	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0, FI_XPU_SHARE_SAFE), 0);
 
 	/* Slot 1 starts at byte 64 and was not written. */
 	for (size_t i = XPU_TEST_SQ_ENTRY_SIZE; i < 2 * XPU_TEST_SQ_ENTRY_SIZE; i++)
@@ -964,9 +966,9 @@ TEST_F(EfaXpuDeviceTest, a_wide_queue_gets_the_whole_entry_at_its_stride)
 
 	wqe.meta.length = 1;
 	wqe.data.inline_data[sizeof(wqe.data.inline_data) - 1] = mark;
-	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0, FI_XPU_SHARE_SAFE), 0);
 	g = solo_group();
-	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0), 0);
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &wqe, NULL, 0, FI_XPU_SHARE_SAFE), 0);
 
 	/* The marked byte of each entry made it, and slot 1 is at byte 128. */
 	const size_t at = (const uint8_t *) &wqe.data.inline_data[
@@ -1021,7 +1023,7 @@ TEST_F(EfaXpuDeviceTest, a_deferred_batch_cut_short_by_the_queue_rings)
 
 	dev_ep.sq.depth = 2;
 	wqe.meta.length = 1;
-	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, FI_MORE), 0);
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, FI_MORE, FI_XPU_SHARE_SAFE), 0);
 	base = g_bcast_log.empty() ? 0 : g_bcast_log[0];
 
 	for (int r = 1; r < 3; r++) {
@@ -1030,7 +1032,7 @@ TEST_F(EfaXpuDeviceTest, a_deferred_batch_cut_short_by_the_queue_rings)
 
 		w.meta.length = 1;
 		EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &w,
-						 (void *) (uintptr_t) r, FI_MORE),
+						 (void *) (uintptr_t) r, FI_MORE, FI_XPU_SHARE_SAFE),
 			  r < 2 ? 0 : -FI_EAGAIN);
 	}
 
@@ -1059,7 +1061,7 @@ TEST_F(EfaXpuDeviceTest, a_deferred_batch_cut_short_rings_though_room_frees)
 	};
 
 	wqe.meta.length = 1;
-	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, FI_MORE), 0);
+	ASSERT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, FI_MORE, FI_XPU_SHARE_SAFE), 0);
 	g_bcast_hook = nullptr;
 	ASSERT_EQ(g_bcast_log.size() > 1 ? g_bcast_log[1] : 0u, 2u);
 	base = g_bcast_log[0];
@@ -1070,7 +1072,7 @@ TEST_F(EfaXpuDeviceTest, a_deferred_batch_cut_short_rings_though_room_frees)
 
 		w.meta.length = 1;
 		EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &g, &w,
-						 (void *) (uintptr_t) r, FI_MORE),
+						 (void *) (uintptr_t) r, FI_MORE, FI_XPU_SHARE_SAFE),
 			  r < 2 ? 0 : -FI_EAGAIN);
 	}
 
@@ -1093,7 +1095,7 @@ TEST_F(EfaXpuDeviceTest, a_refused_post_looks_again_after_posters_in_flight)
 	std::thread in_flight([this] {
 		std::this_thread::sleep_for(std::chrono::milliseconds(20));
 		__atomic_store_n(&sq_done_cnt, 1u, __ATOMIC_SEQ_CST);
-		efa_xpu_wq_handoff(&dev_ep.sq, 2, 2, 1, 0);
+		efa_xpu_wq_handoff(&dev_ep.sq, 2, 2, 1, 0, FI_XPU_SHARE_SAFE);
 	});
 	EXPECT_EQ(post_one(FI_MORE), 0);
 	in_flight.join();
@@ -1115,7 +1117,7 @@ TEST_F(EfaXpuDeviceTest, a_refused_post_returns_eagain_once_posters_in_flight_ri
 
 	std::thread in_flight([this] {
 		std::this_thread::sleep_for(std::chrono::milliseconds(20));
-		efa_xpu_wq_handoff(&dev_ep.sq, 2, 2, 1, 0);
+		efa_xpu_wq_handoff(&dev_ep.sq, 2, 2, 1, 0, FI_XPU_SHARE_SAFE);
 	});
 	EXPECT_EQ(post_one(FI_MORE), -FI_EAGAIN);
 	in_flight.join();
@@ -1145,11 +1147,55 @@ TEST_F(EfaXpuDeviceTest, a_refused_post_looks_again_after_a_handoff_it_raced)
 	};
 
 	wqe.meta.length = 1;
-	EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, FI_MORE), 0);
+	EXPECT_EQ(efa_xpu_post_wqe_batch(&dev_ep, &lead, &wqe, NULL, FI_MORE, FI_XPU_SHARE_SAFE), 0);
 	g_bcast_hook = nullptr;
 
 	EXPECT_EQ(dev_ep.sq.pc, 5u);
 	EXPECT_EQ(sq_db, 5u);
+}
+
+/*
+ * FI_XPU_SHARE_SINGLE moves a cursor with a plain store; the other modes
+ * compare and swap, so a stale expected value claims nothing.
+ */
+TEST_F(EfaXpuDeviceTest, cursor_cas_stores_only_for_a_single_sharer)
+{
+	uint32_t cur = 5;
+
+	EXPECT_EQ(efa_xpu_cursor_cas(&cur, 4, 6, FI_XPU_SHARE_SAFE), 5u);
+	EXPECT_EQ(cur, 5u);
+	EXPECT_EQ(efa_xpu_cursor_cas(&cur, 4, 6, FI_XPU_SHARE_GROUP), 5u);
+	EXPECT_EQ(cur, 5u);
+	EXPECT_EQ(efa_xpu_cursor_cas(&cur, 5, 6, FI_XPU_SHARE_GROUP), 5u);
+	EXPECT_EQ(cur, 6u);
+	EXPECT_EQ(efa_xpu_cursor_cas(&cur, 6, 8, FI_XPU_SHARE_SINGLE), 6u);
+	EXPECT_EQ(cur, 8u);
+}
+
+/*
+ * A single poster is the only one on the queue, so it neither waits for its
+ * turn nor for posters in flight: a release cursor behind pc, which would hold
+ * a shared post forever, is ignored.
+ */
+TEST_F(EfaXpuDeviceTest, a_single_poster_does_not_wait_for_its_turn)
+{
+	dev_ep.sq.pc = dev_ep.sq.db_rung = sq_db = 2;
+	dev_ep.sq.released = 0;
+
+	ASSERT_EQ(post_one(0, 0, FI_XPU_SHARE_SINGLE), 0);
+	EXPECT_EQ(dev_ep.sq.pc, 3u);
+	EXPECT_EQ(dev_ep.sq.released, 3u);
+	EXPECT_EQ(sq_db, 3u);
+}
+
+TEST_F(EfaXpuDeviceTest, a_single_poster_refused_returns_eagain_without_waiting)
+{
+	dev_ep.sq.released = dev_ep.sq.db_rung = sq_db = 2;
+	dev_ep.sq.pc = 4;
+	dev_ep.sq.depth = 4;
+
+	EXPECT_EQ(post_one(FI_MORE, 0, FI_XPU_SHARE_SINGLE), -FI_EAGAIN);
+	EXPECT_EQ(dev_ep.sq.pc, 4u);
 }
 
 TEST_F(EfaXpuDeviceTest, post_wqe_rings_the_doorbell_once_a_batch_has_gathered)
