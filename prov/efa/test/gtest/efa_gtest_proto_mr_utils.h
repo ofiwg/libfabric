@@ -62,6 +62,21 @@ efa_test_proto_domain_mr_cache_monitor(struct fid_domain *domain_fid);
 
 bool efa_test_memhooks_monitor_built(void);
 
+/**
+ * @brief Register @p buf through the MR cache of the RDM domain, as the
+ * provider does for a buffer the application gave no descriptor for.
+ */
+int efa_test_proto_mr_cache_reg(struct fid_domain *domain_fid, void *buf,
+				size_t len, uint64_t access,
+				struct fid_mr **mr);
+
+/**
+ * @brief Check @p access to @p buf with @p key against the domain's MR map, as
+ * the emulated RMA and atomic protocols do for a request from a peer.
+ */
+int efa_test_proto_mr_map_verify(struct fid_domain *domain_fid, void *buf,
+				 size_t len, uint64_t key, uint64_t access);
+
 #ifdef __cplusplus
 }
 #endif
