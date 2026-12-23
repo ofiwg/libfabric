@@ -646,6 +646,7 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 {
 	struct efa_proto_ope *txe;
 	struct efa_proto_pke *pkt_entry;
+	struct iovec iov = {0};
 	struct fi_msg msg = {0};
 	ssize_t err;
 
@@ -655,6 +656,8 @@ static ssize_t efa_proto_ep_handshake_common(struct efa_proto_ep *ep, struct efa
 			     (peer->flags & EFA_PROTO_PEER_REQ_SENT)))
 		return 0;
 
+	/* No payload, but memcpy() needs a valid source even for 0 bytes */
+	msg.msg_iov = &iov;
 	msg.addr = efa_proto_peer_av_index(peer);
 
 	txe = ofi_buf_alloc(ep->base_ep.txe_pool);
