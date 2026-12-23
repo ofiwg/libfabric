@@ -37,6 +37,16 @@
 
 #include <ofi_net.h>
 
+static int ofi_uring_queue_sqe(struct ofi_sockapi_uring *uring,
+			       struct io_uring_sqe *sqe,
+			       struct ofi_sockctx *ctx)
+{
+	io_uring_sqe_set_data(sqe, ctx);
+	ctx->uring_sqe_inuse = true;
+	uring->credits--;
+	return -OFI_EINPROGRESS_URING;
+}
+
 int ofi_sockapi_connect_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 			      const struct sockaddr *addr, socklen_t addrlen,
 			      struct ofi_sockctx *ctx)
@@ -53,10 +63,7 @@ int ofi_sockapi_connect_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 		return -FI_EOVERFLOW;
 
 	io_uring_prep_connect(sqe, sock, addr, addrlen);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 int ofi_sockapi_accept_uring(struct ofi_sockapi *sockapi, SOCKET sock,
@@ -75,10 +82,7 @@ int ofi_sockapi_accept_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 		return -FI_EOVERFLOW;
 
 	io_uring_prep_accept(sqe, sock, addr, addrlen, 0);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 ssize_t ofi_sockapi_send_uring(struct ofi_sockapi *sockapi, SOCKET sock,
@@ -100,10 +104,7 @@ ssize_t ofi_sockapi_send_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 		return -FI_EOVERFLOW;
 
 	io_uring_prep_send(sqe, sock, buf, len, flags);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 ssize_t ofi_sockapi_sendv_uring(struct ofi_sockapi *sockapi, SOCKET sock,
@@ -136,10 +137,7 @@ ssize_t ofi_sockapi_sendv_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 		.msg_iovlen = cnt,
 	};
 	io_uring_prep_sendmsg(sqe, sock, &ctx->msg, flags);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 ssize_t ofi_sockapi_recv_uring(struct ofi_sockapi *sockapi, SOCKET sock,
@@ -158,10 +156,7 @@ ssize_t ofi_sockapi_recv_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 		return -FI_EOVERFLOW;
 
 	io_uring_prep_recv(sqe, sock, buf, len, flags);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 ssize_t ofi_sockapi_recvv_uring(struct ofi_sockapi *sockapi, SOCKET sock,
@@ -189,10 +184,7 @@ ssize_t ofi_sockapi_recvv_uring(struct ofi_sockapi *sockapi, SOCKET sock,
 		.msg_iovlen = cnt,
 	};
 	io_uring_prep_recvmsg(sqe, sock, &ctx->msg, flags);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 int ofi_sockctx_uring_cancel(struct ofi_sockapi_uring *uring,
@@ -212,10 +204,7 @@ int ofi_sockctx_uring_cancel(struct ofi_sockapi_uring *uring,
 		return -FI_EOVERFLOW;
 
 	io_uring_prep_cancel(sqe, canceled_ctx, 0);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 int ofi_sockctx_uring_poll_add(struct ofi_sockapi_uring *uring,
@@ -235,10 +224,7 @@ int ofi_sockctx_uring_poll_add(struct ofi_sockapi_uring *uring,
 		io_uring_prep_poll_multishot(sqe, fd, poll_mask);
 	else
 		io_uring_prep_poll_add(sqe, fd, poll_mask);
-	io_uring_sqe_set_data(sqe, ctx);
-	ctx->uring_sqe_inuse = true;
-	uring->credits--;
-	return -OFI_EINPROGRESS_URING;
+	return ofi_uring_queue_sqe(uring, sqe, ctx);
 }
 
 int ofi_uring_init(ofi_io_uring_t *io_uring, size_t entries)
