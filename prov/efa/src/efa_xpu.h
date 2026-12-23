@@ -5,6 +5,7 @@
 #define EFA_XPU_H
 
 #include <ofi_atom.h>
+#include <ofi_list.h>
 #include <rdma/fi_xpu.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -53,6 +54,30 @@ struct efa_xpu_ep_state {
 	 * WQ credit. NULL until publishing starts.
 	 */
 	struct efa_cq *cq[EFA_XPU_WQ_CNT];
+	/* The endpoint, whose EQ gets an error if publishing fails. */
+	struct efa_base_ep *base_ep;
+	/*
+	 * Host copy of the done cursors: per queue, the completions host CQ
+	 * reads have consumed (efa_xpu_ep_update_wq_credit()).
+	 */
+	uint32_t done[EFA_XPU_WQ_CNT];
+	/*
+	 * Entries of the queues on a CQ read's flush list, through which the
+	 * read publishes the done cursors it advanced
+	 * (efa_cq_xpu_flush_done()).
+	 */
+	struct efa_xpu_done_entry {
+		struct slist_entry entry;
+		/* The endpoint state and queue of the entry. */
+		struct efa_xpu_ep_state *state;
+		int wq_idx;
+		/*
+		 * On the flush list of the read now running: set when the read
+		 * first advances this queue's done cursor, so the queue joins
+		 * the list once per read, and cleared when it is published.
+		 */
+		bool listed;
+	} done_entry[EFA_XPU_WQ_CNT];
 
 	/*
 	 * Device address of the WQ credit memory, which the device reads: at
@@ -134,6 +159,9 @@ void efa_xpu_put_fd(struct efa_xpu_ctx *xctx, int fd);
 struct efa_xpu_ep_state *efa_xpu_ep_state_create(struct fid_xpu_ctx *ctx);
 void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state);
 void efa_xpu_ep_detach(struct efa_base_ep *base_ep);
+void efa_xpu_ep_update_wq_credit(struct efa_xpu_ep_state *state, int wq_idx,
+				 uint32_t slot, struct slist *flush);
+void efa_xpu_ep_publish_done(struct efa_xpu_ep_state *state, int wq_idx);
 
 /**
  * @brief The EFA XPU context @ctx names, if it is one of @domain's.

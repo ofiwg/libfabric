@@ -358,6 +358,100 @@ void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state)
 }
 
 /*
+ * Copy @nwords consecutive 32-bit host copies, starting at @src, to the
+ * WQ credit memory starting at byte offset @off, through the registration
+ * for host stores or straight to the host page. Called with the CQ's
+ * ep_list_lock held, so two readers never advance a host copy. A failed copy
+ * leaves the device waiting on a stale count, so it goes to the endpoint's
+ * EQ.
+ */
+static void efa_xpu_publish(struct efa_xpu_ep_state *state, size_t off,
+			    const uint32_t *src, size_t nwords)
+{
+	struct efa_xpu_ctx *xctx = container_of(state->xpu_ctx,
+						struct efa_xpu_ctx, ctx);
+	uint32_t *dst;
+	size_t i;
+	int ret;
+
+	if (state->wq_credit_host) {
+		dst = (uint32_t *) ((char *) state->wq_credit_host + off);
+		for (i = 0; i < nwords; i++)
+			__atomic_store_n(&dst[i], src[i], __ATOMIC_RELEASE);
+		return;
+	}
+
+	dst = (uint32_t *) ((char *) state->wq_credit_dev + off);
+	ret = ofi_hmem_dev_reg_copy_to_hmem(xctx->attr.iface,
+					    state->wq_credit_handle, dst, src,
+					    nwords * sizeof(uint32_t));
+	if (OFI_UNLIKELY(ret))
+		efa_base_ep_write_eq_error(state->base_ep, -ret,
+					   FI_EFA_ERR_OTHER);
+}
+
+/*
+ * Publish @wq_idx's done cursor, which the CQ read now ending has advanced,
+ * and take it off the read's flush list (see efa_cq_xpu_flush_done()).
+ */
+void efa_xpu_ep_publish_done(struct efa_xpu_ep_state *state, int wq_idx)
+{
+	/* The endpoint's other work queue: the RQ for the SQ, and back. */
+	int other_wq_idx = wq_idx == EFA_XPU_SQ ? EFA_XPU_RQ : EFA_XPU_SQ;
+
+	/*
+	 * The entry is still on the list, but earlier in this flush the other
+	 * queue's entry published both cursors in one copy and cleared it.
+	 */
+	if (!state->done_entry[wq_idx].listed)
+		return;
+	state->done_entry[wq_idx].listed = false;
+
+	/*
+	 * The SQ and RQ cursors are adjacent words at offset 0. When the
+	 * endpoint has one CQ for both queues, a read that advanced both
+	 * finds both entries listed, and one copy of the two words publishes
+	 * both, saving a PCIe write. When the queues have separate CQs,
+	 * this read advanced only this queue and copies only its word; the
+	 * other word belongs to the other CQ's reads, which hold another lock,
+	 * and copying it could publish a stale value.
+	 */
+	if (state->done_entry[other_wq_idx].listed &&
+	    state->cq[other_wq_idx] == state->cq[wq_idx]) {
+		state->done_entry[other_wq_idx].listed = false;
+		efa_xpu_publish(state, 0, state->done, EFA_XPU_WQ_CNT);
+		return;
+	}
+
+	efa_xpu_publish(state, wq_idx * sizeof(uint32_t), &state->done[wq_idx],
+			1);
+}
+
+/*
+ * Update the WQ credit of @wq_idx for a CQE a host CQ read consumed, whose
+ * ring slot is @slot: both the queue's slot count and its done cursor.
+ * The slot count, where the queue has a context table, is published at once:
+ * the context is already out of the table, so the slot may be reused. The
+ * done cursor goes on the read's list @flush and is published once per read.
+ */
+void efa_xpu_ep_update_wq_credit(struct efa_xpu_ep_state *state, int wq_idx,
+				 uint32_t slot, struct slist *flush)
+{
+	if (state->ctx_slot_cnt[wq_idx]) {
+		state->ctx_slot_cnt[wq_idx][slot]++;
+		efa_xpu_publish(state, state->ctx_slot_off[wq_idx] +
+				slot * sizeof(uint32_t),
+				&state->ctx_slot_cnt[wq_idx][slot], 1);
+	}
+
+	state->done[wq_idx]++;
+	if (!state->done_entry[wq_idx].listed) {
+		state->done_entry[wq_idx].listed = true;
+		slist_insert_tail(&state->done_entry[wq_idx].entry, flush);
+	}
+}
+
+/*
  * Point the host poll of the QP's work queue @wq_idx at a context table, or
  * at none. Under the CQ locks, which the host poll holds.
  */
@@ -558,6 +652,8 @@ static int efa_xpu_ep_wq_credit_setup(struct efa_xpu_ctx *xctx,
 	 */
 	efa_cq_lock_ep_list(base_ep);
 	for (i = 0; i < EFA_XPU_WQ_CNT; i++) {
+		state->done_entry[i].state = state;
+		state->done_entry[i].wq_idx = i;
 		state->cq[i] = cq[i];
 		cq[i]->xpu.publishers++;
 		cq[i]->ibv_cq.need_xpu_publish = true;
@@ -704,6 +800,7 @@ int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 		state = efa_xpu_ep_state_create(fid_ctx);
 		if (!state)
 			return -FI_ENOMEM;
+		state->base_ep = base_ep;
 
 		/*
 		 * Device-side EP state: plain device memory read only by the
@@ -901,6 +998,15 @@ void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state)
 void efa_xpu_ep_detach(struct efa_base_ep *base_ep)
 {
 	base_ep->xpu_state = NULL;
+}
+
+void efa_xpu_ep_update_wq_credit(struct efa_xpu_ep_state *state, int wq_idx,
+				 uint32_t slot, struct slist *flush)
+{
+}
+
+void efa_xpu_ep_publish_done(struct efa_xpu_ep_state *state, int wq_idx)
+{
 }
 
 #endif /* HAVE_EFA_DATA_PATH_DIRECT */
