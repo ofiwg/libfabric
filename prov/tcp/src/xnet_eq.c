@@ -69,6 +69,10 @@ int xnet_eq_write(struct util_eq *eq, uint32_t event,
 	memcpy(&entry->cm_entry, buf, len);
 	slist_insert_tail(&entry->list_entry,
 			  &xnet_rdm2_progress(rdm)->event_list);
+
+	/* RDM endpoints do not use the error data, which belongs to the EQ */
+	if (flags & UTIL_FLAG_ERROR)
+		free(((const struct fi_eq_err_entry *) buf)->err_data);
 	return 0;
 }
 
