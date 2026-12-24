@@ -1444,6 +1444,19 @@ static int vrb_eq_control(fid_t fid, int command, void *arg)
 	return ret;
 }
 
+/* Free a connection request that has not been read by the application */
+static void vrb_eq_free_connreq(struct fi_info *info)
+{
+	struct vrb_connreq *connreq;
+
+	connreq = container_of(info->handle, struct vrb_connreq, handle);
+	if (connreq->id && rdma_destroy_id(connreq->id))
+		VRB_WARN_ERRNO(FI_LOG_EP_CTRL, "rdma_destroy_id");
+
+	free(connreq);
+	fi_freeinfo(info);
+}
+
 static int vrb_eq_close(fid_t fid)
 {
 	struct vrb_eq *eq;
@@ -1457,17 +1470,21 @@ static int vrb_eq_close(fid_t fid)
 
 	free(eq->err.err_data);
 
-	if (eq->channel)
-		rdma_destroy_event_channel(eq->channel);
-
-	ofi_epoll_close(eq->epollfd);
-
+	/* This destroys the rdma_cm ids of the connection requests, which must
+	 * be done before the event channel is destroyed. */
 	while (!dlistfd_empty(&eq->list_head)) {
 		entry = container_of(eq->list_head.list.next,
 				     struct vrb_eq_entry, item);
 		dlistfd_remove(eq->list_head.list.next, &eq->list_head);
+		if (entry->event == FI_CONNREQ)
+			vrb_eq_free_connreq(entry->cm_entry.info);
 		free(entry);
 	}
+
+	if (eq->channel)
+		rdma_destroy_event_channel(eq->channel);
+
+	ofi_epoll_close(eq->epollfd);
 
 	dlistfd_head_free(&eq->list_head);
 
