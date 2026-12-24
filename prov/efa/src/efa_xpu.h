@@ -118,6 +118,8 @@ struct efa_xpu_cntr_state {
 	void *cntr_err_dev;
 	void *cntr_alloc_addr;
 	void *cntr_err_alloc_addr;
+	/* Device-side descriptor handed out by fi_cntr_export_xpu() */
+	void *dev_cntr;
 };
 
 /*
@@ -135,13 +137,15 @@ struct efa_xpu_ctx {
 };
 
 /*
- * Export implementations. The caller allocates struct fid_xpu_ep; the
+ * Export implementations. The caller allocates struct fid_xpu_ep/cntr; the
  * provider fills fclass, prov_id and prov_ctx: the device address of the
- * provider state (struct efa_xpu_ep, allocated via the XPU memory ops), which
- * device-side dispatch uses.
+ * provider state (struct efa_xpu_ep/cntr, allocated via the XPU memory ops),
+ * which device-side dispatch uses.
  */
 int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
                       struct fid_xpu_ep *xpu_ep);
+int efa_cntr_export_xpu(struct fid_cntr *cntr, uint64_t flags,
+                        struct fid_xpu_cntr *xpu_cntr);
 
 /* Domain op: create XPU context */
 int efa_xpu_ctx_open(struct fid_domain *domain, struct fi_xpu_attr *attr,
