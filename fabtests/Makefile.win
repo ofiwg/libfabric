@@ -85,6 +85,7 @@ functional: $(outdir)\av_xfer.exe $(outdir)\flood.exe $(outdir)\cm_data.exe $(ou
 	$(outdir)\multi_ep.exe $(outdir)\multi_recv.exe $(outdir)\rdm.exe \
 	$(outdir)\rdm_atomic.exe $(outdir)\rdm_multi_client.exe $(outdir)\rdm_rma_event.exe \
 	$(outdir)\rdm_rma_trigger.exe $(outdir)\rdm_shared_av.exe $(outdir)\rdm_tagged_peek.exe \
+	$(outdir)\rma_token.exe \
 	$(outdir)\recv_cancel.exe $(outdir)\scalable_ep.exe $(outdir)\shared_ctx.exe \
 	$(outdir)\unexpected_msg.exe $(outdir)\directed_recv.exe
 
@@ -154,6 +155,8 @@ $(outdir)\rdm_multi_client.exe: {functional}rdm_multi_client.c $(basedeps)
 $(outdir)\rdm_rma_event.exe: {functional}rdm_rma_event.c $(basedeps)
 
 $(outdir)\rdm_rma_trigger.exe: {functional}rdm_rma_trigger.c $(basedeps)
+
+$(outdir)\rma_token.exe: {functional}rma_token.c $(basedeps)
 
 $(outdir)\rdm_shared_av.exe: {functional}rdm_shared_av.c $(basedeps)
 

@@ -89,3 +89,10 @@ FABRIC_1.11 {
 		fi_freeinfo;
 		fi_dupinfo;
 } FABRIC_1.10;
+
+FABRIC_1.12 {
+	global:
+		fi_mr_token;
+		fi_token_match;
+		fi_token_resolve;
+} FABRIC_1.11;

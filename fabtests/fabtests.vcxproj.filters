@@ -105,6 +105,9 @@
     <ClCompile Include="functional\rdm_rma_trigger.c">
       <Filter>Source Files\functional</Filter>
     </ClCompile>
+    <ClCompile Include="functional\rma_token.c">
+      <Filter>Source Files\functional</Filter>
+    </ClCompile>
     <ClCompile Include="functional\rdm_shared_ctx.c">
       <Filter>Source Files\functional</Filter>
     </ClCompile>
