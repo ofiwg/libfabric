@@ -71,7 +71,7 @@ ssize_t efa_proto_eager_write_init_rtw(struct efa_proto_pke *pkt_entry,
 	assert(txe->op == ofi_op_write);
 
 	rtw_hdr = (struct efa_proto_eager_rtw_hdr *)pkt_entry->wiredata;
-	rtw_hdr->rma_iov_count = rma->rma_iov_count;
+	rtw_hdr->hdr.rma_iov_count = rma->rma_iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_EAGER_RTW_PKT, txe);
 	pkt_entry->handle_pke =
 		&efa_proto_eager_write_handle_rtw_send_completion;
@@ -102,7 +102,7 @@ static ssize_t efa_proto_eager_write_init_dc_rtw(struct efa_proto_pke *pkt_entry
 
 	txe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 	dc_eager_rtw_hdr = (struct efa_proto_dc_eager_rtw_hdr *)pkt_entry->wiredata;
-	dc_eager_rtw_hdr->rma_iov_count = rma->rma_iov_count;
+	dc_eager_rtw_hdr->hdr.rma_iov_count = rma->rma_iov_count;
 	efa_proto_pke_init_req_hdr_common(pkt_entry, EFA_PROTO_DC_EAGER_RTW_PKT, txe);
 	pkt_entry->handle_pke =
 		&efa_proto_eager_write_handle_rtw_send_completion;
@@ -204,11 +204,11 @@ void efa_proto_eager_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 	}
 
 	rtw_hdr = (struct efa_proto_eager_rtw_hdr *)pkt_entry->wiredata;
-	rxe->iov_count = rtw_hdr->rma_iov_count;
+	rxe->iov_count = rtw_hdr->hdr.rma_iov_count;
 	efa_proto_eager_write_proc_rtw(pkt_entry,
 				   rxe,
 				   rtw_hdr->rma_iov,
-				   rtw_hdr->rma_iov_count);
+				   rtw_hdr->hdr.rma_iov_count);
 }
 
 /**
@@ -241,11 +241,11 @@ void efa_proto_eager_write_handle_dc_rtw_recv(struct efa_proto_pke *pkt_entry)
 	rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 	rtw_hdr = (struct efa_proto_dc_eager_rtw_hdr *)pkt_entry->wiredata;
 	rxe->remote_ope_id = rtw_hdr->send_id;
-	rxe->iov_count = rtw_hdr->rma_iov_count;
+	rxe->iov_count = rtw_hdr->hdr.rma_iov_count;
 	efa_proto_eager_write_proc_rtw(pkt_entry,
 				   rxe,
 				   rtw_hdr->rma_iov,
-				   rtw_hdr->rma_iov_count);
+				   rtw_hdr->hdr.rma_iov_count);
 }
 
 /**

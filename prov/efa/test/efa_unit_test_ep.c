@@ -596,8 +596,8 @@ void test_efa_proto_ep_trigger_handshake(void **state)
 	pkt_entry = efa_proto_cq_get_pke_from_wr_id_solicited(
 		(uintptr_t) g_ibv_submitted_wr_id_vec[0]);
 	rtw_hdr = (struct efa_proto_eager_rtw_hdr *) pkt_entry->wiredata;
-	assert_int_equal(rtw_hdr->type, EFA_PROTO_EAGER_RTW_PKT);
-	assert_int_equal(rtw_hdr->rma_iov_count, 0);
+	assert_int_equal(rtw_hdr->hdr.type, EFA_PROTO_EAGER_RTW_PKT);
+	assert_int_equal(rtw_hdr->hdr.rma_iov_count, 0);
 
 	efa_proto_txe_release(txe);
 	efa_proto_ep->efa_outstanding_tx_ops = 0;

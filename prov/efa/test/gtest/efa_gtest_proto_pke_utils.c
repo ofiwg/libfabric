@@ -286,8 +286,8 @@ int efa_test_reordered_rta_retains_callback(
 	if (!peer)
 		return -FI_EINVAL;
 
-	hdr.version = EFA_PROTO_VERSION;
-	hdr.flags = EFA_PROTO_REQ_ATOMIC;
+	hdr.hdr.version = EFA_PROTO_VERSION;
+	hdr.hdr.flags = EFA_PROTO_REQ_ATOMIC;
 	saved_rx_copy_ooo = efa_env.rx_copy_ooo;
 	efa_env.rx_copy_ooo = 0;
 	out->callback_set = 1;
@@ -304,13 +304,13 @@ int efa_test_reordered_rta_retains_callback(
 		exp_msg_id = ofi_recvwin_next_exp_id(&peer->robuf);
 		pending_wcnt = peer->robuf.pending->wcnt;
 		pke->peer = peer;
-		hdr.type = cases[i].pkt_type;
-		hdr.msg_id = exp_msg_id + 1;
+		hdr.hdr.type = cases[i].pkt_type;
+		hdr.hdr.msg_id = exp_msg_id + 1;
 		memcpy(pke->wiredata, &hdr, sizeof hdr);
 		pke->pkt_size = sizeof hdr;
 
 		efa_proto_pke_proc_received(pke);
-		pke = *ofi_recvwin_get_msg(&peer->robuf, hdr.msg_id);
+		pke = *ofi_recvwin_get_msg(&peer->robuf, hdr.hdr.msg_id);
 		if (!pke) {
 			peer->robuf.pending->wcnt = pending_wcnt;
 			efa_env.rx_copy_ooo = saved_rx_copy_ooo;
@@ -322,7 +322,7 @@ int efa_test_reordered_rta_retains_callback(
 		out->protocol_correct &=
 			pke->proto == NULL &&
 			ofi_recvwin_next_exp_id(&peer->robuf) == exp_msg_id;
-		*ofi_recvwin_get_msg(&peer->robuf, hdr.msg_id) = NULL;
+		*ofi_recvwin_get_msg(&peer->robuf, hdr.hdr.msg_id) = NULL;
 		peer->robuf.pending->wcnt = pending_wcnt;
 		efa_proto_pke_release_rx(pke);
 	}
@@ -1655,9 +1655,9 @@ static int efa_test_rta_responder(
 	rta_hdr = (struct efa_proto_rta_hdr *) request->wiredata;
 	memset(rta_hdr, 0,
 	       sizeof(*rta_hdr) + sizeof(struct efa_rma_iov) + data_size);
-	rta_hdr->type = pkt_type;
-	rta_hdr->version = EFA_PROTO_VERSION;
-	rta_hdr->flags = EFA_PROTO_REQ_ATOMIC;
+	rta_hdr->hdr.type = pkt_type;
+	rta_hdr->hdr.version = EFA_PROTO_VERSION;
+	rta_hdr->hdr.flags = EFA_PROTO_REQ_ATOMIC;
 	rta_hdr->rma_iov_count = 1;
 	rta_hdr->atomic_datatype = FI_UINT8;
 	rta_hdr->atomic_op = op;

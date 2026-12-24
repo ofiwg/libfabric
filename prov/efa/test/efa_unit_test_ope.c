@@ -4086,8 +4086,8 @@ void test_efa_proto_pke_handle_peer_error_recv_atomic_txe_dropped(void **state)
 	efa_proto_pke_set_ope(request_pke, txe);
 	request_pke->peer = txe->peer;
 	rta_hdr = (struct efa_proto_rta_hdr *) request_pke->wiredata;
-	rta_hdr->type = EFA_PROTO_FETCH_RTA_PKT;
-	rta_hdr->version = EFA_PROTO_VERSION;
+	rta_hdr->hdr.type = EFA_PROTO_FETCH_RTA_PKT;
+	rta_hdr->hdr.version = EFA_PROTO_VERSION;
 	request_pke->pkt_size = sizeof(*rta_hdr);
 	ep->efa_outstanding_tx_ops++;
 	txe->efa_outstanding_tx_ops++;
