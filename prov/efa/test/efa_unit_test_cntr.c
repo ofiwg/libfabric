@@ -234,6 +234,24 @@ void test_efa_proto_cntr_read_before_ep_enable(void **state)
 }
 
 
+void test_efa_cntr_wait_times_out_after_timeout(void **state)
+{
+	struct efa_resource *resource = *state;
+	struct fi_cntr_attr cntr_attr = {.wait_obj = FI_WAIT_UNSPEC};
+	struct fid_cntr *cntr;
+	uint64_t start;
+
+	efa_env.use_hw_cntr = 0;
+	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_DIRECT_FABRIC_NAME);
+	assert_int_equal(fi_cntr_open(resource->domain, &cntr_attr, &cntr, NULL), 0);
+
+	start = ofi_gettime_ms();
+	assert_int_equal(fi_cntr_wait(cntr, 10, 100), -FI_ETIMEDOUT);
+	assert_true(ofi_gettime_ms() - start >= 100);
+
+	fi_close(&cntr->fid);
+}
+
 #if HAVE_EFADV_CREATE_COMP_CNTR
 /**
  * @brief Test efa_hw_cntr_open returns -FI_EOPNOTSUPP for FI_CNTR_EVENTS_BYTES
@@ -526,6 +544,29 @@ void test_efa_hw_cntr_wait_success(void **state)
 	fi_close(&cntr_fid->fid);
 }
 
+void test_efa_hw_cntr_wait_times_out_after_timeout(void **state)
+{
+	struct efa_resource *resource = *state;
+	struct fid_cntr *cntr_fid = NULL;
+	uint64_t start;
+	int ret;
+
+	ret = test_efa_hw_cntr_open_with_wait_obj(resource, FI_WAIT_UNSPEC, &cntr_fid);
+	assert_int_equal(ret, FI_SUCCESS);
+
+	g_efa_unit_test_mocks.ibv_read_comp_cntr = efa_mock_ibv_read_comp_cntr_return_mock;
+	g_efa_unit_test_mocks.ibv_read_err_comp_cntr = efa_mock_ibv_read_err_comp_cntr_return_mock;
+	will_return_always(efa_mock_ibv_read_err_comp_cntr_return_mock, 0);
+	will_return_always(efa_mock_ibv_read_comp_cntr_return_mock, 0);
+
+	start = ofi_gettime_ms();
+	ret = fi_cntr_wait(cntr_fid, 10, 100);
+	assert_int_equal(ret, -FI_ETIMEDOUT);
+	assert_true(ofi_gettime_ms() - start >= 100);
+
+	fi_close(&cntr_fid->fid);
+}
+
 /**
  * @brief Test efa_hw_cntr_wait returns -FI_EINVAL when wait_obj is FI_WAIT_NONE
  */
@@ -692,6 +733,7 @@ void test_efa_hw_cntr_readerr(void **state) { skip(); }
 void test_efa_hw_cntr_bind_ep(void **state) { skip(); }
 void test_efa_hw_cntr_bind_ep_attach_fail(void **state) { skip(); }
 void test_efa_hw_cntr_wait_success(void **state) { skip(); }
+void test_efa_hw_cntr_wait_times_out_after_timeout(void **state) { skip(); }
 void test_efa_hw_cntr_wait_returns_einval_with_wait_none(void **state) { skip(); }
 void test_efa_hw_cntr_open_returns_eopnotsupp_with_wait_fd(void **state) { skip(); }
 void test_efa_hw_cntr_open_returns_eopnotsupp_with_wait_yield(void **state) { skip(); }
