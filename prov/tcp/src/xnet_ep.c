@@ -667,8 +667,11 @@ static int xnet_ep_close(struct fid *fid)
 	dlist_remove_init(&ep->unexp_entry);
 	if (!xnet_io_uring)
 		xnet_halt_sock(progress, ep->bsock.sock);
-	ofi_close_socket(ep->bsock.sock);
+	/* Cancel the io_uring requests first: a request that is queued, but
+	 * not submitted yet, refers to the socket by its descriptor.
+	 */
 	xnet_ep_flush_all_queues(ep);
+	ofi_close_socket(ep->bsock.sock);
 	ofi_genlock_unlock(&progress->ep_lock);
 
 	if (ep->bsock.tx_sockctx.uring_sqe_inuse ||
