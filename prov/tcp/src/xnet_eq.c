@@ -82,6 +82,32 @@ static ssize_t xnet_eq_read(struct fid_eq *eq_fid, uint32_t *event,
 	return ofi_eq_read(eq_fid, event, buf, len, flags);
 }
 
+/* Close the connections that the application has not accepted or rejected
+ * because it has not read their FI_CONNREQ event.  The event itself is freed
+ * by ofi_eq_cleanup().
+ */
+static void xnet_eq_close_connreqs(struct xnet_eq *eq)
+{
+	struct fi_eq_cm_entry *cm_entry;
+	struct xnet_conn_handle *conn;
+	struct util_event *event;
+	struct slist_entry *item;
+
+	ofi_mutex_lock(&eq->util_eq.lock);
+	for (item = eq->util_eq.list.head; item; item = item->next) {
+		event = container_of(item, struct util_event, entry);
+		if (event->err || event->event != FI_CONNREQ)
+			continue;
+
+		cm_entry = (struct fi_eq_cm_entry *) event->data;
+		conn = container_of(cm_entry->info->handle,
+				    struct xnet_conn_handle, fid);
+		ofi_close_socket(conn->sock);
+		free(conn);
+	}
+	ofi_mutex_unlock(&eq->util_eq.lock);
+}
+
 static int xnet_eq_close(struct fid *fid)
 {
 	struct xnet_eq *eq;
@@ -106,6 +132,7 @@ static int xnet_eq_close(struct fid *fid)
 		free(item);
 	ofi_mutex_unlock(&eq->domain_lock);
 
+	xnet_eq_close_connreqs(eq);
 	ret = ofi_eq_cleanup(fid);
 	if (ret)
 		return ret;
