@@ -10,6 +10,7 @@
 #include "efa_domain.h"
 #include "efa_base_ep.h"
 #include "efa_cq.h"
+#include "efa_cntr.h"
 #include "efa_av.h"
 #include "efa_mr.h"
 #include "efa_xpu.h"
@@ -719,6 +720,9 @@ void efa_xpu_cntr_state_destroy(struct efa_xpu_cntr_state *state)
 
 	xctx = container_of(state->xpu_ctx, struct efa_xpu_ctx, ctx);
 
+	if (state->dev_cntr)
+		efa_xpu_free(xctx, state->dev_cntr);
+
 	if (state->cntr_value_dev)
 		efa_xpu_free(xctx, state->cntr_value_dev);
 	if (state->cntr_err_dev)
@@ -1005,10 +1009,84 @@ err_destroy_state:
 #endif
 }
 
+/* ----------------------------------------------------------------
+ * Counter export
+ * ---------------------------------------------------------------- */
+
+int efa_cntr_export_xpu(struct fid_cntr *cntr, uint64_t flags,
+			struct fid_xpu_cntr *xpu_cntr)
+{
+	struct efa_cntr *efa_cntr;
+	struct efa_xpu_cntr_state *state;
+	struct efa_xpu_ctx *xctx;
+	struct efa_xpu_cntr h_cntr = {0};
+	void *dev_buf = NULL;
+	int ret = FI_SUCCESS;
+
+	if (!cntr || !xpu_cntr)
+		return -FI_EINVAL;
+
+	efa_cntr = container_of(cntr, struct efa_cntr,
+				util_cntr.cntr_fid);
+	state = efa_cntr->xpu_state;
+	if (!state || !state->cntr_value_dev)
+		return -FI_ENODATA;
+	if (!state->xpu_ctx)
+		return -FI_EINVAL;
+
+	xctx = container_of(state->xpu_ctx, struct efa_xpu_ctx, ctx);
+
+	/*
+	 * A counter is exported once: a later call hands back the same handle,
+	 * which a kernel may already be reading. The lock keeps concurrent
+	 * first exports from both building one.
+	 */
+	ofi_genlock_lock(&efa_cntr->util_cntr.ep_list_lock);
+	if (state->dev_cntr)
+		goto out;
+
+	/* Device-side counter descriptor: plain device memory. */
+	ret = efa_xpu_alloc(xctx, sizeof(struct efa_xpu_cntr), 64, 0,
+			    &dev_buf, NULL, NULL);
+	if (ret)
+		goto unlock;
+
+	/*
+	 * Build the descriptor on the host; the values are the dmabuf buffers
+	 * allocated at open, written by the NIC and read by the kernel.
+	 */
+	h_cntr.version = fi_version();
+	h_cntr.value = (volatile uint64_t *) state->cntr_value_dev;
+	h_cntr.err_value = (volatile uint64_t *) state->cntr_err_dev;
+
+	ret = ofi_copy_to_hmem(xctx->attr.iface, xctx->attr.device,
+			       dev_buf, &h_cntr, sizeof(h_cntr));
+	if (ret) {
+		EFA_WARN(FI_LOG_CNTR,
+			 "ofi_copy_to_hmem failed for XPU cntr: %d\n", ret);
+		efa_xpu_free(xctx, dev_buf);
+		goto unlock;
+	}
+	state->dev_cntr = dev_buf;
+out:
+	xpu_cntr->fid.fclass = FI_CLASS_CNTR;
+	xpu_cntr->fid.prov_id = FI_XPU_PROV_EFA;
+	xpu_cntr->fid.prov_ctx = (uint64_t) (uintptr_t) state->dev_cntr;
+unlock:
+	ofi_genlock_unlock(&efa_cntr->util_cntr.ep_list_lock);
+	return ret;
+}
+
 #else /* !HAVE_EFA_DATA_PATH_DIRECT */
 
 int efa_ep_export_xpu(struct fid_ep *ep, uint64_t flags,
 		      struct fid_xpu_ep *xpu_ep)
+{
+	return -FI_ENOSYS;
+}
+
+int efa_cntr_export_xpu(struct fid_cntr *cntr, uint64_t flags,
+			struct fid_xpu_cntr *xpu_cntr)
 {
 	return -FI_ENOSYS;
 }

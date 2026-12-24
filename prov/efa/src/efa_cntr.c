@@ -60,7 +60,8 @@ static struct fi_ops_cntr efa_cntr_ops = {
 	.adderr = ofi_cntr_adderr,
 	.set = ofi_cntr_set,
 	.seterr = ofi_cntr_seterr,
-	.wait = efa_cntr_wait
+	.wait = efa_cntr_wait,
+	.export_xpu = efa_cntr_export_xpu,
 };
 
 static int efa_cntr_close(struct fid *fid)
