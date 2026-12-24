@@ -648,26 +648,19 @@ static inline int efa_domain_fi_to_efadv_memory_location(
 	return FI_SUCCESS;
 }
 
-static int efa_domain_cntr_open_ext(struct fid_domain *domain,
-				       struct fi_cntr_attr *attr,
-				       struct fid_cntr **cntr_fid,
-				       void *context,
-				       struct fi_efa_comp_cntr_init_attr *fi_efa_attr)
+/*
+ * Open a hardware counter with its values where @fi_efa_attr places them: the
+ * cntr_open_ext op, and fi_cntr_open() with FI_XPU (efa_cntr_open_xpu()).
+ */
+int efa_domain_hw_cntr_open_ext(struct fid_domain *domain,
+				struct fi_cntr_attr *attr,
+				struct fid_cntr **cntr_fid, void *context,
+				const struct fi_efa_comp_cntr_init_attr *fi_efa_attr)
 {
 	struct efadv_comp_cntr_init_attr efa_cc_attr = {0};
 	struct efa_cntr *cntr;
 	uint32_t flags;
 	int ret;
-
-	if (!efa_env.use_hw_cntr)
-		return -FI_EOPNOTSUPP;
-
-	if (!fi_efa_attr) {
-		EFA_WARN(FI_LOG_CNTR,
-			 "fi_efa_attr is required for cntr_open_ext, "
-			 "use fi_cntr_open when no external memory is passed.\n");
-		return -FI_EINVAL;
-	}
 
 	if (fi_efa_attr->comp_mask) {
 		EFA_WARN(FI_LOG_CNTR,
@@ -717,6 +710,33 @@ static int efa_domain_cntr_open_ext(struct fid_domain *domain,
 	}
 
 	return FI_SUCCESS;
+}
+
+static int efa_domain_cntr_open_ext(struct fid_domain *domain,
+				       struct fi_cntr_attr *attr,
+				       struct fid_cntr **cntr_fid,
+				       void *context,
+				       struct fi_efa_comp_cntr_init_attr *fi_efa_attr)
+{
+	if (!efa_env.use_hw_cntr)
+		return -FI_EOPNOTSUPP;
+
+	if (attr && (attr->flags & FI_XPU)) {
+		EFA_WARN(FI_LOG_CNTR,
+			 "FI_XPU is not a supported flag for cntr_open_ext; "
+			 "it is recognized by fi_cntr_open().\n");
+		return -FI_EINVAL;
+	}
+
+	if (!fi_efa_attr) {
+		EFA_WARN(FI_LOG_CNTR,
+			 "fi_efa_attr is required for cntr_open_ext, "
+			 "use fi_cntr_open when no external memory is passed.\n");
+		return -FI_EINVAL;
+	}
+
+	return efa_domain_hw_cntr_open_ext(domain, attr, cntr_fid, context,
+					   fi_efa_attr);
 }
 #else
 static int efa_domain_cntr_open_ext(struct fid_domain *domain,

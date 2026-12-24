@@ -73,6 +73,13 @@ struct efa_comp_action {
 };
 #endif
 
+#if HAVE_EFADV_CREATE_COMP_CNTR
+int efa_domain_hw_cntr_open_ext(struct fid_domain *domain,
+				struct fi_cntr_attr *attr,
+				struct fid_cntr **cntr_fid, void *context,
+				const struct fi_efa_comp_cntr_init_attr *fi_efa_attr);
+#endif
+
 extern struct dlist_entry g_efa_domain_list;
 extern ofi_mutex_t g_efa_domain_list_lock;
 extern struct fi_efa_ops_domain efa_ops_domain;

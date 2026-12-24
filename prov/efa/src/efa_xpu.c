@@ -320,6 +320,19 @@ struct efa_xpu_ep_state *efa_xpu_ep_state_create(struct fid_xpu_ctx *ctx)
 	return state;
 }
 
+struct efa_xpu_cntr_state *efa_xpu_cntr_state_create(struct fid_xpu_ctx *ctx)
+{
+	struct efa_xpu_cntr_state *state;
+
+	state = calloc(1, sizeof(*state));
+	if (!state)
+		return NULL;
+
+	state->xpu_ctx = ctx;
+	ofi_atomic_inc32(&container_of(ctx, struct efa_xpu_ctx, ctx)->ref);
+	return state;
+}
+
 void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state)
 {
 	struct efa_xpu_ctx *xctx;
@@ -697,6 +710,24 @@ void efa_xpu_ep_detach(struct efa_base_ep *base_ep)
 	efa_xpu_ep_state_destroy(state);
 }
 
+void efa_xpu_cntr_state_destroy(struct efa_xpu_cntr_state *state)
+{
+	struct efa_xpu_ctx *xctx;
+
+	if (!state)
+		return;
+
+	xctx = container_of(state->xpu_ctx, struct efa_xpu_ctx, ctx);
+
+	if (state->cntr_alloc_addr)
+		efa_xpu_free(xctx, state->cntr_alloc_addr);
+	if (state->cntr_err_alloc_addr)
+		efa_xpu_free(xctx, state->cntr_err_alloc_addr);
+
+	ofi_atomic_dec32(&xctx->ref);
+	free(state);
+}
+
 /* ----------------------------------------------------------------
  * EP export
  * ---------------------------------------------------------------- */
@@ -991,6 +1022,11 @@ struct efa_xpu_ep_state *efa_xpu_ep_state_create(struct fid_xpu_ctx *ctx)
 	return NULL;
 }
 
+struct efa_xpu_cntr_state *efa_xpu_cntr_state_create(struct fid_xpu_ctx *ctx)
+{
+	return NULL;
+}
+
 void efa_xpu_ep_state_destroy(struct efa_xpu_ep_state *state)
 {
 }
@@ -1006,6 +1042,10 @@ void efa_xpu_ep_update_wq_credit(struct efa_xpu_ep_state *state, int wq_idx,
 }
 
 void efa_xpu_ep_publish_done(struct efa_xpu_ep_state *state, int wq_idx)
+{
+}
+
+void efa_xpu_cntr_state_destroy(struct efa_xpu_cntr_state *state)
 {
 }
 
