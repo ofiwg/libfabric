@@ -1848,10 +1848,10 @@ int efa_test_longread_write_read_nack_continues(
 	out->req_ope_set = req_pke->ope == txe;
 
 	rtw_hdr = (struct efa_proto_longcts_rtw_hdr *) req_pke->wiredata;
-	out->hdr_type = rtw_hdr->type;
+	out->hdr_type = rtw_hdr->hdr.type;
 	out->hdr_msg_length = rtw_hdr->msg_length;
 	out->hdr_send_id = rtw_hdr->send_id;
-	out->hdr_rma_iov_count = rtw_hdr->rma_iov_count;
+	out->hdr_rma_iov_count = rtw_hdr->hdr.rma_iov_count;
 	out->hdr_rma_iov_addr = rtw_hdr->rma_iov[0].addr;
 	out->hdr_rma_iov_len = rtw_hdr->rma_iov[0].len;
 	out->hdr_rma_iov_key = rtw_hdr->rma_iov[0].key;
@@ -2308,10 +2308,10 @@ int efa_test_longread_write_read_nack_releases_rxe(
 	}
 	rtw_pke->peer = ctx.peer;
 	rtw_hdr = (struct efa_proto_longread_rtw_hdr *) rtw_pke->wiredata;
-	rtw_hdr->type = EFA_PROTO_LONGREAD_RTW_PKT;
-	rtw_hdr->version = EFA_PROTO_VERSION;
-	rtw_hdr->flags = 0;
-	rtw_hdr->rma_iov_count = 1;
+	rtw_hdr->hdr.type = EFA_PROTO_LONGREAD_RTW_PKT;
+	rtw_hdr->hdr.version = EFA_PROTO_VERSION;
+	rtw_hdr->hdr.flags = 0;
+	rtw_hdr->hdr.rma_iov_count = 1;
 	rtw_hdr->msg_length = ctx.len;
 	rtw_hdr->send_id = 7;
 	rtw_hdr->read_iov_count = 1;

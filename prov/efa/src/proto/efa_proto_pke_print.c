@@ -195,10 +195,10 @@ static void efa_proto_pke_print_longread_rtw(char *prefix,
 		" msg_length: %" PRIu64 " send_id: %" PRIu32
 		" read_iov_count: %" PRIu32 "\n",
 		prefix, base_hdr->type, base_hdr->version, base_hdr->flags,
-		efa_proto_peer_av_index(pkt_entry->peer), base_hdr->msg_id, rtw_hdr->rma_iov_count,
+		efa_proto_peer_av_index(pkt_entry->peer), base_hdr->msg_id, rtw_hdr->hdr.rma_iov_count,
 		rtw_hdr->msg_length, rtw_hdr->send_id, rtw_hdr->read_iov_count);
 
-	efa_proto_pke_print_fi_rma_iov("rma_iov", rtw_hdr->rma_iov_count,
+	efa_proto_pke_print_fi_rma_iov("rma_iov", rtw_hdr->hdr.rma_iov_count,
 				     (struct fi_rma_iov *) &rtw_hdr->rma_iov);
 
 	efa_proto_pke_print_req_hdr(pkt_entry, base_hdr, &opt_hdr);
