@@ -118,7 +118,9 @@ jobs:
         run: |
           set -x
           printf '%s\n' "$XPU_CHECK_SRC" > $SRC
-          gcc -x c -std=c11 -Wall -Werror -I$PWD/install/include -c $SRC -o /dev/null
+          for std in c99 gnu99 c11; do
+            gcc -x c -std=$std -Wall -Werror -I$PWD/install/include -c $SRC -o /dev/null
+          done
           g++ -x c++ -Wall -Werror -I$PWD/install/include -c $SRC -o /dev/null
           clang++ -x c++ -Wall -Werror -I$PWD/install/include -c $SRC -o /dev/null
   cuda:

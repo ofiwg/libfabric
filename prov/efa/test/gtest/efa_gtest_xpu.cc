@@ -23,11 +23,13 @@ static uint32_t efa_test_bcast(struct efa_xpu_group *g, uint32_t val);
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <functional>
 #include <map>
 #include <set>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 static std::vector<uint32_t> g_bcast_log;
@@ -89,9 +91,13 @@ struct XpuHostOps {
 	std::map<void *, void *> shifted;
 	int alloc_error = 0;
 	int import_error = 0;
+	/* fd alloc hands back, for a dmabuf the NIC must then refuse. */
+	int alloc_fd = -1;
 	/* Bytes to offset what alloc returns by, to break the alignment asked
 	 * for. */
 	size_t misalign = 0;
+	/* Byte alloc fills new memory with. */
+	int fill = 0;
 	unsigned alloc_calls = 0;
 	unsigned import_calls = 0;
 	unsigned unimport_calls = 0;
@@ -110,6 +116,8 @@ struct XpuHostOps {
 		free_all();
 		alloc_error = 0;
 		import_error = 0;
+		alloc_fd = -1;
+		fill = 0;
 		misalign = 0;
 		alloc_calls = 0;
 		import_calls = 0;
@@ -127,7 +135,7 @@ void *xpu_test_device_alloc(size_t size)
 	if (posix_memalign(&addr, 64, size))
 		return nullptr;
 
-	memset(addr, 0, size);
+	memset(addr, g_xpu.fill, size);
 	g_xpu.live.insert(addr);
 	return addr;
 }
@@ -152,7 +160,7 @@ int xpu_test_alloc(uint64_t device, uint64_t size, uint64_t alignment,
 		*addr = buf;
 	}
 	if (fd)
-		*fd = -1;
+		*fd = g_xpu.alloc_fd;
 	if (offset)
 		*offset = 0;
 	return 0;
@@ -268,6 +276,7 @@ class EfaXpuExportTest : public Test
 	void TearDown() override
 	{
 		MockEfa::set(nullptr);
+		efa_test_xpu_restore_hw_cntr_limits();
 
 		/* A counter is still bound to the endpoint, so the endpoint has
 		 * to go first. */
@@ -819,6 +828,203 @@ TEST_F(EfaXpuExportTest, endpoint2_rejects_unsupported_flags)
 		  -FI_EBADFLAGS);
 	EXPECT_EQ(ep, nullptr);
 }
+
+/* The context stays open until a counter opened with it is closed. */
+TEST_F(EfaXpuExportTest, ctx_close_waits_for_the_counter_opened_with_it)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	void *value_dev, *err_dev;
+
+	value_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	err_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	ASSERT_NE(value_dev, nullptr);
+	ASSERT_NE(err_dev, nullptr);
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	ASSERT_EQ(efa_test_xpu_install_cntr_state(cntr, xpu_ctx, value_dev,
+						  err_dev),
+		  0);
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), -FI_EBUSY);
+	ASSERT_EQ(fi_close(&cntr->fid), 0);
+	cntr = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
+	xpu_ctx = nullptr;
+}
+
+TEST_F(EfaXpuExportTest, cntr_export_rejects_null_handle)
+{
+	struct fi_cntr_attr cntr_attr = {};
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	EXPECT_EQ(fi_cntr_export_xpu(cntr, 0, nullptr), -FI_EINVAL);
+}
+
+/* A counter opened without FI_XPU has no device-side values to export. */
+TEST_F(EfaXpuExportTest, cntr_export_without_xpu_state_returns_enodata)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	struct fid_xpu_cntr xpu_cntr = {};
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	EXPECT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), -FI_ENODATA);
+	EXPECT_EQ(xpu_cntr.fid.prov_ctx, 0u);
+	EXPECT_TRUE(g_xpu.live.empty());
+}
+
+TEST_F(EfaXpuExportTest, cntr_export_publishes_counter_pointers)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	struct fid_xpu_cntr xpu_cntr = {}, again = {};
+	struct efa_xpu_cntr *dev_cntr;
+	void *value_dev, *err_dev;
+	unsigned allocs;
+
+	value_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	err_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	ASSERT_NE(value_dev, nullptr);
+	ASSERT_NE(err_dev, nullptr);
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	ASSERT_EQ(efa_test_xpu_install_cntr_state(cntr, xpu_ctx, value_dev,
+						  err_dev),
+		  0);
+
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), 0);
+
+	EXPECT_EQ(xpu_cntr.fid.fclass, (uint32_t) FI_CLASS_CNTR);
+	EXPECT_EQ(xpu_cntr.fid.prov_id, (uint32_t) FI_XPU_PROV_EFA);
+	ASSERT_NE(xpu_cntr.fid.prov_ctx, 0u);
+
+	dev_cntr = (struct efa_xpu_cntr *) (uintptr_t) xpu_cntr.fid.prov_ctx;
+	EXPECT_EQ(dev_cntr->version, fi_version());
+	EXPECT_TRUE(FI_VERSION_GE(dev_cntr->version, EFA_XPU_VERSION_MIN));
+	EXPECT_EQ((void *) dev_cntr->value, value_dev);
+	EXPECT_EQ((void *) dev_cntr->err_value, err_dev);
+
+	/* Exported once: a second call hands back the same handle. */
+	allocs = g_xpu.alloc_calls;
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &again), 0);
+	EXPECT_EQ(again.fid.prov_ctx, xpu_cntr.fid.prov_ctx);
+	EXPECT_EQ(g_xpu.alloc_calls, allocs);
+	EXPECT_EQ(g_xpu.free_calls, 0u);
+}
+
+TEST_F(EfaXpuExportTest, xpu_cntr_open_without_context_returns_einval)
+{
+	struct fi_cntr_attr attr = {};
+
+	attr.flags = FI_XPU;
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_EINVAL);
+	EXPECT_EQ(cntr, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 0u);
+}
+
+#if HAVE_EFADV_CREATE_COMP_CNTR
+/* Every failed open gives back what it allocated and its context reference. */
+TEST_F(EfaXpuExportTest, xpu_cntr_open_failures_release_both_values)
+{
+	struct fi_cntr_attr attr = {};
+	int fd;
+
+	attr.flags = FI_XPU;
+	attr.xpu_ctx = xpu_ctx;
+
+	g_xpu.alloc_error = -FI_ENOMEM;
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_ENOMEM);
+	g_xpu.alloc_error = 0;
+
+	/* An allocation without a dmabuf fd is refused. */
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_EINVAL);
+
+	/* Both values allocated, then the NIC refuses the fd. */
+	fd = open("/dev/null", O_RDONLY);
+	ASSERT_GE(fd, 0);
+	g_xpu.alloc_fd = fd;
+	EXPECT_NE(fi_cntr_open(resource.domain, &attr, &cntr, NULL), 0);
+	g_xpu.alloc_fd = -1;
+	close(fd);
+
+	EXPECT_EQ(cntr, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 4u);
+	EXPECT_TRUE(g_xpu.live.empty());
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
+	xpu_ctx = nullptr;
+}
+
+static struct ibv_comp_cntr mock_comp_cntr;
+
+static void open_xpu_cntr_on_mock_nic(MockEfa &mock, struct fid_domain *domain,
+				      struct fid_xpu_ctx *xpu_ctx,
+				      struct fid_cntr **cntr)
+{
+	struct fi_cntr_attr attr = {};
+	int fd;
+
+	attr.flags = FI_XPU;
+	attr.xpu_ctx = xpu_ctx;
+	fd = open("/dev/null", O_RDONLY);
+	ASSERT_GE(fd, 0);
+	g_xpu.alloc_fd = fd;
+	efa_test_xpu_fake_hw_cntr_limits(domain);
+	MockEfa::set(&mock);
+	EFA_EXPECT_CALL(mock, efadv_create_comp_cntr)
+		.WillOnce(Return(&mock_comp_cntr));
+	EXPECT_EQ(fi_cntr_open(domain, &attr, cntr, NULL), 0);
+	g_xpu.alloc_fd = -1;
+	close(fd);
+	ASSERT_NE(*cntr, nullptr);
+}
+
+TEST_F(EfaXpuExportTest, xpu_cntr_values_start_at_zero)
+{
+	struct fid_xpu_cntr xpu_cntr = {};
+	struct efa_xpu_cntr *dev_cntr;
+
+	g_xpu.fill = 0xff;
+	ASSERT_NO_FATAL_FAILURE(open_xpu_cntr_on_mock_nic(
+		mock_efa, resource.domain, xpu_ctx, &cntr));
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), 0);
+
+	dev_cntr = (struct efa_xpu_cntr *) (uintptr_t) xpu_cntr.fid.prov_ctx;
+	EXPECT_EQ(*dev_cntr->value, 0u);
+	EXPECT_EQ(*dev_cntr->err_value, 0u);
+
+	EFA_EXPECT_CALL(mock_efa, ibv_destroy_comp_cntr).WillOnce(Return(0));
+	EXPECT_EQ(fi_close(&cntr->fid), 0);
+	cntr = nullptr;
+}
+
+TEST_F(EfaXpuExportTest, xpu_cntr_close_keeps_values_the_nic_still_holds)
+{
+	size_t live;
+
+	ASSERT_NO_FATAL_FAILURE(open_xpu_cntr_on_mock_nic(
+		mock_efa, resource.domain, xpu_ctx, &cntr));
+	live = g_xpu.live.size();
+
+	EFA_EXPECT_CALL(mock_efa, ibv_destroy_comp_cntr)
+		.WillOnce(Return(EBUSY))
+		.WillOnce(Return(0));
+	EXPECT_EQ(fi_close(&cntr->fid), -FI_EBUSY);
+	EXPECT_EQ(g_xpu.live.size(), live);
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), -FI_EBUSY);
+
+	EXPECT_EQ(fi_close(&cntr->fid), 0);
+	cntr = nullptr;
+	EXPECT_EQ(g_xpu.live.size(), live - 2);
+}
+#endif
 
 /*
  * The device struct is allocated before the rings are mapped, so a failure to
@@ -1849,4 +2055,102 @@ TEST_F(EfaXpuDeviceTest, group_enter_refuses_a_value_that_is_not_a_scope)
 
 	EXPECT_EQ(efa_xpu_group_enter(&g, 0x7fff), -FI_EOPNOTSUPP);
 	EXPECT_FALSE(g.leader);
+}
+
+class EfaXpuCntrTest : public Test
+{
+	protected:
+	volatile uint64_t value = 0, err_value = 0;
+	struct efa_xpu_cntr cntr = {};
+	struct fid_xpu_cntr handle = {};
+
+	void SetUp() override
+	{
+		cntr.version = fi_version();
+		cntr.value = &value;
+		cntr.err_value = &err_value;
+		handle.fid.prov_ctx = (uint64_t) (uintptr_t) &cntr;
+	}
+};
+
+TEST_F(EfaXpuCntrTest, counter_calls_ignore_the_scope)
+{
+	value = 42;
+	err_value = 3;
+	for (int scope : { FI_XPU_WORK_ITEM, FI_XPU_SUBGROUP,
+			   FI_XPU_WORK_GROUP }) {
+		SCOPED_TRACE(scope);
+		EXPECT_EQ(fi_xpu_cntr_read_efa(&handle, scope,
+					       FI_XPU_SHARE_SAFE), 42u);
+		EXPECT_EQ(fi_xpu_cntr_readerr_efa(&handle, scope,
+						  FI_XPU_SHARE_SAFE), 3u);
+		EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 42, -1, scope,
+					       FI_XPU_SHARE_SAFE), 0);
+	}
+}
+
+/* A wait ends at the threshold the NIC reaches while it spins. */
+TEST_F(EfaXpuCntrTest, counter_wait_returns_once_the_threshold_is_reached)
+{
+	std::thread nic([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		value = 2;
+	});
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 2, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  0);
+	nic.join();
+}
+
+/* As fi_cntr_wait(), an error counted during the wait ends it. */
+TEST_F(EfaXpuCntrTest, counter_wait_returns_eavail_when_an_error_is_counted)
+{
+	err_value = 3;
+	std::thread nic([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		err_value = 4;
+	});
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	nic.join();
+}
+
+TEST_F(EfaXpuCntrTest, counter_calls_refuse_a_value_that_is_not_a_scope)
+{
+	value = 42;
+	EXPECT_EQ(fi_xpu_cntr_read_efa(&handle, 0x7fff, FI_XPU_SHARE_SAFE), 0u);
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, 0x7fff,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+}
+
+/* As fi_cntr_wait(), a wait that the counter does not reach in time ends. */
+TEST_F(EfaXpuCntrTest, counter_wait_times_out)
+{
+	auto start = std::chrono::steady_clock::now();
+
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 20, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_ETIMEDOUT);
+	EXPECT_GE(std::chrono::steady_clock::now() - start,
+		  std::chrono::milliseconds(20));
+
+	/* A zero timeout only checks, and a reached threshold wins. */
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 0, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_ETIMEDOUT);
+	value = 1;
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 0, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  0);
+}
+
+/* A handle from a library older than this header's layouts is refused. */
+TEST_F(EfaXpuCntrTest, counter_wait_refuses_a_handle_from_an_older_library)
+{
+	cntr.version = FI_VERSION(2, 6);
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
 }

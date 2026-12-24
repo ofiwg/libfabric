@@ -474,6 +474,11 @@ if HAVE_EFADV_QUERY_QP_WQS
 prov_efa_test_gtest_efa_gtest_LDFLAGS += -Wl,--wrap=efadv_query_qp_wqs
 endif HAVE_EFADV_QUERY_QP_WQS
 
+if HAVE_EFADV_CREATE_COMP_CNTR
+prov_efa_test_gtest_efa_gtest_LDFLAGS += -Wl,--wrap=efadv_create_comp_cntr \
+	-Wl,--wrap=ibv_destroy_comp_cntr
+endif HAVE_EFADV_CREATE_COMP_CNTR
+
 prov_efa_test_gtest_efa_gtest_LIBS = $(linkback)
 
 endif ENABLE_EFA_GTEST

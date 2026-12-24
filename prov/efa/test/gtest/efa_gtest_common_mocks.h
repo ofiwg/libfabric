@@ -7,6 +7,18 @@
 
 #include "config.h"
 
+#if HAVE_EFADV_CREATE_COMP_CNTR
+#define EFA_MOCK_FUNCTIONS_COMP_CNTR(X)                                        \
+	X(struct ibv_comp_cntr *, efadv_create_comp_cntr,                      \
+	  (struct ibv_context * ibvctx, struct ibv_comp_cntr_init_attr * attr, \
+	   struct efadv_comp_cntr_init_attr * efa_attr, uint32_t inlen),       \
+	  (ibvctx, attr, efa_attr, inlen))                                     \
+	X(int, ibv_destroy_comp_cntr, (struct ibv_comp_cntr * comp_cntr),      \
+	  (comp_cntr))
+#else
+#define EFA_MOCK_FUNCTIONS_COMP_CNTR(X)
+#endif
+
 #if HAVE_CUDA && HAVE_CUDA_CTX_SYNC_MEMOPS
 #include <cuda.h>
 #endif
@@ -202,6 +214,7 @@ struct dlist_entry;
 	  (hmem_iface, device, hmem_iov, hmem_iov_count, hmem_iov_offset, src, \
 	   size))                                                              \
 	EFA_MOCK_FUNCTIONS_QUERY_QP_WQS(X)                                    \
+	EFA_MOCK_FUNCTIONS_COMP_CNTR(X)                                       \
 	EFA_MOCK_FUNCTIONS_CUDA_CTX_SYNC_MEMOPS(X)
 
 /* --- Generator macros --- */

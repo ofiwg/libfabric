@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <time.h>
 #include <rdma/fi_xpu.h>
 #include <rdma/fi_eq.h>
 #include "fi_efa_io_defs.h"
@@ -83,6 +84,32 @@
   #define EFA_XPU_LOAD(ptr)	(*(volatile unsigned int *)(ptr))
   #define EFA_XPU_STORE(ptr, val)	(*(volatile unsigned int *)(ptr) = (val))
   #define EFA_XPU_LOAD64(ptr)	(*(volatile unsigned long long *)(ptr))
+  /* A system-scope acquire load, which orders the loads after it. */
+  FI_XPU_FUNC unsigned long long
+  efa_xpu_load64_acquire(const volatile void *ptr)
+  {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 700
+	unsigned long long v;
+
+	asm volatile("ld.acquire.sys.u64 %0, [%1];"
+		     : "=l"(v) : "l"(ptr) : "memory");
+	return v;
+#else
+	unsigned long long v = EFA_XPU_LOAD64(ptr);
+
+	__threadfence_system();
+	return v;
+#endif
+  }
+  /* Nanoseconds from the GPU's global timer. */
+  FI_XPU_FUNC unsigned long long
+  efa_xpu_now_ns(void)
+  {
+	unsigned long long t;
+
+	asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t));
+	return t;
+  }
   #define EFA_XPU_THREAD_RANK() \
 	(threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z))
   #define EFA_XPU_SUBGROUP_MASK()		__activemask()
@@ -135,6 +162,18 @@
   #define EFA_XPU_LOAD(ptr)	(*(volatile unsigned int *)(ptr))
   #define EFA_XPU_STORE(ptr, val)	(*(volatile unsigned int *)(ptr) = (val))
   #define EFA_XPU_LOAD64(ptr)	(*(volatile unsigned long long *)(ptr))
+  FI_XPU_FUNC unsigned long long
+  efa_xpu_load64_acquire(const volatile void *ptr)
+  {
+	return __hip_atomic_load((unsigned long long *)ptr, __ATOMIC_ACQUIRE,
+				 __HIP_MEMORY_SCOPE_SYSTEM);
+  }
+  /* wall_clock64() counts at 100 MHz on the Instinct GPUs. */
+  FI_XPU_FUNC unsigned long long
+  efa_xpu_now_ns(void)
+  {
+	return wall_clock64() * 10ULL;
+  }
   #define EFA_XPU_THREAD_RANK() \
 	(threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z))
   /*
@@ -196,6 +235,27 @@
   #define EFA_XPU_LOAD(ptr)	(*(volatile unsigned int *)(ptr))
   #define EFA_XPU_STORE(ptr, val)	(*(volatile unsigned int *)(ptr) = (val))
   #define EFA_XPU_LOAD64(ptr)	(*(volatile unsigned long long *)(ptr))
+  static inline unsigned long long
+  efa_xpu_load64_acquire(const volatile void *ptr)
+  {
+	return __atomic_load_n((const unsigned long long *)ptr,
+			       __ATOMIC_ACQUIRE);
+  }
+  static inline unsigned long long
+  efa_xpu_now_ns(void)
+  {
+  #ifdef CLOCK_MONOTONIC
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (unsigned long long) ts.tv_sec * 1000000000ULL +
+	       (unsigned long long) ts.tv_nsec;
+  #else
+	/* ISO C has no monotonic clock; a spinning wait advances CPU time. */
+	return (unsigned long long) clock() *
+	       (1000000000ULL / CLOCKS_PER_SEC);
+  #endif
+  }
   #define EFA_XPU_THREAD_RANK()			0
   #define EFA_XPU_SUBGROUP_MASK()		1u
   #define EFA_XPU_SUBGROUP_LEADER_LANE(mask)	((void)(mask), 0)
@@ -246,6 +306,13 @@ struct efa_xpu_ep {
 	uint32_t		pad0;
 	struct efa_xpu_wq	sq;
 	struct efa_xpu_wq	rq;
+};
+
+struct efa_xpu_cntr {
+	uint32_t		version;	/* FI_VERSION() of the exporter */
+	uint32_t		pad0;
+	volatile uint64_t	*value;
+	volatile uint64_t	*err_value;
 };
 
 /*
@@ -441,6 +508,16 @@ efa_xpu_group_bcast_u32(struct efa_xpu_group *g, uint32_t val)
 	return val;
 }
 
+/** efa_xpu_group_bcast_u32() for a 64-bit @val. */
+FI_XPU_FUNC uint64_t
+efa_xpu_group_bcast_u64(struct efa_xpu_group *g, uint64_t val)
+{
+	uint32_t lo = efa_xpu_group_bcast_u32(g, (uint32_t) val);
+	uint32_t hi = efa_xpu_group_bcast_u32(g, (uint32_t) (val >> 32));
+
+	return ((uint64_t) hi << 32) | lo;
+}
+
 /**
  * Return the lowest rank whose @pred is true, or the group size if none is.
  * Every thread gets the same answer. Will be used by posts and CQ reads to stop
@@ -551,12 +628,26 @@ efa_xpu_ep_resolve(void *ep)
 	return (struct efa_xpu_ep *)(uintptr_t)fid->prov_ctx;
 }
 
+FI_XPU_FUNC struct efa_xpu_cntr *
+efa_xpu_cntr_resolve(void *cntr)
+{
+	struct fid_xpu *fid = (struct fid_xpu *)cntr;
+
+	return (struct efa_xpu_cntr *)(uintptr_t)fid->prov_ctx;
+}
+
 #define EFA_XPU_VERSION_MIN	FI_VERSION(2, 7)
 
 FI_XPU_FUNC int
 efa_xpu_ep_compat(struct efa_xpu_ep *ep)
 {
 	return FI_VERSION_GE(ep->version, EFA_XPU_VERSION_MIN);
+}
+
+FI_XPU_FUNC int
+efa_xpu_cntr_compat(struct efa_xpu_cntr *cntr)
+{
+	return FI_VERSION_GE(cntr->version, EFA_XPU_VERSION_MIN);
 }
 
 FI_XPU_FUNC void
@@ -1407,6 +1498,95 @@ fi_xpu_recv_efa(void *ep, void *buf, size_t len, void *desc,
 	return efa_xpu_group_leave(&g, ret);
 }
 #include "fi_xpu_device_efa_wr.h"
+
+/*
+ * Counter operations
+ *
+ * Counters are only read here, never advanced: the NIC is their only writer,
+ * so no call writes shared state and every sharing mode is safe. A group-scope
+ * call is one read or wait by the leader, whose result every thread returns.
+ * Each read is a system-scope acquire, so what the kernel reads after it, such
+ * as data a counted remote write placed, is not older than the count.
+ *
+ * fi_xpu_cntr_read_efa() and fi_xpu_cntr_readerr_efa() return the value
+ * itself, so they can report neither an incompatible handle nor a value that
+ * is not a scope; they return 0 for the latter and do not check the former.
+ */
+FI_XPU_FUNC uint64_t
+efa_xpu_cntr_load(void *cntr, int scope, int err)
+{
+	struct efa_xpu_cntr *c = efa_xpu_cntr_resolve(cntr);
+	struct efa_xpu_group g;
+	uint64_t v = 0;
+
+	if (efa_xpu_group_enter(&g, scope))
+		return 0;
+	if (g.leader)
+		v = efa_xpu_load64_acquire(err ? c->err_value : c->value);
+	return efa_xpu_group_bcast_u64(&g, v);
+}
+
+FI_XPU_FUNC uint64_t
+fi_xpu_cntr_read_efa(void *cntr, int scope, int sharing_mode)
+{
+	return efa_xpu_cntr_load(cntr, scope, 0);
+}
+
+FI_XPU_FUNC uint64_t
+fi_xpu_cntr_readerr_efa(void *cntr, int scope, int sharing_mode)
+{
+	return efa_xpu_cntr_load(cntr, scope, 1);
+}
+
+/*
+ * As fi_cntr_wait(): 0 at the threshold, -FI_EAVAIL once the error value
+ * changes, -FI_ETIMEDOUT after @timeout milliseconds (never if negative).
+ * The leader spins while the rest of its group waits at the closing barrier.
+ */
+FI_XPU_FUNC int
+fi_xpu_cntr_wait_efa(void *cntr, uint64_t threshold, int timeout, int scope,
+		     int sharing_mode)
+{
+	struct efa_xpu_cntr *c = efa_xpu_cntr_resolve(cntr);
+	struct efa_xpu_group g;
+	unsigned long long deadline = 0;
+	uint64_t err;
+	int ret;
+
+	/* Never spin on a handle whose layout this kernel cannot interpret. */
+	if (!efa_xpu_cntr_compat(c))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader) {
+		err = EFA_XPU_LOAD64(c->err_value);
+		while (EFA_XPU_LOAD64(c->value) < threshold) {
+			if (EFA_XPU_LOAD64(c->err_value) != err) {
+				ret = -FI_EAVAIL;
+				break;
+			}
+			if (timeout < 0)
+				continue;
+			/* Read the clock only once the counter is behind. */
+			if (!deadline)
+				deadline = efa_xpu_now_ns() +
+					   (unsigned long long) timeout *
+					   1000000ULL;
+			else if (efa_xpu_now_ns() >= deadline) {
+				ret = -FI_ETIMEDOUT;
+				break;
+			}
+		}
+		/* Order what the kernel reads next after the count it saw. */
+		if (!ret)
+			(void) efa_xpu_load64_acquire(c->value);
+	}
+
+	return efa_xpu_group_leave(&g, ret);
+}
 
 #endif /* FI_XPU_HAVE_EFA */
 

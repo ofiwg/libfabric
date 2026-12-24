@@ -176,8 +176,19 @@ The following features are supported:
 : The `efa-direct` fabric supports hardware completion counters backed by
   MSI-X(Message Signaled Interrupts Extended) hardware counters on the EFA device.
 
-  Hardware counters are created via the `cntr_open_ext` GDA domain op
-  (see below). When a hardware counter is bound to an endpoint, it is
+  A hardware counter needs *FI_EFA_USE_HW_CNTR* set (the default), API
+  version 2.5 or later, and the domain's *max_cntr_value* and
+  *max_err_cntr_value* within the device counter's limits: from 2.5 on,
+  `fi_getinfo` reports those limits there unless the hints ask for more. It
+  also needs counter attributes the device supports. *fi_cntr_open* creates a
+  hardware counter when these hold, and a software counter otherwise. The
+  `cntr_open_ext` GDA domain op (see below) creates a hardware counter whose
+  values are in memory the application provides. *fi_cntr_open* with *FI_XPU*
+  and `fi_cntr_attr::xpu_ctx` creates a hardware counter whose values are in
+  device memory allocated through that context, for kernels to read after
+  *fi_cntr_export_xpu* (see `fi_xpu`(3)). Both fail when a hardware counter
+  cannot be created, and `cntr_open_ext` refuses *FI_XPU*. When a hardware
+  counter is bound to an endpoint, it is
   automatically attached to the QP when the endpoint is enabled.
   The counter is implicitly detached when the EP it is attached
   to is destroyed. The counter cannot be closed while it is still

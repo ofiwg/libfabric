@@ -25,6 +25,20 @@ extern "C" {
 int efa_test_xpu_device_support(void);
 
 /**
+ * @brief Whether an FI_XPU counter can open: a build with hardware counters
+ * and FI_EFA_USE_HW_CNTR on.
+ */
+int efa_test_xpu_cntr_support(void);
+
+/**
+ * @brief Give the device and @p domain hardware counter limits, so a counter
+ * opens on a device without counters when its creation is mocked. Restore the
+ * device's own limits with efa_test_xpu_restore_hw_cntr_limits().
+ */
+void efa_test_xpu_fake_hw_cntr_limits(struct fid_domain *domain);
+void efa_test_xpu_restore_hw_cntr_limits(void);
+
+/**
  * @brief Set efa_env.use_data_path_direct and return its previous value. FI_XPU
  * is only offered when the direct data path is on, and efa_env is not reachable
  * from C++.
@@ -92,6 +106,14 @@ void efa_test_xpu_cq_flush_done(struct fid_cq *cq);
  * done cursor accounting reads.
  */
 void efa_test_xpu_set_cur_cqe(struct fid_cq *cq, uint16_t req_id);
+
+/**
+ * @brief Give a counter the XPU state an FI_XPU open would, with value_dev and
+ * err_dev as its values. The state takes ownership of both buffers.
+ */
+int efa_test_xpu_install_cntr_state(struct fid_cntr *cntr,
+				    struct fid_xpu_ctx *ctx, void *value_dev,
+				    void *err_dev);
 
 #ifdef __cplusplus
 }

@@ -15,6 +15,40 @@ int efa_test_xpu_device_support(void)
 	return efa_device_support_data_path_direct(&g_efa_selected_device_list[0]);
 }
 
+int efa_test_xpu_cntr_support(void)
+{
+	return HAVE_EFADV_CREATE_COMP_CNTR && efa_env.use_hw_cntr;
+}
+
+static struct efa_device *faked_device;
+static uint64_t saved_comp_max, saved_err_max;
+
+void efa_test_xpu_fake_hw_cntr_limits(struct fid_domain *domain)
+{
+	struct efa_domain *efa_domain =
+		container_of(domain, struct efa_domain, util_domain.domain_fid);
+	const uint64_t max = UINT32_MAX;
+
+	if (!faked_device) {
+		faked_device = efa_domain->device;
+		saved_comp_max = faked_device->comp_count_max_value;
+		saved_err_max = faked_device->err_count_max_value;
+	}
+	efa_domain->device->comp_count_max_value = max;
+	efa_domain->device->err_count_max_value = max;
+	efa_domain->info->domain_attr->max_cntr_value = max;
+	efa_domain->info->domain_attr->max_err_cntr_value = max;
+}
+
+void efa_test_xpu_restore_hw_cntr_limits(void)
+{
+	if (!faked_device)
+		return;
+	faked_device->comp_count_max_value = saved_comp_max;
+	faked_device->err_count_max_value = saved_err_max;
+	faked_device = NULL;
+}
+
 int efa_test_xpu_set_use_data_path_direct(int value)
 {
 	int prev = efa_env.use_data_path_direct;
@@ -134,4 +168,25 @@ void efa_test_xpu_cq_flush_done(struct fid_cq *cq_fid)
 {
 	(void) cq_fid;
 	efa_cq_xpu_flush_done(&efa_test_xpu_flush);
+}
+
+int efa_test_xpu_install_cntr_state(struct fid_cntr *cntr_fid,
+				    struct fid_xpu_ctx *ctx, void *value_dev,
+				    void *err_dev)
+{
+	struct efa_cntr *cntr =
+		container_of(cntr_fid, struct efa_cntr, util_cntr.cntr_fid);
+
+	if (cntr->xpu_state)
+		return -FI_EALREADY;
+
+	cntr->xpu_state = efa_xpu_cntr_state_create(ctx);
+	if (!cntr->xpu_state)
+		return -FI_ENOMEM;
+
+	cntr->xpu_state->cntr_value_dev = value_dev;
+	cntr->xpu_state->cntr_alloc_addr = value_dev;
+	cntr->xpu_state->cntr_err_dev = err_dev;
+	cntr->xpu_state->cntr_err_alloc_addr = err_dev;
+	return 0;
 }

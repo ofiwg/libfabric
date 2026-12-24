@@ -60,8 +60,10 @@ TEST_F(EfaXpuCtxTest, opens_queries_and_closes_on_efa_direct)
 	/* Resources whose device calls exist, where the direct data path is in
 	 * use. */
 #if HAVE_EFA_DATA_PATH_DIRECT
-	EXPECT_EQ(ctx_attr.caps, efa_test_xpu_device_support() ?
-				 (uint64_t) (FI_XPU_CAP_EP) : 0u);
+	uint64_t caps = efa_test_xpu_device_support() ? FI_XPU_CAP_EP : 0;
+	if (caps && efa_test_xpu_cntr_support())
+		caps |= FI_XPU_CAP_CNTR;
+	EXPECT_EQ(ctx_attr.caps, caps);
 #else
 	EXPECT_EQ(ctx_attr.caps, 0u);
 #endif
