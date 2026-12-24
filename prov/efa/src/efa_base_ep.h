@@ -157,31 +157,32 @@ enum context_mode {
 struct efa_base_ep {
 	/* cache line 1 start */
 	/* shared fast path fields */
-	struct efa_qp *qp;
+	size_t recv_wr_index;
 	/* cache line 2-7 starts inside following struct */
 	struct util_ep util_ep;
-	struct efa_av *av;
-	struct fi_info *info;
-	struct efa_recv_wr *efa_recv_wr_vec;
-	size_t recv_wr_index;
-	enum context_mode context_mode;
-	bool is_wr_started;
-	/* cache line 8 start */
-	struct efa_domain *domain;
-	/* Entries of the operation pools below, from both endpoint types, are
-	 * linked via ope_list and used to warn on MR close while an operation
-	 * that still references the MR is in flight. */
-	struct dlist_entry ope_list;
-	/* tx fast path fields */
-	struct efa_ep_addr src_addr;
-	size_t inject_rma_size;		/**< #FI_OPT_INJECT_RMA_SIZE */
-	/* cache line 9 start */
+	/* efa-proto tx fast path fields */
 	/* Pool of outstanding operation entries, one pool per direction. Each
 	 * endpoint type fills them with its own entry type, efa_direct_ope for
 	 * efa-direct and efa_proto_ope for efa-proto. */
 	struct ofi_bufpool *txe_pool;
-	/* progress fast path fields */
+	struct efa_ep_addr src_addr;
+	/* cache line 8 start */
+	/* post and progress fast path fields */
+	size_t inject_rma_size;		/**< #FI_OPT_INJECT_RMA_SIZE */
+	struct efa_recv_wr *efa_recv_wr_vec;
 	struct ofi_bufpool *rxe_pool;
+	struct fi_info *info;
+	struct efa_av *av;
+	struct efa_qp *qp;
+	enum context_mode context_mode;
+	bool is_wr_started;
+	struct efa_domain *domain;
+	/* cache line 9 start */
+	/* completion fast path fields */
+	/* Entries of the operation pools above, from both endpoint types, are
+	 * linked via ope_list and used to warn on MR close while an operation
+	 * that still references the MR is in flight. */
+	struct dlist_entry ope_list;
 	/* slow path fields */
 	size_t max_msg_size;		/**< #FI_OPT_MAX_MSG_SIZE */
 	size_t max_rma_size;		/**< #FI_OPT_MAX_RMA_SIZE */
