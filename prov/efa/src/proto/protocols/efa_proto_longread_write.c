@@ -75,7 +75,7 @@ static ssize_t efa_proto_longread_write_init_rtw(struct efa_proto_pke *pkt_entry
 	assert(txe->op == ofi_op_write);
 
 	rtw_hdr = (struct efa_proto_longread_rtw_hdr *)pkt_entry->wiredata;
-	rtw_hdr->rma_iov_count = rma->rma_iov_count;
+	rtw_hdr->hdr.rma_iov_count = rma->rma_iov_count;
 	rtw_hdr->msg_length = txe->total_len;
 	rtw_hdr->send_id = txe->local_ope_id;
 	rtw_hdr->read_iov_count = txe->iov_count;
@@ -269,10 +269,10 @@ void efa_proto_longread_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 	}
 
 	rtw_hdr = (struct efa_proto_longread_rtw_hdr *)pkt_entry->wiredata;
-	rxe->iov_count = rtw_hdr->rma_iov_count;
+	rxe->iov_count = rtw_hdr->hdr.rma_iov_count;
 	err = efa_proto_rma_verified_copy_iov(pkt_entry->ep,
 					    rtw_hdr->rma_iov,
-					    rtw_hdr->rma_iov_count,
+					    rtw_hdr->hdr.rma_iov_count,
 					    FI_REMOTE_WRITE, rxe->iov, rxe->desc);
 	if (OFI_UNLIKELY(err)) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);
