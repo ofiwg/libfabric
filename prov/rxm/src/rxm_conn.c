@@ -60,6 +60,7 @@ static void rxm_close_conn(struct rxm_conn *conn)
 	struct rxm_rx_buf *buf;
 
 	FI_DBG(&rxm_prov, FI_LOG_EP_CTRL, "closing conn %p\n", conn);
+	conn->flags &= ~RXM_CONN_REJECTED_CONNREQ;
 
 	assert(ofi_genlock_held(&conn->ep->util_ep.lock));
 	/* All deferred transfers are internally generated */
@@ -871,7 +872,6 @@ rxm_process_connreq(struct rxm_ep *ep, struct rxm_eq_cm_entry *cm_entry)
 		}
 		break;
 	case RXM_CM_ACCEPTING:
-	case RXM_CM_CONNECTED:
 		if (idx > 0) {
 			FI_WARN(&rxm_prov, FI_LOG_EP_CTRL,
 				"secondary connreq idx=%u rejected: conn=%p states[idx]=%d\n",
@@ -885,11 +885,48 @@ rxm_process_connreq(struct rxm_ep *ep, struct rxm_eq_cm_entry *cm_entry)
 				"simultaneous, reject peer\n");
 			rxm_reject_connreq(ep, cm_entry, RXM_REJECT_EALREADY);
 			goto put;
-		} else {
-			FI_INFO(&rxm_prov, FI_LOG_EP_CTRL,
-				"old connection exists, replacing %p\n", conn);
-			rxm_close_conn(conn);
 		}
+		FI_INFO(&rxm_prov, FI_LOG_EP_CTRL,
+			"old connection exists, replacing %p\n", conn);
+		rxm_close_conn(conn);
+		break;
+	case RXM_CM_CONNECTED:
+		if (idx > 0) {
+			FI_WARN(&rxm_prov, FI_LOG_EP_CTRL,
+				"secondary connreq idx=%u rejected: conn=%p states[idx]=%d\n",
+				idx, conn, conn->states[idx]);
+			goto remove;
+		}
+		/* A request from the same process can be left over from a
+		 * simultaneous connect: the peer accepted our request and
+		 * closed its own, but its request reached us after we were
+		 * connected.  Only the peer with the lower address gives up
+		 * its request that way.  Reject the first such request as
+		 * before; the peer does not resend it.
+		 *
+		 * Otherwise the peer dropped its side of the connection: it
+		 * restarted, or it saw a send fail (e.g. during a link flap)
+		 * and keeps sending new requests.  We may never have seen an
+		 * error, so the conn still looks connected, but its msg ep is
+		 * dead.  Rejecting the peer with EALREADY would make it retry
+		 * until we happen to send on the dead conn, so replace the
+		 * conn.
+		 */
+		if (conn->remote_pid &&
+		    (conn->remote_pid == rxm_peer_pid(cm_entry->data.connect.
+						      client_conn_id)) &&
+		    !(conn->flags & RXM_CONN_REJECTED_CONNREQ) &&
+		    ofi_addr_cmp(&rxm_prov, &peer_addr.sa, &ep->addr.sa) < 0) {
+			FI_INFO(&rxm_prov, FI_LOG_EP_CTRL,
+				"connreq while connected, reject peer %p\n",
+				conn);
+			conn->flags |= RXM_CONN_REJECTED_CONNREQ;
+			rxm_reject_connreq(ep, cm_entry, RXM_REJECT_EALREADY);
+			goto put;
+		}
+		FI_INFO(&rxm_prov, FI_LOG_EP_CTRL,
+			"connreq while connected, replacing %p\n", conn);
+		rxm_close_conn(conn);
 		break;
 	default:
 		assert(0);
