@@ -1077,6 +1077,9 @@ int smr_endpoint(struct fid_domain *domain, struct fi_info *info,
 	dlist_init(&ep->sar_list);
 	dlist_init(&ep->unexp_cmd_list);
 	dlist_init(&ep->async_cpy_list);
+	ep->async_ipc_count = 0;
+	ep->rma_ordered = (info->tx_attr->msg_order |
+			    info->rx_attr->msg_order) & SMR_RMA_ORDER;
 	slist_init(&ep->overflow_list);
 
 	ep->min_multi_recv_size = SMR_INJECT_SIZE;
