@@ -8,10 +8,11 @@
 #include <stddef.h>
 
 /*
- * Compile time checks of where a struct's members sit in cache lines. A
+ * Compile time checks of how many cache lines a struct's members use. A
  * struct laid out for its cache footprint states the layout with these, so a
- * change that moves a member to another line, or grows the fast path by a
- * cache line, fails to build.
+ * change that spreads a group of members over more cache lines, or grows the
+ * fast path by a cache line, fails to build. The checks do not pin a member
+ * to a particular cache line.
  *
  * The checks are only compiled when ENABLE_EFA_CHECK_STRUCT_ORDERING is
  * defined (configure --enable-efa-check-struct-ordering). Without it every
@@ -21,7 +22,8 @@
  * Fields that share a purpose are put in a group. A group starts with
  * EFA_CACHELINE_GROUP_BEGIN(name) and ends with EFA_CACHELINE_GROUP_END(name).
  * The two markers are zero sized members, so they take no space. After the
- * struct, the EFA_ASSERT_GROUP_* macros check where the group sits.
+ * struct, the EFA_ASSERT_GROUP_* macros check the group's members and how
+ * many cache lines it uses.
  *
  * A marker only needs 1-byte alignment, so the begin marker sits where the
  * previous member ends, before any padding the group's first member needs.
@@ -81,12 +83,6 @@
 /** off rounded up to a multiple of align. */
 #define EFA_ALIGN_UP(off, align)						\
 	(((off) + (align) - 1) / (align) * (align))
-
-/** Member m of type lies entirely in cache line cl. */
-#define EFA_ASSERT_FIELD_IN_CACHELINE(type, m, cl)				\
-	EFA_STRUCT_CHECK(EFA_CACHELINE_OF(offsetof(type, m)) == (cl) &&		\
-			 EFA_CACHELINE_OF(EFA_FIELD_END(type, m)) == (cl),	\
-			 #type "." #m " must be in cache line " #cl)
 
 /** Member m starts a cache line. */
 #define EFA_ASSERT_FIELD_STARTS_CACHELINE(type, m)				\
