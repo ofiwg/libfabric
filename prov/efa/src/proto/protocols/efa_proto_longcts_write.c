@@ -72,7 +72,7 @@ efa_proto_longcts_write_init_rtw_hdr(struct efa_proto_pke *pkt_entry,
 	struct efa_proto_longcts_rtw_hdr *rtw_hdr;
 
 	rtw_hdr = (struct efa_proto_longcts_rtw_hdr *)pkt_entry->wiredata;
-	rtw_hdr->rma_iov_count = rma->rma_iov_count;
+	rtw_hdr->hdr.rma_iov_count = rma->rma_iov_count;
 	rtw_hdr->msg_length = txe->total_len;
 	rtw_hdr->send_id = txe->local_ope_id;
 	rtw_hdr->credit_request = efa_env.tx_min_credits;
@@ -399,11 +399,11 @@ void efa_proto_longcts_write_handle_rtw_recv(struct efa_proto_pke *pkt_entry)
 
 	rtw_hdr = (struct efa_proto_longcts_rtw_hdr *)pkt_entry->wiredata;
 	tx_id = rtw_hdr->send_id;
-	if (rtw_hdr->type == EFA_PROTO_DC_LONGCTS_RTW_PKT)
+	if (rtw_hdr->hdr.type == EFA_PROTO_DC_LONGCTS_RTW_PKT)
 		rxe->internal_flags |= EFA_PROTO_TXE_DELIVERY_COMPLETE_REQUESTED;
 
-	rxe->iov_count = rtw_hdr->rma_iov_count;
-	err = efa_proto_rma_verified_copy_iov(ep, rtw_hdr->rma_iov, rtw_hdr->rma_iov_count,
+	rxe->iov_count = rtw_hdr->hdr.rma_iov_count;
+	err = efa_proto_rma_verified_copy_iov(ep, rtw_hdr->rma_iov, rtw_hdr->hdr.rma_iov_count,
 					FI_REMOTE_WRITE, rxe->iov, rxe->desc);
 	if (OFI_UNLIKELY(err)) {
 		EFA_PROTO_GET_PKE_PEER_ADDR_STR(pkt_entry, peer_addr_str);

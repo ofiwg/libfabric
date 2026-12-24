@@ -1100,7 +1100,7 @@ static void test_proto_atomic_dispatch(struct efa_unit_test_atomic_ctx *ctx,
 				       uint32_t msg_id, uint32_t next_expected){
 	struct efa_proto_pke *rx;
 
-	efa_proto_pke_get_rta_hdr(request)->msg_id = msg_id;
+	efa_proto_pke_get_rta_hdr(request)->hdr.msg_id = msg_id;
 	rx = test_proto_atomic_request_efa_rx(ctx, request);
 	assert_null(rx->proto);
 	assert_null(rx->handle_pke);
