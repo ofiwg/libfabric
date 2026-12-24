@@ -118,6 +118,12 @@ Disable scatter-to-CQE when using device memory for receive buffers.
 For mlx5, set *MLX5_SCATTER_TO_CQE* to `0` before starting the application
 to prevent CPU copies of inline receive data into device memory.
 
+### MUSA receives
+On FI_EP_MSG endpoints and shared receive contexts, posting a receive
+with any FI_HMEM_MUSA descriptor returns `-FI_EOPNOTSUPP`. The CPU may
+copy inline receive data to a buffer it cannot access. Use host buffers
+for notifications and RMA for MUSA device data.
+
 ### Wait objects
 Only FI_WAIT_FD wait object is supported only for FI_EP_MSG endpoint type.
 Wait sets are not supported.
@@ -179,6 +185,8 @@ For FI_HMEM_MUSA, with *FI_VERBS_USE_DMABUF* enabled, the provider
 can export an existing allocation as a DMA-BUF and register the
 requested subrange. If export or import fails, the provider may fall
 back to peer memory.
+Set *FI_LOG_LEVEL* to `info` and *FI_LOG_SUBSYS* to `mr` to check which
+path was used.
 
 An explicit *FI_MR_DMABUF* request never falls back to peer memory.
 The application owns the file descriptor and may close it after

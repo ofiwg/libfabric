@@ -1538,14 +1538,14 @@ static void smr_progress_async_ipc(struct smr_ep *ep,
 	if (ret == -FI_EBUSY)
 		return;
 
+	ofi_mr_cache_delete(domain->ipc_cache, ipc_entry->ipc_entry);
+	ofi_free_async_copy_event(iface, device, ipc_entry->async_event);
+
 	if (ret) {
 		FI_WARN(&smr_prov, FI_LOG_EP_CTRL,
 			"async IPC copy failed: %d\n", ret);
 		ipc_entry->cmd->hdr.smr_flags |= SMR_OP_ERROR;
 	}
-
-	ofi_mr_cache_delete(domain->ipc_cache, ipc_entry->ipc_entry);
-	ofi_free_async_copy_event(iface, device, ipc_entry->async_event);
 
 	if (ret) {
 		ret = smr_write_err_comp(ep->util_ep.rx_cq,

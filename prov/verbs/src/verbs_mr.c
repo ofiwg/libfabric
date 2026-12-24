@@ -98,6 +98,16 @@ static struct ibv_mr *vrb_reg_hmem_dmabuf(enum fi_hmem_iface iface,
 	 */
 	saved_errno = errno;
 	(void) ofi_hmem_put_dmabuf_fd(iface, fd);
+	/* MUSA import support can differ between GPU/NIC pairs. */
+	if (iface == FI_HMEM_MUSA) {
+		FI_INFO(&vrb_prov, FI_LOG_MR,
+			"MUSA DMA-BUF registration: length %zu, error %d\n",
+			len, mr ? 0 : saved_errno);
+		errno = saved_errno;
+		if (!mr && vrb_gl_data.peer_mem_support)
+			goto failover;
+		return mr;
+	}
 	errno = saved_errno;
 	saved_errno = 0;
 
@@ -122,6 +132,9 @@ failover:
 		}
 		return NULL;
 	}
+
+	if (iface == FI_HMEM_MUSA)
+		FI_INFO(&vrb_prov, FI_LOG_MR, "MUSA ibv_reg_mr succeeded\n");
 
 	if (failover_policy[iface] == TRY) {
 		failover_policy[iface] = ALWAYS;
@@ -370,7 +383,10 @@ vrb_mr_reg_iface(struct fid *fid, const void *buf, size_t len, uint64_t access,
 	domain = container_of(fid, struct vrb_domain,
 			      util_domain.domain_fid.fid);
 
-	if (domain->cache.monitors[iface])
+	/* A MUSA allocation ID validates reuse, but cannot revoke a cached
+	 * remote key when the application closes its MR. */
+	if (domain->cache.monitors[iface] &&
+	    !(iface == FI_HMEM_MUSA && (access & (FI_REMOTE_READ | FI_REMOTE_WRITE))))
 		return vrb_mr_cache_reg(domain, buf, len, access, NULL, offset,
 					requested_key, flags, mr, context,
 					iface, device);

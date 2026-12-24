@@ -171,6 +171,12 @@ The *shm* provider checks for the following environment variables:
    gdrcopy transfers are sent through the inject buffer, and values
    larger than the inject size (see fi_info inject_size) are capped to it.
 
+*FI_HMEM_MUSA_ENABLE_IPC*
+ : Enables MUSA IPC transfers in the SHM and SM2 providers. Default false.
+
+*FI_HMEM_MUSA_ENABLE_ASYNC_COPY*
+ : Enables asynchronous MUSA IPC copies in the SHM provider. Default false.
+
 *FI_SHM_USE_XPMEM*
  : SHM can use SAR, CMA or XPMEM for host memory transfers. If
    FI_SHM_USE_XPMEM is set to 1, the provider will select XPMEM over CMA if
