@@ -11,20 +11,18 @@
 int efa_cntr_wait(struct fid_cntr *cntr_fid, uint64_t threshold, int timeout)
 {
 	struct util_cntr *cntr;
-	uint64_t start, errcnt;
-	int ret = -FI_ETIMEDOUT;
-	int numtry = 5;
-	int tryid = 0;
+	uint64_t deadline, errcnt;
+	int ret;
 	int waitim = 1;
-	static const int waitim_max = 1000; /* cap at 1ms */
+	static const int waitim_max = 1000; /* ms */
 
 	cntr = container_of(cntr_fid, struct util_cntr, cntr_fid);
 
 	assert(cntr->wait);
 	errcnt = ofi_atomic_get64(&cntr->err);
-	start = (timeout >= 0) ? ofi_gettime_ms() : 0;
+	deadline = ofi_timeout_time(timeout);
 
-	for (tryid = 0; tryid < numtry; ++tryid) {
+	for (;;) {
 		cntr->progress(cntr);
 		if (threshold <= ofi_atomic_get64(&cntr->cnt))
 			return FI_SUCCESS;
@@ -32,23 +30,17 @@ int efa_cntr_wait(struct fid_cntr *cntr_fid, uint64_t threshold, int timeout)
 		if (errcnt != ofi_atomic_get64(&cntr->err))
 			return -FI_EAVAIL;
 
-		if (timeout >= 0) {
-			timeout -= (int)(ofi_gettime_ms() - start);
-			if (timeout <= 0)
-				return -FI_ETIMEDOUT;
-		} else {
-			tryid = 0;
-		}
+		if (ofi_adjust_timeout(deadline, &timeout))
+			return -FI_ETIMEDOUT;
 
-		ret = ofi_wait(&cntr->wait->wait_fid, waitim);
-		if (ret == -FI_ETIMEDOUT)
-			ret = 0;
+		ret = ofi_wait(&cntr->wait->wait_fid,
+			       timeout >= 0 ? MIN(waitim, timeout) : waitim);
+		if (ret && ret != -FI_ETIMEDOUT)
+			return ret;
 
 		if (waitim < waitim_max)
 			waitim *= 2;
 	}
-
-	return ret;
 }
 
 static struct fi_ops_cntr efa_cntr_ops = {
