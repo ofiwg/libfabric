@@ -223,6 +223,23 @@ int ofi_eq_control(struct fid *fid, int command, void *arg)
 	return ret;
 }
 
+/* Free an event that has not been read, and what it owns */
+static void util_eq_free_event(struct util_event *event)
+{
+	struct fi_eq_err_entry *err_entry;
+	struct fi_eq_cm_entry *cm_entry;
+
+	if (event->err) {
+		err_entry = (struct fi_eq_err_entry *) event->data;
+		free(err_entry->err_data);
+	} else if (event->event == FI_CONNREQ) {
+		cm_entry = (struct fi_eq_cm_entry *) event->data;
+		assert(cm_entry->info);
+		fi_freeinfo(cm_entry->info);
+	}
+	free(event);
+}
+
 int ofi_eq_cleanup(struct fid *fid)
 {
 	struct util_eq *eq;
@@ -236,7 +253,7 @@ int ofi_eq_cleanup(struct fid *fid)
 	while (!slist_empty(&eq->list)) {
 		entry = slist_remove_head(&eq->list);
 		event = container_of(entry, struct util_event, entry);
-		free(event);
+		util_eq_free_event(event);
 	}
 
 	if (eq->wait) {
@@ -343,27 +360,15 @@ static int ofi_eq_match_fid_event(struct slist_entry *entry, const void *arg)
 
 void ofi_eq_remove_fid_events(struct util_eq *eq, fid_t fid)
 {
-	struct fi_eq_err_entry *err_entry;
 	struct slist_entry *entry;
 	struct util_event *event;
-	struct fi_eq_cm_entry *cm_entry;
 
 	ofi_mutex_lock(&eq->lock);
 	while((entry =
 	      slist_remove_first_match(&eq->list, ofi_eq_match_fid_event,
 				       fid))) {
 		event = container_of(entry, struct util_event, entry);
-		if (event->err) {
-			err_entry = (struct fi_eq_err_entry *) event->data;
-			if (err_entry->err_data)
-				free(err_entry->err_data);
-
-		} else if (event->event == FI_CONNREQ) {
-			cm_entry = (struct fi_eq_cm_entry *) event->data;
-			assert(cm_entry->info);
-			fi_freeinfo(cm_entry->info);
-		}
-		free(event);
+		util_eq_free_event(event);
 	}
 	ofi_mutex_unlock(&eq->lock);
 }
