@@ -275,8 +275,21 @@ static int vrb_open_device_by_name(struct vrb_domain *domain, const char *name)
 			break;
 		}
 
-		if (!ret)
+		if (!ret) {
 			domain->verbs = dev_list[i];
+
+#ifndef _WIN32
+			/*
+			 * The SRQ drain waits on the shared async event queue.
+			 * Make it non-blocking so a reader that loses a race
+			 * cannot sleep inside ibv_get_async_event().
+			 */
+			if (vrb_srq_drain_enabled() &&
+			    fi_fd_nonblock(domain->verbs->async_fd))
+				VRB_WARN(FI_LOG_DOMAIN,
+					 "failed to set async event fd non-blocking\n");
+#endif /* !_WIN32 */
+		}
 	}
 	rdma_free_devices(dev_list);
 	return ret;
