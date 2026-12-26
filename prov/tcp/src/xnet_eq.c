@@ -90,6 +90,9 @@ static int xnet_eq_close(struct fid *fid)
 	int ret;
 
 	eq = container_of(fid, struct xnet_eq, util_eq.eq_fid.fid);
+	if (ofi_atomic_get32(&eq->util_eq.ref))
+		return -FI_EBUSY;
+
 	fabric = container_of(eq->util_eq.fabric, struct xnet_fabric, util_fabric);
 
 	xnet_close_progress(&eq->progress);
