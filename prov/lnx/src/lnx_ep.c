@@ -264,6 +264,7 @@ static int lnx_enable_core_eps(struct lnx_ep *lep)
 		cd = cep->cep_domain;
 
 		cep->cep_srx.owner_ops = &lnx_srx_ops;
+		cep->cep_srx.ep_fid.ops = &lnx_srx_ep_ops;
 		cep->cep_srx.ep_fid.fid.context = cep;
 		peer_srx.srx = &cep->cep_srx;
 
@@ -498,6 +499,11 @@ static ssize_t lnx_ep_cancel(fid_t fid, void *context)
 	default:
 		return -FI_EINVAL;
 	}
+
+	/* A receive is only known to a core provider once it is matched */
+	rc = lnx_cancel_recv(lep, context);
+	if (rc != -FI_ENOENT)
+		return rc;
 
 	for (i = 0; i < lep->le_domain->ld_num_doms; i++) {
 		cep = &lep->le_core_eps[i];

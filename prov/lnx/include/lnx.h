@@ -241,6 +241,7 @@ extern struct fi_ops_tagged lnx_tagged_ops;
 extern struct fi_ops_rma lnx_rma_ops;
 extern struct fi_ops_atomic lnx_atomic_ops;
 extern struct fi_ops_srx_owner lnx_srx_ops;
+extern struct fi_ops_ep lnx_srx_ep_ops;
 
 extern struct util_prov lnx_util_prov;
 extern struct fi_provider lnx_prov;
@@ -267,6 +268,8 @@ int lnx_mr_regattr(struct fid *fid, const struct fi_mr_attr *attr,
 		   uint64_t flags, struct fid_mr **mr_fid);
 int lnx_mr_regattr_core(struct lnx_core_domain *cd, void *desc,
 			void **core_desc);
+
+int lnx_cancel_recv(struct lnx_ep *lep, void *context);
 
 int lnx_process_recv(struct lnx_ep *lep, const struct iovec *iov, void *desc,
 		     fi_addr_t addr, size_t count, uint64_t tag,
