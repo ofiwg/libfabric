@@ -257,6 +257,7 @@ unit_tests=(
 
 regression_tests=(
 	"sighandler_test"
+	"av_disabled_ep"
 )
 
 complex_tests=(
