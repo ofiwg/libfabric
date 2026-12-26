@@ -323,10 +323,14 @@ static inline bool smr_vma_enabled(struct smr_ep *ep,
 
 static inline void smr_set_ipc_valid(struct smr_ep *ep, uint64_t id)
 {
-	if (ofi_hmem_is_initialized(FI_HMEM_ZE) &&
-	    ep->map->peers[id].pid_fd == -1)
+	struct smr_domain *domain = container_of(ep->util_ep.domain,
+						 struct smr_domain, util_domain);
+
+	if (!domain->ipc_cache ||
+	    (ofi_hmem_is_initialized(FI_HMEM_ZE) &&
+	     ep->map->peers[id].pid_fd == -1))
 		smr_peer_data(ep->region)[id].ipc_valid = 0;
-        else
+	else
 		smr_peer_data(ep->region)[id].ipc_valid = 1;
 }
 
