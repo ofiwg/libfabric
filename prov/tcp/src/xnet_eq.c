@@ -69,6 +69,10 @@ int xnet_eq_write(struct util_eq *eq, uint32_t event,
 	memcpy(&entry->cm_entry, buf, len);
 	slist_insert_tail(&entry->list_entry,
 			  &xnet_rdm2_progress(rdm)->event_list);
+
+	/* RDM endpoints do not use the error data, which belongs to the EQ */
+	if (flags & UTIL_FLAG_ERROR)
+		free(((const struct fi_eq_err_entry *) buf)->err_data);
 	return 0;
 }
 
@@ -82,6 +86,32 @@ static ssize_t xnet_eq_read(struct fid_eq *eq_fid, uint32_t *event,
 	return ofi_eq_read(eq_fid, event, buf, len, flags);
 }
 
+/* Close the connections that the application has not accepted or rejected
+ * because it has not read their FI_CONNREQ event.  The event itself is freed
+ * by ofi_eq_cleanup().
+ */
+static void xnet_eq_close_connreqs(struct xnet_eq *eq)
+{
+	struct fi_eq_cm_entry *cm_entry;
+	struct xnet_conn_handle *conn;
+	struct util_event *event;
+	struct slist_entry *item;
+
+	ofi_mutex_lock(&eq->util_eq.lock);
+	for (item = eq->util_eq.list.head; item; item = item->next) {
+		event = container_of(item, struct util_event, entry);
+		if (event->err || event->event != FI_CONNREQ)
+			continue;
+
+		cm_entry = (struct fi_eq_cm_entry *) event->data;
+		conn = container_of(cm_entry->info->handle,
+				    struct xnet_conn_handle, fid);
+		ofi_close_socket(conn->sock);
+		free(conn);
+	}
+	ofi_mutex_unlock(&eq->util_eq.lock);
+}
+
 static int xnet_eq_close(struct fid *fid)
 {
 	struct xnet_eq *eq;
@@ -90,6 +120,9 @@ static int xnet_eq_close(struct fid *fid)
 	int ret;
 
 	eq = container_of(fid, struct xnet_eq, util_eq.eq_fid.fid);
+	if (ofi_atomic_get32(&eq->util_eq.ref))
+		return -FI_EBUSY;
+
 	fabric = container_of(eq->util_eq.fabric, struct xnet_fabric, util_fabric);
 
 	xnet_close_progress(&eq->progress);
@@ -103,6 +136,7 @@ static int xnet_eq_close(struct fid *fid)
 		free(item);
 	ofi_mutex_unlock(&eq->domain_lock);
 
+	xnet_eq_close_connreqs(eq);
 	ret = ofi_eq_cleanup(fid);
 	if (ret)
 		return ret;
