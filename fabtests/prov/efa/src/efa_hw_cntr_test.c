@@ -47,6 +47,8 @@
 static bool use_ext_mem;
 static void *tx_cntr_ptr;
 static void *rx_cntr_ptr;
+static void *tx_err_cntr_ptr;
+static void *rx_err_cntr_ptr;
 
 enum {
 	LONG_OPT_EXTERNAL_MEM,
@@ -140,10 +142,11 @@ static int wait_cntr_mem(void *buf, uint64_t expected)
 }
 
 /*
- * No traffic updates the error counter, so set both counters and read them
- * back from their memory. Both go back to 0 for the test.
+ * No traffic updates the error counter, so set both counters after the traffic
+ * and read them back from their memory.
  */
-static int check_cntr_set(struct fid_cntr *cntr, void *comp_buf, void *err_buf)
+static int check_cntr_set(struct fid_cntr *cntr, void *cntr_ptr,
+			  void *err_cntr_ptr)
 {
 	int ret;
 
@@ -155,30 +158,30 @@ static int check_cntr_set(struct fid_cntr *cntr, void *comp_buf, void *err_buf)
 	if (ret)
 		return ret;
 
-	ret = wait_cntr_mem(comp_buf, 0x1234);
+	ret = wait_cntr_mem(cntr_ptr, 0x1234);
 	if (ret)
 		return ret;
 
-	ret = wait_cntr_mem(err_buf, 0x77);
-	if (ret)
-		return ret;
-
-	ret = fi_cntr_set(cntr, 0);
-	if (ret)
-		return ret;
-
-	ret = fi_cntr_seterr(cntr, 0);
-	if (ret)
-		return ret;
-
-	ret = wait_cntr_mem(comp_buf, 0);
-	if (ret)
-		return ret;
-
-	return wait_cntr_mem(err_buf, 0);
+	return wait_cntr_mem(err_cntr_ptr, 0x77);
 }
 
-static int open_cntr(struct fid_cntr **cntr, void **cntr_ptr)
+static int finalize(void)
+{
+	int ret;
+
+	ret = ft_finalize();
+	if (ret || !use_ext_mem)
+		return ret;
+
+	ret = check_cntr_set(txcntr, tx_cntr_ptr, tx_err_cntr_ptr);
+	if (ret)
+		return ret;
+
+	return check_cntr_set(rxcntr, rx_cntr_ptr, rx_err_cntr_ptr);
+}
+
+static int open_cntr(struct fid_cntr **cntr, void **cntr_ptr,
+		     void **err_cntr_ptr)
 {
 	struct fi_efa_ops_gda *gda_ops;
 	struct fi_cntr_attr attr = {0};
@@ -187,6 +190,7 @@ static int open_cntr(struct fid_cntr **cntr, void **cntr_ptr)
 	int ret;
 
 	*cntr_ptr = NULL;
+	*err_cntr_ptr = NULL;
 
 	ret = fi_open_ops(&domain->fid, FI_EFA_GDA_OPS, 0,
 			  (void **)&gda_ops, NULL);
@@ -210,6 +214,7 @@ static int open_cntr(struct fid_cntr **cntr, void **cntr_ptr)
 					 FI_EFA_COMP_CNTR_INIT_WITH_ERR_EXTERNAL_MEM;
 
 			*cntr_ptr = comp_buf;
+			*err_cntr_ptr = err_buf;
 		}
 
 		ret = gda_ops->cntr_open_ext(domain, &attr, cntr, NULL,
@@ -227,7 +232,7 @@ static int open_cntr(struct fid_cntr **cntr, void **cntr_ptr)
 		return ret;
 	}
 
-	return use_ext_mem ? check_cntr_set(*cntr, comp_buf, err_buf) : FI_SUCCESS;
+	return FI_SUCCESS;
 }
 
 /*
@@ -281,13 +286,13 @@ static int init_fabric_with_hw_cntr(void)
 	opts.options |= FT_OPT_TX_CNTR | FT_OPT_RX_CNTR;
 	opts.options &= ~(FT_OPT_TX_CQ | FT_OPT_RX_CQ);
 
-	ret = open_cntr(&txcntr, &tx_cntr_ptr);
+	ret = open_cntr(&txcntr, &tx_cntr_ptr, &tx_err_cntr_ptr);
 	if (ret) {
 		FT_PRINTERR("open_cntr(tx)", ret);
 		return ret;
 	}
 
-	ret = open_cntr(&rxcntr, &rx_cntr_ptr);
+	ret = open_cntr(&rxcntr, &rx_cntr_ptr, &rx_err_cntr_ptr);
 	if (ret) {
 		FT_PRINTERR("open_cntr(rx)", ret);
 		return ret;
@@ -416,7 +421,7 @@ static int run_msg(void)
 			goto out;
 	}
 
-	ft_finalize();
+	ret = finalize();
 out:
 	return ret;
 }
@@ -508,7 +513,7 @@ static int run_rma(void)
 			goto out;
 	}
 
-	ft_finalize();
+	ret = finalize();
 out:
 	return ret;
 }
