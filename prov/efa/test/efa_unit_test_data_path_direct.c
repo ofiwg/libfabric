@@ -133,6 +133,32 @@ void test_efa_data_path_direct_qp_gen_initialization(void **state)
 }
 
 /**
+ * @brief Verify that the receive queue holds as many receives as its ring has
+ * room for at max_sge descriptors each, as rdma-core counts them, so a post
+ * past that returns -FI_EAGAIN rather than overrunning the ring.
+ */
+void test_efa_data_path_direct_rq_wqe_cnt_counts_receives(void **state)
+{
+#if HAVE_EFA_DATA_PATH_DIRECT
+	struct efa_resource *resource = *state;
+	struct efa_base_ep *base_ep;
+	struct efa_data_path_direct_wq *sq_wq, *rq_wq;
+	size_t max_sge;
+
+	base_ep = efa_unit_test_construct_data_path_direct_ep(resource);
+	sq_wq = &base_ep->qp->data_path_direct_qp.sq.wq;
+	rq_wq = &base_ep->qp->data_path_direct_qp.rq.wq;
+	max_sge = base_ep->domain->device->rdm_info->rx_attr->iov_limit;
+
+	assert_int_equal(rq_wq->wqe_cnt, (rq_wq->desc_mask + 1) / max_sge);
+	assert_true(rq_wq->wqe_cnt >= efa_base_ep_get_rx_pool_size(base_ep));
+	assert_int_equal(sq_wq->wqe_cnt, sq_wq->desc_mask + 1);
+#else
+	skip();
+#endif
+}
+
+/**
  * @brief Verify that efa_wq_get_dev_req_id returns a request ID with
  * generation bits OR'd in, and that efa_wq_cqe_finalize correctly
  * strips them before returning the index to the pool.

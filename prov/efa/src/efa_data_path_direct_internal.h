@@ -532,19 +532,21 @@ EFA_ALWAYS_INLINE void efa_wq_cqe_finalize(struct efa_data_path_direct_wq *wq,
  * queue for efficient work request tracking and completion processing.
  *
  * @param wq Pointer to the work queue structure to initialize
- * @param wqe_cnt Number of work queue entries (must be power of 2)
+ * @param desc_cnt Number of descriptors in the ring (must be power of 2)
+ * @param wqe_cnt Number of work requests the queue holds: desc_cnt, or for a
+ *                receive queue desc_cnt / max_sge, as rdma-core counts them
  * @param wqlock Pointer to the lock for thread-safe operations
  * @return 0 on success, ENOMEM on allocation failure
  */
 EFA_ALWAYS_INLINE int
 efa_data_path_direct_wq_initialize(struct efa_data_path_direct_wq *wq,
-				   uint32_t wqe_cnt, bool req_id_64_bit,
-				   struct ofi_genlock *wqlock)
+				   uint32_t desc_cnt, uint32_t wqe_cnt,
+				   bool req_id_64_bit, struct ofi_genlock *wqlock)
 {
 	int i;
 
 	wq->wqe_cnt = wqe_cnt;
-	wq->desc_mask = wqe_cnt - 1; /* Assumes wqe_cnt is power of 2 */
+	wq->desc_mask = desc_cnt - 1; /* Assumes desc_cnt is power of 2 */
 	wq->pc = 0; /* Initialize producer counter */
 	wq->req_id_64_bit = req_id_64_bit;
 

@@ -58,13 +58,15 @@
  * @param efa_qp Pointer to the EFA queue pair to initialize
  * @param wqlock Lock that serializes access to the send/recv work-queue wrid
  *               translation table (wrid[]/wrid_idx_pool).
+ * @param rq_max_sge The max_recv_sge the QP was created with
  * @return 0 on success, negative error code on failure
  *
  * @note This function requires that the underlying IBV queue pair has
  *       been successfully created before being called
  */
 int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
-				       struct ofi_genlock *wqlock)
+				       struct ofi_genlock *wqlock,
+				       uint32_t rq_max_sge)
 {
 	/**
 	 * Called during efa_base_ep_create_qp.
@@ -92,9 +94,12 @@ int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
 	direct_qp->rq.wq.db = rq_attr.doorbell;       /* Hardware doorbell */
 	direct_qp->rq.wq.wqe_size = rq_attr.entry_size; /* Entry size */
 	direct_qp->rq.wq.max_batch = rq_attr.max_batch;
-	/* Initialize receive work queue management structures */
+	/*
+	 * The ring holds max_sge descriptors for every receive, so it holds
+	 * num_entries / max_sge receives; refuse more, as rdma-core does.
+	 */
 	efa_data_path_direct_wq_initialize(&direct_qp->rq.wq, rq_attr.num_entries,
-			   false, wqlock);
+			   rq_attr.num_entries / rq_max_sge, false, wqlock);
 
 	/* Configure send queue with hardware attributes */
 	direct_qp->sq.desc = sq_attr.buffer;          /* Hardware SQ buffer */
@@ -122,7 +127,7 @@ int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
 #endif
 	/* Initialize send work queue management structures */
 	efa_data_path_direct_wq_initialize(&direct_qp->sq.wq, sq_attr.num_entries,
-			   sq_req_id_64_bit, wqlock);
+			   sq_attr.num_entries, sq_req_id_64_bit, wqlock);
 
 	/* Mirror efa_qp_init_indices functionality - indices already initialized */
 

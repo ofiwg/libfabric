@@ -39,13 +39,15 @@
  * and setting up doorbell registers.
  *
  * @param efa_qp Pointer to the EFA queue pair to initialize
+ * @param rq_max_sge The max_recv_sge the QP was created with
  * @return 0 on success, negative error code on failure
  *
  * @note This function is called during queue pair creation and requires
  *       that the underlying hardware queue pair has been successfully created
  */
 int efa_data_path_direct_qp_initialize(struct efa_qp *efa_qp,
-				       struct ofi_genlock *wqlock);
+				       struct ofi_genlock *wqlock,
+				       uint32_t rq_max_sge);
 
 /**
  * @brief Initialize direct completion queue operations for a completion queue

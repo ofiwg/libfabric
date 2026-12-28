@@ -578,7 +578,8 @@ static int efa_base_ep_create_qp(struct efa_base_ep *base_ep,
 		} else {
 			wqlock = &base_ep->util_ep.lock;
 		}
-		ret = efa_data_path_direct_qp_initialize(base_ep->qp, wqlock);
+		ret = efa_data_path_direct_qp_initialize(base_ep->qp, wqlock,
+							 attr_ex.cap.max_recv_sge);
 		if (ret) {
 			efa_base_ep_destruct_qp_unsafe(base_ep);
 			return ret;

@@ -795,6 +795,7 @@ void test_efa_proto_ep_peer_list_cleared(void **state);
 void test_efa_data_path_direct_rdma_read_multiple_sge_fail(void **state);
 void test_efa_data_path_direct_rdma_write_multiple_sge_fail(void **state);
 void test_efa_data_path_direct_qp_gen_initialization(void **state);
+void test_efa_data_path_direct_rq_wqe_cnt_counts_receives(void **state);
 void test_efa_data_path_direct_dev_req_id_roundtrip(void **state);
 void test_efa_data_path_direct_stale_completion_detected(void **state);
 void test_efa_data_path_direct_qp_gen_increments_across_qps(void **state);
