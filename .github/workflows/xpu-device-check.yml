@@ -79,8 +79,9 @@ env:
     	r += fi_xpu_cq_read(cq, buf, 1, scope, sharing_mode);
     	r += fi_xpu_cq_readfrom(cq, buf, 1, NULL, scope, sharing_mode);
     	r += fi_xpu_cq_readerr(cq, buf, 0, scope, sharing_mode);
-    	r += fi_xpu_cq_sread(cq, buf, 1, 1, scope, sharing_mode);
-    	r += fi_xpu_cq_sreadfrom(cq, buf, 1, NULL, 1, scope, sharing_mode);
+    	r += fi_xpu_cq_sread(cq, buf, 1, 1, -1, scope, sharing_mode);
+    	r += fi_xpu_cq_sreadfrom(cq, buf, 1, NULL, 1, -1, scope,
+    				 sharing_mode);
 
     	*out = r + (int64_t) wr_len;
     }

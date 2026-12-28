@@ -443,7 +443,7 @@ fi_xpu_cq_readerr(struct fid_xpu_cq *cq, void *buf, uint64_t flags,
 
 FI_XPU_FUNC int64_t
 fi_xpu_cq_sread(struct fid_xpu_cq *cq, void *buf, size_t count,
-		uint64_t threshold, int scope, int sharing_mode)
+		uint64_t threshold, int timeout, int scope, int sharing_mode)
 {
 	switch (cq->fid.prov_id) {
 	default:
@@ -453,7 +453,7 @@ fi_xpu_cq_sread(struct fid_xpu_cq *cq, void *buf, size_t count,
 
 FI_XPU_FUNC int64_t
 fi_xpu_cq_sreadfrom(struct fid_xpu_cq *cq, void *buf, size_t count,
-		    void *src_addr, uint64_t threshold,
+		    void *src_addr, uint64_t threshold, int timeout,
 		    int scope, int sharing_mode)
 {
 	switch (cq->fid.prov_id) {
