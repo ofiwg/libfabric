@@ -23,11 +23,13 @@ static uint32_t efa_test_bcast(struct efa_xpu_group *g, uint32_t val);
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <functional>
 #include <map>
 #include <set>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 static std::vector<uint32_t> g_bcast_log;
@@ -89,9 +91,13 @@ struct XpuHostOps {
 	std::map<void *, void *> shifted;
 	int alloc_error = 0;
 	int import_error = 0;
+	/* fd alloc hands back, for a dmabuf the NIC must then refuse. */
+	int alloc_fd = -1;
 	/* Bytes to offset what alloc returns by, to break the alignment asked
 	 * for. */
 	size_t misalign = 0;
+	/* Byte alloc fills new memory with. */
+	int fill = 0;
 	unsigned alloc_calls = 0;
 	unsigned import_calls = 0;
 	unsigned unimport_calls = 0;
@@ -110,6 +116,8 @@ struct XpuHostOps {
 		free_all();
 		alloc_error = 0;
 		import_error = 0;
+		alloc_fd = -1;
+		fill = 0;
 		misalign = 0;
 		alloc_calls = 0;
 		import_calls = 0;
@@ -127,7 +135,7 @@ void *xpu_test_device_alloc(size_t size)
 	if (posix_memalign(&addr, 64, size))
 		return nullptr;
 
-	memset(addr, 0, size);
+	memset(addr, g_xpu.fill, size);
 	g_xpu.live.insert(addr);
 	return addr;
 }
@@ -152,7 +160,7 @@ int xpu_test_alloc(uint64_t device, uint64_t size, uint64_t alignment,
 		*addr = buf;
 	}
 	if (fd)
-		*fd = -1;
+		*fd = g_xpu.alloc_fd;
 	if (offset)
 		*offset = 0;
 	return 0;
@@ -198,8 +206,9 @@ struct fi_xpu_ops g_xpu_ops = { sizeof(struct fi_xpu_ops), xpu_test_alloc,
 				xpu_test_free };
 
 /*
- * Whether the device can expose its queues to an XPU. That is only readable
- * once the provider has initialized, which the first fi_getinfo() does.
+ * Whether the provider advertises FI_XPU, i.e. whether the device can expose
+ * its queues. That is only readable once the provider has initialized, which
+ * the first fi_getinfo() does.
  */
 bool xpu_available()
 {
@@ -222,6 +231,271 @@ bool xpu_available()
 } /* namespace */
 
 /*
+ * fi_getinfo negotiation: FI_XPU is an opt-in capability of the efa-direct
+ * fabric that the provider only returns when the application asked for it and
+ * the device can support it.
+ */
+class EfaXpuInfoTest : public Test
+{
+	protected:
+	struct fi_info *hints = nullptr;
+	struct fi_info *info = nullptr;
+
+	void TearDown() override
+	{
+		if (info)
+			fi_freeinfo(info);
+		if (hints)
+			fi_freeinfo(hints);
+	}
+
+	/**
+	 * @brief Run fi_getinfo for the given fabric with the given caps hints.
+	 *
+	 * @param fabric_name	fabric to request, or NULL for any
+	 * @param caps		hints->caps
+	 * @param domain_caps	hints->domain_attr->caps
+	 * @return the fi_getinfo return code
+	 */
+	int getinfo(const char *fabric_name, uint64_t caps, uint64_t domain_caps)
+	{
+		hints = efa_test_alloc_default_hints(FI_EP_RDM, fabric_name);
+		if (!hints)
+			return -FI_ENOMEM;
+		hints->caps = caps;
+		hints->domain_attr->caps = domain_caps;
+		/* The provider only offers FI_XPU to an application that
+		 * accepts FI_MR_XPU_DESC, because the device path reads the
+		 * memory key out of a descriptor. */
+		if (caps & FI_XPU)
+			hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+
+		return fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints,
+				  &info);
+	}
+};
+
+/*
+ * A device that cannot expose its queues must not be offered FI_XPU, so assert
+ * the correspondence in both directions rather than only the supported path.
+ */
+TEST_F(EfaXpuInfoTest, advertisement_follows_device_support)
+{
+	bool expect_xpu;
+
+	/* Reads device state, so the provider must be initialized first. */
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, 0, 0), 0);
+	expect_xpu = efa_test_xpu_device_support();
+
+	fi_freeinfo(info);
+	info = nullptr;
+	fi_freeinfo(hints);
+	hints = nullptr;
+
+	if (expect_xpu)
+		EXPECT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), 0);
+	else
+		EXPECT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0),
+			  -FI_ENODATA);
+}
+
+TEST_F(EfaXpuInfoTest, direct_without_hint_reports_no_xpu)
+{
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, 0, 0), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_FALSE(cur->caps & FI_XPU);
+		EXPECT_FALSE(cur->domain_attr->caps & FI_XPU);
+		EXPECT_EQ(cur->domain_attr->max_xpu_ctx_cnt, 0u);
+	}
+}
+
+/* The XPU data path bypasses the rdm protocol layer, so efa cannot offer it. */
+TEST_F(EfaXpuInfoTest, rdm_fabric_rejects_xpu_hint)
+{
+	EXPECT_EQ(getinfo(EFA_FABRIC_NAME, FI_XPU, 0), -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+TEST_F(EfaXpuInfoTest, requested_xpu_is_reported_on_direct)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_TRUE(cur->caps & FI_XPU);
+		/* One XPU context per domain, i.e. per NIC. */
+		EXPECT_EQ(cur->domain_attr->max_xpu_ctx_cnt, 1u);
+	}
+}
+
+/*
+ * A kernel takes the memory key from a descriptor, so an XPU-capable info has
+ * to say so in mr_mode - and an info without FI_XPU must not, or every
+ * application would be told it needs XPU descriptors.
+ */
+TEST_F(EfaXpuInfoTest, xpu_info_reports_mr_xpu_desc)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), 0);
+	for (struct fi_info *cur = info; cur; cur = cur->next)
+		EXPECT_TRUE(cur->domain_attr->mr_mode & FI_MR_XPU_DESC);
+
+	fi_freeinfo(info);
+	info = nullptr;
+	fi_freeinfo(hints);
+	hints = nullptr;
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, 0, 0), 0);
+	for (struct fi_info *cur = info; cur; cur = cur->next)
+		EXPECT_FALSE(cur->domain_attr->mr_mode & FI_MR_XPU_DESC);
+}
+
+/*
+ * An application that does not accept FI_MR_XPU_DESC cannot pass a descriptor
+ * to a kernel, so it must not be handed a device data path at all.
+ */
+TEST_F(EfaXpuInfoTest, xpu_without_mr_xpu_desc_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU;
+	hints->domain_attr->mr_mode &= ~FI_MR_XPU_DESC;
+
+	EXPECT_EQ(fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints, &info),
+		  -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * FI_SOURCE needs a completion's address handle index turned back into an
+ * fi_addr_t, which the host does by a reverse lookup the AV does not export to
+ * a device. It is out of scope for the XPU data path, so asking for both is an
+ * error rather than a silently source-less endpoint.
+ */
+TEST_F(EfaXpuInfoTest, xpu_with_fi_source_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU | FI_SOURCE;
+	hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+
+	EXPECT_EQ(fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints, &info),
+		  -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * A kernel posting into the NIC rings is the direct data path extended to
+ * the device, so with that path turned off at runtime the capability is not
+ * offered at all: the host half of the endpoint would be posting through
+ * rdma-core while the device half wrote the rings.
+ */
+TEST_F(EfaXpuInfoTest, xpu_without_direct_data_path_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	int saved = efa_test_xpu_set_use_data_path_direct(0);
+
+	EXPECT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, 0), -FI_ENODATA);
+	efa_test_xpu_set_use_data_path_direct(saved);
+
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * FI_XPU is only offered from the 2.7 API on. An info carrying it says the
+ * endpoint does not require FI_CONTEXT2 - a kernel puts the context in the
+ * descriptor's 64-bit request ID - and reports inject unavailable, neither of
+ * which an older API can state, since below 2.7 efa-direct still requires
+ * FI_CONTEXT2.
+ */
+TEST_F(EfaXpuInfoTest, xpu_before_api_2_7_is_refused)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU;
+	hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+
+	EXPECT_EQ(fi_getinfo(FI_VERSION(2, 6), NULL, NULL, 0ULL, hints, &info),
+		  -FI_ENODATA);
+	EXPECT_EQ(info, nullptr);
+}
+
+/*
+ * And at 2.7 the info states that contract, even for an application that
+ * offered FI_CONTEXT2: an XPU endpoint does not hold it to one.
+ */
+TEST_F(EfaXpuInfoTest, xpu_info_requires_no_context2_and_disables_inject)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	hints = efa_test_alloc_default_hints(FI_EP_RDM,
+					     EFA_DIRECT_FABRIC_NAME);
+	ASSERT_NE(hints, nullptr);
+	hints->caps = FI_XPU;
+	hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
+	hints->mode |= FI_CONTEXT2;
+
+	ASSERT_EQ(fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints, &info),
+		  0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_FALSE(cur->mode & FI_CONTEXT2);
+		EXPECT_FALSE(cur->tx_attr->mode & FI_CONTEXT2);
+		EXPECT_FALSE(cur->rx_attr->mode & FI_CONTEXT2);
+		EXPECT_EQ(cur->tx_attr->inject_size, 0u);
+	}
+}
+
+/* FI_XPU in hints must select the fabric that implements it. */
+TEST_F(EfaXpuInfoTest, xpu_hint_selects_direct_fabric_only)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(NULL, FI_XPU, 0), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_STREQ(cur->fabric_attr->name, EFA_DIRECT_FABRIC_NAME);
+		EXPECT_TRUE(cur->caps & FI_XPU);
+	}
+}
+
+/*
+ * An application that asks for FI_XPU at domain level must get it back there,
+ * because that is where it binds the XPU context.
+ */
+TEST_F(EfaXpuInfoTest, domain_caps_hint_is_reported)
+{
+	if (!xpu_available())
+		GTEST_SKIP() << "provider does not advertise FI_XPU";
+
+	ASSERT_EQ(getinfo(EFA_DIRECT_FABRIC_NAME, FI_XPU, FI_XPU), 0);
+
+	for (struct fi_info *cur = info; cur; cur = cur->next) {
+		EXPECT_TRUE(cur->domain_attr->caps & FI_XPU);
+		EXPECT_EQ(cur->domain_attr->max_xpu_ctx_cnt, 1u);
+	}
+}
 
 /*
  * Export tests.
@@ -259,7 +533,7 @@ class EfaXpuExportTest : public Test
 		memset(&resource, 0, sizeof(resource));
 
 		if (!xpu_available())
-			GTEST_SKIP() << "device cannot export its queues";
+			GTEST_SKIP() << "provider does not advertise FI_XPU";
 
 		g_xpu.reset();
 		ASSERT_NO_FATAL_FAILURE(construct());
@@ -268,6 +542,7 @@ class EfaXpuExportTest : public Test
 	void TearDown() override
 	{
 		MockEfa::set(nullptr);
+		efa_test_xpu_restore_hw_cntr_limits();
 
 		/* A counter is still bound to the endpoint, so the endpoint has
 		 * to go first. */
@@ -313,13 +588,14 @@ class EfaXpuExportTest : public Test
 		hints = efa_test_alloc_default_hints(FI_EP_RDM,
 						     EFA_DIRECT_FABRIC_NAME);
 		ASSERT_NE(hints, nullptr);
+		hints->caps |= FI_XPU;
+		hints->domain_attr->mr_mode |= FI_MR_XPU_DESC;
 		resource.hints = hints;
 
 		ret = fi_getinfo(FI_VERSION(2, 7), NULL, NULL, 0ULL, hints,
 				 &resource.info);
 		ASSERT_EQ(ret, 0) << "fi_getinfo failed: " << fi_strerror(-ret);
-		/* efa-direct does not negotiate FI_XPU yet: the endpoint gets it
-		 * from the fi_endpoint2() flags alone. */
+		ASSERT_TRUE(resource.info->caps & FI_XPU);
 
 		ret = fi_fabric(resource.info->fabric_attr, &resource.fabric,
 				NULL);
@@ -819,6 +1095,203 @@ TEST_F(EfaXpuExportTest, endpoint2_rejects_unsupported_flags)
 		  -FI_EBADFLAGS);
 	EXPECT_EQ(ep, nullptr);
 }
+
+/* The context stays open until a counter opened with it is closed. */
+TEST_F(EfaXpuExportTest, ctx_close_waits_for_the_counter_opened_with_it)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	void *value_dev, *err_dev;
+
+	value_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	err_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	ASSERT_NE(value_dev, nullptr);
+	ASSERT_NE(err_dev, nullptr);
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	ASSERT_EQ(efa_test_xpu_install_cntr_state(cntr, xpu_ctx, value_dev,
+						  err_dev),
+		  0);
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), -FI_EBUSY);
+	ASSERT_EQ(fi_close(&cntr->fid), 0);
+	cntr = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
+	xpu_ctx = nullptr;
+}
+
+TEST_F(EfaXpuExportTest, cntr_export_rejects_null_handle)
+{
+	struct fi_cntr_attr cntr_attr = {};
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	EXPECT_EQ(fi_cntr_export_xpu(cntr, 0, nullptr), -FI_EINVAL);
+}
+
+/* A counter opened without FI_XPU has no device-side values to export. */
+TEST_F(EfaXpuExportTest, cntr_export_without_xpu_state_returns_enodata)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	struct fid_xpu_cntr xpu_cntr = {};
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	EXPECT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), -FI_ENODATA);
+	EXPECT_EQ(xpu_cntr.fid.prov_ctx, 0u);
+	EXPECT_TRUE(g_xpu.live.empty());
+}
+
+TEST_F(EfaXpuExportTest, cntr_export_publishes_counter_pointers)
+{
+	struct fi_cntr_attr cntr_attr = {};
+	struct fid_xpu_cntr xpu_cntr = {}, again = {};
+	struct efa_xpu_cntr *dev_cntr;
+	void *value_dev, *err_dev;
+	unsigned allocs;
+
+	value_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	err_dev = xpu_test_device_alloc(sizeof(uint64_t));
+	ASSERT_NE(value_dev, nullptr);
+	ASSERT_NE(err_dev, nullptr);
+
+	ASSERT_EQ(fi_cntr_open(resource.domain, &cntr_attr, &cntr, NULL), 0);
+	ASSERT_EQ(efa_test_xpu_install_cntr_state(cntr, xpu_ctx, value_dev,
+						  err_dev),
+		  0);
+
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), 0);
+
+	EXPECT_EQ(xpu_cntr.fid.fclass, (uint32_t) FI_CLASS_CNTR);
+	EXPECT_EQ(xpu_cntr.fid.prov_id, (uint32_t) FI_XPU_PROV_EFA);
+	ASSERT_NE(xpu_cntr.fid.prov_ctx, 0u);
+
+	dev_cntr = (struct efa_xpu_cntr *) (uintptr_t) xpu_cntr.fid.prov_ctx;
+	EXPECT_EQ(dev_cntr->version, fi_version());
+	EXPECT_TRUE(FI_VERSION_GE(dev_cntr->version, EFA_XPU_VERSION_MIN));
+	EXPECT_EQ((void *) dev_cntr->value, value_dev);
+	EXPECT_EQ((void *) dev_cntr->err_value, err_dev);
+
+	/* Exported once: a second call hands back the same handle. */
+	allocs = g_xpu.alloc_calls;
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &again), 0);
+	EXPECT_EQ(again.fid.prov_ctx, xpu_cntr.fid.prov_ctx);
+	EXPECT_EQ(g_xpu.alloc_calls, allocs);
+	EXPECT_EQ(g_xpu.free_calls, 0u);
+}
+
+TEST_F(EfaXpuExportTest, xpu_cntr_open_without_context_returns_einval)
+{
+	struct fi_cntr_attr attr = {};
+
+	attr.flags = FI_XPU;
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_EINVAL);
+	EXPECT_EQ(cntr, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 0u);
+}
+
+#if HAVE_EFADV_CREATE_COMP_CNTR
+/* Every failed open gives back what it allocated and its context reference. */
+TEST_F(EfaXpuExportTest, xpu_cntr_open_failures_release_both_values)
+{
+	struct fi_cntr_attr attr = {};
+	int fd;
+
+	attr.flags = FI_XPU;
+	attr.xpu_ctx = xpu_ctx;
+
+	g_xpu.alloc_error = -FI_ENOMEM;
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_ENOMEM);
+	g_xpu.alloc_error = 0;
+
+	/* An allocation without a dmabuf fd is refused. */
+	EXPECT_EQ(fi_cntr_open(resource.domain, &attr, &cntr, NULL),
+		  -FI_EINVAL);
+
+	/* Both values allocated, then the NIC refuses the fd. */
+	fd = open("/dev/null", O_RDONLY);
+	ASSERT_GE(fd, 0);
+	g_xpu.alloc_fd = fd;
+	EXPECT_NE(fi_cntr_open(resource.domain, &attr, &cntr, NULL), 0);
+	g_xpu.alloc_fd = -1;
+	close(fd);
+
+	EXPECT_EQ(cntr, nullptr);
+	EXPECT_EQ(g_xpu.alloc_calls, 4u);
+	EXPECT_TRUE(g_xpu.live.empty());
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), 0);
+	xpu_ctx = nullptr;
+}
+
+static struct ibv_comp_cntr mock_comp_cntr;
+
+static void open_xpu_cntr_on_mock_nic(MockEfa &mock, struct fid_domain *domain,
+				      struct fid_xpu_ctx *xpu_ctx,
+				      struct fid_cntr **cntr)
+{
+	struct fi_cntr_attr attr = {};
+	int fd;
+
+	attr.flags = FI_XPU;
+	attr.xpu_ctx = xpu_ctx;
+	fd = open("/dev/null", O_RDONLY);
+	ASSERT_GE(fd, 0);
+	g_xpu.alloc_fd = fd;
+	efa_test_xpu_fake_hw_cntr_limits(domain);
+	MockEfa::set(&mock);
+	EFA_EXPECT_CALL(mock, efadv_create_comp_cntr)
+		.WillOnce(Return(&mock_comp_cntr));
+	EXPECT_EQ(fi_cntr_open(domain, &attr, cntr, NULL), 0);
+	g_xpu.alloc_fd = -1;
+	close(fd);
+	ASSERT_NE(*cntr, nullptr);
+}
+
+TEST_F(EfaXpuExportTest, xpu_cntr_values_start_at_zero)
+{
+	struct fid_xpu_cntr xpu_cntr = {};
+	struct efa_xpu_cntr *dev_cntr;
+
+	g_xpu.fill = 0xff;
+	ASSERT_NO_FATAL_FAILURE(open_xpu_cntr_on_mock_nic(
+		mock_efa, resource.domain, xpu_ctx, &cntr));
+	ASSERT_EQ(fi_cntr_export_xpu(cntr, 0, &xpu_cntr), 0);
+
+	dev_cntr = (struct efa_xpu_cntr *) (uintptr_t) xpu_cntr.fid.prov_ctx;
+	EXPECT_EQ(*dev_cntr->value, 0u);
+	EXPECT_EQ(*dev_cntr->err_value, 0u);
+
+	EFA_EXPECT_CALL(mock_efa, ibv_destroy_comp_cntr).WillOnce(Return(0));
+	EXPECT_EQ(fi_close(&cntr->fid), 0);
+	cntr = nullptr;
+}
+
+TEST_F(EfaXpuExportTest, xpu_cntr_close_keeps_values_the_nic_still_holds)
+{
+	size_t live;
+
+	ASSERT_NO_FATAL_FAILURE(open_xpu_cntr_on_mock_nic(
+		mock_efa, resource.domain, xpu_ctx, &cntr));
+	live = g_xpu.live.size();
+
+	EFA_EXPECT_CALL(mock_efa, ibv_destroy_comp_cntr)
+		.WillOnce(Return(EBUSY))
+		.WillOnce(Return(0));
+	EXPECT_EQ(fi_close(&cntr->fid), -FI_EBUSY);
+	EXPECT_EQ(g_xpu.live.size(), live);
+
+	ASSERT_EQ(fi_close(&resource.ep->fid), 0);
+	resource.ep = nullptr;
+	EXPECT_EQ(fi_close(&xpu_ctx->fid), -FI_EBUSY);
+
+	EXPECT_EQ(fi_close(&cntr->fid), 0);
+	cntr = nullptr;
+	EXPECT_EQ(g_xpu.live.size(), live - 2);
+}
+#endif
 
 /*
  * The device struct is allocated before the rings are mapped, so a failure to
@@ -1849,4 +2322,102 @@ TEST_F(EfaXpuDeviceTest, group_enter_refuses_a_value_that_is_not_a_scope)
 
 	EXPECT_EQ(efa_xpu_group_enter(&g, 0x7fff), -FI_EOPNOTSUPP);
 	EXPECT_FALSE(g.leader);
+}
+
+class EfaXpuCntrTest : public Test
+{
+	protected:
+	volatile uint64_t value = 0, err_value = 0;
+	struct efa_xpu_cntr cntr = {};
+	struct fid_xpu_cntr handle = {};
+
+	void SetUp() override
+	{
+		cntr.version = fi_version();
+		cntr.value = &value;
+		cntr.err_value = &err_value;
+		handle.fid.prov_ctx = (uint64_t) (uintptr_t) &cntr;
+	}
+};
+
+TEST_F(EfaXpuCntrTest, counter_calls_ignore_the_scope)
+{
+	value = 42;
+	err_value = 3;
+	for (int scope : { FI_XPU_WORK_ITEM, FI_XPU_SUBGROUP,
+			   FI_XPU_WORK_GROUP }) {
+		SCOPED_TRACE(scope);
+		EXPECT_EQ(fi_xpu_cntr_read_efa(&handle, scope,
+					       FI_XPU_SHARE_SAFE), 42u);
+		EXPECT_EQ(fi_xpu_cntr_readerr_efa(&handle, scope,
+						  FI_XPU_SHARE_SAFE), 3u);
+		EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 42, -1, scope,
+					       FI_XPU_SHARE_SAFE), 0);
+	}
+}
+
+/* A wait ends at the threshold the NIC reaches while it spins. */
+TEST_F(EfaXpuCntrTest, counter_wait_returns_once_the_threshold_is_reached)
+{
+	std::thread nic([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		value = 2;
+	});
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 2, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  0);
+	nic.join();
+}
+
+/* As fi_cntr_wait(), an error counted during the wait ends it. */
+TEST_F(EfaXpuCntrTest, counter_wait_returns_eavail_when_an_error_is_counted)
+{
+	err_value = 3;
+	std::thread nic([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		err_value = 4;
+	});
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EAVAIL);
+	nic.join();
+}
+
+TEST_F(EfaXpuCntrTest, counter_calls_refuse_a_value_that_is_not_a_scope)
+{
+	value = 42;
+	EXPECT_EQ(fi_xpu_cntr_read_efa(&handle, 0x7fff, FI_XPU_SHARE_SAFE), 0u);
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, 0x7fff,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
+}
+
+/* As fi_cntr_wait(), a wait that the counter does not reach in time ends. */
+TEST_F(EfaXpuCntrTest, counter_wait_times_out)
+{
+	auto start = std::chrono::steady_clock::now();
+
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 20, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_ETIMEDOUT);
+	EXPECT_GE(std::chrono::steady_clock::now() - start,
+		  std::chrono::milliseconds(20));
+
+	/* A zero timeout only checks, and a reached threshold wins. */
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 0, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_ETIMEDOUT);
+	value = 1;
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, 0, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  0);
+}
+
+/* A handle from a library older than this header's layouts is refused. */
+TEST_F(EfaXpuCntrTest, counter_wait_refuses_a_handle_from_an_older_library)
+{
+	cntr.version = FI_VERSION(2, 6);
+	EXPECT_EQ(fi_xpu_cntr_wait_efa(&handle, 1, -1, FI_XPU_WORK_ITEM,
+				       FI_XPU_SHARE_SAFE),
+		  -FI_EOPNOTSUPP);
 }

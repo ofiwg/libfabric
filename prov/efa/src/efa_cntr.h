@@ -10,6 +10,8 @@
 
 #include "efa_thread_annotations.h"
 
+struct efa_xpu_cntr_state;
+
 struct efa_cntr {
 	/* cache line 1 start */
 	/* cq fast path fields */
@@ -28,6 +30,8 @@ struct efa_cntr {
 	/* slow path fields */
 	/* Wait object type from fi_cntr_attr */
 	enum fi_wait_obj wait_obj;
+	/* Device memory of an FI_XPU counter's values, or NULL. */
+	struct efa_xpu_cntr_state *xpu_state;
 };
 
 int efa_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
