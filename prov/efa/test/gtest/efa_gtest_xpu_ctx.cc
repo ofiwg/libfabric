@@ -42,6 +42,7 @@ class EfaXpuCtxTest : public Test
 
 	void TearDown() override
 	{
+		efa_test_xpu_restore_hw_cntr_limits();
 		if (ctx)
 			EXPECT_EQ(fi_close(&ctx->fid), 0);
 		efa_test_resource_destruct(&resource);
@@ -53,6 +54,7 @@ TEST_F(EfaXpuCtxTest, opens_queries_and_closes_on_efa_direct)
 	struct fi_xpu_ctx_attr ctx_attr = {};
 
 	ASSERT_NO_FATAL_FAILURE(construct(EFA_DIRECT_FABRIC_NAME));
+	efa_test_xpu_fake_hw_cntr_limits(resource.domain);
 	ASSERT_EQ(fi_xpu_ctx(resource.domain, &attr, &ctx, NULL), 0);
 	EXPECT_EQ(ctx->fid.fclass, (size_t) FI_CLASS_XPU_CTX);
 
@@ -60,8 +62,10 @@ TEST_F(EfaXpuCtxTest, opens_queries_and_closes_on_efa_direct)
 	/* Resources whose device calls exist, where the direct data path is in
 	 * use. */
 #if HAVE_EFA_DATA_PATH_DIRECT
-	EXPECT_EQ(ctx_attr.caps, efa_test_xpu_device_support() ?
-				 (uint64_t) (FI_XPU_CAP_EP) : 0u);
+	uint64_t caps = efa_test_xpu_device_support() ? FI_XPU_CAP_EP : 0;
+	if (caps && efa_test_xpu_cntr_support())
+		caps |= FI_XPU_CAP_CNTR;
+	EXPECT_EQ(ctx_attr.caps, caps);
 #else
 	EXPECT_EQ(ctx_attr.caps, 0u);
 #endif
@@ -70,6 +74,22 @@ TEST_F(EfaXpuCtxTest, opens_queries_and_closes_on_efa_direct)
 
 	EXPECT_EQ(fi_close(&ctx->fid), 0);
 	ctx = nullptr;
+}
+
+/*
+ * A counter whose domain limits exceed the device's falls back to software,
+ * which a kernel cannot read, so the context does not report counters.
+ */
+TEST_F(EfaXpuCtxTest, no_counter_cap_when_the_domain_limit_exceeds_the_device)
+{
+	struct fi_xpu_ctx_attr ctx_attr = {};
+
+	ASSERT_NO_FATAL_FAILURE(construct(EFA_DIRECT_FABRIC_NAME));
+	efa_test_xpu_fake_hw_cntr_limits(resource.domain);
+	efa_test_xpu_set_max_cntr_value(resource.domain, UINT64_MAX);
+	ASSERT_EQ(fi_xpu_ctx(resource.domain, &attr, &ctx, NULL), 0);
+	ASSERT_EQ(fi_xpu_ctx_query(ctx, &ctx_attr), 0);
+	EXPECT_FALSE(ctx_attr.caps & FI_XPU_CAP_CNTR);
 }
 
 TEST_F(EfaXpuCtxTest, efa_fabric_refuses_a_context)

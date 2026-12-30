@@ -5,6 +5,7 @@
 #include "efa.h"
 #include "efa_cq.h"
 #include "efa_hw_cntr.h"
+#include "efa_xpu.h"
 
 #if HAVE_EFADV_CREATE_COMP_CNTR
 struct fi_ops efa_hw_cntr_fi_ops = {
@@ -24,12 +25,21 @@ struct fi_ops_cntr efa_hw_cntr_ops = {
 	.set = efa_hw_cntr_set,
 	.seterr = efa_hw_cntr_seterr,
 	.wait = efa_hw_cntr_wait,
+	/*
+	 * An FI_XPU counter is always a hardware counter, so this table is the
+	 * one an application reaches fi_cntr_export_xpu() through.
+	 */
+	.export_xpu = efa_cntr_export_xpu,
 };
 
 static int efa_hw_cntr_check_attr(struct efa_domain *efa_domain,
 				  const struct fi_cntr_attr *attr,
-				  struct ibv_comp_cntr_init_attr *cc_attr)
+				  struct ibv_comp_cntr_init_attr *cc_attr,
+				  const struct efadv_comp_cntr_init_attr *efa_cc_attr)
 {
+	const uint32_t dev_mem = EFADV_COMP_CNTR_INIT_WITH_COMP_EXTERNAL_MEM |
+				 EFADV_COMP_CNTR_INIT_WITH_ERR_EXTERNAL_MEM;
+
 	uint32_t api_version;
 
 	api_version = efa_domain->util_domain.fabric->fabric_fid.api_version;
@@ -69,7 +79,10 @@ static int efa_hw_cntr_check_attr(struct efa_domain *efa_domain,
 		return -FI_EOPNOTSUPP;
 	}
 
-	if (attr->flags) {
+	/* FI_XPU: both values in the device memory efa_cntr_open_xpu() set up. */
+	if ((attr->flags & ~FI_XPU) ||
+	    ((attr->flags & FI_XPU) &&
+	     (efa_cc_attr->flags & dev_mem) != dev_mem)) {
 		EFA_WARN(FI_LOG_CNTR,
 			 "Unsupported flags for hardware counter.\n");
 		return -FI_EOPNOTSUPP;
@@ -125,7 +138,7 @@ int efa_hw_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 
 	efa_domain = container_of(domain, struct efa_domain, util_domain.domain_fid);
 
-	ret = efa_hw_cntr_check_attr(efa_domain, attr, &cc_attr);
+	ret = efa_hw_cntr_check_attr(efa_domain, attr, &cc_attr, efa_cc_attr);
 	if (ret)
 		return ret;
 
@@ -155,20 +168,27 @@ int efa_hw_cntr_open(struct fid_domain *domain, struct fi_cntr_attr *attr,
 int efa_hw_cntr_close(struct fid *fid)
 {
 	struct efa_cntr *cntr;
-	int ret, retv;
+	int ret;
 
-	retv = 0;
 	cntr = container_of(fid, struct efa_cntr, util_cntr.cntr_fid.fid);
 
+	/*
+	 * The NIC writes the values until the counter is destroyed, so keep
+	 * the counter and its memory if it is not (e.g. still attached to a
+	 * QP); the application can close the endpoint and retry.
+	 */
 	ret = ibv_destroy_comp_cntr(cntr->ibv_comp_cntr);
 	if (ret) {
 		EFA_WARN_ERRNO(FI_LOG_CNTR, "ibv_destroy_comp_cntr failed", ret);
-		retv = -ret;
+		return -ret;
 	}
+
+	if (cntr->xpu_state)
+		efa_xpu_cntr_state_destroy(cntr->xpu_state);
 
 	efa_cntr_destruct(cntr);
 	ofi_freealign(cntr);
-	return retv;
+	return 0;
 }
 
 int efa_hw_cntr_add(struct fid_cntr *cntr_fid, uint64_t value)
