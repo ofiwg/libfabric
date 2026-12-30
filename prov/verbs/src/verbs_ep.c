@@ -1187,6 +1187,7 @@ static int vrb_ep_save_info_attr(struct vrb_ep *ep, struct fi_info *info)
 	ep->info_attr.rx_iov_limit = info->rx_attr->iov_limit;
 	ep->info_attr.addr_format = info->addr_format;
 	ep->info_attr.handle = info->handle;
+	ep->info_attr.tclass = info->tx_attr->tclass;
 
 	if (info->src_addr) {
 		ep->info_attr.src_addr = mem_dup(info->src_addr, info->src_addrlen);
@@ -1350,6 +1351,12 @@ int vrb_open_ep(struct fid_domain *domain, struct fi_info *info,
 			ep->id = pep->id;
 			ep->ibv_qp = ep->id->qp;
 			pep->id = NULL;
+			ret = vrb_set_tos(ep->id, ep->info_attr.tclass);
+			if (ret) {
+				ep->ibv_qp = NULL;
+				rdma_destroy_ep(ep->id);
+				goto close_ep;
+			}
 			vrb_prof_func_start("rdma_resolve_addr");
 			if (rdma_resolve_addr(ep->id, info->src_addr, info->dest_addr,
 					      VERBS_RESOLVE_TIMEOUT)) {
@@ -1530,6 +1537,15 @@ int vrb_passive_ep(struct fid_fabric *fabric, struct fi_info *info,
 	if (ret) {
 		VRB_WARN_ERRNO(FI_LOG_EP_CTRL, "rdma_create_id");
 		goto err2;
+	}
+
+	/* The listener's ToS: what an id bound through it inherits (iWARP).
+	 * A RoCE/IB connection it accepts takes the connecting side's class
+	 * from the CM REQ. */
+	if (info->tx_attr) {
+		ret = vrb_set_tos(_pep->id, info->tx_attr->tclass);
+		if (ret)
+			goto err3;
 	}
 
 	if (info->src_addr) {

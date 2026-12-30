@@ -436,6 +436,29 @@ int rdma_resolve_route(struct rdma_cm_id *id, int timeout_ms)
 	return nd_queue_resolved_event(id, RDMA_CM_EVENT_ROUTE_RESOLVED);
 }
 
+/* NetworkDirect has no per-connection ToS: RDMA_OPTION_ID_TOS is accepted
+ * and ignored (the connection keeps the adapter's default class); other
+ * options are not supported. */
+int rdma_set_option(struct rdma_cm_id *id, int level, int optname,
+		    void *optval, size_t optlen)
+{
+	VRB_TRACE(FI_LOG_FABRIC, "\n");
+
+	if (!id || !optval) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	if (level == RDMA_OPTION_ID && optname == RDMA_OPTION_ID_TOS) {
+		VRB_INFO(FI_LOG_EP_CTRL,
+			 "rdma_cm ToS not supported by NetworkDirect, ignored\n");
+		return 0;
+	}
+
+	errno = ENOSYS;
+	return -1;
+}
+
 int rdma_listen(struct rdma_cm_id *id, int backlog)
 {
 	struct nd_adapter *adapter;
