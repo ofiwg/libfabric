@@ -956,6 +956,9 @@ static inline ssize_t vrb_convert_ret(int ret)
 
 int vrb_poll_cq(struct vrb_cq *cq, struct ibv_wc *wc);
 void vrb_report_wc(struct vrb_cq *cq, struct ibv_wc *wc);
+#ifndef _WIN32
+int vrb_srq_drain_enabled(void);
+#endif
 void vrb_flush_cq(struct vrb_cq *cq);
 
 #define vrb_init_sge(buf, len, desc) (struct ibv_sge)	\

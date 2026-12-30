@@ -33,6 +33,8 @@
 
 #include "config.h"
 
+#include <limits.h>
+
 #include "verbs_ofi.h"
 
 static struct fi_ops_msg vrb_srq_msg_ops;
@@ -613,6 +615,368 @@ static void vrb_ep_xrc_close(struct vrb_ep *ep)
 	xrc_ep->magic = 0;
 }
 
+/*
+ * The Windows NetworkDirect compatibility layer does not implement the
+ * libibverbs asynchronous event API, so the SRQ drain sequence is only
+ * available on the Linux/RDMA-core build.
+ */
+#ifndef _WIN32
+/*
+ * IB Architecture Specification vol 1, 10.3.1 "Queue Pair and EE Context
+ * States" recommends the following teardown sequence for a QP that is
+ * associated with an SRQ:
+ *
+ *   - Put the QP in the Error State;
+ *   - wait for the Affiliated Asynchronous Last WQE Reached Event;
+ *   - either drain the CQ by invoking the Poll CQ verb and either wait for
+ *     the CQ to be empty or until the number of Poll CQ operations has
+ *     exceeded the CQ capacity size, or post another WR that completes on
+ *     the same CQ and wait for this WR to return as a WC;
+ *   - and then invoke a Destroy QP or Reset QP.
+ *
+ * Skipping the sequence may leak SRQ WQEs (slots) and data segments.
+ *
+ * This has to live in the verbs provider: it is the only layer that owns
+ * the ibv_context and can therefore consume the asynchronous Last WQE
+ * Reached event.  A utility provider such as RxM only sees fid_ep handles
+ * and gets the protection for free by closing the msg endpoint.
+ *
+ * XRC endpoints are intentionally not covered here: their INI/TGT QPs are
+ * shared and reference counted, so a single endpoint must not drain them.
+ *
+ * Important: the asynchronous event queue is owned by the ibv_context, not
+ * by the QP.  libibverbs allocates a single async_fd per context and passes
+ * it to every QP/CQ/SRQ/WQ it creates, and the kernel funnels all affiliated
+ * events of a uverbs file into that one queue.  On top of that, libfabric
+ * takes its context from rdma_get_devices(), which hands out the
+ * process-wide cached context of librdmacm.  Reading context->async_fd
+ * therefore returns events for *other* objects as well, possibly belonging
+ * to another thread, another domain or another library.
+ *
+ * Consequences handled below:
+ *   - the async_fd is switched to O_NONBLOCK when this drain is enabled, so
+ *     a thread that loses the race for an event cannot sleep in read();
+ *   - the parked-event list is protected by a process-wide lock;
+ *   - every event that is read must be acknowledged, otherwise
+ *     ibv_destroy_qp()/ibv_destroy_cq()/ibv_destroy_srq() block forever
+ *     waiting for events_completed == events_reported;
+ *   - the only event type this code can ever act on is
+ *     IBV_EVENT_QP_LAST_WQE_REACHED.  Any other event type read from the
+ *     shared queue is acknowledged and dropped: parking it would be
+ *     pointless, since no waiter ever looks for it, and it would only
+ *     evict a Last WQE Reached event that another endpoint still needs.
+ *     Last WQE Reached events belonging to another QP are parked in a
+ *     bounded list so that a later waiter can still find its own event.
+ */
+
+#define VRB_SRQ_DRAIN_TIMEOUT_MS	500
+#define VRB_ASYNC_POLL_SLICE_MS		100
+
+/* Upper bound on parked (acknowledged but unconsumed) Last WQE events. */
+#define VRB_ASYNC_PARK_MAX		64
+
+struct vrb_async_event {
+	struct dlist_entry	entry;
+	struct ibv_context	*context;
+	struct ibv_async_event	event;
+};
+
+/*
+ * Guards the parked event list.  A single process-wide lock is used on
+ * purpose: the fd is shared by every verbs context handed out by
+ * rdma_get_devices(), so a per-domain list would not be sufficient.
+ *
+ * vrb_async_lock is a leaf lock.  It is never held while acquiring any
+ * other lock, and no other lock is ever acquired while it is held, so it
+ * cannot participate in a deadlock cycle.  In particular vrb_drain_srq_qp()
+ * must not be called with any provider lock held: it is invoked from
+ * vrb_ep_close() before eq->event_lock is taken.
+ */
+static pthread_mutex_t vrb_async_lock = PTHREAD_MUTEX_INITIALIZER;
+static DEFINE_LIST(vrb_async_parked);
+
+int vrb_srq_drain_enabled(void)
+{
+	const char *env = getenv("FI_VERBS_SRQ_DRAIN");
+
+	/* Enabled by default; FI_VERBS_SRQ_DRAIN=0 restores the old
+	 * behaviour for applications that consume the async event queue
+	 * of the shared verbs context themselves. */
+	return !env || !*env || strcmp(env, "0") != 0;
+}
+
+static int vrb_srq_drain_timeout_ms(void)
+{
+	const char *env = getenv("FI_VERBS_SRQ_DRAIN_TIMEOUT_MS");
+	long val;
+
+	if (!env || !*env)
+		return VRB_SRQ_DRAIN_TIMEOUT_MS;
+
+	val = strtol(env, NULL, 10);
+	if (val < 0 || val > INT_MAX)
+		return VRB_SRQ_DRAIN_TIMEOUT_MS;
+
+	/* 0 disables waiting for the Last WQE Reached event */
+	return (int) val;
+}
+
+static void vrb_qp_to_err(struct ibv_qp *qp)
+{
+	struct ibv_qp_attr attr = { 0 };
+	struct ibv_qp_init_attr init_attr = { 0 };
+	int ret;
+
+	attr.qp_state = IBV_QPS_ERR;
+	ret = ibv_modify_qp(qp, &attr, IBV_QP_STATE);
+	if (!ret)
+		return;
+
+	/* Some drivers refuse an ERR -> ERR transition.  Treat "already in
+	 * ERR" (the QP may have been moved to error by a bad WC) as success. */
+	memset(&attr, 0, sizeof(attr));
+	attr.qp_state = IBV_QPS_UNKNOWN;
+	if (!ibv_query_qp(qp, &attr, IBV_QP_STATE, &init_attr) &&
+	    attr.qp_state == IBV_QPS_ERR)
+		return;
+
+	VRB_WARN(FI_LOG_EP_CTRL, "failed to move QP %u to ERR: %s\n",
+		 qp->qp_num, strerror(ret));
+}
+
+/*
+ * True when @event is the only event type this provider can act on.  Every
+ * other event type read from the shared async queue is acknowledged and
+ * dropped: no waiter will ever look for it, so keeping it would only evict
+ * a Last WQE Reached event that another endpoint still needs.
+ */
+static bool vrb_async_is_last_wqe(const struct ibv_async_event *event)
+{
+	return event->event_type == IBV_EVENT_QP_LAST_WQE_REACHED;
+}
+
+/* Caller must hold vrb_async_lock. */
+static void vrb_async_park(struct ibv_context *context,
+			   const struct ibv_async_event *event)
+{
+	struct vrb_async_event *parked;
+	struct dlist_entry *tmp;
+	size_t count = 0;
+
+	if (!vrb_async_is_last_wqe(event)) {
+		VRB_DBG(FI_LOG_EP_CTRL,
+			"dropping async event %s while waiting for last WQE\n",
+			ibv_event_type_str(event->event_type));
+		return;
+	}
+
+	parked = calloc(1, sizeof(*parked));
+	if (!parked) {
+		VRB_WARN(FI_LOG_EP_CTRL,
+			 "cannot park async event %s, dropping it\n",
+			 ibv_event_type_str(event->event_type));
+		return;
+	}
+
+	parked->context = context;
+	parked->event = *event;
+	dlist_insert_tail(&parked->entry, &vrb_async_parked);
+
+	/* Keep the list bounded: drop the oldest entries first. */
+	dlist_foreach_container_safe(&vrb_async_parked, struct vrb_async_event,
+				     parked, entry, tmp) {
+		if (++count <= VRB_ASYNC_PARK_MAX)
+			continue;
+		VRB_DBG(FI_LOG_EP_CTRL, "async park list full, dropping %s\n",
+			ibv_event_type_str(parked->event.event_type));
+		dlist_remove(&parked->entry);
+		free(parked);
+	}
+}
+
+/*
+ * Remove and return a parked Last WQE Reached event for @qp.  Caller must
+ * hold vrb_async_lock.  Returns true when such an event was found.
+ */
+static bool vrb_async_take_parked(struct ibv_qp *qp)
+{
+	struct vrb_async_event *parked;
+	struct dlist_entry *tmp;
+
+	dlist_foreach_container_safe(&vrb_async_parked, struct vrb_async_event,
+				     parked, entry, tmp) {
+		if (parked->context != qp->context ||
+		    !vrb_async_is_last_wqe(&parked->event) ||
+		    parked->event.element.qp != qp)
+			continue;
+
+		dlist_remove(&parked->entry);
+		free(parked);
+		return true;
+	}
+
+	return false;
+}
+
+/*
+ * Wait for the Last WQE Reached event of @qp.  Returns 0 on success and a
+ * negative errno otherwise.
+ *
+ * The context async_fd is set to O_NONBLOCK when the drain is enabled (see
+ * vrb_open_device_by_name()), so a thread that loses the race for an event
+ * gets EAGAIN from ibv_get_async_event() instead of blocking in read().
+ *
+ * The lock is deliberately *not* held across poll() or ibv_get_async_event():
+ * holding it across poll() would serialize every concurrent endpoint teardown
+ * in the process behind a single timeout.
+ *
+ * Concurrent readers are safe: the kernel hands each event to exactly one
+ * reader, and the loser of the race simply retries.  An event that belongs to
+ * another QP is parked under the lock, and the park list is re-checked on
+ * every iteration so that an event parked by another thread while we were
+ * polling is still found.  The poll timeout is sliced so that a parked event
+ * is noticed even when the fd itself stays quiet.
+ *
+ * Must not be called with any provider lock held.
+ */
+static int vrb_wait_last_wqe(struct ibv_qp *qp, int timeout_ms)
+{
+	struct ibv_async_event event;
+	struct pollfd pfd;
+	uint64_t deadline;
+	int ret;
+
+	if (timeout_ms <= 0)
+		return -ETIMEDOUT;
+
+	deadline = ofi_gettime_ms() + timeout_ms;
+
+	pfd.fd = qp->context->async_fd;
+	pfd.events = POLLIN;
+
+	for (;;) {
+		uint64_t now = ofi_gettime_ms();
+		int slice;
+
+		/* The event may already have been read (and parked) by
+		 * another endpoint that was draining its own QP. */
+		pthread_mutex_lock(&vrb_async_lock);
+		ret = vrb_async_take_parked(qp) ? 0 : -EAGAIN;
+		pthread_mutex_unlock(&vrb_async_lock);
+		if (!ret)
+			return 0;
+
+		if (now >= deadline)
+			return -ETIMEDOUT;
+
+		slice = (int) (deadline - now);
+		if (slice > VRB_ASYNC_POLL_SLICE_MS)
+			slice = VRB_ASYNC_POLL_SLICE_MS;
+
+		pfd.revents = 0;
+		ret = poll(&pfd, 1, slice);
+		if (ret < 0) {
+			if (errno == EINTR)
+				continue;
+			return -errno;
+		}
+		if (!ret)
+			continue;	/* re-check the park list */
+
+		if (ibv_get_async_event(qp->context, &event)) {
+			/* async_fd is O_NONBLOCK: another endpoint's teardown
+			 * may have consumed the event after our poll(). */
+			if (errno == EAGAIN || errno == EINTR)
+				continue;
+			return -errno;
+		}
+
+		/* Every event that is read has to be acknowledged, otherwise
+		 * destroying the owning object blocks forever. */
+		ibv_ack_async_event(&event);
+
+		if (vrb_async_is_last_wqe(&event) &&
+		    event.element.qp == qp)
+			return 0;
+
+		pthread_mutex_lock(&vrb_async_lock);
+		vrb_async_park(qp->context, &event);
+		pthread_mutex_unlock(&vrb_async_lock);
+	}
+}
+
+/*
+ * Drain the receive CQ.  Completions are reported through the usual path,
+ * since the CQ may be shared with other endpoints.  The loop stops as soon
+ * as the CQ is empty, and is bounded by the CQ capacity so that a busy CQ
+ * shared with other endpoints cannot keep us here indefinitely.
+ */
+static uint32_t vrb_drain_rx_cq(struct vrb_ep *ep)
+{
+	struct vrb_cq *cq;
+	struct ibv_wc wc;
+	uint32_t budget;
+	uint32_t drained = 0;
+	int ret;
+
+	if (!ep->util_ep.rx_cq)
+		return 0;
+
+	cq = container_of(ep->util_ep.rx_cq, struct vrb_cq, util_cq);
+	budget = cq->cq ? cq->cq->cqe : 1;
+	if (!budget)
+		budget = 1;
+
+	/* vrb_poll_cq() and vrb_report_wc() both assert that the CQ
+	 * progress lock is held. */
+	ofi_genlock_lock(vrb_cq2_progress(cq)->active_lock);
+	while (budget--) {
+		ret = vrb_poll_cq(cq, &wc);
+		if (ret <= 0)
+			break;
+		vrb_report_wc(cq, &wc);
+		drained++;
+	}
+	ofi_genlock_unlock(vrb_cq2_progress(cq)->active_lock);
+
+	return drained;
+}
+
+/*
+ * Run the IB spec 10.3.1 teardown sequence for a QP associated with an SRQ.
+ * Must be called before the QP is destroyed, and with no provider lock held.
+ */
+static void vrb_drain_srq_qp(struct vrb_ep *ep)
+{
+	struct ibv_qp *qp = ep->ibv_qp;
+	uint64_t start;
+	uint64_t elapsed;
+	uint32_t drained;
+	int ret;
+
+	if (!ep->srx || !qp || !vrb_srq_drain_enabled())
+		return;
+
+	start = ofi_gettime_ms();
+	vrb_qp_to_err(qp);
+
+	ret = vrb_wait_last_wqe(qp, vrb_srq_drain_timeout_ms());
+	elapsed = ofi_gettime_ms() - start;
+	drained = vrb_drain_rx_cq(ep);
+
+	if (ret)
+		VRB_WARN(FI_LOG_EP_CTRL,
+			 "QP %u: no Last WQE Reached event (%s) after %" PRIu64
+			 " ms, drained %u WC, SRQ WQE leakage is possible\n",
+			 qp->qp_num, strerror(-ret), elapsed, drained);
+	else
+		VRB_DBG(FI_LOG_EP_CTRL,
+			"QP %u: SRQ drain ok, Last WQE Reached in %" PRIu64
+			" ms, drained %u WC\n",
+			qp->qp_num, elapsed, drained);
+}
+#endif /* !_WIN32 */
+
 static int vrb_ep_close(fid_t fid)
 {
 	int ret;
@@ -626,6 +990,15 @@ static int vrb_ep_close(fid_t fid)
 
 	switch (ep->util_ep.type) {
 	case FI_EP_MSG:
+#ifndef _WIN32
+		/* IB spec 10.3.1: a QP associated with an SRQ must be moved to
+		 * error, the Last WQE Reached event awaited and the CQ drained
+		 * before the QP is destroyed.  Done before the EQ event lock is
+		 * taken since waiting for the async event can block. */
+		if (!vrb_is_xrc_ep(ep))
+			vrb_drain_srq_qp(ep);
+#endif /* !_WIN32 */
+
 		if (ep->eq) {
 			ofi_mutex_lock(&ep->eq->event_lock);
 			if (ep->eq->err.err && ep->eq->err.fid == fid) {
