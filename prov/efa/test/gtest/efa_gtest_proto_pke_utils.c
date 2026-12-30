@@ -1585,7 +1585,8 @@ static void efa_test_rta_fill_resource_state(
 
 static int efa_test_rta_responder(
 	struct fid_ep *ep_fid, struct fid_domain *domain, fi_addr_t peer_addr,
-	enum fi_op op, struct efa_test_rta_responder_result *out)
+	enum fi_op op, enum efa_test_rta_malformed malformed,
+	struct efa_test_rta_responder_result *out)
 {
 	struct efa_proto_ep *ep = container_of(
 		ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
@@ -1673,6 +1674,20 @@ static int efa_test_rta_responder(
 		data[1] = 1;
 	request->pkt_size = hdr_size + data_size;
 
+	switch (malformed) {
+	case EFA_TEST_RTA_WELL_FORMED:
+		break;
+	case EFA_TEST_RTA_TRUNCATED:
+		request->pkt_size = sizeof(*rta_hdr);
+		break;
+	case EFA_TEST_RTA_IOV_COUNT_OVER_LIMIT:
+		rta_hdr->rma_iov_count = EFA_PROTO_IOV_LIMIT + 1;
+		break;
+	case EFA_TEST_RTA_LEN_OVER_OPERAND:
+		rta_hdr->rma_iov[0].len++;
+		break;
+	}
+
 	out->ret = efa_test_rta_process_request(request, op);
 	if (efa_test_bufpool_used_count(ep->rx_unexp_pkt_pool) ==
 	    unexp_pool_used_before)
@@ -1698,6 +1713,9 @@ static int efa_test_rta_responder(
 	out->target = target[0];
 	out->eq_read_ret = fi_eq_readerr(
 		&ep->base_ep.util_ep.eq->eq_fid, &eq_err, 0);
+	out->eq_err = eq_err.err;
+	out->eq_bad_length = eq_err.prov_errno ==
+			     EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH;
 	ret = 0;
 
 out:
@@ -1715,5 +1733,15 @@ int efa_test_rta_responder_uses_verified_mr_desc(
 	struct fid_ep *ep, struct fid_domain *domain, fi_addr_t peer_addr,
 	enum fi_op op, struct efa_test_rta_responder_result *out)
 {
-	return efa_test_rta_responder(ep, domain, peer_addr, op, out);
+	return efa_test_rta_responder(ep, domain, peer_addr, op,
+				      EFA_TEST_RTA_WELL_FORMED, out);
+}
+
+int efa_test_rta_responder_rejects_malformed(
+	struct fid_ep *ep, struct fid_domain *domain, fi_addr_t peer_addr,
+	enum fi_op op, enum efa_test_rta_malformed malformed,
+	struct efa_test_rta_responder_result *out)
+{
+	return efa_test_rta_responder(ep, domain, peer_addr, op, malformed,
+				      out);
 }

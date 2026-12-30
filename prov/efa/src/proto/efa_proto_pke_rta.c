@@ -170,6 +170,61 @@ static int efa_proto_pke_rta_handle_error(struct efa_proto_pke *pkt_entry,
 	return err;
 }
 
+/**
+ * @brief Check that a received RTA packet holds everything its header describes
+ *
+ * The receive buffer is not cleared between packets, so bytes past pkt_size
+ * belong to an earlier packet, possibly from another peer. rma_iov_count and
+ * the rma_iov lengths come from the peer, and size the responder's iov arrays
+ * and response buffer. This must run before any of them is used.
+ *
+ * @param[in]	pkt_entry	received RTA packet
+ * @return
+ * 0 on success.
+ * -FI_ETRUNC if the packet is malformed.
+ */
+static int efa_proto_pke_validate_rta_size(struct efa_proto_pke *pkt_entry)
+{
+	struct efa_proto_rta_hdr *rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
+	size_t hdr_size, max_len;
+	uint32_t i;
+
+	if (OFI_UNLIKELY(rta_hdr->rma_iov_count > EFA_PROTO_IOV_LIMIT))
+		goto invalid;
+
+	hdr_size = efa_proto_pke_get_req_hdr_size(pkt_entry);
+	if (OFI_UNLIKELY(pkt_entry->pkt_size < hdr_size))
+		goto invalid;
+
+	max_len = pkt_entry->ep->mtu_size - sizeof(struct efa_proto_atomrsp_hdr);
+
+	/*
+	 * FI_ATOMIC_READ does not use its operand, and older versions can send
+	 * it without one.
+	 */
+	if (rta_hdr->atomic_op != FI_ATOMIC_READ) {
+		size_t operand_len = pkt_entry->pkt_size - hdr_size;
+		if (rta_hdr->type == EFA_PROTO_COMPARE_RTA_PKT)
+			operand_len /= 2;
+		max_len = MIN(max_len, operand_len);
+	}
+
+	for (i = 0; i < rta_hdr->rma_iov_count; ++i) {
+		if (OFI_UNLIKELY(rta_hdr->rma_iov[i].len > max_len))
+			goto invalid;
+		max_len -= rta_hdr->rma_iov[i].len;
+	}
+
+	return 0;
+
+invalid:
+	EFA_WARN(FI_LOG_CQ,
+		 "Invalid RTA packet size: type=%u pkt_size=%zu "
+		 "rma_iov_count=%u\n",
+		 rta_hdr->type, pkt_entry->pkt_size, rta_hdr->rma_iov_count);
+	return -FI_ETRUNC;
+}
+
 static int efa_proto_atomic_validate_op_datatype(
 	uint32_t op, uint32_t datatype, uint64_t flags){
 	if (op >= OFI_SWAP_OP_LAST || datatype >= OFI_DATATYPE_CNT)
@@ -185,6 +240,15 @@ static int efa_proto_pke_validate_fetch_compare_atomic(
 	uint32_t op = atomic_rxe->atomic_hdr.atomic_op;
 	uint32_t datatype = atomic_rxe->atomic_hdr.datatype;
 	int err;
+
+	err = efa_proto_pke_validate_rta_size(pkt_entry);
+	if (OFI_UNLIKELY(err)) {
+		/* Releasing the rxe walks iov_count, which is not valid. */
+		rxe->iov_count = 0;
+		return efa_proto_pke_rta_handle_error(
+			pkt_entry, rxe, err,
+			EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH);
+	}
 
 	err = efa_proto_atomic_validate_op_datatype(op, datatype, flags);
 	if (OFI_UNLIKELY(err))
@@ -222,6 +286,15 @@ static int efa_proto_pke_validate_write_atomic(struct efa_proto_pke *pkt_entry){
 	struct efa_proto_rta_hdr *rta_hdr;
 	uint32_t op, datatype;
 	int err;
+
+	err = efa_proto_pke_validate_rta_size(pkt_entry);
+	if (OFI_UNLIKELY(err)) {
+		efa_base_ep_write_eq_error(
+			&pkt_entry->ep->base_ep, -err,
+			EFA_IO_COMP_STATUS_LOCAL_ERROR_BAD_LENGTH);
+		efa_proto_pke_release_rx(pkt_entry);
+		return err;
+	}
 
 	rta_hdr = efa_proto_pke_get_rta_hdr(pkt_entry);
 	op = rta_hdr->atomic_op;

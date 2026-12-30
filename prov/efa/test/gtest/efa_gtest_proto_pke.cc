@@ -403,6 +403,26 @@ class EfaProtoPkeRtaTest : public TestWithParam<enum fi_op>
 		EXPECT_EQ(res.unexp_pool_used, 0u);
 		EXPECT_EQ(res.outstanding_tx_ops, 0u);
 	}
+
+	void expect_rejected(enum efa_test_rta_malformed malformed)
+	{
+		struct efa_test_rta_responder_result res = {};
+
+		EFA_EXPECT_CALL(mock_efa, efa_copy_from_hmem).Times(0);
+		EFA_EXPECT_CALL(mock_efa, efa_copy_to_hmem).Times(0);
+		EFA_EXPECT_CALL(mock_efa, efa_qp_post_send).Times(0);
+
+		ASSERT_EQ(efa_test_rta_responder_rejects_malformed(
+				  resource.ep, resource.domain, peer_addr,
+				  GetParam(), malformed, &res),
+			  0);
+		EXPECT_EQ(res.ret, -FI_ETRUNC);
+		EXPECT_EQ(res.target, 1);
+		EXPECT_GT(res.eq_read_ret, 0);
+		EXPECT_EQ(res.eq_err, FI_ETRUNC);
+		EXPECT_TRUE(res.eq_bad_length);
+		expect_clean(res);
+	}
 };
 
 TEST_P(EfaProtoPkeRtaTest, responder_uses_verified_mr_desc)
@@ -430,6 +450,21 @@ TEST_P(EfaProtoPkeRtaTest, responder_uses_verified_mr_desc)
 	}
 	EXPECT_EQ(res.eq_read_ret, -FI_EAGAIN);
 	expect_clean(res);
+}
+
+TEST_P(EfaProtoPkeRtaTest, responder_rejects_truncated_packet)
+{
+	expect_rejected(EFA_TEST_RTA_TRUNCATED);
+}
+
+TEST_P(EfaProtoPkeRtaTest, responder_rejects_iov_count_over_limit)
+{
+	expect_rejected(EFA_TEST_RTA_IOV_COUNT_OVER_LIMIT);
+}
+
+TEST_P(EfaProtoPkeRtaTest, responder_rejects_len_over_operand)
+{
+	expect_rejected(EFA_TEST_RTA_LEN_OVER_OPERAND);
 }
 
 INSTANTIATE_TEST_SUITE_P(
