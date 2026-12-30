@@ -86,10 +86,11 @@ int64_t fi_xpu_cq_readerr(struct fid_xpu_cq *cq, void *buf, uint64_t flags,
     int scope, int sharing_mode);
 
 int64_t fi_xpu_cq_sread(struct fid_xpu_cq *cq, void *buf, size_t count,
-    uint64_t threshold, int scope, int sharing_mode);
+    uint64_t threshold, int timeout, int scope, int sharing_mode);
 
 int64_t fi_xpu_cq_sreadfrom(struct fid_xpu_cq *cq, void *buf, size_t count,
-    void *src_addr, uint64_t threshold, int scope, int sharing_mode);
+    void *src_addr, uint64_t threshold, int timeout, int scope,
+    int sharing_mode);
 ```
 
 # ARGUMENTS
@@ -555,7 +556,8 @@ It reads one error completion into *buf*.
 
 The fi_xpu_cq_sread and fi_xpu_cq_sreadfrom calls are the blocking
 equivalents of fi_xpu_cq_read and fi_xpu_cq_readfrom. They do not return
-until *threshold* completions are available or an error occurs.
+until *threshold* completions are available, an error occurs, or *timeout*
+expires.
 
 What each device-side call does at each scope, and their return values, are
 described under Scope in [`fi_xpu`(3)](fi_xpu.3.html).
@@ -1119,7 +1121,9 @@ to report additional completions once the overrun occurs.
 : On success, returns the number of completions retrieved from the
   completion queue. On error, returns a negative fabric errno, with the
   same errors as fi_cq_read identified: -FI_EAGAIN if no completions are
-  available and -FI_EAVAIL if the topmost completion is an error entry.
+  available (for fi_xpu_cq_sread and fi_xpu_cq_sreadfrom, when the timeout
+  expires with none read) and -FI_EAVAIL if the topmost completion is an
+  error entry.
 
 ## fi_xpu_cq_readerr
 : On success, returns the positive value 1. On error, returns a negative
