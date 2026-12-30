@@ -1575,6 +1575,10 @@ by the NIC hardware, the responder must still keep the progress engine running
 in order to support CQ entry generation in case the sender uses
 `FI_REMOTE_CQ_DATA`.
 
+Native RDMA write with immediate data generates one responder CQ entry per work queue element
+(WQE). A single WQE can carry up to the smaller of the provider's 1 GiB write segment size and
+the device's maximum RDMA size. For `FI_REMOTE_CQ_DATA` writes above that limit, the provider
+uses emulation so the responder receives one CQ entry with the full transfer length and CQ data.
 
 ### 4.7 Long read and runting read nack protocol
 

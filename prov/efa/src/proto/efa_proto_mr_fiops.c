@@ -26,6 +26,7 @@ static inline void efa_proto_mr_reset(struct efa_proto_mr *efa_proto_mr)
 
 	efa_proto_mr->inserted_to_mr_map = false;
 	efa_proto_mr->needs_sync         = false;
+	efa_proto_mr->has_remote_read    = false;
 	efa_proto_mr->hmem_data          = NULL;
 	efa_proto_mr->flags              = 0;
 	efa_proto_mr->device             = 0;
@@ -630,6 +631,7 @@ static void efa_proto_mr_hmem_setup(struct efa_proto_mr *efa_proto_mr,
 static int efa_proto_mr_reg_impl(struct efa_proto_mr *efa_proto_mr, uint64_t flags,
 			       const struct fi_mr_attr *mr_attr)
 {
+	struct fi_mr_attr reg_attr = *mr_attr;
 	int ret, err;
 	bool gen_key = false;
 
@@ -652,8 +654,12 @@ static int efa_proto_mr_reg_impl(struct efa_proto_mr *efa_proto_mr, uint64_t fla
 		gen_key = true;
 		efa_proto_mr->efa_mr.mr_fid.mem_desc = &efa_proto_mr->efa_mr;
 	} else {
+		/* LongRead write pulls from the initiator's source MR. */
+		if (reg_attr.access & FI_WRITE)
+			reg_attr.access |= FI_REMOTE_READ;
+
 		/* base mr registration (ibv mr), must be called the first before RDM specific fields are setup */
-		ret = efa_mr_reg_impl(&efa_proto_mr->efa_mr, flags, mr_attr);
+		ret = efa_mr_reg_impl(&efa_proto_mr->efa_mr, flags, &reg_attr);
 		if (ret)
 			return ret;
 	}
@@ -662,6 +668,23 @@ static int efa_proto_mr_reg_impl(struct efa_proto_mr *efa_proto_mr, uint64_t fla
 	efa_proto_mr->inserted_to_mr_map = false;
 	efa_proto_mr->shm_mr = NULL;
 	efa_proto_mr->entry = NULL;
+
+	/* Generated keys have no verbs MR. */
+	if (gen_key) {
+		efa_proto_mr->has_remote_read = false;
+	} else {
+		bool dev_rd = efa_proto_mr->efa_mr.domain->device->device_caps &
+			      EFADV_DEVICE_ATTR_CAPS_RDMA_READ;
+		bool dev_wr = false;
+#if HAVE_CAPS_RDMA_WRITE
+		dev_wr = efa_proto_mr->efa_mr.domain->device->device_caps &
+			 EFADV_DEVICE_ATTR_CAPS_RDMA_WRITE;
+#endif
+		efa_proto_mr->has_remote_read =
+			!!(efa_mr_ofi_to_ibv_access(reg_attr.access, dev_rd,
+						    dev_wr, flags) &
+			   IBV_ACCESS_REMOTE_READ);
+	}
 
 	/* RDM specific mr hmem setup */
 	efa_proto_mr_hmem_setup(efa_proto_mr, mr_attr, flags);

@@ -62,6 +62,8 @@ efa_test_proto_domain_mr_cache_monitor(struct fid_domain *domain_fid);
 
 bool efa_test_memhooks_monitor_built(void);
 
+int efa_test_proto_longread_accepts_missing_desc(struct fid_ep *ep);
+
 /**
  * @brief Register @p buf through the MR cache of the RDM domain, as the
  * provider does for a buffer the application gave no descriptor for.

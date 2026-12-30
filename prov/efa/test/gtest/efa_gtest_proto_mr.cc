@@ -503,3 +503,11 @@ TEST_F(EfaProtoMrCacheAccessTest, cached_mr_denies_remote_write)
 	EXPECT_EQ(verify(FI_REMOTE_WRITE), -FI_EACCES);
 	EXPECT_EQ(verify(FI_REMOTE_READ | FI_REMOTE_WRITE), -FI_EACCES);
 }
+
+TEST_F(EfaProtoMrCacheAccessTest, longread_rejects_missing_source_descriptor)
+{
+	int ret = efa_test_proto_longread_accepts_missing_desc(resource.ep);
+	if (ret == -FI_EOPNOTSUPP)
+		GTEST_SKIP() << "Device does not support RDMA read";
+	EXPECT_EQ(ret, 0);
+}

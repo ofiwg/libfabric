@@ -4,8 +4,10 @@
 
 #include "efa_unit_tests.h"
 #include "efa_proto_rma_fiops.h"
+#include "efa_proto_mr.h"
 #include "efa_proto_pke_nonreq.h"
 #include "efa_proto_cq.h"
+#include "protocols/efa_proto_longread_write.h"
 
 /* A write txe waiting for its protocol, as fi_write builds it */
 #define EFA_UNIT_TEST_RMA_WRITE_TXE_INIT {		\
@@ -298,6 +300,87 @@ void test_efa_proto_rma_should_write_using_rdma_unsolicited_write_recv_not_match
 	result = test_efa_proto_rma_should_write_using_rdma_helper(
 			ep, peer, &txe.base, true, false, true, true);
 	assert_false(result);
+}
+
+void test_efa_proto_rma_should_write_using_rdma_writedata_cap(void **state)
+{
+	struct efa_resource *resource = *state;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_txe_rma txe = EFA_UNIT_TEST_RMA_WRITE_TXE_INIT;
+	struct efa_proto_ep *ep;
+	uint32_t max_rdma_size_orig;
+
+	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
+	ep = container_of(resource->ep, struct efa_proto_ep,
+			  base_ep.util_ep.ep_fid.fid);
+
+	peer.flags = EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
+	peer.extra_info[0] = EFA_PROTO_EXTRA_FEATURE_RDMA_WRITE |
+			     EFA_PROTO_EXTRA_FEATURE_UNSOLICITED_WRITE_RECV;
+	txe.base.fi_flags = FI_REMOTE_CQ_DATA;
+	txe.base.iov_count = 1;
+	txe.rma.rma_iov_count = 1;
+
+	max_rdma_size_orig = efa_proto_ep_domain(ep)->device->max_rdma_size;
+	efa_proto_ep_domain(ep)->device->max_rdma_size = 64;
+
+	txe.base.total_len = 64;
+	assert_true(test_efa_proto_rma_should_write_using_rdma_helper(
+			ep, &peer, &txe.base, true, true, true, true));
+	txe.base.total_len = 65;
+	assert_false(test_efa_proto_rma_should_write_using_rdma_helper(
+			ep, &peer, &txe.base, true, true, true, true));
+
+	efa_proto_ep_domain(ep)->device->max_rdma_size = max_rdma_size_orig;
+}
+
+void test_efa_proto_rma_should_write_using_longread_write_only_mr(void **state)
+{
+	struct efa_resource *resource = *state;
+	struct efa_proto_peer peer = {0};
+	struct efa_proto_ope txe = {0};
+	struct fid_mr *recv_mr, *write_mr;
+	struct efa_proto_mr device_mr;
+	struct efa_proto_ep *ep;
+	char buf[128];
+	bool write_only_can_use, recv_only_can_use;
+
+	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
+	ep = container_of(resource->ep, struct efa_proto_ep,
+			  base_ep.util_ep.ep_fid.fid);
+	if (!efa_device_support_rdma_read() || !efa_device_support_rdma_write())
+		skip();
+
+	assert_int_equal(fi_mr_reg(resource->domain, buf, sizeof(buf), FI_RECV,
+				   0, 0, 0, &recv_mr, NULL), 0);
+	assert_int_equal(fi_mr_reg(resource->domain, buf, sizeof(buf), FI_WRITE,
+				   0, 0, 0, &write_mr, NULL), 0);
+	ep->use_device_rdma = true;
+	ep->homogeneous_peers = true;
+	txe.ep = ep;
+	txe.peer = &peer;
+	txe.total_len = sizeof(buf);
+	txe.iov_count = 2;
+	txe.desc[0] = fi_mr_desc(write_mr);
+	txe.desc[1] = &device_mr;
+
+	/* Simulate a source IOV the host cannot copy, retaining its MR permissions. */
+	device_mr = *(struct efa_proto_mr *)fi_mr_desc(write_mr);
+	device_mr.efa_mr.iface = FI_HMEM_NEURON;
+	write_only_can_use = efa_proto_longread_write.can_use_protocol(
+		&efa_proto_longread_write, &txe, EFA_PROTO_LONGREAD_RTW_PKT,
+		0, FI_HMEM_SYSTEM, true);
+
+	device_mr = *(struct efa_proto_mr *)fi_mr_desc(recv_mr);
+	device_mr.efa_mr.iface = FI_HMEM_NEURON;
+	recv_only_can_use = efa_proto_longread_write.can_use_protocol(
+		&efa_proto_longread_write, &txe, EFA_PROTO_LONGREAD_RTW_PKT,
+		0, FI_HMEM_SYSTEM, true);
+
+	assert_int_equal(fi_close(&write_mr->fid), 0);
+	assert_int_equal(fi_close(&recv_mr->fid), 0);
+	assert_true(write_only_can_use);
+	assert_false(recv_only_can_use);
 }
 
 /* RDM 0-byte operation tests */
