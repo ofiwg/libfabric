@@ -984,6 +984,27 @@ int ft_sock_setup(int sock)
 	return 0;
 }
 
+/*
+ * Resolve the address that a client connects to without AI_ADDRCONFIG, as
+ * ft_sock_listen() does on the server.  NULL hints imply AI_ADDRCONFIG, which
+ * rejects ::1 on hosts without a non-loopback IPv6 address and can return
+ * the addresses of a name such as "localhost" in a different order than the
+ * server binds to.
+ */
+static int ft_sock_getaddrinfo(char *node, char *service, struct addrinfo **ai)
+{
+	struct addrinfo hints;
+	int ret;
+
+	memset(&hints, 0, sizeof hints);
+	hints.ai_socktype = SOCK_STREAM;
+
+	ret = getaddrinfo(node, service, &hints, ai);
+	if (ret)
+		fprintf(stderr, "getaddrinfo() %s\n", gai_strerror(ret));
+	return ret;
+}
+
 int ft_init_oob(void)
 {
 	struct addrinfo *ai = NULL;
@@ -1016,11 +1037,9 @@ int ft_init_oob(void)
 		if (!addr)
 			addr = opts.dst_addr;
 
-		ret = getaddrinfo(addr, opts.oob_port, NULL, &ai);
-		if (ret) {
-			perror("getaddrinfo");
+		ret = ft_sock_getaddrinfo(addr, opts.oob_port, &ai);
+		if (ret)
 			return ret;
-		}
 
 		oob_sock = socket(ai->ai_family, SOCK_STREAM, 0);
 		if (oob_sock < 0) {
@@ -5006,11 +5025,9 @@ int ft_sock_connect(char *node, char *service)
 	struct addrinfo *ai;
 	int ret;
 
-	ret = getaddrinfo(node, service, NULL, &ai);
-	if (ret) {
-		perror("getaddrinfo");
+	ret = ft_sock_getaddrinfo(node, service, &ai);
+	if (ret)
 		return ret;
-	}
 
 	sock = socket(ai->ai_family, SOCK_STREAM, 0);
 	if (sock < 0) {
