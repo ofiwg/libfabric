@@ -292,6 +292,58 @@ struct fi_ops_srx_owner lnx_srx_ops = {
 	.foreach_unspec_addr = lnx_foreach_unspec_addr,
 };
 
+static int lnx_match_context(struct dlist_entry *item, const void *context)
+{
+	struct lnx_rx_entry *rx_entry = (struct lnx_rx_entry *) item;
+
+	return rx_entry->rx_entry.context == context;
+}
+
+int lnx_cancel_recv(struct lnx_ep *lep, void *context)
+{
+	struct lnx_queue *q = &lep->le_srq.lps_trecv.lqp_recvq;
+	struct fi_cq_err_entry err_entry = {0};
+	struct lnx_rx_entry *rx_entry;
+
+	/* lnx_cq_progress() matches from this queue under the domain lock */
+	ofi_genlock_lock(&lep->le_domain->ld_domain.lock);
+	rx_entry = (struct lnx_rx_entry *) dlist_remove_first_match(
+			&q->lq_queue, lnx_match_context, context);
+	if (rx_entry)
+		lnx_update_queue_stats(q, true);
+	ofi_genlock_unlock(&lep->le_domain->ld_domain.lock);
+	if (!rx_entry)
+		return -FI_ENOENT;
+
+	err_entry.op_context = context;
+	err_entry.flags = FI_TAGGED | FI_RECV;
+	err_entry.tag = rx_entry->rx_entry.tag;
+	err_entry.err = FI_ECANCELED;
+	err_entry.prov_errno = -FI_ECANCELED;
+	lnx_free_entry(&rx_entry->rx_entry);
+
+	return ofi_cq_write_error(lep->le_ep.rx_cq, &err_entry);
+}
+
+/* Core providers pass fi_cancel() on to the owner of the srx. A receive that
+ * they hold is already matched and completes normally.
+ */
+static ssize_t lnx_srx_cancel(fid_t fid, void *context)
+{
+	return FI_SUCCESS;
+}
+
+struct fi_ops_ep lnx_srx_ep_ops = {
+	.size = sizeof(struct fi_ops_ep),
+	.cancel = lnx_srx_cancel,
+	.getopt = fi_no_getopt,
+	.setopt = fi_no_setopt,
+	.tx_ctx = fi_no_tx_ctx,
+	.rx_ctx = fi_no_rx_ctx,
+	.rx_size_left = fi_no_rx_size_left,
+	.tx_size_left = fi_no_tx_size_left,
+};
+
 static int lnx_discard(struct lnx_ep *lep, struct lnx_rx_entry *rx_entry,
 		       void *context)
 {
