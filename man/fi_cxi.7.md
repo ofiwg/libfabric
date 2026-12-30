@@ -1291,8 +1291,9 @@ The CXI provider checks for the following environment variables:
     read rendezvous protocol. It has no impact on hardware initiated RX rendezvous gets.
 
 *FI_CXI_DEVICE_NAME*
-:   Restrict CXI provider to specific CXI devices. Format is a comma separated
-    list of CXI devices (e.g. cxi0,cxi1).
+:   Restrict CXI provider to specific CXI devices. Format is a comma-separated
+    list of CXI device names (e.g. cxi0,cxi1). Each entry must match a device
+    name exactly, so cxi1 does not select cxi10.
 
 *FI_CXI_TELEMETRY*
 :   Perform a telemetry delta between fi_domain open and close. Format is a

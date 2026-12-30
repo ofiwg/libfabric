@@ -532,6 +532,35 @@ free_glob:
 }
 
 /*
+ * cxip_device_name_listed() - Return true if name is one of the devices in
+ * the comma-separated FI_CXI_DEVICE_NAME list. Entries must match exactly;
+ * a substring match would let "cxi10" select "cxi1". The list was already
+ * checked by cxip_env_validate_device_name().
+ */
+static bool cxip_device_name_listed(const char *list, const char *name)
+{
+	char *copy;
+	char *tok;
+	char *save;
+
+	copy = strdup(list);
+	if (!copy)
+		return false;
+
+	tok = strtok_r(copy, ",", &save);
+	while (tok) {
+		if (!strcmp(tok, name)) {
+			free(copy);
+			return true;
+		}
+		tok = strtok_r(NULL, ",", &save);
+	}
+
+	free(copy);
+	return false;
+}
+
+/*
  * cxip_query_if_list() - Populate static IF data during initialization.
  */
 static void cxip_query_if_list(struct slist *if_list)
@@ -565,8 +594,8 @@ static void cxip_query_if_list(struct slist *if_list)
 	for (i = 0; i < cxi_dev_list->count; i++) {
 		/* Ignore cxi devices not included in device name string. */
 		if (cxip_env.device_name &&
-		    (strstr(cxip_env.device_name,
-			    cxi_dev_list->info[i].device_name) == NULL))
+		    !cxip_device_name_listed(cxip_env.device_name,
+					     cxi_dev_list->info[i].device_name))
 			continue;
 
 		if (!getenv("CXIP_SKIP_RH_CHECK") &&
