@@ -90,6 +90,7 @@ common_srcs = \
 	util/src/rocr_ipc_monitor.c \
 	util/src/ze_mem_monitor.c \
 	util/src/ze_ipc_monitor.c \
+	util/src/musa_ipc_monitor.c \
 	util/src/xpmem_monitor.c \
 	util/src/kdreg2_mem_monitor.c \
 	util/src/uffd_mem_monitor.c \

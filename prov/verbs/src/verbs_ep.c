@@ -1682,6 +1682,9 @@ vrb_srx_recvmsg(struct fid_ep *ep_fid, const struct fi_msg *msg, uint64_t flags)
 		.next = NULL,
 	};
 
+	if (vrb_musa_recv(msg->desc, msg->iov_count))
+		return -FI_EOPNOTSUPP;
+
 	vrb_iov_dupa(wr.sg_list, msg->msg_iov, msg->desc, msg->iov_count);
 	return vrb_post_srq(srx, &wr);
 }
@@ -1698,6 +1701,9 @@ vrb_srx_recv(struct fid_ep *ep_fid, void *buf, size_t len,
 		.sg_list = &sge,
 		.next = NULL,
 	};
+
+	if (vrb_musa_recv(&desc, 1))
+		return -FI_EOPNOTSUPP;
 
 	return vrb_post_srq(srx, &wr);
 }
@@ -1744,6 +1750,9 @@ vrb_xrc_srx_prepost_recv(struct fid_ep *ep_fid, void *buf, size_t len,
 	struct vrb_srx *srx = container_of(ep_fid, struct vrb_srx, ep_fid);
 	struct vrb_xrc_srx_prepost *recv;
 	ssize_t ret;
+
+	if (vrb_musa_recv(&desc, 1))
+		return -FI_EOPNOTSUPP;
 
 	ofi_mutex_lock(&srx->xrc.prepost_lock);
 

@@ -266,6 +266,11 @@ int musa_host_unregister(void *ptr);
 int musa_get_base_addr(const void *ptr, size_t len, void **base, size_t *size);
 int musa_get_dmabuf_fd(const void *addr, uint64_t len, int *fd, uint64_t *offset);
 int musa_put_dmabuf_fd(int fd);
+bool musa_is_ipc_enabled(void);
+int musa_get_ipc_handle_size(size_t *size);
+int musa_get_handle(void *base, size_t len, void **handle);
+int musa_open_handle(void **handle, size_t len, uint64_t device, void **mapped);
+int musa_close_handle(void *mapped, void **handle);
 int musa_dev_alloc(uint64_t device, uint64_t size, uint64_t alignment,
 		   uint64_t flags, void **addr, int *fd, uint64_t *offset);
 void musa_dev_free(uint64_t device, void *addr);

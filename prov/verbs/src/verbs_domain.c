@@ -347,6 +347,7 @@ vrb_domain(struct fid_fabric *fabric, struct fi_info *info,
 	struct ofi_mem_monitor *memory_monitors[OFI_HMEM_MAX] = {
 		[FI_HMEM_SYSTEM] = default_monitor,
 		[FI_HMEM_CUDA] = default_cuda_monitor,
+		[FI_HMEM_MUSA] = default_musa_monitor,
 		[FI_HMEM_ROCR] = default_rocr_monitor,
 		[FI_HMEM_ZE] = default_ze_monitor,
 	};

@@ -1182,6 +1182,11 @@ configure registration caches.
   an application and the underlying device physical pages. Valid monitor options
   are: 0 or 1.
 
+*FI_MR_MUSA_CACHE_MONITOR_ENABLED*
+: The MUSA cache monitor detects allocation reuse for MUSA device memory
+  (FI_HMEM_MUSA) using the allocation ID reported by the MUSA driver. Valid
+  monitor options are: 0 or 1.
+
 More direct access to the internal registration cache is possible through the
 fi_open() call, using the "mr_cache" service name.  Once opened, custom
 memory monitors may be installed.  A memory monitor is a component of the cache

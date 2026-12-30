@@ -47,6 +47,9 @@ vrb_msg_ep_recvmsg(struct fid_ep *ep_fid, const struct fi_msg *msg, uint64_t fla
 		.next = NULL,
 	};
 
+	if (vrb_musa_recv(msg->desc, msg->iov_count))
+		return -FI_EOPNOTSUPP;
+
 	vrb_iov_dupa(wr.sg_list, msg->msg_iov, msg->desc, msg->iov_count);
 	return vrb_post_recv(ep, &wr);
 }
@@ -64,6 +67,9 @@ vrb_msg_ep_recv(struct fid_ep *ep_fid, void *buf, size_t len,
 		.sg_list = &sge,
 		.next = NULL,
 	};
+
+	if (vrb_musa_recv(&desc, 1))
+		return -FI_EOPNOTSUPP;
 
 	return vrb_post_recv(ep, &wr);
 }

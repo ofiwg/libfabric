@@ -149,6 +149,7 @@ struct ofi_mr_cache;
 
 union ofi_mr_hmem_info {
 	uint64_t cuda_id;
+	uint64_t musa_id;
 	uint64_t ze_id;
 #if HAVE_KDREG2_MONITOR
 	struct {
@@ -246,6 +247,7 @@ void ofi_monitor_unsubscribe_no_op(struct ofi_mem_monitor *notifier,
 				    union ofi_mr_hmem_info *hmem_info);
 extern struct ofi_mem_monitor *default_monitor;
 extern struct ofi_mem_monitor *default_cuda_monitor;
+extern struct ofi_mem_monitor *default_musa_monitor;
 extern struct ofi_mem_monitor *default_rocr_monitor;
 extern struct ofi_mem_monitor *default_ze_monitor;
 
@@ -294,6 +296,7 @@ extern struct ofi_mem_monitor *rocr_monitor;
 extern struct ofi_mem_monitor *rocr_ipc_monitor;
 extern struct ofi_mem_monitor *ze_monitor;
 extern struct ofi_mem_monitor *ze_ipc_monitor;
+extern struct ofi_mem_monitor *musa_ipc_monitor;
 extern struct ofi_mem_monitor *import_monitor;
 extern struct ofi_mem_monitor *xpmem_monitor;
 
