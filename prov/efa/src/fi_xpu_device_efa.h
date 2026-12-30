@@ -666,18 +666,92 @@ efa_xpu_cursor_cas(uint32_t *ptr, uint32_t exp, uint32_t des, int sharing_mode)
 
 /**
  * Ring the doorbell up to, not including, slot @target. Only the turn holder
- * may call this; the descriptors in [db_rung, target) were published by
- * earlier turn holders. Each writer fenced its own descriptor before handing
- * it on, so no fence is needed before the doorbell write: it only has to
- * follow the read that observed the turn, which it depends on.
+ * may call this, or a flush while no poster holds a turn (efa_xpu_wq_flush()),
+ * so the doorbell needs no lock. The descriptors in [db_rung, target) were
+ * published by earlier turn holders. Each writer fenced its own descriptor
+ * before handing it on, so no fence is needed before the doorbell write: it
+ * only has to follow the read that observed the turn, which it depends on.
  */
 FI_XPU_FUNC void
-efa_xpu_wq_ring(struct efa_xpu_wq *wq, uint32_t target)
+efa_xpu_wq_ring(struct efa_xpu_wq *wq, uint32_t target, int sharing_mode)
 {
 	*wq->db = target;
-	EFA_XPU_FENCE_SYSTEM();	/* order the doorbell MMIO write */
+	if (sharing_mode != FI_XPU_SHARE_SINGLE)
+		EFA_XPU_FENCE_SYSTEM();
 
 	EFA_XPU_STORE(&wq->db_rung, target);
+}
+
+/*
+ * A flush locks pc by flipping its top bit. Unlocked, pc is at most a queue
+ * depth ahead of released and of done; locked, it is about 2^31 ahead. A
+ * claim's room check sees that as a full queue and waits, and another flush
+ * tells the two apart by the distance (efa_xpu_wq_load_pc()).
+ */
+#define EFA_XPU_PC_LOCK		0x80000000u
+
+FI_XPU_FUNC int
+efa_xpu_wq_pc_locked(uint32_t pc, uint32_t released)
+{
+	return pc - released >= (EFA_XPU_PC_LOCK >> 1);
+}
+
+FI_XPU_FUNC uint32_t
+efa_xpu_wq_load_pc(struct efa_xpu_wq *wq, int sharing_mode)
+{
+	uint32_t released, pc;
+
+	if (sharing_mode == FI_XPU_SHARE_SINGLE)
+		return EFA_XPU_LOAD(&wq->pc);
+
+	do {
+		released = EFA_XPU_LOAD(&wq->released);
+		pc = EFA_XPU_LOAD(&wq->pc);
+	} while (efa_xpu_wq_pc_locked(pc, released));
+
+	return pc;
+}
+
+/**
+ * Ring the doorbell for everything written but left unrung. A flush holds no
+ * turn, and the doorbell must never go backwards, so it rings only while no
+ * poster can: it locks pc, which stops new claims, and waits for released to
+ * reach it, which means every claimed slot is written and every turn holder
+ * has rung and handed off. The posters in flight wait only for each other, so
+ * the wait is bounded. With FI_XPU_SHARE_SINGLE the caller is the only
+ * poster, so released is already pc.
+ */
+FI_XPU_FUNC int
+efa_xpu_wq_flush(struct efa_xpu_wq *wq, int sharing_mode)
+{
+	uint32_t pc, target;
+
+	if (sharing_mode == FI_XPU_SHARE_SINGLE) {
+		target = EFA_XPU_LOAD(&wq->released);
+		if (EFA_XPU_LOAD(&wq->db_rung) != target) {
+			efa_xpu_wq_ring(wq, target, sharing_mode);
+			EFA_XPU_FENCE_SYSTEM();
+		}
+		return 0;
+	}
+
+	for (;;) {
+		pc = efa_xpu_wq_load_pc(wq, sharing_mode);
+		if (EFA_XPU_LOAD(&wq->db_rung) == pc)
+			return 0;
+		if (efa_xpu_cursor_cas(&wq->pc, pc, pc ^ EFA_XPU_PC_LOCK,
+				       sharing_mode) == pc)
+			break;
+	}
+
+	while ((target = EFA_XPU_LOAD(&wq->released)) != pc)
+		;
+
+	if ((int32_t)(target - EFA_XPU_LOAD(&wq->db_rung)) > 0)
+		efa_xpu_wq_ring(wq, target, sharing_mode);
+
+	efa_xpu_cursor_cas(&wq->pc, pc ^ EFA_XPU_PC_LOCK, pc, sharing_mode);
+	return 0;
 }
 
 /**
@@ -831,7 +905,8 @@ efa_xpu_wq_can_take(struct efa_xpu_wq *wq, uint32_t slot, int *fresh)
  * checked at claim time (efa_xpu_wq_claim()).
  */
 FI_XPU_FUNC void
-efa_xpu_wq_wait_room(struct efa_xpu_wq *wq, uint32_t base, uint32_t count)
+efa_xpu_wq_wait_room(struct efa_xpu_wq *wq, uint32_t base, uint32_t count,
+		     int sharing_mode)
 {
 	uint32_t max_batch = wq->max_batch;
 	uint32_t next = base + count;
@@ -847,7 +922,7 @@ efa_xpu_wq_wait_room(struct efa_xpu_wq *wq, uint32_t base, uint32_t count)
 			uint32_t db_rung = EFA_XPU_LOAD(&wq->db_rung);
 
 			if (db_rung != base)
-				efa_xpu_wq_ring(wq, base);
+				efa_xpu_wq_ring(wq, base, sharing_mode);
 		}
 	}
 }
@@ -886,7 +961,7 @@ efa_xpu_wq_handoff(struct efa_xpu_wq *wq, uint32_t base, uint32_t count,
 	 */
 	if (!defer || (next - db_rung) >= wq->max_batch ||
 	    !efa_xpu_wq_can_take(wq, next, &fresh))
-		efa_xpu_wq_ring(wq, next);
+		efa_xpu_wq_ring(wq, next, sharing_mode);
 	else if (fresh)
 		/* A claim that trusts the done_seen stored here relies on it. */
 		EFA_XPU_FENCE_DEVICE();
@@ -982,7 +1057,8 @@ efa_xpu_post_open(struct efa_xpu_post *p)
 	 * written, so the batch waits once here instead of once per thread.
 	 */
 	if (g->leader)
-		efa_xpu_wq_wait_room(p->wq, p->chunk_base, size);
+		efa_xpu_wq_wait_room(p->wq, p->chunk_base, size,
+				     p->sharing_mode);
 	efa_xpu_group_sync(g);
 
 	p->active = ((uint32_t)g->rank >= first &&

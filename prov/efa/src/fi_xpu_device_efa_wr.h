@@ -355,4 +355,44 @@ efa_xpu_wr_queue_recv(void *ep, const void *wr, void *context, int scope,
 	return efa_xpu_group_leave(&g, ret);
 }
 
+FI_XPU_FUNC int
+efa_xpu_tx_flush(void *ep, uint64_t flags, int scope, int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader)
+		ret = efa_xpu_wq_flush(&e->sq, sharing_mode);
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
+FI_XPU_FUNC int
+efa_xpu_recv_flush(void *ep, uint64_t flags, int scope, int sharing_mode)
+{
+	struct efa_xpu_ep *e = efa_xpu_ep_resolve(ep);
+	struct efa_xpu_group g;
+	int ret;
+
+	if (!efa_xpu_ep_compat(e))
+		return -FI_EOPNOTSUPP;
+
+	ret = efa_xpu_group_enter(&g, scope);
+	if (ret)
+		return ret;
+
+	if (g.leader)
+		ret = efa_xpu_wq_flush(&e->rq, sharing_mode);
+
+	return efa_xpu_group_leave(&g, ret);
+}
+
 #endif /* FI_XPU_DEVICE_EFA_WR_H */
