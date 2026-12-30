@@ -805,6 +805,8 @@ static void smr_ep_map_all_peers(struct smr_ep *ep)
 	for (i = 0; i < smr_max_peers; i++)
 		smr_map_to_endpoint(ep, i);
 
+	ep->region->max_sar_buf_per_peer =
+		smr_sar_bufs_per_peer(ep->map->num_peers);
 	ofi_genlock_unlock(&ep->util_ep.av->lock);
 }
 
