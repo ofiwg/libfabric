@@ -30,6 +30,13 @@ def test_rdm_rma_trigger(cmdline_args):
 
 @pytest.mark.pr_ci
 @pytest.mark.functional
+def test_rma_token(cmdline_args):
+    from common import ClientServerTest
+    test = ClientServerTest(cmdline_args, "fi_rma_token")
+    test.run()
+
+@pytest.mark.pr_ci
+@pytest.mark.functional
 def test_rdm_tagged_peek(cmdline_args):
     from common import ClientServerTest
     test = ClientServerTest(cmdline_args, "fi_rdm_tagged_peek")

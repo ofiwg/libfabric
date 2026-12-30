@@ -223,6 +223,7 @@ src_libfabric_la_SOURCES =			\
 	include/rdma/providers/fi_prov.h	\
 	src/fabric.c				\
 	src/fi_tostr.c				\
+	src/fi_token.c				\
 	src/perf.c				\
 	src/log.c				\
 	src/var.c				\
@@ -252,6 +253,7 @@ rdmainclude_HEADERS += \
 	$(top_srcdir)/include/rdma/fi_endpoint.h \
 	$(top_srcdir)/include/rdma/fi_errno.h \
 	$(top_srcdir)/include/rdma/fi_tagged.h \
+	$(top_srcdir)/include/rdma/fi_token.h \
 	$(top_srcdir)/include/rdma/fi_trigger.h \
 	$(top_srcdir)/include/rdma/fi_profile.h \
 	$(top_srcdir)/include/rdma/fi_wr.h \
@@ -307,6 +309,7 @@ real_man_pages = \
         man/man3/fi_profile.3 \
         man/man3/fi_rma.3 \
         man/man3/fi_tagged.3 \
+        man/man3/fi_token.3 \
         man/man3/fi_trigger.3 \
         man/man3/fi_wr.3 \
         man/man3/fi_xpu.3 \
@@ -403,6 +406,7 @@ dummy_man_pages = \
         man/man3/fi_mr_reg.3 \
         man/man3/fi_mr_regattr.3 \
         man/man3/fi_mr_regv.3 \
+        man/man3/fi_mr_token.3 \
         man/man3/fi_open.3 \
         man/man3/fi_open_ops.3 \
         man/man3/fi_passive_ep.3 \
@@ -433,6 +437,8 @@ dummy_man_pages = \
         man/man3/fi_strerror.3 \
         man/man3/fi_tinject.3 \
         man/man3/fi_tinjectdata.3 \
+        man/man3/fi_token_match.3 \
+        man/man3/fi_token_resolve.3 \
         man/man3/fi_tostr.3 \
         man/man3/fi_trecv.3 \
         man/man3/fi_trecvmsg.3 \

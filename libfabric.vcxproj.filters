@@ -141,6 +141,9 @@
     <ClCompile Include="src\fi_tostr.c">
       <Filter>Source Files\src</Filter>
     </ClCompile>
+    <ClCompile Include="src\fi_token.c">
+      <Filter>Source Files\src</Filter>
+    </ClCompile>
     <ClCompile Include="src\indexer.c">
       <Filter>Source Files\src</Filter>
     </ClCompile>
@@ -687,6 +690,9 @@
       <Filter>Header Files\rdma</Filter>
     </ClInclude>
     <ClInclude Include="include\rdma\fi_profile.h">
+      <Filter>Header Files\rdma</Filter>
+    </ClInclude>
+    <ClInclude Include="include\rdma\fi_token.h">
       <Filter>Header Files\rdma</Filter>
     </ClInclude>
     <ClInclude Include="include\rdma\fi_xpu.h">

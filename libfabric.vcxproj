@@ -782,6 +782,7 @@
     <ClCompile Include="src\fabric.c" />
     <ClCompile Include="src\fasthash.c" />
     <ClCompile Include="src\fi_tostr.c" />
+    <ClCompile Include="src\fi_token.c" />
     <ClCompile Include="src\hmem.c" />
     <ClCompile Include="src\hmem_musa.c" />
     <ClCompile Include="src\hmem_cuda.c" />
@@ -974,6 +975,7 @@
     <ClInclude Include="include\rdma\fi_ext.h" />
     <ClInclude Include="include\rdma\fi_rma.h" />
     <ClInclude Include="include\rdma\fi_tagged.h" />
+    <ClInclude Include="include\rdma\fi_token.h" />
     <ClInclude Include="include\rdma\fi_trigger.h" />
     <ClInclude Include="include\rdma\fi_collective.h" />
     <ClInclude Include="include\rdma\fi_profile.h" />
