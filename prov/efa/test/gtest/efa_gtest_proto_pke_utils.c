@@ -11,6 +11,7 @@
 #include "proto/efa_proto_ope.h"
 #include "proto/efa_proto_pke.h"
 #include "proto/efa_proto_pke_cmd.h"
+#include "proto/efa_proto_pke_nonreq.h"
 #include "proto/efa_proto_pke_req.h"
 #include "proto/efa_proto_pke_rta.h"
 #include "proto/efa_proto_pke_rtm.h"
@@ -509,6 +510,272 @@ out:
 	out->drained =
 		efa_test_order_cleanup(peer, out, pkes, slots, test->count);
 	return ret;
+}
+
+int efa_test_ep_order_mode(struct fid_ep *ep_fid)
+{
+	struct efa_proto_ep *ep =
+		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+
+	switch (ep->order_mode) {
+	case EFA_PROTO_ORDER_ALL:
+		return EFA_TEST_ORDER_MODE_ALL;
+	case EFA_PROTO_ORDER_RTM_ONLY:
+		return EFA_TEST_ORDER_MODE_RTM_ONLY;
+	case EFA_PROTO_ORDER_RTA_ONLY:
+		return EFA_TEST_ORDER_MODE_RTA_ONLY;
+	case EFA_PROTO_ORDER_NONE:
+		return EFA_TEST_ORDER_MODE_NONE;
+	}
+	return -1;
+}
+
+static size_t efa_test_ep_ooo_pool_outstanding(struct efa_proto_ep *ep);
+
+static struct efa_test_unordered_result *efa_test_unordered_out;
+
+static ssize_t efa_test_unordered_callback(struct efa_proto_pke *pke)
+{
+	struct efa_test_unordered_result *out = efa_test_unordered_out;
+
+	assert(out->log_len < ARRAY_SIZE(out->log));
+	out->log[out->log_len++] = efa_proto_pke_get_rtm_msg_id(pke);
+	efa_proto_pke_release_rx(pke);
+	return 0;
+}
+
+int efa_test_none_mode_skips_reorder(
+	struct fid_ep *ep_fid, fi_addr_t peer_addr,
+	struct efa_test_unordered_result *out)
+{
+	struct efa_proto_ep *ep =
+		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
+	struct efa_proto_pke *pkes[ARRAY_SIZE(out->sent)] = {NULL};
+	uint32_t exp;
+	size_t i;
+
+	memset(out, 0, sizeof *out);
+	if (!peer)
+		return -FI_EINVAL;
+
+	exp = ofi_recvwin_next_exp_id(&peer->robuf);
+	out->sent[0] = exp + peer->robuf.win_size + 3;
+	out->sent[1] = exp + 1;
+	out->sent[2] = exp;
+
+	for (i = 0; i < ARRAY_SIZE(pkes); i++) {
+		pkes[i] = efa_test_order_pke(ep, peer, out->sent[i], 1);
+		if (!pkes[i])
+			goto err;
+	}
+
+	out->exp_msg_id_before = exp;
+	out->ooo_outstanding_before = efa_test_ep_ooo_pool_outstanding(ep);
+	efa_test_unordered_out = out;
+	for (i = 0; i < ARRAY_SIZE(pkes); i++) {
+		efa_proto_pke_handle_rta_recv(pkes[i], efa_test_unordered_callback);
+		pkes[i] = NULL;
+	}
+	efa_test_unordered_out = NULL;
+
+	out->exp_msg_id_after = ofi_recvwin_next_exp_id(&peer->robuf);
+	out->ooo_outstanding_after = efa_test_ep_ooo_pool_outstanding(ep);
+	out->window_empty = ofi_recvwin_is_empty(&peer->robuf) &&
+			    dlist_empty(&peer->overflow_pke_list);
+	return 0;
+
+err:
+	for (i = 0; i < ARRAY_SIZE(pkes); i++)
+		if (pkes[i])
+			efa_proto_pke_release_rx(pkes[i]);
+	return -FI_ENOMEM;
+}
+
+int efa_test_deliver_no_rxe_peer_error(
+	struct fid_ep *ep_fid, fi_addr_t peer_addr,
+	struct efa_test_no_rxe_peer_error_result *out)
+{
+	struct efa_proto_ep *ep =
+		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
+	struct efa_proto_peer_error_hdr *err_hdr;
+	struct efa_proto_pke *pke, **slot;
+	int saved_rx_copy_ooo = efa_env.rx_copy_ooo;
+	size_t pending_wcnt;
+	uint32_t msg_id;
+
+	memset(out, 0, sizeof *out);
+	if (!peer)
+		return -FI_EINVAL;
+
+	pke = efa_proto_pke_alloc(ep, ep->efa_rx_pkt_pool,
+				  EFA_PROTO_PKE_FROM_EFA_RX_POOL);
+	if (!pke)
+		return -FI_ENOMEM;
+	pke->peer = peer;
+
+	msg_id = ofi_recvwin_next_exp_id(&peer->robuf) + 1;
+	err_hdr = (struct efa_proto_peer_error_hdr *) pke->wiredata;
+	memset(err_hdr, 0, sizeof *err_hdr);
+	err_hdr->type = EFA_PROTO_PEER_ERROR_PKT;
+	err_hdr->version = EFA_PROTO_VERSION;
+	err_hdr->flags = EFA_PROTO_PKT_CONNID_HDR;
+	err_hdr->emitter_ope_type = EFA_PROTO_TXE;
+	err_hdr->msg_id = msg_id;
+	err_hdr->op_id = EFA_PROTO_OPE_ID_INVALID;
+	err_hdr->connid = 0xbeef;
+	pke->pkt_size = sizeof *err_hdr;
+
+	slot = ofi_recvwin_get_msg(&peer->robuf, msg_id);
+	pending_wcnt = peer->robuf.pending->wcnt;
+	out->exp_msg_id_before = ofi_recvwin_next_exp_id(&peer->robuf);
+	out->to_post_before = ep->efa_rx_pkts_to_post;
+
+	efa_env.rx_copy_ooo = 0;
+	efa_proto_pke_handle_peer_error_recv(pke);
+	efa_env.rx_copy_ooo = saved_rx_copy_ooo;
+
+	out->to_post_after = ep->efa_rx_pkts_to_post;
+	out->exp_msg_id_after = ofi_recvwin_next_exp_id(&peer->robuf);
+	out->marker_queued = *slot && ((*slot)->flags & EFA_PROTO_PKE_ABORTED);
+
+	if (*slot) {
+		efa_proto_pke_release_rx_list(*slot);
+		*slot = NULL;
+		peer->robuf.pending->wcnt = pending_wcnt;
+	}
+	return 0;
+}
+
+int efa_test_mark_msg_processed(struct fid_ep *ep_fid, fi_addr_t peer_addr,
+				bool overflow_pending,
+				struct efa_test_mark_processed_result *out)
+{
+	struct efa_proto_ep *ep =
+		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
+	struct efa_proto_peer_overflow_pke_list_entry *overflow_entry = NULL;
+	struct efa_proto_pke *pke = NULL, *dup = NULL;
+	struct efa_proto_pke **slot;
+	size_t pending_wcnt;
+	uint32_t msg_id;
+	int ret = 0;
+
+	memset(out, 0, sizeof *out);
+	if (!peer)
+		return -FI_EINVAL;
+
+	msg_id = ofi_recvwin_next_exp_id(&peer->robuf) + 2;
+	slot = ofi_recvwin_get_msg(&peer->robuf, msg_id);
+	pending_wcnt = peer->robuf.pending->wcnt;
+
+	if (overflow_pending) {
+		overflow_entry = ofi_buf_alloc(ep->overflow_pke_pool);
+		if (!overflow_entry)
+			return -FI_ENOMEM;
+		overflow_entry->pkt_entry = efa_test_order_pke(ep, peer, msg_id, 0);
+		if (!overflow_entry->pkt_entry) {
+			ret = -FI_ENOMEM;
+			goto out;
+		}
+		dlist_insert_head(&overflow_entry->entry, &peer->overflow_pke_list);
+	}
+
+	pke = efa_test_order_pke(ep, peer, msg_id, 0);
+	if (!pke) {
+		ret = -FI_ENOMEM;
+		goto out;
+	}
+
+	out->first_ret = efa_proto_peer_mark_msg_processed(peer, ep, pke);
+	out->slot_empty = *slot == NULL;
+	out->slot_processed = efa_proto_peer_slot_is_processed(*slot);
+
+	if (out->first_ret == 1) {
+		dup = efa_test_order_pke(ep, peer, msg_id, 0);
+		if (!dup) {
+			ret = -FI_ENOMEM;
+			goto out;
+		}
+		out->dup_ret = efa_proto_peer_mark_msg_processed(peer, ep, dup);
+	}
+
+out:
+	if (dup)
+		efa_proto_pke_release_rx(dup);
+	if (pke)
+		efa_proto_pke_release_rx(pke);
+	if (efa_proto_peer_slot_is_processed(*slot)) {
+		*slot = NULL;
+		peer->robuf.pending->wcnt = pending_wcnt;
+	}
+	if (overflow_entry) {
+		if (overflow_entry->pkt_entry) {
+			dlist_remove(&overflow_entry->entry);
+			efa_proto_pke_release_rx(overflow_entry->pkt_entry);
+		}
+		ofi_buf_free(overflow_entry);
+	}
+	return ret;
+}
+
+int efa_test_mixed_receive_drains_past_processed(
+	struct fid_ep *ep_fid, fi_addr_t peer_addr,
+	struct efa_test_unordered_result *out)
+{
+	struct efa_proto_ep *ep =
+		container_of(ep_fid, struct efa_proto_ep, base_ep.util_ep.ep_fid);
+	struct efa_proto_peer *peer = efa_proto_ep_get_peer_explicit(ep, peer_addr);
+	struct efa_proto_pke *rta_early, *rtm, *rta_head;
+	int saved_rx_copy_ooo = efa_env.rx_copy_ooo;
+	uint32_t exp;
+	int ret;
+
+	memset(out, 0, sizeof *out);
+	if (!peer)
+		return -FI_EINVAL;
+
+	exp = ofi_recvwin_next_exp_id(&peer->robuf);
+	out->sent[0] = exp + 1;
+	out->sent[1] = exp + 2;
+	out->sent[2] = exp;
+	rta_early = efa_test_order_pke(ep, peer, out->sent[0], 1);
+	rtm = efa_test_order_pke(ep, peer, out->sent[1], 0);
+	rta_head = efa_test_order_pke(ep, peer, out->sent[2], 1);
+	if (!rta_early || !rtm || !rta_head) {
+		if (rta_early)
+			efa_proto_pke_release_rx(rta_early);
+		if (rtm)
+			efa_proto_pke_release_rx(rtm);
+		if (rta_head)
+			efa_proto_pke_release_rx(rta_head);
+		return -FI_ENOMEM;
+	}
+
+	out->exp_msg_id_before = exp;
+	efa_test_unordered_out = out;
+	efa_env.rx_copy_ooo = 0;
+
+	efa_proto_pke_handle_rta_recv(rta_early, efa_test_unordered_callback);
+	out->early_slot_processed = efa_proto_peer_slot_is_processed(
+		*ofi_recvwin_get_msg(&peer->robuf, out->sent[0]));
+
+	rtm->handle_pke = efa_test_unordered_callback;
+	ret = efa_proto_peer_reorder_msg(peer, ep, rtm);
+	out->ordered_parked = ret == 1;
+	if (ret != 1)
+		efa_proto_pke_release_rx(rtm);
+
+	efa_proto_pke_handle_rta_recv(rta_head, efa_test_unordered_callback);
+
+	efa_env.rx_copy_ooo = saved_rx_copy_ooo;
+	efa_test_unordered_out = NULL;
+
+	out->exp_msg_id_after = ofi_recvwin_next_exp_id(&peer->robuf);
+	out->window_empty = ofi_recvwin_is_empty(&peer->robuf) &&
+			    dlist_empty(&peer->overflow_pke_list);
+	return 0;
 }
 
 int efa_test_get_tx_min_credits(void)

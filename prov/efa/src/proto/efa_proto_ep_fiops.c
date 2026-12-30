@@ -613,6 +613,8 @@ int efa_proto_ep_open(struct fid_domain *domain, struct fi_info *info,
 	efa_proto_ep->max_data_payload_size = efa_proto_ep->mtu_size - sizeof(struct efa_proto_ctsdata_hdr) - sizeof(struct efa_proto_ctsdata_opt_connid_hdr);
 	efa_proto_ep->min_multi_recv_size = efa_proto_ep->mtu_size - efa_proto_pkt_type_get_max_hdr_size();
 
+	efa_proto_ep->order_mode = efa_proto_ep_get_order_mode(efa_proto_ep);
+
 	if (efa_env.tx_queue_size > 0 &&
 	    efa_env.tx_queue_size < efa_proto_ep->efa_max_outstanding_tx_ops)
 		efa_proto_ep->efa_max_outstanding_tx_ops = efa_env.tx_queue_size;

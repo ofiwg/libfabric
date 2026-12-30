@@ -91,7 +91,8 @@ void efa_proto_peer_release_pending_items_in_robuf(struct efa_proto_peer *peer)
 
 	for (i = 0; i < pending->size; i++) {
 		slot = &pending->buf[i];
-		if (*slot && (*slot)->alloc_type == EFA_PROTO_PKE_FROM_OOO_POOL) {
+		if (*slot && !efa_proto_peer_slot_is_processed(*slot) &&
+		    (*slot)->alloc_type == EFA_PROTO_PKE_FROM_OOO_POOL) {
 			efa_proto_pke_release_rx_list(*slot);
 			*slot = NULL;
 		}
@@ -317,6 +318,70 @@ out:
 	return ret;
 }
 
+struct efa_proto_pke efa_proto_peer_processed_marker;
+
+/**
+ * @brief Mark an unordered request packet's msg_id processed so it can be
+ * processed ahead of the receive window.
+ *
+ * RTM and RTA share one msg_id sequence, so the window must still slide past
+ * the unordered type's msg_ids. The packet's slot gets
+ * efa_proto_peer_processed_marker, which the drain loop pops. Only a msg_id
+ * inside the window, with an empty slot and an empty overflow list, is marked;
+ * any other packet goes through efa_proto_peer_reorder_msg().
+ *
+ * @param[in,out]	peer		peer the packet came from
+ * @param[in]		ep		endpoint
+ * @param[in]		pkt_entry	request packet of a type that is not ordered
+ * @returns
+ * 1 if the msg_id is marked processed and the caller must process the packet now.
+ * 0 if the caller must pass the packet to efa_proto_peer_reorder_msg().
+ * -FI_EALREADY if the msg_id was already processed early.
+ */
+int efa_proto_peer_mark_msg_processed(struct efa_proto_peer *peer,
+				      struct efa_proto_ep *ep,
+				      struct efa_proto_pke *pkt_entry)
+{
+	struct efa_proto_robuf *robuf = &peer->robuf;
+	struct efa_proto_rtm_base_hdr *rtm_hdr;
+	struct efa_proto_pke *marker = &efa_proto_peer_processed_marker;
+	struct efa_proto_pke **slot;
+	uint32_t msg_id;
+
+	rtm_hdr = (struct efa_proto_rtm_base_hdr *)pkt_entry->wiredata;
+	if (rtm_hdr->flags & EFA_PROTO_REQ_READ_NACK)
+		return 0;
+
+	msg_id = efa_proto_pke_get_rtm_msg_id(pkt_entry);
+	if (ofi_recvwin_is_exp(robuf, msg_id) ||
+	    !ofi_recvwin_id_valid(robuf, msg_id))
+		return 0;
+
+	slot = ofi_recvwin_get_msg(robuf, msg_id);
+	if (efa_proto_peer_slot_is_processed(*slot)) {
+		EFA_WARN(FI_LOG_EP_CTRL,
+			 "Error: message id has already been processed. received: %" PRIu32 " expected: %"
+			 PRIu32 "\n", msg_id, ofi_recvwin_next_exp_id(robuf));
+		efa_base_ep_write_eq_error(&ep->base_ep, -FI_EALREADY,
+					   FI_EFA_ERR_PKT_ALREADY_PROCESSED);
+		return -FI_EALREADY;
+	}
+
+	if (*slot)
+		return 0;
+
+	/*
+	 * A segment of this message may be waiting in the overflow list for
+	 * the window to promote it into this slot. Marking the slot processed
+	 * now would make promotion append that segment to the shared marker.
+	 */
+	if (!dlist_empty(&peer->overflow_pke_list))
+		return 0;
+
+	ofi_recvwin_queue_msg(robuf, &marker, msg_id);
+	return 1;
+}
+
 /**
  * @brief Queue the packet entry in the receive window when its msg_id is larger
  * than expected. If using the multi-req protocol and a packet entry with the
@@ -337,6 +402,7 @@ int efa_proto_peer_recvwin_queue_or_append_pke(struct efa_proto_pke *ooo_entry,
 	struct efa_proto_pke *cur_ooo_entry;
 
 	cur_ooo_entry = *ofi_recvwin_get_msg(robuf, msg_id);
+	assert(!efa_proto_peer_slot_is_processed(cur_ooo_entry));
 	if (cur_ooo_entry) {
 		assert(efa_proto_pkt_type_is_mulreq(efa_proto_pke_get_base_hdr(cur_ooo_entry)->type));
 		assert(efa_proto_pke_get_rtm_msg_id(cur_ooo_entry) == msg_id);
@@ -415,7 +481,8 @@ bool efa_proto_peer_abort_ooo_msg(struct efa_proto_peer *peer, uint32_t msg_id)
 	/* Check recvwin (abort marker, do not NULL the slot). */
 	if (ofi_recvwin_id_valid(&peer->robuf, msg_id)) {
 		pke = *ofi_recvwin_get_msg(&peer->robuf, msg_id);
-		if (pke && efa_proto_pke_get_rtm_msg_id(pke) == msg_id) {
+		if (pke && !efa_proto_peer_slot_is_processed(pke) &&
+		    efa_proto_pke_get_rtm_msg_id(pke) == msg_id) {
 			pke->flags |= EFA_PROTO_PKE_ABORTED;
 			return true;
 		}
@@ -477,8 +544,13 @@ int efa_proto_peer_queue_aborted_msg_marker(struct efa_proto_peer *peer,
 	struct efa_proto_pke *ooo_entry;
 	struct efa_proto_rtm_base_hdr *rtm_hdr;
 
-	/* Case 1: window already advanced past this id -- clean drop. */
-	if (ofi_recvwin_id_processed(robuf, msg_id)) {
+	/*
+	 * Case 1: already processed, either because the window advanced past
+	 * this id or because it was processed early -- clean drop.
+	 */
+	if (ofi_recvwin_id_processed(robuf, msg_id) ||
+	    (ofi_recvwin_id_valid(robuf, msg_id) &&
+	     efa_proto_peer_slot_is_processed(*ofi_recvwin_get_msg(robuf, msg_id)))) {
 		efa_proto_pke_release_rx(pkt_entry);
 		return 0;
 	}
@@ -573,7 +645,9 @@ void efa_proto_peer_proc_pending_items_in_robuf(struct efa_proto_peer *peer, str
 		 * as a real message. Anything else is a real RTM/RTA. Either way
 		 * the slot is then cleared and the window advanced below.
 		 */
-		if (pending_pkt->flags & EFA_PROTO_PKE_ABORTED) {
+		if (efa_proto_peer_slot_is_processed(pending_pkt)) {
+			/* processed early, nothing to free or process */
+		} else if (pending_pkt->flags & EFA_PROTO_PKE_ABORTED) {
 			efa_proto_pke_release_rx_list(pending_pkt);
 		} else {
 			msg_id = efa_proto_pke_get_rtm_msg_id(pending_pkt);

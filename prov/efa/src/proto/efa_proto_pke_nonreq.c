@@ -1198,6 +1198,9 @@ void efa_proto_pke_handle_peer_error_recv(struct efa_proto_pke *pkt_entry)
 		goto out;
 	}
 
+	if (ep->order_mode == EFA_PROTO_ORDER_NONE)
+		goto out;
+
 	/*
 	 * No rxe found for this msg_id: it is in exactly one of three states -- fully
 	 * processed (clean drop), buffered out-of-order (mark the buffered

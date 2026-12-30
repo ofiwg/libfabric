@@ -296,6 +296,31 @@ ssize_t efa_proto_pke_proc_rtm_after_robuf(struct efa_proto_pke *pkt_entry)
 		pkt_entry, proto->handle_unexp_pke_match);
 }
 
+/**
+ * @brief Whether the endpoint orders this request packet's type.
+ *
+ * RTM is ordered under FI_ORDER_SAS and RTA under FI_ORDER_ATOMIC_*.
+ */
+static inline bool
+efa_proto_pke_type_is_ordered(struct efa_proto_ep *ep,
+			      struct efa_proto_pke *pkt_entry)
+{
+	bool rta = efa_proto_pkt_type_is_rta(
+		efa_proto_pke_get_base_hdr(pkt_entry)->type);
+
+	switch (ep->order_mode) {
+	case EFA_PROTO_ORDER_ALL:
+		return true;
+	case EFA_PROTO_ORDER_RTM_ONLY:
+		return !rta;
+	case EFA_PROTO_ORDER_RTA_ONLY:
+		return rta;
+	case EFA_PROTO_ORDER_NONE:
+		return false;
+	}
+	return true;
+}
+
 static void
 efa_proto_pke_handle_ordered_req_recv(struct efa_proto_pke *pkt_entry)
 {
@@ -310,6 +335,24 @@ efa_proto_pke_handle_ordered_req_recv(struct efa_proto_pke *pkt_entry)
 	peer = pkt_entry->peer;
 	assert(peer);
 	assert(pkt_entry->handle_pke);
+
+	if (ep->order_mode == EFA_PROTO_ORDER_NONE) {
+		pkt_entry->handle_pke(pkt_entry);
+		return;
+	}
+
+	if (!efa_proto_pke_type_is_ordered(ep, pkt_entry)) {
+		ret = efa_proto_peer_mark_msg_processed(peer, ep, pkt_entry);
+		if (ret == 1) {
+			pkt_entry->handle_pke(pkt_entry);
+			return;
+		}
+		if (OFI_UNLIKELY(ret < 0)) {
+			/* mark_msg_processed already reported error to the EQ */
+			efa_proto_pke_release_rx(pkt_entry);
+			return;
+		}
+	}
 
 	ret = efa_proto_peer_reorder_msg(peer, pkt_entry->ep, pkt_entry);
 	if (OFI_UNLIKELY(ret != 0)) {

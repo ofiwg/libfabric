@@ -894,6 +894,8 @@ static void test_proto_atomic_setup_with_mr_access(
 	memset(ctx, 0, sizeof(*ctx));
 	ctx->resource = resource;
 	ctx->ep = setup_proto_select_test(resource, &ctx->peer_addr);
+	/* these tests assert RTA reordering, which needs an ordered endpoint */
+	ctx->ep->order_mode = EFA_PROTO_ORDER_ALL;
 	ctx->peer = efa_proto_ep_get_peer_explicit(ctx->ep, ctx->peer_addr);
 	ctx->peer->flags |= EFA_PROTO_PEER_HANDSHAKE_RECEIVED;
 
