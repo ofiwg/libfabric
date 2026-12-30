@@ -259,13 +259,15 @@ static HRESULT nd_alloc_infra(size_t cnt)
 {
 	memset(&nd_infra, 0, sizeof(*(&nd_infra)));
 
+	/* calloc: nd_create_factory() only sets some fields, and skipped
+	 * providers are recognized by a NULL provider/addr_list. */
 	nd_infra.providers.modules =
-		malloc(cnt * sizeof(*nd_infra.providers.modules));
+		calloc(cnt, sizeof(*nd_infra.providers.modules));
 	if (!nd_infra.providers.modules)
 		return ND_NO_MEMORY;
 
 	nd_infra.class_factories.factory =
-		malloc(cnt * sizeof(*nd_infra.class_factories.factory));
+		calloc(cnt, sizeof(*nd_infra.class_factories.factory));
 	if (!nd_infra.class_factories.factory) {
 		nd_free_infra();
 		return ND_NO_MEMORY;
@@ -484,13 +486,25 @@ static HRESULT nd_create_adapter(void)
 		hr = factory->class_factory->lpVtbl->CreateInstance(
 			factory->class_factory, NULL, &IID_IND2Provider,
 			(void **)&factory->provider);
-		if (FAILED(hr))
-			goto err1;
+		/* A provider that does not support ND v2 (e.g. a leftover
+		 * vendor DLL without hardware) must not disable the others:
+		 * log it and skip to the next provider. */
+		if (FAILED(hr)) {
+			VRB_WARN(FI_LOG_CORE,
+				 "ND provider %zu: IND2Provider not available "
+				 "(hr=0x%08lx), skipping\n", i, (unsigned long)hr);
+			factory->provider = NULL;
+			continue;
+		}
 		listsize = 0;
 		hr = factory->provider->lpVtbl->QueryAddressList(
 			factory->provider, NULL, &listsize);
-		if (hr != ND_BUFFER_OVERFLOW)
-			goto err1;
+		if (hr != ND_BUFFER_OVERFLOW) {
+			VRB_WARN(FI_LOG_CORE,
+				 "ND provider %zu: QueryAddressList failed "
+				 "(hr=0x%08lx), skipping\n", i, (unsigned long)hr);
+			listsize = 0;
+		}
 		if (!listsize) {
 			factory->provider->lpVtbl->Release(factory->provider);
 			factory->provider = NULL;
@@ -530,6 +544,8 @@ static HRESULT nd_create_adapter(void)
 	/* put all available valid addresses into common array */
 	for (size_t i = 0; i < nd_infra.class_factories.count; i++) {
 		factory = &nd_infra.class_factories.factory[i];
+		if (!factory->addr_list) /* skipped provider */
+			continue;
 		for (size_t j = 0; j < factory->addr_list->iAddressCount; j++) {
 			if (nd_is_valid_addr(
 				    factory->addr_list->Address[j].lpSockaddr)) {
