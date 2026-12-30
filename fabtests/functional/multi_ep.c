@@ -465,6 +465,43 @@ failed_accept:
 	return ret;
 }
 
+/*
+ * Clear only the port of a socket address, so that the provider still picks
+ * the interface and domain of the first endpoint.  Returns false if the
+ * address format is not a socket address.
+ */
+static bool clear_src_port(struct fi_info *info)
+{
+	struct sockaddr *sa = info->src_addr;
+
+	if (!sa)
+		return false;
+
+	switch (info->addr_format) {
+	case FI_SOCKADDR:
+	case FI_SOCKADDR_IN:
+	case FI_SOCKADDR_IN6:
+		break;
+	default:
+		return false;
+	}
+
+	switch (sa->sa_family) {
+	case AF_INET:
+		if (info->src_addrlen < sizeof(struct sockaddr_in))
+			return false;
+		((struct sockaddr_in *) sa)->sin_port = 0;
+		return true;
+	case AF_INET6:
+		if (info->src_addrlen < sizeof(struct sockaddr_in6))
+			return false;
+		((struct sockaddr_in6 *) sa)->sin6_port = 0;
+		return true;
+	default:
+		return false;
+	}
+}
+
 static int setup_av_ep(int idx)
 {
 	int ret;
@@ -476,15 +513,20 @@ static int setup_av_ep(int idx)
 		 * client side for address resolution when binding traffic
 		 * to specific addresses. src_port originally only set on
 		 * server side, so letting src_addr persist on client side
-		 * should not cause addr in use issues
+		 * should not cause addr in use issues. for socket addresses,
+		 * clear only the port: the hints still name the domain of the
+		 * first endpoint, which may not match the provider's default
+		 * interface
 		 */
 		fi_freeinfo(hints);
 		hints = fi_dupinfo(fi);
 		fi_freeinfo(fi);
 
-		free(hints->src_addr);
-		hints->src_addr = NULL;
-		hints->src_addrlen = 0;
+		if (!clear_src_port(hints)) {
+			free(hints->src_addr);
+			hints->src_addr = NULL;
+			hints->src_addrlen = 0;
+		}
 
 		ret = fi_getinfo(FT_FIVERSION, NULL, NULL, 0, hints, &fi);
 		if (ret) {
