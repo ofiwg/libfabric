@@ -136,6 +136,11 @@ static inline void fi_opx_timespec_diff(struct timespec *start, struct timespec 
 
 static inline void fi_opx_timer_init(union fi_opx_timer_state *state)
 {
+#if defined(__riscv) && defined(__riscv_xlen) && (__riscv_xlen == 64)
+	/* User access to cycle is controlled by the execution environment. */
+	state->cycle_timer.picos_per_cycle = 0;
+	state->cycle_timer.use_cycle_timer = false;
+#else
 	state->cycle_timer.picos_per_cycle = 0;
 
 	struct timespec tpi, tpf, tpresult;
@@ -161,6 +166,7 @@ static inline void fi_opx_timer_init(union fi_opx_timer_state *state)
 			"Cycle timer is not available due to cpu affinity, using clock_gettime\n");
 	}
 	return;
+#endif
 }
 
 __attribute__((always_inline)) static inline uint64_t fi_opx_timer_now(union fi_opx_timer_stamp *now,
