@@ -93,9 +93,7 @@ int ofi_ipc_cache_open(struct ofi_mr_cache **cache,
 	struct ofi_mem_monitor *memory_monitors[OFI_HMEM_MAX] = {0};
 	int ret;
 
-	if (!ofi_hmem_is_ipc_enabled(FI_HMEM_CUDA) &&
-		!ofi_hmem_is_ipc_enabled(FI_HMEM_ROCR) &&
-		!ofi_hmem_is_ipc_enabled(FI_HMEM_ZE))
+	if (!ofi_hmem_any_ipc_enabled())
 		return FI_SUCCESS;
 
 	memory_monitors[FI_HMEM_CUDA] = cuda_ipc_monitor;
