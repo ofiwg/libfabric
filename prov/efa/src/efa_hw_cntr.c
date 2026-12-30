@@ -280,10 +280,7 @@ uint64_t efa_hw_cntr_readerr(struct fid_cntr *cntr_fid)
 int efa_hw_cntr_wait(struct fid_cntr *cntr_fid, uint64_t threshold, int timeout)
 {
 	struct efa_cntr *cntr;
-	uint64_t start, errcnt;
-	int ret = -FI_ETIMEDOUT;
-	int numtry = 5;
-	int tryid = 0;
+	uint64_t deadline, errcnt;
 	int waitim = 1;
 	static const int waitim_max = 1000; /* cap at 1ms */
 
@@ -302,29 +299,17 @@ int efa_hw_cntr_wait(struct fid_cntr *cntr_fid, uint64_t threshold, int timeout)
 	}
 
 	errcnt = efa_hw_cntr_readerr(cntr_fid);
-	start = (timeout >= 0) ? ofi_gettime_ms() : 0;
-	for (tryid = 0; tryid < numtry; ++tryid) {
-		if (threshold <= efa_hw_cntr_read(cntr_fid)) {
-			ret = FI_SUCCESS;
-			break;
-		}
-		if (errcnt != efa_hw_cntr_readerr(cntr_fid)) {
-			ret = -FI_EAVAIL;
-			break;
-		}
-		if (timeout >= 0) {
-			timeout -= (int) (ofi_gettime_ms() - start);
-			if (timeout <= 0) {
-				ret = -FI_ETIMEDOUT;
-				break;
-			}
-		} else {
-			tryid = 0;
-		}
+	deadline = ofi_timeout_time(timeout);
+	for (;;) {
+		if (threshold <= efa_hw_cntr_read(cntr_fid))
+			return FI_SUCCESS;
+		if (errcnt != efa_hw_cntr_readerr(cntr_fid))
+			return -FI_EAVAIL;
+		if (ofi_adjust_timeout(deadline, &timeout))
+			return -FI_ETIMEDOUT;
 		usleep(waitim);
 		if (waitim < waitim_max)
 			waitim *= 2;
 	}
-	return ret;
 }
 #endif /* HAVE_EFADV_CREATE_COMP_CNTR */

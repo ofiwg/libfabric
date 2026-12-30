@@ -597,6 +597,8 @@ void test_efa_hw_cntr_readerr(void **state);
 void test_efa_hw_cntr_bind_ep(void **state);
 void test_efa_hw_cntr_bind_ep_attach_fail(void **state);
 void test_efa_hw_cntr_wait_success(void **state);
+void test_efa_cntr_wait_times_out_after_timeout(void **state);
+void test_efa_hw_cntr_wait_times_out_after_timeout(void **state);
 void test_efa_hw_cntr_wait_returns_einval_with_wait_none(void **state);
 void test_efa_hw_cntr_open_returns_eopnotsupp_with_wait_fd(void **state);
 void test_efa_hw_cntr_open_returns_eopnotsupp_with_wait_yield(void **state);
