@@ -2540,6 +2540,26 @@ static void teardown_eps(void)
 	domain_names = NULL;
 }
 
+/*
+ * The provider may post an endpoint's receive buffers only when the endpoint's
+ * CQ is first read, and this test reads CQs only while it drains or waits on
+ * the OOB socket. Read every local CQ once, then sync, so that no packet
+ * reaches an endpoint before its receive buffers are posted.
+ */
+static int post_rx_bufs(void)
+{
+	int d;
+
+	for (d = 0; d < n_domains; d++) {
+		if (doms[d].txcq)
+			(void) fi_cq_read(doms[d].txcq, NULL, 0);
+		if (doms[d].rxcq)
+			(void) fi_cq_read(doms[d].rxcq, NULL, 0);
+	}
+
+	return ft_sync();
+}
+
 /* All of the endpoints share the TX CQ that ft_init_fabric() opens. */
 static int size_tx_cq(void)
 {
@@ -2581,6 +2601,10 @@ static int run(void)
 		return ret;
 
 	ret = setup_eps();
+	if (ret)
+		return ret;
+
+	ret = post_rx_bufs();
 	if (ret)
 		return ret;
 
