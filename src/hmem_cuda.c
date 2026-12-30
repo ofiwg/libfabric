@@ -249,32 +249,77 @@ static struct {
 #endif
 ;
 
+static bool cuda_ctx_sync_memops(int device_ord)
+{
+#if HAVE_CUDA_CTX_SYNC_MEMOPS
+	unsigned int flags;
+	int active;
+
+	return ofi_cuDevicePrimaryCtxGetState((CUdevice) device_ord, &flags,
+					      &active) == CUDA_SUCCESS &&
+	       (flags & CU_CTX_SYNC_MEMOPS);
+#else
+	return false;
+#endif
+}
+
 cudaError_t ofi_cudaMemcpy(void *dst, const void *src, size_t size,
 			   enum cudaMemcpyKind kind)
 {
+	CUpointer_attribute attrs[] = {
+		CU_POINTER_ATTRIBUTE_CONTEXT,
+		CU_POINTER_ATTRIBUTE_MEMORY_TYPE,
+		CU_POINTER_ATTRIBUTE_SYNC_MEMOPS,
+		CU_POINTER_ATTRIBUTE_DEVICE_ORDINAL,
+	};
+	struct {
+		CUcontext ctx;
+		unsigned int mem_type;
+		int sync_memops;
+		int device_ord;
+	} info[2] = {0};
+	const void *ptrs[2] = {dst, src};
 	cudaError_t cuda_ret;
-	CUcontext data;
+	CUresult cu_ret;
+	int i;
+
 	cuda_ret = cuda_ops.cudaMemcpy(dst, src, size, kind);
 	if (cuda_ret != cudaSuccess)
 		return cuda_ret;
 
-	/* If either dst or src buffer is not allocated,
-	 * mapped by, or registered with a CUcontext, the
-	 * cuPointerGetAttribute call will return
-	 * CUDA_ERROR_INVALID_VALUE. In this case the
-	 * cudaDeviceSynchronize() needs to be called
-	 * to ensure data consistency.
+	for (i = 0; i < 2; i++) {
+		void *data[] = {&info[i].ctx, &info[i].mem_type,
+				&info[i].sync_memops, &info[i].device_ord};
+
+		if (ofi_cuPointerGetAttributes(ARRAY_SIZE(attrs), attrs, data,
+					       (CUdeviceptr) ptrs[i]) !=
+			    CUDA_SUCCESS || !info[i].ctx) {
+			FI_WARN_ONCE(&core_prov, FI_LOG_CORE,
+				"Either dst or src buffer of cudaMemcpy is not allocated or registered"
+				" by cuda device. cudaDeviceSynchronize() will be performed to ensure"
+				" data consistency. The performance may be impacted.\n");
+			return cuda_ops.cudaDeviceSynchronize();
+		}
+	}
+
+	/*
+	 * A device-to-device cudaMemcpy returns before the copy finishes
+	 * unless a buffer or its context has sync memops set.
 	 */
-	if (ofi_cuPointerGetAttribute(&data,
-	    CU_POINTER_ATTRIBUTE_CONTEXT, (CUdeviceptr) dst) == CUDA_SUCCESS
-	    && ofi_cuPointerGetAttribute(&data,
-	    CU_POINTER_ATTRIBUTE_CONTEXT, (CUdeviceptr) src) == CUDA_SUCCESS)
+	if (info[0].mem_type != CU_MEMORYTYPE_DEVICE ||
+	    info[1].mem_type != CU_MEMORYTYPE_DEVICE ||
+	    info[0].sync_memops || info[1].sync_memops ||
+	    cuda_ctx_sync_memops(info[0].device_ord) ||
+	    cuda_ctx_sync_memops(info[1].device_ord))
 		return cudaSuccess;
-	FI_WARN_ONCE(&core_prov, FI_LOG_CORE,
-		"Either dst or src buffer of cudaMemcpy is not allocated or registered"
-		" by cuda device. cudaDeviceSynchronize() will be performed to ensure"
-		" data consistency. The performance may be impacted.\n");
-	return cuda_ops.cudaDeviceSynchronize();
+
+	cu_ret = ofi_cuStreamSynchronize(CU_STREAM_LEGACY);
+	if (cu_ret != CUDA_SUCCESS) {
+		FI_WARN(&core_prov, FI_LOG_CORE,
+			"Failed to synchronize after cudaMemcpy: %d\n", cu_ret);
+		return cudaErrorUnknown;
+	}
+	return cudaSuccess;
 }
 
 const char *ofi_cudaGetErrorName(cudaError_t error)
