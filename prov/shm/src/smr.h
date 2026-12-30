@@ -62,7 +62,9 @@ struct smr_ep {
 
 	int			ep_idx;
 	bool			user_setname;
+	bool			rma_ordered;
 	enum ofi_shm_p2p_type	p2p_type;
+	uint32_t		async_ipc_count;
 	void			*dsa_context;
 	void 			(*smr_progress_async)(struct smr_ep *ep);
 };

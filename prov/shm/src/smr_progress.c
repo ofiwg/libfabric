@@ -540,6 +540,7 @@ static int smr_ipc_async_copy(struct smr_ep *ep, struct smr_cmd *cmd,
 		goto fail;
 
 	dlist_insert_tail(&ipc_entry->entry, &ep->async_cpy_list);
+	ep->async_ipc_count++;
 	return FI_SUCCESS;
 
 fail:
@@ -1477,6 +1478,13 @@ static void smr_progress_cmd(struct smr_ep *ep)
 	int64_t pos;
 
 	while (1) {
+		/*
+		 * An async IPC copy can land after operations processed later,
+		 * so hold them while one is in flight if RMA ordering is set.
+		 */
+		if (ep->rma_ordered && ep->async_ipc_count)
+			break;
+
 		ret = smr_cmd_queue_head(smr_cmd_queue(ep->region), &ce, &pos);
 		if (ret == -FI_ENOENT)
 			break;
@@ -1572,6 +1580,7 @@ static void smr_progress_async_ipc(struct smr_ep *ep,
 	smr_return_cmd(ep, ipc_entry->cmd);
 	dlist_remove(&ipc_entry->entry);
 	ofi_buf_free(ipc_entry);
+	ep->async_ipc_count--;
 }
 
 static void smr_progress_async_sar(struct smr_ep *ep,
