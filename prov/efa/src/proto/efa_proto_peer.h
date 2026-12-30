@@ -327,6 +327,21 @@ void efa_proto_peer_destruct(struct efa_proto_peer *peer, struct efa_proto_ep *e
 
 int efa_proto_peer_reorder_msg(struct efa_proto_peer *peer, struct efa_proto_ep *ep, struct efa_proto_pke *pkt_entry);
 
+/*
+ * Placeholder stored in a receive window slot for a msg_id that was processed
+ * before the window reached it.
+ */
+extern struct efa_proto_pke efa_proto_peer_processed_marker;
+
+static inline bool efa_proto_peer_slot_is_processed(struct efa_proto_pke *slot)
+{
+	return slot == &efa_proto_peer_processed_marker;
+}
+
+int efa_proto_peer_mark_msg_processed(struct efa_proto_peer *peer,
+				      struct efa_proto_ep *ep,
+				      struct efa_proto_pke *pkt_entry);
+
 int efa_proto_peer_recvwin_queue_or_append_pke(struct efa_proto_pke *pkt_entry, uint32_t msg_id, struct efa_proto_robuf *robuf);
 
 void efa_proto_peer_move_overflow_pke_to_recvwin(struct efa_proto_peer *peer);

@@ -1284,8 +1284,10 @@ These OFI runtime parameters apply only to the RDM endpoint.
   greater than what the NIC supports.
 
 *FI_EFA_RECVWIN_SIZE*
-: Size of out of order reorder buffer (in messages).  Messages
-  received out of this window will result in an error.
+: Size of the reorder buffer (in messages) used for message and atomic
+  ordering. It is used only when the endpoint requests FI_ORDER_SAS or an
+  FI_ORDER_ATOMIC_* ordering. Messages that arrive beyond the window wait
+  until the window reaches them.
 
 *FI_EFA_CQ_SIZE*
 : Size of any cq created, in number of entries.

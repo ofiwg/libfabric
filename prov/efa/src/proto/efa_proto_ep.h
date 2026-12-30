@@ -66,6 +66,27 @@ struct efa_proto_ep_queued_copy {
 
 #define EFA_PROTO_EP_MIN_PEER_POOL_SIZE (1024)
 
+#define EFA_PROTO_ATOMIC_ORDER_MASK                 \
+	(FI_ORDER_ATOMIC_RAR | FI_ORDER_ATOMIC_RAW | \
+	 FI_ORDER_ATOMIC_WAR | FI_ORDER_ATOMIC_WAW)
+
+/**
+ * @brief Which request packets go through the peer's receive window.
+ *
+ * Derived from tx_attr/rx_attr->msg_order, which is fixed at endpoint open.
+ * RTM is ordered under FI_ORDER_SAS and RTA under any FI_ORDER_ATOMIC_* bit.
+ */
+enum efa_proto_order_mode {
+	/* RTM and RTA are both ordered */
+	EFA_PROTO_ORDER_ALL = 0,
+	/* only RTM is ordered, RTA leaves a processed marker in the window */
+	EFA_PROTO_ORDER_RTM_ONLY,
+	/* only RTA is ordered, RTM leaves a processed marker in the window */
+	EFA_PROTO_ORDER_RTA_ONLY,
+	/* neither is ordered, the receive window is not used */
+	EFA_PROTO_ORDER_NONE,
+};
+
 struct efa_proto_ep {
 	/* cache line 1 start */
 	/* cache line 2-10 starts inside following struct */
@@ -162,6 +183,8 @@ struct efa_proto_ep {
 	int rx_readcopy_pkt_pool_max_used;
 	int queued_copy_num;
 	int blocking_copy_rxe_num; /* number of RX entries that are using gdrcopy/cudaMemcpy */
+	/* checked per received RTM/RTA to pick the reorder path */
+	enum efa_proto_order_mode order_mode;
 	/* track operations with posted packets to ack a remote */
 	struct dlist_entry ope_posted_ack_list;
 	/* staging area for unexpected and out-of-order packets */
@@ -425,6 +448,31 @@ void efa_proto_ep_record_tx_op_completed(struct efa_proto_ep *ep, struct efa_pro
 static inline int efa_proto_ep_need_sas(struct efa_proto_ep *ep)
 {
 	return ((ep->base_ep.info->tx_attr->msg_order & FI_ORDER_SAS) || (ep->base_ep.info->rx_attr->msg_order & FI_ORDER_SAS));
+}
+
+/**
+ * @brief Get the ordering mode of an endpoint from its msg_order
+ *
+ * RTM is ordered under FI_ORDER_SAS, RTA under any FI_ORDER_ATOMIC_* bit.
+ *
+ * @param[in]	ep	endpoint, with base_ep.info set
+ * @return	the ordering mode
+ */
+static inline enum efa_proto_order_mode
+efa_proto_ep_get_order_mode(struct efa_proto_ep *ep)
+{
+	uint64_t msg_order = ep->base_ep.info->tx_attr->msg_order |
+			     ep->base_ep.info->rx_attr->msg_order;
+	bool order_rtm = msg_order & FI_ORDER_SAS;
+	bool order_rta = msg_order & EFA_PROTO_ATOMIC_ORDER_MASK;
+
+	if (order_rtm && order_rta)
+		return EFA_PROTO_ORDER_ALL;
+	if (order_rtm)
+		return EFA_PROTO_ORDER_RTM_ONLY;
+	if (order_rta)
+		return EFA_PROTO_ORDER_RTA_ONLY;
+	return EFA_PROTO_ORDER_NONE;
 }
 
 /* Initialization functions */

@@ -1103,9 +1103,17 @@ void test_efa_proto_pke_handle_peer_error_recv_longcts_skip_unblocks_window(
 	struct efa_unit_test_eager_rtm_pkt_attr pkt_attr = {0};
 	fi_addr_t addr;
 
-	efa_unit_test_resource_construct(resource, FI_EP_RDM, EFA_FABRIC_NAME);
+	/* the abort marker only exists for an ordered endpoint */
+	resource->hints = efa_unit_test_alloc_hints(FI_EP_RDM, EFA_FABRIC_NAME);
+	assert_non_null(resource->hints);
+	resource->hints->tx_attr->msg_order = FI_ORDER_SAS;
+	resource->hints->rx_attr->msg_order = FI_ORDER_SAS;
+	efa_unit_test_resource_construct_with_hints(resource, FI_EP_RDM,
+						    FI_VERSION(1, 14),
+						    resource->hints, true, true);
 	efa_proto_ep = container_of(resource->ep, struct efa_proto_ep,
 				  base_ep.util_ep.ep_fid);
+	assert_int_not_equal(efa_proto_ep->order_mode, EFA_PROTO_ORDER_NONE);
 
 	assert_int_equal(fi_getname(&resource->ep->fid, &raw_addr, &raw_addr_len), 0);
 	raw_addr.qpn = 1;

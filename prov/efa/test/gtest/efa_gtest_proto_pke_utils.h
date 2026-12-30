@@ -116,6 +116,77 @@ int efa_test_ordered_receive(struct fid_ep *ep, fi_addr_t peer_addr,
 			     enum efa_test_order_scenario scenario,
 			     struct efa_test_order_result *out);
 
+/* Mirrors enum efa_proto_order_mode for C++ callers. */
+enum efa_test_order_mode {
+	EFA_TEST_ORDER_MODE_ALL,
+	EFA_TEST_ORDER_MODE_RTM_ONLY,
+	EFA_TEST_ORDER_MODE_RTA_ONLY,
+	EFA_TEST_ORDER_MODE_NONE,
+};
+
+/**
+ * @brief Read the endpoint's cached ordering mode.
+ * @return an enum efa_test_order_mode value, or -1 if unknown
+ */
+int efa_test_ep_order_mode(struct fid_ep *ep);
+
+struct efa_test_unordered_result {
+	uint32_t sent[3];
+	uint32_t log[3];
+	size_t log_len;
+	uint32_t exp_msg_id_before, exp_msg_id_after;
+	size_t ooo_outstanding_before, ooo_outstanding_after;
+	int window_empty;
+	int early_slot_processed;
+	int ordered_parked;
+};
+
+/**
+ * @brief On an endpoint that orders RTM only, deliver RTA exp + 1, RTM
+ * exp + 2 and RTA exp, in that order.
+ */
+int efa_test_mixed_receive_drains_past_processed(
+	struct fid_ep *ep, fi_addr_t peer_addr,
+	struct efa_test_unordered_result *out);
+
+struct efa_test_mark_processed_result {
+	int first_ret;
+	int dup_ret;
+	int slot_empty;
+	int slot_processed;
+};
+
+/**
+ * @brief Call efa_proto_peer_mark_msg_processed() for msg_id exp + 2, then
+ * again for a duplicate if the first call marked the slot. With
+ * overflow_pending, a segment of the same msg_id waits in the overflow list.
+ */
+int efa_test_mark_msg_processed(struct fid_ep *ep, fi_addr_t peer_addr,
+				bool overflow_pending,
+				struct efa_test_mark_processed_result *out);
+
+/**
+ * @brief Deliver three RTA packets with msg_id beyond the window, exp + 1
+ * and exp, in that order, through the request receive path.
+ */
+int efa_test_none_mode_skips_reorder(
+	struct fid_ep *ep, fi_addr_t peer_addr,
+	struct efa_test_unordered_result *out);
+
+struct efa_test_no_rxe_peer_error_result {
+	int marker_queued;
+	size_t to_post_before, to_post_after;
+	uint32_t exp_msg_id_before, exp_msg_id_after;
+};
+
+/**
+ * @brief Deliver a sender-aborted PEER_ERROR for msg_id exp + 1 that has no
+ * rxe, with FI_EFA_RX_COPY_OOO off so a queued marker holds the packet.
+ */
+int efa_test_deliver_no_rxe_peer_error(
+	struct fid_ep *ep, fi_addr_t peer_addr,
+	struct efa_test_no_rxe_peer_error_result *out);
+
 // Sentinel values that will be used in assertions
 #define EFA_TEST_RTM_TAG	 0x1234567890abcdefULL
 #define EFA_TEST_RTM_MSG_ID	 0x4321u
