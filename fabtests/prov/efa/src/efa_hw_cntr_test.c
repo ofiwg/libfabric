@@ -30,7 +30,8 @@
  *
  * Runs MSG pingpong or RMA write.
  * Use --external-mem to pass user-allocated memory for hw counters
- * in cntr_open_ext.
+ * in cntr_open_ext. With -D the counters are in device memory, which
+ * needs -E for the out-of-band sync.
  */
 
 #include <stdio.h>
@@ -40,24 +41,156 @@
 #include <rdma/fi_errno.h>
 #include <rdma/fi_ext_efa.h>
 #include <shared.h>
+#include "hmem.h"
 #include "benchmarks/benchmark_shared.h"
 
 static bool use_ext_mem;
-static volatile uint64_t *tx_cntr_ptr;
-static volatile uint64_t *rx_cntr_ptr;
+static void *tx_cntr_ptr;
+static void *rx_cntr_ptr;
+static void *tx_err_cntr_ptr;
+static void *rx_err_cntr_ptr;
 
 enum {
 	LONG_OPT_EXTERNAL_MEM,
 };
 
-static int open_cntr(struct fid_cntr **cntr, volatile uint64_t **cntr_ptr)
+static bool cntr_in_device_mem(void)
+{
+	return use_ext_mem && opts.iface != FI_HMEM_SYSTEM;
+}
+
+/*
+ * Allocate a zeroed counter in the memory type the test runs with. Device
+ * memory is passed to the provider as a dmabuf.
+ */
+static int alloc_cntr_mem(struct fi_efa_memory_location *loc, void **buf)
+{
+	uint64_t offset;
+	int ret, fd;
+
+	ret = ft_hmem_alloc(opts.iface, opts.device, buf, sizeof(uint64_t));
+	if (ret)
+		return ret;
+
+	ret = ft_hmem_memset(opts.iface, opts.device, *buf, 0, sizeof(uint64_t));
+	if (ret)
+		goto err_free;
+
+	if (opts.iface == FI_HMEM_SYSTEM) {
+		loc->type = FI_EFA_MEMORY_LOCATION_VA;
+		loc->ptr = *buf;
+		return FI_SUCCESS;
+	}
+
+	ret = ft_hmem_get_dmabuf_fd(opts.iface, *buf, sizeof(uint64_t), &fd,
+				    &offset);
+	if (ret)
+		goto err_free;
+
+	loc->type = FI_EFA_MEMORY_LOCATION_DMABUF;
+	loc->dmabuf.fd = fd;
+	loc->dmabuf.offset = offset;
+	return FI_SUCCESS;
+
+err_free:
+	ft_hmem_free(opts.iface, *buf);
+	*buf = NULL;
+	return ret;
+}
+
+static void free_cntr_mem(void *buf)
+{
+	if (buf)
+		ft_hmem_free(opts.iface, buf);
+}
+
+static void put_cntr_dmabuf(struct fi_efa_memory_location *loc)
+{
+	if (loc->type == FI_EFA_MEMORY_LOCATION_DMABUF)
+		ft_hmem_put_dmabuf_fd(opts.iface, loc->dmabuf.fd);
+}
+
+/*
+ * Wait until the counter in buf is exactly expected, so a lost or an extra
+ * update times out.
+ */
+static int wait_cntr_mem(void *buf, uint64_t expected)
+{
+	struct timespec a, b;
+	uint64_t val;
+	int ret;
+
+	if (timeout >= 0)
+		clock_gettime(CLOCK_MONOTONIC, &a);
+	while (1) {
+		ret = ft_hmem_copy_from(opts.iface, opts.device, &val, buf,
+					sizeof(val));
+		if (ret)
+			return ret;
+		if (val == expected)
+			return 0;
+		ft_force_progress();
+		if (timeout >= 0) {
+			clock_gettime(CLOCK_MONOTONIC, &b);
+			if ((b.tv_sec - a.tv_sec) > timeout) {
+				fprintf(stderr, "%ds timeout expired\n",
+					timeout);
+				return -FI_ENODATA;
+			}
+		}
+	}
+}
+
+/*
+ * No traffic updates the error counter, so set both counters after the traffic
+ * and read them back from their memory.
+ */
+static int check_cntr_set(struct fid_cntr *cntr, void *cntr_ptr,
+			  void *err_cntr_ptr)
+{
+	int ret;
+
+	ret = fi_cntr_set(cntr, 0x1234);
+	if (ret)
+		return ret;
+
+	ret = fi_cntr_seterr(cntr, 0x77);
+	if (ret)
+		return ret;
+
+	ret = wait_cntr_mem(cntr_ptr, 0x1234);
+	if (ret)
+		return ret;
+
+	return wait_cntr_mem(err_cntr_ptr, 0x77);
+}
+
+static int finalize(void)
+{
+	int ret;
+
+	ret = ft_finalize();
+	if (ret || !use_ext_mem)
+		return ret;
+
+	ret = check_cntr_set(txcntr, tx_cntr_ptr, tx_err_cntr_ptr);
+	if (ret)
+		return ret;
+
+	return check_cntr_set(rxcntr, rx_cntr_ptr, rx_err_cntr_ptr);
+}
+
+static int open_cntr(struct fid_cntr **cntr, void **cntr_ptr,
+		     void **err_cntr_ptr)
 {
 	struct fi_efa_ops_gda *gda_ops;
 	struct fi_cntr_attr attr = {0};
 	struct fi_efa_comp_cntr_init_attr efa_attr = {0};
+	void *comp_buf = NULL, *err_buf = NULL;
 	int ret;
 
 	*cntr_ptr = NULL;
+	*err_cntr_ptr = NULL;
 
 	ret = fi_open_ops(&domain->fid, FI_EFA_GDA_OPS, 0,
 			  (void **)&gda_ops, NULL);
@@ -66,32 +199,36 @@ static int open_cntr(struct fid_cntr **cntr, volatile uint64_t **cntr_ptr)
 		attr.wait_obj = FI_WAIT_UNSPEC;
 
 		if (use_ext_mem) {
-			efa_attr.comp_cntr_ext_mem.type = FI_EFA_MEMORY_LOCATION_VA;
-			efa_attr.comp_cntr_ext_mem.ptr = calloc(1, sizeof(uint64_t));
-			if (!efa_attr.comp_cntr_ext_mem.ptr)
-				return -FI_ENOMEM;
+			ret = alloc_cntr_mem(&efa_attr.comp_cntr_ext_mem, &comp_buf);
+			if (ret)
+				return ret;
 
-			efa_attr.err_cntr_ext_mem.type = FI_EFA_MEMORY_LOCATION_VA;
-			efa_attr.err_cntr_ext_mem.ptr = calloc(1, sizeof(uint64_t));
-			if (!efa_attr.err_cntr_ext_mem.ptr) {
-				free(efa_attr.comp_cntr_ext_mem.ptr);
-				return -FI_ENOMEM;
+			ret = alloc_cntr_mem(&efa_attr.err_cntr_ext_mem, &err_buf);
+			if (ret) {
+				put_cntr_dmabuf(&efa_attr.comp_cntr_ext_mem);
+				free_cntr_mem(comp_buf);
+				return ret;
 			}
 
 			efa_attr.flags = FI_EFA_COMP_CNTR_INIT_WITH_COMP_EXTERNAL_MEM |
 					 FI_EFA_COMP_CNTR_INIT_WITH_ERR_EXTERNAL_MEM;
 
-			*cntr_ptr = (volatile uint64_t *)efa_attr.comp_cntr_ext_mem.ptr;
+			*cntr_ptr = comp_buf;
+			*err_cntr_ptr = err_buf;
 		}
 
 		ret = gda_ops->cntr_open_ext(domain, &attr, cntr, NULL,
 					     &efa_attr);
+		if (use_ext_mem) {
+			put_cntr_dmabuf(&efa_attr.comp_cntr_ext_mem);
+			put_cntr_dmabuf(&efa_attr.err_cntr_ext_mem);
+		}
 	}
 
 	if (ret) {
 		FT_WARN("hw cntr open failed (%s)\n", fi_strerror(-ret));
-		free(efa_attr.comp_cntr_ext_mem.ptr);
-		free(efa_attr.err_cntr_ext_mem.ptr);
+		free_cntr_mem(comp_buf);
+		free_cntr_mem(err_buf);
 		return ret;
 	}
 
@@ -149,13 +286,13 @@ static int init_fabric_with_hw_cntr(void)
 	opts.options |= FT_OPT_TX_CNTR | FT_OPT_RX_CNTR;
 	opts.options &= ~(FT_OPT_TX_CQ | FT_OPT_RX_CQ);
 
-	ret = open_cntr(&txcntr, &tx_cntr_ptr);
+	ret = open_cntr(&txcntr, &tx_cntr_ptr, &tx_err_cntr_ptr);
 	if (ret) {
 		FT_PRINTERR("open_cntr(tx)", ret);
 		return ret;
 	}
 
-	ret = open_cntr(&rxcntr, &rx_cntr_ptr);
+	ret = open_cntr(&rxcntr, &rx_cntr_ptr, &rx_err_cntr_ptr);
 	if (ret) {
 		FT_PRINTERR("open_cntr(rx)", ret);
 		return ret;
@@ -182,27 +319,12 @@ static int init_fabric_with_hw_cntr(void)
  * When external memory is passed, read the cntr value directly.
  * Otherwise, fi_cntr_read is called.
  */
-static inline int wait_cntr(volatile uint64_t *cntr_ptr,
+static inline int wait_cntr(void *cntr_ptr,
 			    struct fid_cntr *cntr, uint64_t total)
 {
-	struct timespec a, b;
+	if (cntr_ptr)
+		return wait_cntr_mem(cntr_ptr, total);
 
-	if (cntr_ptr) {
-		if (timeout >= 0)
-			clock_gettime(CLOCK_MONOTONIC, &a);
-		while (*cntr_ptr < total) {
-			ft_force_progress();
-			if (timeout >= 0) {
-				clock_gettime(CLOCK_MONOTONIC, &b);
-				if ((b.tv_sec - a.tv_sec) > timeout) {
-					fprintf(stderr, "%ds timeout expired\n",
-						timeout);
-					return -FI_ENODATA;
-				}
-			}
-		}
-		return 0;
-	}
 	ft_force_progress();
 	return ft_get_cntr_comp(cntr, total, timeout);
 }
@@ -299,7 +421,7 @@ static int run_msg(void)
 			goto out;
 	}
 
-	ft_finalize();
+	ret = finalize();
 out:
 	return ret;
 }
@@ -333,6 +455,35 @@ static int rma_write(void)
 	return 0;
 }
 
+/*
+ * ft_exchange_keys() waits for its messages with fi_cntr_read(), which can't
+ * read a counter in device memory. Exchange the keys over the OOB socket then.
+ */
+static int exchange_keys(void)
+{
+	char temp[FT_MAX_CTRL_MSG];
+	struct fi_rma_iov *rma_iov = (struct fi_rma_iov *)temp;
+	size_t key_size, len = FT_MAX_CTRL_MSG;
+	int ret;
+
+	if (!cntr_in_device_mem())
+		return ft_exchange_keys(&remote);
+
+	ret = ft_fill_rma_info(mr, rx_buf, rma_iov, &key_size, &len);
+	if (ret)
+		return ret;
+
+	ret = ft_sock_send(oob_sock, temp, len);
+	if (ret)
+		return ret;
+
+	ret = ft_sock_recv(oob_sock, temp, len);
+	if (ret)
+		return ret;
+
+	return ft_get_rma_info(rma_iov, &remote, key_size);
+}
+
 static int run_rma(void)
 {
 	int i, ret = 0;
@@ -341,7 +492,7 @@ static int run_rma(void)
 	if (ret)
 		return ret;
 
-	ret = ft_exchange_keys(&remote);
+	ret = exchange_keys();
 	if (ret)
 		return ret;
 
@@ -362,7 +513,7 @@ static int run_rma(void)
 			goto out;
 	}
 
-	ft_finalize();
+	ret = finalize();
 out:
 	return ret;
 }
@@ -408,7 +559,7 @@ int main(int argc, char **argv)
 			FT_PRINT_OPTS_USAGE("-o <op>",
 				"op: msg|write (default: msg)");
 			FT_PRINT_OPTS_USAGE("--external-mem",
-				"use external user memory for hw counters");
+				"use external user memory for hw counters, device memory with -D (needs -E)");
 			ft_longopts_usage();
 			return EXIT_FAILURE;
 		}
@@ -416,6 +567,9 @@ int main(int argc, char **argv)
 
 	if (optind < argc)
 		opts.dst_addr = argv[optind];
+
+	if (cntr_in_device_mem())
+		opts.options |= FT_OPT_OOB_CTRL;
 
 	hints->ep_attr->type = FI_EP_RDM;
 	hints->caps |= FI_MSG;
