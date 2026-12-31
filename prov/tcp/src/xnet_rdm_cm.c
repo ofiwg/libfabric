@@ -332,6 +332,7 @@ static struct xnet_conn *xnet_alloc_conn(struct xnet_rdm *rdm,
 
 	conn->rdm = rdm;
 	conn->flags = 0;
+	conn->remote_pid = 0;
 	conn->peer = peer;
 	rxm_ref_peer(peer);
 
