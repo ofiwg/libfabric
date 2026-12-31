@@ -152,9 +152,13 @@ typedef struct {
 struct ofi_sockctx {
 	void *context;
 	bool uring_sqe_inuse;
+	bool uring_canceled;	/* by ofi_sockctx_uring_cancel() */
 #ifdef HAVE_LIBURING
+	/* Copy of the pending request, see ofi_sockctx_uring_resubmit() */
+	struct io_uring_sqe uring_sqe;
 	/* msghdr referenced by a pending IORING_OP_SENDMSG/RECVMSG request.
-	 * It must stay valid until the request has been submitted.
+	 * It must stay valid until the request has completed, as the request
+	 * may be resubmitted.
 	 */
 	struct msghdr msg;
 #endif
@@ -193,6 +197,7 @@ ofi_sockctx_init(struct ofi_sockctx *sockctx, void *context)
 {
 	sockctx->context = context;
 	sockctx->uring_sqe_inuse = false;
+	sockctx->uring_canceled = false;
 }
 
 static inline int
@@ -324,6 +329,9 @@ int ofi_sockctx_uring_cancel(struct ofi_sockapi_uring *uring,
 			     struct ofi_sockctx *canceled_ctx,
 			     struct ofi_sockctx *ctx);
 
+bool ofi_sockctx_uring_resubmit(struct ofi_sockapi_uring *uring,
+				struct ofi_sockctx *ctx, int res);
+
 int ofi_sockctx_uring_poll_add(struct ofi_sockapi_uring *uring,
 			       int fd, short poll_mask, bool multishot,
 			       struct ofi_sockctx *ctx);
@@ -423,6 +431,13 @@ ofi_sockctx_uring_cancel(struct ofi_sockapi_uring *uring,
 			 struct ofi_sockctx *ctx)
 {
 	return -FI_ENOSYS;
+}
+
+static inline bool
+ofi_sockctx_uring_resubmit(struct ofi_sockapi_uring *uring,
+			   struct ofi_sockctx *ctx, int res)
+{
+	return false;
 }
 
 static inline int
