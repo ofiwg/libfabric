@@ -1064,6 +1064,76 @@ class EfaXpuDeviceTest : public Test
 		return g;
 	}
 
+	/* A prepared request, from this fixture's buffer, peer and key. */
+	int prep_send(struct efa_io_tx_wqe_128 *wr, uint64_t flags = 0,
+		      size_t iov_count = 1)
+	{
+		struct iovec iovs[2] = { { data_buf, sizeof(data_buf) },
+					 { nullptr, 0 } };
+		void *descs[2] = { &desc, &desc };
+		struct fi_op_msg op = {};
+		struct fi_wr_attr attr = {};
+		size_t wr_len = sizeof(*wr);
+
+		if (iov_count == 2) {
+			iovs[0].iov_len = 16;
+			iovs[1] = { data_buf + 16, sizeof(data_buf) - 16 };
+		}
+
+		op.msg.msg_iov = iovs;
+		op.msg.iov_count = iov_count;
+		op.msg.desc = descs;
+		op.msg.addr = (fi_addr_t) (uintptr_t) &peer;
+		op.msg.data = 0xfeed;
+		op.flags = flags;
+		attr.op_type = FI_OP_SEND;
+		attr.op.msg = &op;
+
+		return efa_xpu_wr_prepare(&ep_handle, &attr, wr, &wr_len,
+					  FI_XPU_WORK_ITEM);
+	}
+
+	int prep_rma(struct efa_io_tx_wqe_128 *wr, enum fi_op_type op_type,
+		     uint64_t raddr = 0x5000, uint64_t rkey = 0xdef)
+	{
+		struct iovec iov = { data_buf, sizeof(data_buf) };
+		struct fi_rma_iov rma_iov = { raddr, sizeof(data_buf), rkey };
+		void *descs[1] = { &desc };
+		struct fi_op_rma op = {};
+		struct fi_wr_attr attr = {};
+		size_t wr_len = sizeof(*wr);
+
+		op.msg.msg_iov = &iov;
+		op.msg.iov_count = 1;
+		op.msg.desc = descs;
+		op.msg.addr = (fi_addr_t) (uintptr_t) &peer;
+		op.msg.rma_iov = &rma_iov;
+		op.msg.rma_iov_count = 1;
+		attr.op_type = op_type;
+		attr.op.rma = &op;
+
+		return efa_xpu_wr_prepare(&ep_handle, &attr, wr, &wr_len,
+					  FI_XPU_WORK_ITEM);
+	}
+
+	int prep_recv(struct efa_io_rx_desc *wr)
+	{
+		struct iovec iov = { data_buf, sizeof(data_buf) };
+		void *descs[1] = { &desc };
+		struct fi_op_msg op = {};
+		struct fi_wr_attr attr = {};
+		size_t wr_len = sizeof(*wr);
+
+		op.msg.msg_iov = &iov;
+		op.msg.iov_count = 1;
+		op.msg.desc = descs;
+		attr.op_type = FI_OP_RECV;
+		attr.op.msg = &op;
+
+		return efa_xpu_wr_prepare(&ep_handle, &attr, wr, &wr_len,
+					  FI_XPU_WORK_ITEM);
+	}
+
 	int post_one(uint64_t flags, uint64_t context = 0,
 		     int sharing_mode = FI_XPU_SHARE_SAFE)
 	{
@@ -1849,4 +1919,286 @@ TEST_F(EfaXpuDeviceTest, group_enter_refuses_a_value_that_is_not_a_scope)
 
 	EXPECT_EQ(efa_xpu_group_enter(&g, 0x7fff), -FI_EOPNOTSUPP);
 	EXPECT_FALSE(g.leader);
+}
+
+/*
+ * Modifying a prepared request. What each call may change follows the
+ * descriptor: a field the request was not prepared to carry has nowhere in the
+ * descriptor to go, so it cannot be added afterwards.
+ */
+TEST_F(EfaXpuDeviceTest, wr_modify_addr_points_a_request_at_another_peer)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct efa_xpu_peer other = {};
+
+	peer.ahn = 3;
+	peer.remote_qpn = 5;
+	peer.remote_qkey = 7;
+	ASSERT_EQ(prep_send(&wr), 0);
+	ASSERT_EQ(wr.meta.ah, 3);
+
+	other.ahn = 11;
+	other.remote_qpn = 13;
+	other.remote_qkey = 17;
+
+	EXPECT_EQ(efa_xpu_wr_modify_addr(&ep_handle, &wr, FI_OP_SEND, &other,
+					 FI_XPU_WORK_ITEM),
+		  0);
+
+	EXPECT_EQ(wr.meta.ah, 11);
+	EXPECT_EQ(wr.meta.dest_qp_num, 13);
+	EXPECT_EQ(wr.meta.qkey, 17u);
+}
+
+/*
+ * An RMA transfer's length is the total of its local buffers, so the remote
+ * side follows a change to them - the device would otherwise be asked to move
+ * one length from a buffer of another.
+ */
+TEST_F(EfaXpuDeviceTest, wr_modify_iov_carries_an_rma_length_to_the_remote_side)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	uint8_t other[32] = {};
+	struct iovec iov = { other, sizeof(other) };
+
+	ASSERT_EQ(prep_rma(&wr, FI_OP_WRITE), 0);
+	ASSERT_EQ(wr.data.rdma_req.remote_mem.length, 64u);
+
+	EXPECT_EQ(efa_xpu_wr_modify_iov(&ep_handle, &wr, FI_OP_WRITE, &iov,
+					&desc, 1, FI_XPU_WORK_ITEM),
+		  0);
+
+	EXPECT_EQ(wr.data.rdma_req.local_mem[0].length, 32u);
+	EXPECT_EQ(wr.data.rdma_req.remote_mem.length, 32u);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_iov_replaces_a_receive_buffer)
+{
+	struct efa_io_rx_desc wr[1] = {};
+	uint8_t other[32] = {};
+	struct iovec iov = { other, sizeof(other) };
+
+	desc.lkey = 0xabc;
+	ASSERT_EQ(prep_recv(wr), 0);
+
+	EXPECT_EQ(efa_xpu_wr_modify_iov(&ep_handle, wr, FI_OP_RECV, &iov,
+					&desc, 1, FI_XPU_WORK_ITEM),
+		  0);
+
+	EXPECT_EQ(wr[0].length, 32u);
+	EXPECT_EQ(wr[0].buf_addr_lo,
+		  (uint32_t) ((uintptr_t) other & 0xFFFFFFFF));
+	EXPECT_EQ(wr[0].lkey_ctrl & EFA_IO_RX_DESC_LAST_MASK,
+		  EFA_IO_RX_DESC_LAST_MASK);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_iov_replaces_both_buffers_of_a_send)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct iovec iov[2] = { { data_buf, 16 }, { data_buf + 16, 48 } };
+	struct efa_xpu_desc descs[2] = {};
+
+	descs[0].lkey = 0x11;
+	descs[1].lkey = 0x22;
+	ASSERT_EQ(prep_send(&wr, 0, 2), 0);
+
+	EXPECT_EQ(efa_xpu_wr_modify_iov(&ep_handle, &wr, FI_OP_SEND, iov,
+					descs, 2, FI_XPU_WORK_ITEM),
+		  0);
+
+	EXPECT_EQ(wr.meta.length, 2);
+	EXPECT_EQ(wr.data.sgl[0].length, 16u);
+	EXPECT_EQ(wr.data.sgl[0].lkey, 0x11u);
+	EXPECT_EQ(wr.data.sgl[1].length, 48u);
+	EXPECT_EQ(wr.data.sgl[1].lkey, 0x22u);
+	EXPECT_EQ(wr.data.sgl[0].buf_addr_lo,
+		  (uint32_t) ((uintptr_t) iov[0].iov_base & 0xFFFFFFFF));
+	EXPECT_EQ(wr.data.sgl[1].buf_addr_lo,
+		  (uint32_t) ((uintptr_t) iov[1].iov_base & 0xFFFFFFFF));
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_iov_refuses_no_buffer_and_a_multi_buffer_receive)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct efa_io_rx_desc rx[1] = {};
+	struct iovec iov[2] = { { data_buf, 16 }, { data_buf + 16, 16 } };
+	struct efa_xpu_desc descs[2] = {};
+
+	ASSERT_EQ(prep_send(&wr), 0);
+	EXPECT_EQ(efa_xpu_wr_modify_iov(&ep_handle, &wr, FI_OP_SEND, iov,
+					descs, 0, FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+
+	ASSERT_EQ(prep_recv(rx), 0);
+	EXPECT_EQ(efa_xpu_wr_modify_iov(&ep_handle, rx, FI_OP_RECV, iov,
+					descs, 2, FI_XPU_WORK_ITEM),
+		  -FI_EOPNOTSUPP);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_rma_iov_moves_the_remote_address)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct fi_rma_iov rma_iov = { 0x9000, sizeof(data_buf), 0x456 };
+
+	ASSERT_EQ(prep_rma(&wr, FI_OP_WRITE), 0);
+	ASSERT_EQ(wr.data.rdma_req.remote_mem.buf_addr_lo, 0x5000u);
+
+	EXPECT_EQ(efa_xpu_wr_modify_rma_iov(&ep_handle, &wr, FI_OP_WRITE,
+					    &rma_iov, 1, FI_XPU_WORK_ITEM),
+		  0);
+
+	EXPECT_EQ(wr.data.rdma_req.remote_mem.buf_addr_lo, 0x9000u);
+	EXPECT_EQ(wr.data.rdma_req.remote_mem.rkey, 0x456u);
+	EXPECT_EQ(wr.data.rdma_req.remote_mem.length, 64u);
+}
+
+/* A length change goes through fi_xpu_wr_modify_iov, as it does on the host. */
+TEST_F(EfaXpuDeviceTest, wr_modify_rma_iov_refuses_to_change_the_length)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct fi_rma_iov rma_iov = { 0x9000, 32, 0x456 };
+
+	ASSERT_EQ(prep_rma(&wr, FI_OP_WRITE), 0);
+
+	EXPECT_EQ(efa_xpu_wr_modify_rma_iov(&ep_handle, &wr, FI_OP_WRITE,
+					    &rma_iov, 1, FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+	EXPECT_EQ(wr.data.rdma_req.remote_mem.buf_addr_lo, 0x5000u);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_rma_iov_refuses_what_has_no_remote_buffer)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct fi_rma_iov rma_iov = { 0x9000, sizeof(data_buf), 0x456 };
+
+	ASSERT_EQ(prep_send(&wr), 0);
+
+	EXPECT_EQ(efa_xpu_wr_modify_rma_iov(&ep_handle, &wr, FI_OP_SEND,
+					    &rma_iov, 1, FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+	EXPECT_EQ(efa_xpu_wr_modify_rma_iov(&ep_handle, &wr, FI_OP_WRITE,
+					    &rma_iov, 2, FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_data_sets_an_immediate_it_was_prepared_with)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+
+	ASSERT_EQ(prep_send(&wr, FI_REMOTE_CQ_DATA), 0);
+	ASSERT_EQ(wr.meta.immediate_data, efa_xpu_bswap32(0xfeed));
+
+	EXPECT_EQ(efa_xpu_wr_modify_data(&ep_handle, &wr, FI_OP_SEND, 0xcafe,
+					 FI_XPU_WORK_ITEM),
+		  0);
+
+	EXPECT_EQ(wr.meta.immediate_data, efa_xpu_bswap32(0xcafe));
+}
+
+/* It cannot be added: a request without the immediate has nowhere to put one. */
+TEST_F(EfaXpuDeviceTest, wr_modify_data_refuses_a_request_without_an_immediate)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct efa_io_rx_desc rx[1] = {};
+
+	ASSERT_EQ(prep_send(&wr), 0);
+	ASSERT_EQ(prep_recv(rx), 0);
+
+	EXPECT_EQ(efa_xpu_wr_modify_data(&ep_handle, &wr, FI_OP_SEND, 0xcafe,
+					 FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+	EXPECT_EQ(efa_xpu_wr_modify_data(&ep_handle, rx, FI_OP_RECV, 0xcafe,
+					 FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_flags_requires_the_prepared_flags)
+{
+	struct efa_io_tx_wqe_128 plain = {};
+	struct efa_io_tx_wqe_128 with_imm = {};
+
+	ASSERT_EQ(prep_send(&plain), 0);
+	ASSERT_EQ(prep_send(&with_imm, FI_REMOTE_CQ_DATA), 0);
+
+	EXPECT_EQ(efa_xpu_wr_modify_flags(&ep_handle, &plain, FI_OP_SEND, 0,
+					  FI_XPU_WORK_ITEM),
+		  0);
+	EXPECT_EQ(efa_xpu_wr_modify_flags(&ep_handle, &with_imm, FI_OP_SEND,
+					  FI_REMOTE_CQ_DATA,
+					  FI_XPU_WORK_ITEM),
+		  0);
+
+	/* Neither can be turned into the other. */
+	EXPECT_EQ(efa_xpu_wr_modify_flags(&ep_handle, &plain, FI_OP_SEND,
+					  FI_REMOTE_CQ_DATA,
+					  FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+	EXPECT_EQ(efa_xpu_wr_modify_flags(&ep_handle, &with_imm, FI_OP_SEND, 0,
+					  FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_flags_refuses_what_it_cannot_apply)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+
+	ASSERT_EQ(prep_send(&wr), 0);
+
+	/* Inline data cannot be added to a request formatted with a buffer. */
+	EXPECT_EQ(efa_xpu_wr_modify_flags(&ep_handle, &wr, FI_OP_SEND,
+					  FI_INJECT, FI_XPU_WORK_ITEM),
+		  -FI_EINVAL);
+
+	/* No request is prepared with completion actions. */
+	EXPECT_EQ(efa_xpu_wr_modify_flags(&ep_handle, &wr, FI_OP_SEND,
+					  FI_EFA_EXTENDED_MSG,
+					  FI_XPU_WORK_ITEM),
+		  -FI_EOPNOTSUPP);
+}
+
+/* A zero-length send is prepared inline, so FI_INJECT states it again. */
+TEST_F(EfaXpuDeviceTest, wr_modify_flags_accepts_inject_on_an_inline_request)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+
+	wr.meta.ctrl1 |= EFA_IO_TX_META_DESC_INLINE_MSG_MASK;
+
+	EXPECT_EQ(efa_xpu_wr_modify_flags(&ep_handle, &wr, FI_OP_SEND,
+					  FI_INJECT, FI_XPU_WORK_ITEM),
+		  0);
+}
+
+TEST_F(EfaXpuDeviceTest, wr_modify_iov_refuses_an_inline_request)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct iovec iov = { data_buf, sizeof(data_buf) };
+
+	wr.meta.ctrl1 |= EFA_IO_TX_META_DESC_INLINE_MSG_MASK;
+
+	EXPECT_EQ(efa_xpu_wr_modify_iov(&ep_handle, &wr, FI_OP_SEND, &iov,
+					&desc, 1, FI_XPU_WORK_ITEM),
+		  -FI_EOPNOTSUPP);
+}
+
+/* What a modify changed is what the queue writes into the ring. */
+TEST_F(EfaXpuDeviceTest, a_modified_request_queues_what_it_was_changed_to)
+{
+	struct efa_io_tx_wqe_128 wr = {};
+	struct efa_xpu_peer other = {};
+
+	ASSERT_EQ(prep_send(&wr), 0);
+
+	other.ahn = 11;
+	other.remote_qpn = 13;
+	other.remote_qkey = 17;
+	ASSERT_EQ(efa_xpu_wr_modify_addr(&ep_handle, &wr, FI_OP_SEND, &other,
+					 FI_XPU_WORK_ITEM),
+		  0);
+	ASSERT_EQ(efa_xpu_wr_queue_tx(&ep_handle, &wr, NULL,
+				      FI_XPU_WORK_ITEM, FI_XPU_SHARE_SAFE),
+		  0);
+
+	EXPECT_EQ(wqe_at(0).meta.ah, 11);
+	EXPECT_EQ(wqe_at(0).meta.dest_qp_num, 13);
+	EXPECT_EQ(wqe_at(0).meta.qkey, 17u);
 }
