@@ -210,7 +210,8 @@ struct rxd_x_entry *rxd_rx_entry_init(struct rxd_ep *ep,
 	rx_entry->op = op;
 	rx_entry->ignore = ignore;
 
-	memcpy(rx_entry->iov, iov, sizeof(*rx_entry->iov) * iov_count);
+	if (iov_count)
+		memcpy(rx_entry->iov, iov, sizeof(*rx_entry->iov) * iov_count);
 
 	rx_entry->cq_entry.op_context = context;
 	rx_entry->cq_entry.len = ofi_total_iov_len(iov, iov_count);
@@ -342,11 +343,12 @@ struct rxd_x_entry *rxd_tx_entry_init_common(struct rxd_ep *ep, fi_addr_t addr,
 	tx_entry->offset = 0;
 	tx_entry->next_seg_no = 0;
 	tx_entry->iov_count = (uint8_t) iov_count;
-	memcpy(&tx_entry->iov[0], iov, sizeof(*iov) * iov_count);
+	if (iov_count)
+		memcpy(&tx_entry->iov[0], iov, sizeof(*iov) * iov_count);
 
 	tx_entry->cq_entry.op_context = context;
 	tx_entry->cq_entry.len = ofi_total_iov_len(iov, iov_count);
-	tx_entry->cq_entry.buf = iov[0].iov_base;
+	tx_entry->cq_entry.buf = iov_count ? iov[0].iov_base : NULL;
 	tx_entry->cq_entry.flags = ofi_tx_cq_flags(op);
 	tx_entry->cq_entry.tag = tag;
 	tx_entry->cq_entry.data = data;
