@@ -411,6 +411,7 @@ xnet_rma_inject_common(struct fid_ep *ep_fid, const void *buf, size_t len,
 	send_entry->hdr.base_hdr.size = offset;
 	send_entry->cq_flags = FI_INJECT | FI_WRITE | FI_RMA;
 	send_entry->cntr = ep->util_ep.cntrs[CNTR_WR];
+	xnet_set_commit_flags(send_entry, ep->util_ep.tx_op_flags);
 	xnet_tx_queue_insert(ep, send_entry);
 unlock:
 	ofi_genlock_unlock(&xnet_ep2_progress(ep)->ep_lock);

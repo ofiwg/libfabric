@@ -78,7 +78,8 @@ bin_PROGRAMS = \
 	component/dmabuf-rdma/cuda_check_dmabuf \
 	regression/sighandler_test \
 	regression/pep_close_eq_read \
-	regression/ep_close_eq_events
+	regression/ep_close_eq_events \
+	regression/tcp_inject_write_delivery
 
 if HAVE_ZE_DEVEL
 if HAVE_VERBS_DEVEL
@@ -704,6 +705,14 @@ regression_ep_close_eq_events_SOURCES = \
 regression_ep_close_eq_events_LDADD = libfabtests.la
 
 regression_ep_close_eq_events_CFLAGS = \
+	$(AM_CFLAGS)
+
+regression_tcp_inject_write_delivery_SOURCES = \
+	regression/tcp_inject_write_delivery.c
+
+regression_tcp_inject_write_delivery_LDADD = libfabtests.la
+
+regression_tcp_inject_write_delivery_CFLAGS = \
 	$(AM_CFLAGS)
 
 real_man_pages = \
