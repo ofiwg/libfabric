@@ -541,7 +541,7 @@ static int cxip_mr_disable_std(struct cxip_mr *mr)
 			  ofi_atomic_get32(&mr->access_events));
 	}
 
-	ret = cxil_invalidate_pte_le(ep_obj->ctrl.pte->pte, mr->key,
+	ret = cxil_invalidate_pte_le(ep_obj->ctrl.pte->pte, mr->req.req_id,
 				     C_PTL_LIST_PRIORITY);
 	if (ret)
 		CXIP_FATAL("MR %p key 0x%016lX invalidate failed %d\n", mr,
